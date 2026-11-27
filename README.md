@@ -54,6 +54,22 @@ The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relo
 - PINE does not provide atomic compare-and-write or a coherent guest-frame snapshot. A game change between validation and writing remains a race; duplicate or partially sampled records remain possible. The supported engine requires two distinct endpoints. Do not point both endpoints at the same VM.
 - v0.1 was tested in cooperative combat and an assisted area transition (see historical report). v0.2 was validated with automated regression tests and live read-only discovery against two stock PCSX2 instances; it has not undergone a new linked gameplay run. v0.3 passed the 41-test regression suite and a bounded live identity-only test (nodes 0/1 published and both original instructions restored), not a new linked gameplay test. Windows transport, stage-to-stage transition and a full campaign remain unqualified. The synthetic test profile is a test fixture, not support for a different game title.
 
+## Potential future work (optional research diagnostics)
+
+The immediate priority is functional, reliable multiplayer across supported titles. PiNE.LINK is not currently intended to become a comprehensive i.LINK research framework. The following ideas are deferred, not committed milestones or supported command-line options. Revisit them only if they materially help compatibility investigations and development time permits.
+
+- [ ] Structured logging and optional verbosity (`--verbose`, `--debug`, `--log FILE`).
+- [ ] Session statistics and performance counters (`--stats`): sampled packets, checksum failures, repeated samples, queue occupancy and relay intervals.
+- [ ] Timestamped packet capture (`--capture FILE`).
+- [ ] Read-only observation mode (`--observe`), without memory writes, node patches or relay.
+- [ ] Optional protocol-defined read-only diagnostic memory watches (`--trace-state`, `--trace-nodes`).
+- [ ] Cross-console timing and synchronization analysis (`--trace-timing`).
+- [ ] Offline packet capture analysis.
+- [ ] Structured session research reports (`--report FILE`).
+- [ ] Comparison against physical PS2/i.LINK reference captures, where available.
+
+If implemented, diagnostics should be opt-in, use bounded buffered output to minimize relay timing disturbance, and distinguish bridge-side observations from original hardware behavior. A sampled or published packet count is not proof of delivery or consumption. Normal multiplayer should remain simple and should not require research instrumentation.
+
 ## Tests
 
 ```text
