@@ -44,7 +44,7 @@ Node allocation is independent of the game. Schema 2 profiles specify a sequenti
 
 ## Time Crisis 3 Japanese support
 
-The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relocated EE memory map and byte-identical IOP modules. The experimental profile reuses the US relay engine. Static analysis and live read-only identity/signature checks passed; actual Japanese linked gameplay and patch publication remain unqualified. The GunCon2 bundle SLPS-25289 is provisionally expected equivalent but not automatically admitted until its CRC and binary signatures are verified. Both endpoints must match the same exact profile; no cross-region compatibility is claimed. See [comparison evidence](reports/tc3-japan-comparison.md).
+The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relocated EE memory map and byte-identical IOP modules. The experimental profile reuses the US relay engine. Static analysis, live native packet checks, reversible node binding and a 35-second two-console LINK discovery/relay test passed (3487 published groups, both reached readiness 3 and LINK became selectable). Japanese linked combat and transitions remain unqualified. The GunCon2 bundle SLPS-25289 is provisionally expected equivalent but not automatically admitted until its CRC and binary signatures are verified. Both endpoints must match the same exact profile; no cross-region compatibility is claimed. See [comparison evidence](reports/tc3-japan-comparison.md).
 
 ## Safety and limitations
 
