@@ -1,0 +1,87 @@
+{
+  "schema_version": 2,
+  "id": "namco.tc3.japan.slps25290.1.00",
+  "title": "Time Crisis 3 (Japan, standalone)",
+  "revision": {
+    "serial": "SLPS-25290",
+    "crc": "7281FD94",
+    "version": "1.00"
+  },
+  "engine": "ee-ring-relay-v1",
+  "nodes": 2,
+  "signatures": [
+    {
+      "address": "0x002387A8",
+      "word": "0xAF829300"
+    },
+    {
+      "address": "0x00238E3C",
+      "word": "0xAF8392E0"
+    },
+    {
+      "address": "0x00234BA4",
+      "word": "0xAF8392C4"
+    }
+  ],
+  "memory": {
+    "transmit_buffer": "0x01F05600",
+    "receive_ring": "0x01EFCD80",
+    "producer_index": "0x0043B23C",
+    "consumer_index": "0x0043B240",
+    "queued_count": "0x0043B244",
+    "readiness_state": "0x0043B234",
+    "published_node": "0x0043B29C"
+  },
+  "packet": {
+    "record_bytes": 492,
+    "records_per_group": 3,
+    "ring_entries": 64,
+    "sequence_offset": 1,
+    "sequence_values": [
+      0,
+      1,
+      2
+    ],
+    "checksum": {
+      "algorithm": "sum8",
+      "seed": 1,
+      "start": 2,
+      "end_exclusive": 491,
+      "offset": 491
+    }
+  },
+  "node_assignment": {
+    "strategy": "sequential",
+    "first_node": 0,
+    "binding": {
+      "type": "ee-instruction-patch-v1",
+      "unpatched_id": 0,
+      "address": "0x001D12F8",
+      "original": "0x3042003F",
+      "replacements": {
+        "1": "0x24020001"
+      }
+    }
+  },
+  "timing": {
+    "activity_sample_seconds": 0.12,
+    "node_publish_timeout_seconds": 3,
+    "idle_poll_seconds": 0.001,
+    "relay_delay_seconds": 0.004,
+    "signature_check_seconds": 1
+  },
+  "notes": {
+    "scope": "Experimental Japanese standalone retail profile. Same game-layer EE relay as US, not hardware emulation. Static and read-only live verification; linked gameplay not yet qualified.",
+    "source": "Original SLPS-25290 VER 1.00, PCSX2 CRC 7281FD94, ELF SHA-256 b4737442991e082e656c5d277693d0d5ab27ba6ecc5c664013aae7e0b6a27e68. See reports/tc3-japan-comparison.md.",
+    "commands": [
+      "Verify both identities and original instruction signatures before attachment.",
+      "Require changing checksum-valid groups from both consoles.",
+      "Replace secondary node getter instruction temporarily; wait for the game to publish node 1.",
+      "Wait for empty destination queue; read consumer index and source group; recheck queue and identities.",
+      "Write records in ring order, then producer index, then queued count in one PINE batch.",
+      "Stop both directions before restoring the secondary instruction; fail closed if restoration cannot be verified."
+    ],
+    "evidence": "All 14 disc IRX files and IOPRP234.IMG byte-identical to US. EE producer/consumer/checksum/node getter compared against original retail binaries. Stock PCSX2 v2.9.129 boot: PINE identity, three signatures, original getter and native node 0 confirmed read-only.",
+    "limitations": "No Japanese linked gameplay or live node patch qualification yet. Timing defaults inherited from US, unqualified for Japan. SLPS-25289 is provisionally expected equivalent, but its CRC and binary are not verified; it is not admitted. Mixed regions are not supported. Existing PINE snapshot/write races remain."
+  }
+}
