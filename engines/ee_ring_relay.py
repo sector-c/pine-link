@@ -4,6 +4,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
 from pine_client import W
+from engines.node_binding import NodeSession
 
 
 class RingRelay:
@@ -11,7 +12,6 @@ class RingRelay:
         self.protocol = protocol
         self.memory = protocol.memory
         self.packet = protocol.packet
-        self.node = protocol.node
         self.timing = protocol.timing
         self.size = self.packet['record_bytes']
         self.groups = self.packet['records_per_group']
@@ -48,25 +48,14 @@ class RingRelay:
         second = [p.block(tx,self.size*self.groups) for p in (a,b)]
         return all(self.valid(x) and self.valid(y) and x != y for x,y in zip(first,second))
 
-    def restore(self, b):
-        self.check(b,running=False)
-        n = self.node
-        value = b.read(n['address'])
-        if value == n['original']: return
-        if value != n['replacement']:
-            raise RuntimeError('Unexpected node getter; will not overwrite')
-        self.check(b,running=False,signatures=False)
-        b.call(W(n['address'],n['original']))
-        if b.read(n['address']) != n['original']:
-            raise RuntimeError('Restore readback failed')
-        print('Restored B node getter',flush=True)
-
-    def relay(self, src, dst, end, label, stop):
+    def relay(self, src, dst, end, label, stop, session=None):
         m = self.memory; t = self.timing
         n = 0; states = set(); digests = set(); last = 0; prev = None
         while time.monotonic() < end and not stop.is_set():
             if time.monotonic()-last > t['signature_check_seconds']:
-                self.check(src); self.check(dst); last = time.monotonic()
+                if session is not None: session.verify()
+                else: self.check(src); self.check(dst)
+                last = time.monotonic()
             if dst.read(m['queued_count']):
                 stop.wait(t['idle_poll_seconds']); continue
             idx = dst.read(m['consumer_index'])
@@ -88,27 +77,14 @@ class RingRelay:
         return {'direction':label,'groups':n,'states':sorted(states),'distinct_group_sample':len(digests)}
 
     def run(self,a,b,shutdown,deadline):
-        self.check(a); self.check(b)
-        n = self.node; published = self.memory['published_node']
-        if any(p.read(n['address']) != n['original'] for p in (a,b)):
-            raise RuntimeError('Nonoriginal node getter; restart VM before attaching')
-        if a.read(published) != n['primary_id']:
-            raise RuntimeError('A has unexpected primary node ID')
-        stop = threading.Event(); attempted = False
+        session = NodeSession(self.protocol, (a,b), self.check)
+        stop = threading.Event()
         try:
-            self.check(b,signatures=False); attempted=True
-            b.call(W(n['address'],n['replacement']))
-            if b.read(n['address']) != n['replacement']: raise RuntimeError('Patch verification failed')
-            until = min(deadline,time.monotonic()+self.timing['node_publish_timeout_seconds'])
-            while time.monotonic()<until and not shutdown.is_set():
-                if b.read(published)==n['secondary_id']: break
-                shutdown.wait(.02)
-            else:
-                if shutdown.is_set() or time.monotonic()>=deadline: return
-                raise RuntimeError('B did not publish requested node ID')
-            print(f'ACTIVE: {self.protocol.title}; node IDs {n["primary_id"]}/{n["secondary_id"]}',flush=True)
+            if not session.activate(shutdown, deadline): return
+            print(f'ACTIVE: {self.protocol.title}; virtual nodes',
+                  ', '.join(f'{n.endpoint}=0x{n.bus_address:04X}' for n in session.bus.nodes), flush=True)
             with ThreadPoolExecutor(2) as ex:
-                fs=[ex.submit(self.relay,a,b,deadline,'A->B',stop),ex.submit(self.relay,b,a,deadline,'B->A',stop)]
+                fs=[ex.submit(self.relay,a,b,deadline,'A->B',stop,session),ex.submit(self.relay,b,a,deadline,'B->A',stop,session)]
                 try:
                     while not shutdown.is_set() and time.monotonic()<deadline:
                         done,_=wait(fs,timeout=.2,return_when=FIRST_COMPLETED)
@@ -118,8 +94,7 @@ class RingRelay:
                 wait(fs)
                 for f in fs: print('SESSION',f.result(),flush=True)
         finally:
-            if attempted:
-                try: self.restore(b)
-                except Exception as e:
-                    print('RESTORATION UNCONFIRMED:',e,'Restart B before using it again.',flush=True)
-                    shutdown.set()
+            try: session.close()
+            except Exception as e:
+                print('RESTORATION UNCONFIRMED:',e,'Restart affected VMs before using them again.',flush=True)
+                shutdown.set()

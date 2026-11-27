@@ -1,4 +1,4 @@
-# PiNE.LINK protocol file format — schema 1
+# PiNE.LINK protocol file format — schemas 1 and 2
 
 Use `.protocol` as the file extension and UTF-8 JSON as the encoding. Files are declarative, not Python modules. The runtime registry is populated from their contents and uses the exact tuple `(serial, crc, version)` (case-insensitive) as a lookup key. The filename is for maintainers only.
 
@@ -6,7 +6,7 @@ Use `.protocol` as the file extension and UTF-8 JSON as the encoding. Files are 
 
 | Field | Purpose |
 |---|---|
-| `schema_version` | Format revision; currently `1`. |
+| `schema_version` | Format revision; `1` (legacy) or `2` (current). |
 | `id` | Unique stable lowercase protocol identifier. |
 | `title` | Human-readable game and region. |
 | `revision` | Exact PINE serial, eight-digit hexadecimal CRC, executable version. |
@@ -15,7 +15,7 @@ Use `.protocol` as the file extension and UTF-8 JSON as the encoding. Files are 
 | `signatures` | Original 32-bit instruction addresses and words used to verify the executable. |
 | `memory` | Physical EE RAM addresses required by the engine. |
 | `packet` | Record size, group size, ring capacity, sequence field and checksum. |
-| `node_assignment` | Primary and secondary node values; original and replacement secondary instruction. |
+| `node_assignment` | Allocation strategy and verified identity binding (see below). |
 | `timing` | Sampling, node publication timeout, idle polling, relay delay and signature check intervals, in seconds. |
 | `notes` | Source, scope, commands (human-readable procedure), evidence and limitations. |
 
@@ -27,7 +27,25 @@ Memory keys: `transmit_buffer`, `receive_ring`, `producer_index`, `consumer_inde
 
 `packet.sequence_offset` selects a byte in each record, and `sequence_values` enumerates the required byte in group order. `packet.checksum` supports `sum8`: `(seed + sum(record[start:end_exclusive])) % 256`, compared with the byte at `offset`. The checksum location must not lie in the summed range or coincide with the sequence byte.
 
-`node_assignment.primary_id` must be the value already published by the primary VM. The secondary patch specifies its address, original word and replacement word. The engine checks both original words, applies the replacement only on the secondary, and waits for the configured secondary identity to be published. Restoration compares the current instruction against the expected original/replacement and verifies the readback. These operations are not atomic.
+## Virtual node assignment (schema 2)
+
+```json
+"node_assignment": {
+  "strategy": "sequential",
+  "first_node": 0,
+  "binding": {
+    "type": "ee-instruction-patch-v1",
+    "unpatched_id": 0,
+    "address": "0x001D1148",
+    "original": "0x3042003F",
+    "replacements": {"1": "0x24020001"}
+  }
+}
+```
+
+This example is specific to the TC3 executable. Endpoint order determines allocation, from `first_node` through `first_node + nodes - 1`. Valid physical IDs are 0 through 62; 63 is reserved for broadcast. `unpatched_id` must be among the allocated IDs. `replacements` must contain exactly the other IDs as decimal string keys and distinct nonoriginal instruction words. The binding verifies all VMs are running the recognized executable and publish the native ID before modifying any of them. It waits for every game to publish its assigned ID at `memory.published_node`, periodically checks for drift, and restores every attempted patch on termination. Restoration checks identity and signatures, compares the current instruction and verifies readback. These operations are not atomic.
+
+Schema 1 (`primary_id`, `secondary_id`, `secondary_patch`) remains supported and normalizes to the same internal node plan. The virtual bus allocator supports up to 63 IDs, but the current engine, registry and supervisor still restrict sessions to two peers. The address `0xFFC0 | physical_id` is a virtual local-bus label; no EUI-64 emulation, topology negotiation, or broadcast delivery is implemented.
 
 `notes.commands` documents the procedure but is not interpreted as a command language. The engine owns execution ordering and safety guards. Arbitrary scripts, shell commands, offsets from the guest, and dynamic module imports are not supported.
 

@@ -77,7 +77,7 @@ def load(path):
     require(len(raw) <= MAX_FILE, 'protocol file too large')
     d = json.loads(raw.decode('utf-8'), object_pairs_hook=no_duplicate_keys)
     keys(d, 'schema_version id title revision engine nodes signatures memory packet node_assignment timing notes', 'protocol')
-    integer(d['schema_version'], 1, 1, 'schema_version')
+    schema = integer(d['schema_version'], 1, 2, 'schema_version')
     pid = string(d['id'], r'[a-z0-9][a-z0-9._-]{0,127}', 'id')
     title = string(d['title'], r'[^\x00-\x1f\x7f]{1,160}', 'title')
     require(isinstance(d['engine'], str) and d['engine'] in SUPPORTED_ENGINES, 'unsupported engine')
@@ -107,12 +107,29 @@ def load(path):
     require(not start <= off < end and off != seq, 'checksum overlaps itself or sequence field')
     packet = dict(record_bytes=size, records_per_group=groups, ring_entries=ring, sequence_offset=seq, sequence_values=vals,
                   checksum=MappingProxyType(dict(seed=seed,start=start,end_exclusive=end,offset=off)))
-    node = d['node_assignment']; keys(node, 'primary_id secondary_id secondary_patch', 'node_assignment')
-    a = integer(node['primary_id'], 0, 63, 'primary_id'); b = integer(node['secondary_id'], 0, 63, 'secondary_id')
-    require(a != b, 'node IDs must be distinct')
-    patch = node['secondary_patch']; keys(patch, 'address original replacement', 'secondary_patch')
-    pa = address(patch['address'], 'patch address'); orig = word(patch['original'], 'original'); repl = word(patch['replacement'], 'replacement')
-    require(orig != repl, 'patch must change instruction')
+    node = d['node_assignment']
+    if schema == 1:
+        # Legacy two-peer explicit assignment, normalized into the new binding.
+        keys(node, 'primary_id secondary_id secondary_patch', 'node_assignment')
+        native = integer(node['primary_id'], 0, 62, 'primary_id')
+        secondary = integer(node['secondary_id'], 0, 62, 'secondary_id')
+        ids = (native, secondary)
+        patch = node['secondary_patch']; keys(patch, 'address original replacement', 'secondary_patch')
+        replacements = {secondary: word(patch['replacement'], 'replacement')}
+    else:
+        keys(node, 'strategy first_node binding', 'node_assignment')
+        require(node['strategy'] == 'sequential', 'unsupported node allocation strategy')
+        first = integer(node['first_node'], 0, 62, 'first_node')
+        ids = tuple(range(first, first + d['nodes']))
+        patch = node['binding']; keys(patch, 'type unpatched_id address original replacements', 'binding')
+        require(patch['type'] == 'ee-instruction-patch-v1', 'unsupported node binding')
+        native = integer(patch['unpatched_id'], 0, 62, 'unpatched_id')
+        require(isinstance(patch['replacements'], dict), 'replacements must be an object')
+        replacements = {int(string(k, r'0|[1-9][0-9]?', 'replacement node')): word(v, 'replacement') for k,v in patch['replacements'].items()}
+    require(len(set(ids)) == len(ids) and all(0 <= i <= 62 for i in ids), 'invalid physical node allocation')
+    require(native in ids and set(replacements) == set(ids) - {native}, 'binding must cover every nonnative node exactly')
+    pa = address(patch['address'], 'patch address'); orig = word(patch['original'], 'original')
+    require(orig not in replacements.values() and len(set(replacements.values())) == len(replacements), 'replacement words must be distinct and nonoriginal')
     sigs = d['signatures']; require(isinstance(sigs,list) and 1 <= len(sigs) <= 64, 'at least one signature required')
     signatures = []
     for s in sigs:
@@ -131,7 +148,7 @@ def load(path):
     notes = dict(notes,commands=tuple(notes['commands']))
     # Notes are metadata only, never executable.
     return Protocol(path,pid,title,identity,d['engine'],2,tuple(signatures),MappingProxyType(mem),MappingProxyType(packet),
-                    MappingProxyType(dict(primary_id=a,secondary_id=b,address=pa,original=orig,replacement=repl)),MappingProxyType(timing),MappingProxyType(notes))
+                    MappingProxyType(dict(ids=ids,native_id=native,address=pa,original=orig,replacements=MappingProxyType(replacements))),MappingProxyType(timing),MappingProxyType(notes))
 
 
 @dataclass(frozen=True)

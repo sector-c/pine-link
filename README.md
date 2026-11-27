@@ -1,4 +1,4 @@
-# PiNE.LINK v0.2 — protocol-driven experimental bridge
+# PiNE.LINK v0.3 — protocol-driven experimental bridge
 
 PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2 instances through PINE. It is not a hardware IEEE 1394 emulator. It does not manage controllers, lightguns, display configuration or input routing.
 
@@ -23,7 +23,9 @@ For the included NTSC-U Time Crisis 3 profile, navigate both games to Arcade mod
 pine_link.py                    discovery and session supervision
 pine_client.py                  PINE transport and identity queries
 protocol_registry.py            strict profile validation and runtime lookup
+virtual_nodes.py                session-local virtual bus allocation
 engines/
+  node_binding.py               verified EE identity binding and rollback
   ee_ring_relay.py              reusable two-node EE ring relay
 protocols/
   tc3.u.protocol    exact TC3 retail revision, all game-specific data
@@ -35,13 +37,17 @@ The program scans `protocols/*.protocol` on every idle discovery cycle. It build
 
 Each `.protocol` is plain UTF-8 JSON. The profile defines engine selection, signatures, memory locations, packet framing and checksum, node assignment, timing and non-executable research notes. See `PROTOCOL_FORMAT.md` for field definitions and extension procedure. No executable scripts or arbitrary import names are loaded from profiles. Only known engines are supported. A title that uses another transport or queue lifecycle may need a new shared engine or schema revision. There is no claim that every i.LINK game uses TC3's packet format.
 
+## Virtual nodes
+
+Node allocation is independent of the game. Schema 2 profiles specify a sequential allocation and an explicit identity binding; schema 1 profiles remain readable. The virtual bus reserves physical ID 63 for broadcast and supports allocation of up to 63 unique nodes in memory, but the CLI and ring engine still support exactly two consoles. Node assignments are fixed for the lifetime of a session; no live renumbering or hardware bus reset is implemented. The binding verifies all peers before writing, waits for native publication of the assigned identities, checks for drift during relay, and restores attempted patches after the relay workers stop. Virtual bus addresses are descriptive, not an implementation of the IEEE 1394 hardware.
+
 ## Safety and limitations
 
 - Only install trusted profiles whose memory locations and patches you have verified against the exact original executable. Structural validation is not proof that a profile is correct or benign.
 - The bridge verifies signatures, waits for changing checksum-valid data, assigns a temporary secondary-node instruction patch and verifies publication of the expected node. It relays both directions; the destination's queue count is written last.
-- On orderly termination both relay workers are joined before patch restoration. If restoration cannot be verified, the supervisor stops and instructs the user to restart the secondary VM. An emulator crash, forced process kill, reset or game change can prevent restoration. Do not switch games, load save states or reset an emulator during an attached session; stop the bridge first. If uncertain, restart both emulators.
+- On orderly termination both relay workers are joined before patch restoration. If restoration cannot be verified, the supervisor stops and instructs the user to restart affected VMs. An emulator crash, forced process kill, reset or game change can prevent restoration. Do not switch games, load save states or reset an emulator during an attached session; stop the bridge first. If uncertain, restart both emulators.
 - PINE does not provide atomic compare-and-write or a coherent guest-frame snapshot. A game change between validation and writing remains a race; duplicate or partially sampled records remain possible. The supported engine requires two distinct endpoints. Do not point both endpoints at the same VM.
-- v0.1 was tested in cooperative combat and an assisted area transition (see historical report). v0.2 was validated with automated regression tests and live read-only discovery against two stock PCSX2 instances; it has not undergone a new linked gameplay run. Windows transport, stage-to-stage transition and a full campaign remain unqualified. The synthetic test profile is a test fixture, not support for a second real game.
+- v0.1 was tested in cooperative combat and an assisted area transition (see historical report). v0.2 was validated with automated regression tests and live read-only discovery against two stock PCSX2 instances; it has not undergone a new linked gameplay run. v0.3 passed the 41-test regression suite and a bounded live identity-only test (nodes 0/1 published and both original instructions restored), not a new linked gameplay test. Windows transport, stage-to-stage transition and a full campaign remain unqualified. The synthetic test profile is a test fixture, not support for a second real game.
 
 ## Tests
 

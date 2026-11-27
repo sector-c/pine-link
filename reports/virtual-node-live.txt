@@ -1,0 +1,8 @@
+Bounded identity-only test (no relay); original words and game-published IDs:
+(('slus-20645', '7290669c', '1.00'), 0) 0x3042003f 0
+(('slus-20645', '7290669c', '1.00'), 0) 0x3042003f 0
+ACTIVE: [(0, '0xffc0'), (1, '0xffc1')]
+published 0 1
+verification passed
+Restored node getter /tmp/ilink-two/profile/run/pcsx2.sock.28012
+restored words 0x3042003f 0x3042003f

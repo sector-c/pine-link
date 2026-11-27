@@ -11,6 +11,7 @@ from protocol_registry import scan, load
 from pine_link import select_protocol, supervise
 from pine_client import parse_info, discover
 from engines.ee_ring_relay import RingRelay
+from engines.node_binding import NodeSession
 
 PROFILE = Path(__file__).resolve().parents[1] / 'protocols' / 'tc3.u.protocol'
 
@@ -31,7 +32,7 @@ class Tests(unittest.TestCase):
         return bytes(b)
     def endpoint(self,status=0):
         p=Mock(); p.info.return_value=(self.identity,status)
-        memory=dict(self.p.signatures); memory[self.n['address']]=self.n['replacement']
+        memory=dict(self.p.signatures); memory[self.n['address']]=self.n['replacements'][1]
         memory.update({self.m['queued_count']:0,self.m['consumer_index']:63,self.m['readiness_state']:3,self.m['published_node']:1})
         p.read.side_effect=memory.__getitem__; p.block.return_value=self.group()
         def write(raw):
@@ -108,14 +109,14 @@ class Tests(unittest.TestCase):
         with self.assertRaises(RuntimeError): self.engine.check(p)
         p.call.assert_not_called()
     def test_restore_paused(self):
-        p,m=self.endpoint(1); self.engine.restore(p); self.assertEqual(m[self.n['address']],self.n['original'])
+        p,m=self.endpoint(1); NodeSession(self.p, (Mock(endpoint="a"), Mock(endpoint="b")), self.engine.check).restore_one(p,self.n["replacements"][1]); self.assertEqual(m[self.n['address']],self.n['original'])
     def test_restore_changed_game(self):
         p,_=self.endpoint(); p.info.return_value=(('different','12345678','1.00'),0)
-        with self.assertRaises(RuntimeError): self.engine.restore(p)
+        with self.assertRaises(RuntimeError): NodeSession(self.p, (Mock(endpoint="a"), Mock(endpoint="b")), self.engine.check).restore_one(p,self.n["replacements"][1])
         p.call.assert_not_called()
     def test_restore_unknown_word(self):
         p,m=self.endpoint(); m[self.n['address']]=0x1234
-        with self.assertRaises(RuntimeError): self.engine.restore(p)
+        with self.assertRaises(RuntimeError): NodeSession(self.p, (Mock(endpoint="a"), Mock(endpoint="b")), self.engine.check).restore_one(p,self.n["replacements"][1])
         p.call.assert_not_called()
     def test_publish_wrap_and_order(self):
         a,_=self.endpoint(); b,_=self.endpoint(); stop=threading.Event(); writes=[]

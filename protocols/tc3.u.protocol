@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "namco.tc3.usa.1.00",
   "title": "Time Crisis 3 (USA)",
   "revision": {"serial": "SLUS-20645", "crc": "7290669C", "version": "1.00"},
@@ -28,9 +28,15 @@
     "checksum": {"algorithm": "sum8", "seed": 1, "start": 2, "end_exclusive": 491, "offset": 491}
   },
   "node_assignment": {
-    "primary_id": 0,
-    "secondary_id": 1,
-    "secondary_patch": {"address": "0x001D1148", "original": "0x3042003F", "replacement": "0x24020001"}
+    "strategy": "sequential",
+    "first_node": 0,
+    "binding": {
+      "type": "ee-instruction-patch-v1",
+      "unpatched_id": 0,
+      "address": "0x001D1148",
+      "original": "0x3042003F",
+      "replacements": {"1": "0x24020001"}
+    }
   },
   "timing": {"activity_sample_seconds": 0.12, "node_publish_timeout_seconds": 3, "idle_poll_seconds": 0.001, "relay_delay_seconds": 0.004, "signature_check_seconds": 1},
   "notes": {
