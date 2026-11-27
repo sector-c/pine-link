@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PiNE.LINK v0.3.1: runtime-discovered protocol profiles and two-console supervisor."""
+"""PiNE.LINK v0.3.2: runtime-discovered protocol profiles and two-console supervisor."""
 import argparse
 import math
 import signal
@@ -76,7 +76,12 @@ def main():
     shutdown=threading.Event()
     for sig in (signal.SIGINT,signal.SIGTERM): signal.signal(sig,lambda *_:shutdown.set())
     deadline=time.monotonic()+args.seconds if args.seconds is not None else float('inf')
-    supervise(Pine(args.a),Pine(args.b),shutdown,deadline,args.scan_interval,args.protocol_dir)
+    a,b=Pine(args.a),Pine(args.b)
+    try:
+        supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
+    finally:
+        a.close()
+        b.close()
     return 0
 
 

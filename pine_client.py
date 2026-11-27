@@ -1,5 +1,5 @@
 """Minimal read/write PINE IPC client; numeric endpoints are localhost TCP."""
-import socket, struct
+import socket, struct, threading
 P=lambda a:struct.pack('<BI',2,a)
 W=lambda a,v:struct.pack('<BII',6,a,v)
 def receive(s,n):
@@ -10,17 +10,46 @@ def receive(s,n):
         b.extend(c)
     return bytes(b)
 class Pine:
-    def __init__(self,endpoint):self.endpoint=str(endpoint)
-    def call(self,c):
+    def __init__(self,endpoint):
+        self.endpoint=str(endpoint)
+        self._lock=threading.Lock()
+        self._socket=None
+    def _connect(self):
         unix=not self.endpoint.isdecimal()
-        with socket.socket(socket.AF_UNIX if unix else socket.AF_INET,socket.SOCK_STREAM) as s:
-            s.settimeout(2);s.connect(self.endpoint if unix else ('127.0.0.1',int(self.endpoint)))
-            s.sendall(struct.pack('<I',len(c)+4)+c)
-            n=struct.unpack('<I',receive(s,4))[0]
-            if not 5<=n<=65536:raise RuntimeError('Bad PINE reply length')
-            r=receive(s,n-4)
-            if r[0]:raise RuntimeError('PINE rejected command')
-            return r[1:]
+        s=socket.socket(socket.AF_UNIX if unix else socket.AF_INET,socket.SOCK_STREAM)
+        try:
+            s.settimeout(2)
+            if not unix:
+                s.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
+            s.connect(self.endpoint if unix else ('127.0.0.1',int(self.endpoint)))
+        except BaseException:
+            s.close()
+            raise
+        self._socket=s
+        return s
+    def _close_locked(self):
+        s,self._socket=self._socket,None
+        if s is not None:
+            s.close()
+    def close(self):
+        with self._lock:
+            self._close_locked()
+    def call(self,c):
+        # PINE has no request IDs; one complete exchange at a time per endpoint.
+        with self._lock:
+            try:
+                s=self._socket if self._socket is not None else self._connect()
+                s.sendall(struct.pack('<I',len(c)+4)+c)
+                n=struct.unpack('<I',receive(s,4))[0]
+                if not 5<=n<=65536:raise RuntimeError('Bad PINE reply length')
+                r=receive(s,n-4)
+                if r[0]:raise RuntimeError('PINE rejected command')
+                return r[1:]
+            except BaseException:
+                # A failed write may already have reached the guest. Never replay it.
+                # The next explicit call may reconnect (e.g. verified restoration).
+                self._close_locked()
+                raise
     def read(self,a):
         raw=self.call(P(a))
         if len(raw)!=4:raise RuntimeError('Unexpected word length')

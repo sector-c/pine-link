@@ -1,8 +1,8 @@
-# PiNE.LINK v0.3.1 — protocol-driven experimental bridge
+# PiNE.LINK v0.3.2 — protocol-driven experimental bridge
 
 PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2 instances through PINE. It is not a hardware IEEE 1394 emulator. It does not manage controllers, lightguns, display configuration or input routing.
 
-Testing snapshot: [v0.3.1 release notes](RELEASE_NOTES.md).
+Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
 ## Quick start
 
@@ -18,6 +18,10 @@ python pine_link.py /path/to/pcsx2.sock /path/to/pcsx2.sock.28012
 The first command validates installed profiles without connecting to any emulator. By default, the bridge runs continuously until Ctrl+C. `--protocol-dir PATH` selects an alternative trusted local directory. `--seconds N` provides a bounded diagnostic run. `--scan-interval N` sets the idle discovery interval in seconds.
 
 For the included NTSC-U and experimental NTSC-J Time Crisis 3 profiles, navigate both games to Arcade mode and wait for LINK to become available. Select LINK on both, then select Story Mode on the first console. No lightgun or controller configuration is performed by PiNE.LINK.
+
+## Persistent PINE transport (v0.3.2)
+
+The client keeps one synchronized connection per emulator instead of opening a new TCP socket for every IPC request. This addresses suspected Windows ephemeral-port exhaustion observed as WinError 10048 in v0.3.1. A transport error invalidates the socket; the next explicit request may reconnect, but failed writes are never automatically replayed. Connections close on orderly exit after session cleanup. PCSX2 serves one PINE client at a time, so close other PINE tools (including camera tools) before running the bridge. After an unconfirmed restoration, restart both emulators before retrying. Windows live validation is pending.
 
 ## Architecture
 

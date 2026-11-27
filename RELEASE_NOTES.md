@@ -1,6 +1,13 @@
-# PiNE.LINK v0.3.1 — TC3 public testing snapshot (2026-11-27)
+# PiNE.LINK v0.3.2 — persistent IPC transport testing snapshot (2026-11-27)
 
 Experimental source distribution for Python 3.10+ and stock PCSX2. This snapshot is intended for functional multiplayer testing, not a claim of hardware-accurate i.LINK emulation.
+
+## Changes since v0.3.1
+- Fix excessive TCP connection churn by reusing one persistent PINE socket per endpoint (TCP and Unix-domain sockets).
+- Serialize each request/reply exchange per endpoint; enable TCP_NODELAY on TCP; invalidate sockets after failed exchanges without retrying the failed operation.
+- Close both sockets after supervisor/session cleanup. A later explicit operation may reconnect for discovery or guarded restoration.
+- No changes to TC3 regional addresses, packet framing, node patch, relay timing or protocol selection.
+- User report: v0.3.1 detected both Windows VMs and published packets before WinError 10048, with unconfirmed restoration. Ephemeral-port exhaustion is the leading hypothesis, not independently proven. Restart both emulators and close other PINE tools before testing this snapshot.
 
 ## Included
 - US Time Crisis 3 (SLUS-20645 / 7290669C / 1.00) and experimental Japanese Time Crisis 3 (SLPS-25290 / 7281FD94 / 1.00).
@@ -21,8 +28,8 @@ Check LINK discovery, synchronized gameplay, scoring and continues, area/stage t
 ## Evidence and limitations
 - US earlier relay: cooperative combat and assisted area transition; current build has not been requalified in extended US gameplay.
 - JP: live packet and node assignment verification; 35-second Linux two-console relay test, 3487 published groups, both reached readiness 3 and LINK became selectable; linked combat and transitions not yet qualified. See [comparison report](reports/tc3-japan-comparison.md).
-- Snapshot check: both protocol profiles listed successfully and all three Japanese profile regression tests passed using source files checked against repository blob hashes; the full existing suite was not rerun for this packaging change.
+- Snapshot check: both protocol profiles listed successfully; seven tests passed (three existing Japanese profile tests and four new persistent transport tests). Linux localhost TCP stub: 4000 concurrent read exchanges across eight worker threads used one accepted connection; tested close/reconnect, invalid/truncated/rejected replies, and no replay of a write whose reply was lost. The other existing 41 tests were not rerun. No real Windows or live emulator session was run for this transport patch.
 - Windows live transport, full campaign, cross-region sessions, and SLPS-25289 bundle revision remain unqualified. Do not expose PINE to a network. Packet sampling races and repeated samples remain possible.
 - No game assets, game binaries, BIOS, emulator, Python runtime or proprietary packet dumps included.
 
-No changes to relay behavior in this packaging commit.
+The transport implementation changes; the game-layer relay logic and protocol profiles are unchanged.
