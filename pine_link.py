@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PiNE.LINK v0.3: runtime-discovered protocol profiles and two-console supervisor."""
+"""PiNE.LINK v0.3.1: runtime-discovered protocol profiles and two-console supervisor."""
 import argparse
 import math
 import signal
