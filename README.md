@@ -1,2 +1,52 @@
-# pine-link
-PiNE.LINK is a PINE-based i.LINK software bridge for compatible PS2 titles running on PCSX2.
+# PiNE.LINK v0.2 — protocol-driven experimental bridge
+
+PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2 instances through PINE. It is not a hardware IEEE 1394 emulator. It does not manage controllers, lightguns, display configuration or input routing.
+
+## Quick start
+
+Requires Python 3.10+ (standard library only). On Windows, enable PINE in two independent PCSX2 instances and configure slots 28011 and 28012. Use separate emulator profiles. On Linux, PINE uses Unix-domain sockets; pass their actual paths as positional arguments. Do not expose PINE ports to a network.
+
+```text
+python pine_link.py --list-protocols
+python pine_link.py
+python pine_link.py 28011 28012
+python pine_link.py /path/to/pcsx2.sock /path/to/pcsx2.sock.28012
+```
+
+The first command validates installed profiles without connecting to any emulator. By default, the bridge runs continuously until Ctrl+C. `--protocol-dir PATH` selects an alternative trusted local directory. `--seconds N` provides a bounded diagnostic run. `--scan-interval N` sets the idle discovery interval in seconds.
+
+For the included NTSC-U Time Crisis 3 profile, navigate both games to Arcade mode and wait for LINK to become available. Select LINK on both, then select Story Mode on the first console. No lightgun or controller configuration is performed by PiNE.LINK.
+
+## Architecture
+
+```text
+pine_link.py                    discovery and session supervision
+pine_client.py                  PINE transport and identity queries
+protocol_registry.py            strict profile validation and runtime lookup
+engines/
+  ee_ring_relay.py              reusable two-node EE ring relay
+protocols/
+  tc3.u.protocol    exact TC3 retail revision, all game-specific data
+reports/                        evidence and test logs
+tests/                          automated regression tests
+```
+
+The program scans `protocols/*.protocol` on every idle discovery cycle. It builds the supported-game registry from validated file content, not filenames or a hardcoded game list. Both console identities (serial, executable CRC, revision) must match the same entry, and both VMs must be running. A mismatch, missing endpoint or unsupported revision causes the supervisor to keep waiting without writing game memory. The selected profile is an immutable session snapshot: edits or additions take effect when discovery resumes, not midway through gameplay. Duplicate valid identity tuples or protocol IDs are disabled rather than resolved by filename order.
+
+Each `.protocol` is plain UTF-8 JSON. The profile defines engine selection, signatures, memory locations, packet framing and checksum, node assignment, timing and non-executable research notes. See `PROTOCOL_FORMAT.md` for field definitions and extension procedure. No executable scripts or arbitrary import names are loaded from profiles. Only known engines are supported. A title that uses another transport or queue lifecycle may need a new shared engine or schema revision. There is no claim that every i.LINK game uses TC3's packet format.
+
+## Safety and limitations
+
+- Only install trusted profiles whose memory locations and patches you have verified against the exact original executable. Structural validation is not proof that a profile is correct or benign.
+- The bridge verifies signatures, waits for changing checksum-valid data, assigns a temporary secondary-node instruction patch and verifies publication of the expected node. It relays both directions; the destination's queue count is written last.
+- On orderly termination both relay workers are joined before patch restoration. If restoration cannot be verified, the supervisor stops and instructs the user to restart the secondary VM. An emulator crash, forced process kill, reset or game change can prevent restoration. Do not switch games, load save states or reset an emulator during an attached session; stop the bridge first. If uncertain, restart both emulators.
+- PINE does not provide atomic compare-and-write or a coherent guest-frame snapshot. A game change between validation and writing remains a race; duplicate or partially sampled records remain possible. The supported engine requires two distinct endpoints. Do not point both endpoints at the same VM.
+- v0.1 was tested in cooperative combat and an assisted area transition (see historical report). v0.2 was validated with automated regression tests and live read-only discovery against two stock PCSX2 instances; it has not undergone a new linked gameplay run. Windows transport, stage-to-stage transition and a full campaign remain unqualified. The synthetic test profile is a test fixture, not support for a second real game.
+
+## Tests
+
+```text
+python -m unittest discover -v
+```
+
+Reports are included in `reports/`. The package includes no ISO, BIOS, emulator binaries, proprietary packet dumps or game assets.

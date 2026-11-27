@@ -1,0 +1,5 @@
+PROTOCOLS: 1 valid
+   Time Crisis 3 (USA) slus-20645 7290669c 1.00 SLUS-20645-7290669C.protocol
+DISCOVERY /tmp/ilink-run/profile/run/pcsx2.sock (('slus-20645', '7290669c', '1.00'), 0) /tmp/ilink-two/profile/run/pcsx2.sock.28012 (('slus-20645', '7290669c', '1.00'), 0) Compatible pair detected
+Waiting for changing native packet records
+PiNE.LINK stopped
