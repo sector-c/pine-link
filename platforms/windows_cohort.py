@@ -168,18 +168,35 @@ class CohortWindowsBackend:
     full_process_evidence = True
     observation_only = True
 
-    def __init__(self, cohort):
+    def __init__(self, cohort, *, strict_discovery=False):
         from .windows import WindowsBackend
         self._base = WindowsBackend()
         self._cohort = cohort
+        self._strict_discovery = strict_discovery
         self.capabilities = self._base.capabilities
 
+    def resolve_endpoint(self, slot):
+        target = self._base.resolve_endpoint(slot)
+        if not self._strict_discovery:
+            return target
+        return target if self._cohort.discover_owned_listener(int(target.address)) else None
+
     def peer_pid(self, connection):
-        return self._cohort.verified_peer_pid(connection)
+        if not self._strict_discovery:
+            return self._cohort.verified_peer_pid(connection)
+        identity, owned = self.peer_process_evidence(connection)
+        return identity.pid if owned else None
 
     def peer_process_evidence(self, connection):
         """Return the full generation and port-bound ownership in one observation."""
         identity, classification = self._cohort.classify_peer(connection)
+        if self._strict_discovery and classification == 'owned':
+            try:
+                port = connection.getpeername()[1]
+                if self._cohort.discover_owned_listener(port) != identity:
+                    return None, False
+            except (OSError, ValueError, RuntimeError):
+                return None, False
         return identity, classification == 'owned'
 
     def owns_process(self, identity):
