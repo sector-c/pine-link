@@ -101,6 +101,9 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ['--cobra-managed']:
+        from research.cobra_managed import main as cobra_managed_cli
+        return cobra_managed_cli(argv[1:])
     if argv[:1] == ['--cobra-continuous']:
         from research.cobra_continuous_session import main as cobra_cli
         return cobra_cli(argv[1:])
