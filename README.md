@@ -143,3 +143,8 @@ Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). 
 ## Credits
 
 - **Logo typeface:** [Genos](https://fonts.google.com/specimen/Genos), designed by Robert Leuschke; © 2011 The Genos Project Authors (OFL 1.1)
+
+
+### Cobra offline cabinet preparation (development)
+
+EX/JP preparation and startup diagnostics are under qualification, not automatic multiplayer. With both emulators stopped, use `python pine_link.py --cobra-prepare --help` to inspect or create a separate SRAM copy using your verified local CBRLOAD ELF. See [clean-boot findings and limitations](docs/COBRA_CLEAN_BOOT_2026-11-27.md). Both revisions still have an unresolved native Lady transport initialization issue; no writable automatic Cobra protocol is registered.
