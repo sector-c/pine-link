@@ -86,6 +86,8 @@ class HookTransactionTests(unittest.TestCase):
 
     def test_rejects_invalid_site_scope(self):
         tests=(rows()[:10],rows()+rows()[:1],
+               rows()[:-1]+[dict(rows()[-1],address='0x0026e900',
+                                   original=f'{_jal(RPC_TARGETS["rpc_check"],0x0026e900):#010x}')],
                rows()[:-1]+[dict(rows()[-1],address='0x00270000')],
                rows()[:-1]+[dict(rows()[-1],original='0x12345678')])
         for bad in tests:
