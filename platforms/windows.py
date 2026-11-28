@@ -4,6 +4,9 @@ from .transport import Target, connect_tcp
 from . import windows_native
 
 class WindowsBackend:
+    # The managed hub must not admit writable sessions from an unqualified
+    # TCP transport. Legacy explicitly configured PINE clients are unchanged.
+    observation_only = True
     capabilities = Capabilities(process_identity=True, profile_locking=True)
     def process_identity(self, pid):
         return windows_native.process_identity(pid)
