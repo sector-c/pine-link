@@ -86,7 +86,8 @@ class Startup:
             return None
         return identities, rows, mirrors, plans
 
-    def initialize(self, timeout=130, *, check_only=False, clock=time.monotonic, sleep=time.sleep):
+    def initialize(self, timeout=130, *, check_only=False, clock=time.monotonic, sleep=time.sleep,
+                   health=lambda: None, before_write=lambda: None):
         if type(timeout) is not int or not 1 <= timeout <= 300:
             raise ValueError('startup timeout must be 1-300 seconds')
         if self.attempted:
@@ -94,6 +95,7 @@ class Startup:
         deadline = clock() + timeout
         reason = 'not yet ready'
         while clock() < deadline:
+            health()
             try:
                 observation = self.observe()
             except (RevisionMismatch, CabinetOrderChanged):
@@ -113,6 +115,8 @@ class Startup:
                 return result
             # The last repeated observation and the write are not a transaction.
             # No retry after ANY attempted write, including a lost reply.
+            health()
+            before_write()
             self.attempted = True
             for i, (p, plan) in enumerate(zip(self.clients, plans)):
                 if p.call(plan):
