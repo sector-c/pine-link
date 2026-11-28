@@ -1,0 +1,325 @@
+diff --git a/pcsx2/VMManager.h b/pcsx2/VMManager.h
+--- a/pcsx2/VMManager.h
++++ b/pcsx2/VMManager.h
+@@ -4,6 +4,10 @@
+ #pragma once
+ 
+ #include <functional>
++#ifdef PINE_ENABLE_FRAME_CONTROL
++#include <memory>
++#include "PineFrameControl.h"
++#endif
+ #include <mutex>
+ #include <optional>
+ #include <span>
+@@ -212,6 +216,11 @@
+ 
+ 	/// Runs the virtual machine for the specified number of video frames, and then automatically pauses.
+ 	void FrameAdvance(u32 num_frames = 1);
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	// Epoch is readable by the IPC thread. Requests execute only on the CPU thread.
++	u64 GetPineFrameEpoch();
++	void RequestPineFrameAdvance(std::shared_ptr<PineFrameControl::Request> request);
++#endif
+ 
+ 	/// Changes the disc in the virtual CD/DVD drive. Passing an empty will remove any current disc.
+ 	/// Returns false if the new disc can't be opened.
+diff --git a/pcsx2/VMManager.cpp b/pcsx2/VMManager.cpp
+--- a/pcsx2/VMManager.cpp
++++ b/pcsx2/VMManager.cpp
+@@ -195,6 +195,52 @@
+ std::string ArcadeiLinkID;
+ static std::string s_input_profile_name;
+ static u32 s_frame_advance_count = 0;
++#ifdef PINE_ENABLE_FRAME_CONTROL
++static std::atomic<u64> s_pine_frame_epoch{1};
++// CPU-thread-owned; the IPC thread observes only the request's atomic state.
++static std::shared_ptr<PineFrameControl::Request> s_pine_frame_request;
++static std::shared_ptr<PineFrameControl::Request> s_pine_frame_completed;
++
++static void InvalidatePineFrameRequest()
++{
++	s_pine_frame_epoch.fetch_add(1);
++	if (s_pine_frame_request)
++	{
++		s_pine_frame_request->Cancel();
++		s_pine_frame_request.reset();
++		s_frame_advance_count = 0;
++	}
++	if (s_pine_frame_completed)
++	{
++		s_pine_frame_completed->Cancel();
++		s_pine_frame_completed.reset();
++	}
++}
++
++u64 VMManager::GetPineFrameEpoch()
++{
++	return s_pine_frame_epoch.load();
++}
++
++void VMManager::RequestPineFrameAdvance(std::shared_ptr<PineFrameControl::Request> request)
++{
++	if (!request->Begin())
++		return;
++	if (request->epoch != GetPineFrameEpoch() || GetState() != VMState::Paused ||
++		s_pine_frame_request || s_pine_frame_completed || s_frame_advance_count != 0 || Achievements::IsHardcoreModeActive())
++	{
++		request->Reject();
++		return;
++	}
++	FrameAdvance(1);
++	if (GetState() != VMState::Running)
++	{
++		request->Reject();
++		return;
++	}
++	s_pine_frame_request = std::move(request);
++}
++#endif
+ static bool s_fast_boot_requested = false;
+ static bool s_gs_open_on_initialize = false;
+ static bool s_thread_affinities_set = false;
+@@ -283,6 +329,9 @@
+ 
+ void VMManager::SetState(VMState state)
+ {
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	InvalidatePineFrameRequest();
++#endif
+ 	// Some state transitions aren't valid.
+ 	const VMState old_state = s_state.load(std::memory_order_acquire);
+ 	pxAssert(state != VMState::Initializing && state != VMState::Shutdown);
+@@ -1572,6 +1621,9 @@
+ 	// (or make it thread-local, but that seems silly.)
+ 	Host::CancelGameListRefresh();
+ 
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	InvalidatePineFrameRequest();
++#endif
+ 	s_state.store(VMState::Initializing, std::memory_order_release);
+ 	s_vm_thread_handle = Threading::ThreadHandle::GetForCallingThread();
+ 	Host::OnVMStarting();
+@@ -1878,6 +1930,9 @@
+ 
+ void VMManager::Shutdown(bool save_resume_state)
+ {
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	InvalidatePineFrameRequest();
++#endif
+ 	// we'll probably already be stopping (this is how Qt calls shutdown),
+ 	// but just in case, so any of the stuff we call here knows we don't have a valid VM.
+ 	s_state.store(VMState::Stopping, std::memory_order_release);
+@@ -2003,6 +2058,9 @@
+ 
+ void VMManager::Reset()
+ {
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	InvalidatePineFrameRequest();
++#endif
+ 	pxAssert(HasValidVM());
+ 
+ 	// If we're running, we're probably going to be executing this at event test time,
+@@ -2135,6 +2193,9 @@
+ 
+ bool VMManager::DoLoadState(const char* filename, Error* error)
+ {
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	InvalidatePineFrameRequest();
++#endif
+ 	if (GSDumpReplayer::IsReplayingDump())
+ 	{
+ 		Error::SetString(error, TRANSLATE_STR("VMManager", "Cannot load state while replaying a GS dump."));
+@@ -2566,6 +2627,9 @@
+ 		return;
+ 	}
+ 
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	InvalidatePineFrameRequest();
++#endif
+ 	s_frame_advance_count = num_frames;
+ 	SetState(VMState::Running);
+ }
+@@ -3013,6 +3077,15 @@
+ 
+ 	// Execute until we're asked to stop.
+ 	Cpu->Execute();
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	if (auto request = std::move(s_pine_frame_completed))
++	{
++		if (GetState() == VMState::Paused)
++			request->Complete(GetPineFrameEpoch());
++		else
++			request->Cancel();
++	}
++#endif
+ }
+ 
+ void VMManager::IdlePollUpdate()
+@@ -3167,7 +3240,15 @@
+ 		if (s_frame_advance_count == 0)
+ 		{
+ 			// auto pause at the end of frame advance
++#ifdef PINE_ENABLE_FRAME_CONTROL
++			// Detach before SetState invalidates other pending requests.
++			// Completion is published only after Cpu->Execute returns.
++			auto request = std::move(s_pine_frame_request);
++#endif
+ 			SetState(VMState::Paused);
++#ifdef PINE_ENABLE_FRAME_CONTROL
++			s_pine_frame_completed = std::move(request);
++#endif
+ 		}
+ 	}
+ 
+diff --git a/pcsx2/PINE.cpp b/pcsx2/PINE.cpp
+--- a/pcsx2/PINE.cpp
++++ b/pcsx2/PINE.cpp
+@@ -109,6 +109,10 @@
+ 
+ 	// Whether the socket processing thread should stop executing/is stopped.
+ 	static std::atomic_bool s_end{true};
++#ifdef PINE_ENABLE_FRAME_CONTROL
++	// Owned by the single PINE client loop. Queued work retains shared ownership.
++	static std::shared_ptr<PineFrameControl::Request> s_frame_request;
++#endif
+ 
+ 	/**
+ 	 * Maximum memory used by an IPC message request.
+@@ -159,6 +163,11 @@
+ 		MsgUUID = 0xD, /**< Returns the game UUID. */
+ 		MsgGameVersion = 0xE, /**< Returns the game verion. */
+ 		MsgStatus = 0xF, /**< Returns the emulator status. */
++#ifdef PINE_ENABLE_FRAME_CONTROL
++		MsgFrameCapability = 0xE0, // private experimental extension, standalone commands only
++		MsgFrameRequest = 0xE1,
++		MsgFramePoll = 0xE2,
++#endif
+ 		MsgUnimplemented = 0xFF /**< Unimplemented IPC message. */
+ 	};
+ 
+@@ -422,6 +431,13 @@
+ 			continue;
+ 
+ 		ClientLoop();
++#ifdef PINE_ENABLE_FRAME_CONTROL
++		if (s_frame_request)
++		{
++			s_frame_request->Cancel();
++			s_frame_request.reset();
++		}
++#endif
+ 
+ 		Console.WriteLn("PINE: Client disconnected.");
+ 		safe_close_portable(s_msgsock);
+@@ -723,6 +739,51 @@
+ 				ret_cnt += size;
+ 				break;
+ 			}
++#ifdef PINE_ENABLE_FRAME_CONTROL
++			case MsgFrameCapability:
++			{
++				if (buf_cnt != 1 || buf_size != 1 || !SafetyChecks(buf_cnt, 0, ret_cnt, 4, buf_size))
++					goto error;
++				ToResultVector(ret_buffer, PineFrameControl::Magic, ret_cnt);
++				ret_cnt += 4;
++				break;
++			}
++			case MsgFrameRequest:
++			case MsgFramePoll:
++			{
++				if (buf_cnt != 1 || buf_size != 5 || !SafetyChecks(buf_cnt, 4, ret_cnt, 4, buf_size))
++					goto error;
++				u32 id;
++				memcpy(&id, &buf[buf_cnt], sizeof(id));
++				buf_cnt += 4;
++				if (id == 0)
++					goto error;
++				if (buf[0] == MsgFrameRequest)
++				{
++					if (VMManager::GetState() != VMState::Paused)
++						goto error;
++					if (s_frame_request)
++					{
++						const auto state = s_frame_request->state.load();
++						if (id <= s_frame_request->id || state == PineFrameControl::Status::Queued || state == PineFrameControl::Status::Running)
++							goto error;
++					}
++					s_frame_request = std::make_shared<PineFrameControl::Request>(id, VMManager::GetPineFrameEpoch());
++					Host::RunOnCPUThread([request = s_frame_request] {
++						VMManager::RequestPineFrameAdvance(request);
++					});
++					ToResultVector(ret_buffer, id, ret_cnt);
++				}
++				else
++				{
++					if (!s_frame_request || id != s_frame_request->id)
++						goto error;
++					ToResultVector(ret_buffer, static_cast<u32>(s_frame_request->Poll(VMManager::GetPineFrameEpoch())), ret_cnt);
++				}
++				ret_cnt += 4;
++				break;
++			}
++#endif
+ 			case MsgStatus:
+ 			{
+ 				if (!SafetyChecks(buf_cnt, 0, ret_cnt, 4, buf_size)) [[unlikely]]
+diff --git a/pcsx2/PineFrameControl.h b/pcsx2/PineFrameControl.h
+new file mode 100644
+--- /dev/null
++++ b/pcsx2/PineFrameControl.h
+@@ -0,0 +1,54 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Optional local PINE single-video-frame control. No blocking CPU-thread RPC.
++#pragma once
++#include <atomic>
++#include <cstdint>
++
++namespace PineFrameControl
++{
++inline constexpr uint32_t Magic = 0x31434650; // "PFC1" in little-endian
++// Status values are part of the experimental wire contract.
++enum class Status : uint32_t { Queued = 1, Running = 2, Complete = 3, Rejected = 4, Cancelled = 5 };
++
++struct Request
++{
++    explicit Request(uint32_t id_, uint64_t epoch_) : id(id_), epoch(epoch_) {}
++    const uint32_t id;
++    const uint64_t epoch;
++    std::atomic<Status> state{Status::Queued};
++    std::atomic<uint64_t> completion_epoch{0};
++
++    bool Begin()
++    {
++        auto old = Status::Queued;
++        return state.compare_exchange_strong(old, Status::Running);
++    }
++    void Reject()
++    {
++        auto old = Status::Running;
++        state.compare_exchange_strong(old, Status::Rejected);
++    }
++    void Complete(uint64_t current_epoch)
++    {
++        completion_epoch.store(current_epoch);
++        auto old = Status::Running;
++        state.compare_exchange_strong(old, Status::Complete);
++    }
++    void Cancel()
++    {
++        auto old = state.load();
++        while (old == Status::Queued || old == Status::Running)
++        {
++            if (state.compare_exchange_weak(old, Status::Cancelled))
++                return;
++        }
++    }
++    Status Poll(uint64_t current_epoch) const
++    {
++        auto result = state.load();
++        if (result == Status::Complete && completion_epoch.load() != current_epoch)
++            return Status::Cancelled;
++        return result;
++    }
++};
++}
