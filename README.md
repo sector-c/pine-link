@@ -150,4 +150,16 @@ Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). 
 
 ## Credits
 
-- **Logo typeface:** [Genos](https://fonts.google.com/specimen/Genos), designed by Robert Leuschke; © 2011 The Genos Project Authors (OFL 1.1)
+- **[GovanifY](https://github.com/GovanifY/pine)** — Creator of PINE (Protocol for Instrumentation of Emulators).
+- **[PCSX2 Development Team](https://github.com/PCSX2/pcsx2)** — PlayStation 2 emulation and PINE integration.
+- **[PS2Homebrew-arcade](https://github.com/PS2Homebrew-arcade/pcsx2x6)** — PCSX2x6 and Namco System 246/256 emulation.
+- **Sony Computer Entertainment** — PlayStation 2 platform and i.LINK implementation.
+- **Genos** Logo typeface designed by Robert Leuschke; © 2011 The Genos Project Authors (OFL 1.1).
+
+## Disclaimer
+
+PiNE.LINK is an independent, unofficial project and is not
+affiliated with or endorsed by Sony, Bandai Namco, or any organizations unless
+explicitly expressed otherwise.
+
+All trademarks and game titles belong to their respective owners.
