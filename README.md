@@ -7,7 +7,7 @@
 </p>
 
 
-# PiNE.LINK v0.3.2 — protocol-driven experimental bridge
+# PiNE.LINK -- PINE-based, protocol-driven connectivity bridge
 
 PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2 instances through PINE. It is not a hardware IEEE 1394 emulator. It does not manage controllers, lightguns, display configuration or input routing.
 
