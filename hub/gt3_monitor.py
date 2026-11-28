@@ -4,13 +4,14 @@ A trusted read-only observation provider supplies one record per client. The
 monitor never grants admission or changes topology. Slow, failed and expired
 samples cannot be presented as a current Arcade candidate.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import time
 
 from .gt3_phase import observe_native
 from .gt3_menu import IDENTITY
 from .gt3_race import RaceLifecycle
+from .gt3_diagnostics import LinkEntryTracker, ResultMonitor
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class MenuSnapshot:
     stable_samples: int = 0
     stable_link_arming: int = 0
     race: object = None
+    link_advisory: str | None = None
+    result_progress: object = None
 
     @property
     def membership_locked(self):
@@ -28,13 +31,17 @@ class MenuSnapshot:
 
 
 class MenuMonitor:
-    def __init__(self, tracker, provider, *, interval=.25, max_age=1., clock=time.monotonic):
+    def __init__(self, tracker, provider, *, interval=.25, max_age=1., clock=time.monotonic, result_provider=None):
         if (not callable(provider) or not math.isfinite(interval) or
                 not math.isfinite(max_age) or not 0 < interval <= max_age):
             raise ValueError('valid bounded diagnostic sampling settings required')
         self.tracker, self.provider, self.clock = tracker, provider, clock
         self.interval, self.max_age = interval, max_age
         self.race = RaceLifecycle()
+        self.link_entry = LinkEntryTracker()
+        self.results = (ResultMonitor(result_provider, clock, max_age=max_age,
+                                      interval=min(.5, max_age))
+                        if result_provider is not None else None)
         self._next = -math.inf
         self._generation = None
         self._latest = MenuSnapshot(None, None, 'awaiting sample')
@@ -54,6 +61,9 @@ class MenuMonitor:
 
     def invalidate(self, reason, *, reset_generation=True):
         self.race.invalidate()
+        self.link_entry.invalidate()
+        if self.results is not None:
+            self.results.invalidate()
         self._latest = MenuSnapshot(None, None, reason)
         self._stable_arcade = 0
         self._stable_link_arming = 0
@@ -78,6 +88,9 @@ class MenuMonitor:
             self._stable_arcade = 0
             self._stable_link_arming = 0
             self.race.invalidate()
+            self.link_entry.invalidate()
+            if self.results is not None:
+                self.results.invalidate()
         try:
             rows = tuple(self.provider(client) for client in clients)
             observed = observe_native(self.tracker, status, rows)
@@ -106,7 +119,10 @@ class MenuMonitor:
                 self._stable_link_arming = self._stable_link_arming + 1 if arming else 0
                 self._latest = MenuSnapshot(observed, now, 'sampled',
                                             self._stable_arcade, self._stable_link_arming,
-                                            self.race.observe(observed))
+                                            self.race.observe(observed),
+                                            self.link_entry.observe(observed, rows, status, now),
+                                            None if self.results is None else
+                                            self.results.poll(clients, observed, rows))
         except Exception as exc:
             self.invalidate('sampling failed: ' + type(exc).__name__, reset_generation=False)
         return self.snapshot(status)
@@ -117,4 +133,6 @@ class MenuMonitor:
         stamp = self._latest.sampled_at
         if stamp is not None and not 0 <= self.clock() - stamp <= self.max_age:
             return MenuSnapshot(None, None, 'sample expired')
+        if self.results is not None and self.results.snapshot() is None:
+            return replace(self._latest, result_progress=None)
         return self._latest

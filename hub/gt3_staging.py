@@ -48,14 +48,14 @@ class StageDriver:
 
 
 class CohortDriver:
-    def __init__(self, nodes, factory, *, menu_provider=None, menu_clock=None):
+    def __init__(self, nodes, factory, *, menu_provider=None, menu_clock=None, result_provider=None):
         self.nodes = tuple(nodes)
         self.cohort = factory(self.nodes)
         self.state = 'reserved'
         self.status = None
         self.phase_tracker = PhaseTracker()
         kwargs = {} if menu_clock is None else {"clock": menu_clock}
-        self.menu_monitor = (MenuMonitor(self.phase_tracker, menu_provider, **kwargs)
+        self.menu_monitor = (MenuMonitor(self.phase_tracker, menu_provider, result_provider=result_provider, **kwargs)
                              if menu_provider is not None else None)
 
     def poll(self, clients):
@@ -82,13 +82,14 @@ class CohortDriver:
 class Gt3Staging:
     """Explicit per-slot staging leases with one fresh fixed native cohort."""
     def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort,
-                 menu_provider=None, menu_clock=None, native_rebind=rebind_lobby, **kwargs):
+                 menu_provider=None, menu_clock=None, result_provider=None, native_rebind=rebind_lobby, **kwargs):
         self.admission = Gt3Admission(hub, **kwargs)
         self.hub = hub
         self.owned = self.admission.owned
         self.identity_provider = self.admission.identity_provider
         self.node_factory, self.cohort_factory = node_factory, cohort_factory
         self.menu_provider, self.menu_clock = menu_provider, menu_clock
+        self.result_provider = result_provider
         self.stages = {}
         self.active = None
         self.membership_policy = MembershipPolicy(self)
@@ -137,7 +138,8 @@ class Gt3Staging:
         for _, d in sources:
             d.node.verify_staged()
         driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory,
-                              menu_provider=self.menu_provider, menu_clock=self.menu_clock)
+                              menu_provider=self.menu_provider, menu_clock=self.menu_clock,
+                              result_provider=self.result_provider)
         sid = self.hub.transfer_sessions(sources, driver)
         for n, (_, old) in zip(names, sources):
             old.state = 'transferred'

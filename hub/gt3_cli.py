@@ -162,6 +162,8 @@ def main(argv=None):
     parser.add_argument('--iso', type=Path, required=True)
     parser.add_argument('--profiles', type=Path, nargs='+', required=True)
     parser.add_argument('--disposable', action='store_true', required=True)
+    parser.add_argument('--observe-results', action='store_true',
+                        help='experimental periodic read-only result candidates; never completion')
     args = parser.parse_args(argv)
     exe, iso = args.pcsx2.resolve(), args.iso.resolve()
     profiles = tuple(p.resolve() for p in args.profiles)
@@ -188,7 +190,9 @@ def main(argv=None):
                 p.mkdir(mode=0o700)
             hub = HubManager(tuple(backend.runtime_slot(p) for p in runtimes),
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
-            staging = Gt3Staging(hub, menu_provider=sample_menu)
+            from research.gt3.result_observe import sample_result_candidate
+            staging = Gt3Staging(hub, menu_provider=sample_menu,
+                                 result_provider=sample_result_candidate if args.observe_results else None)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
             print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, result-probe, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
