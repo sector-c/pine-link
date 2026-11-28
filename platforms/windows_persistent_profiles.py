@@ -50,7 +50,8 @@ def _record(profile, game):
 
 
 def initialize(parent, name, executable, templates_and_games, *, confirmed=False,
-               profiles_factory=GeneratedProfiles, check_profile=check_private_profile):
+               profiles_factory=GeneratedProfiles, check_profile=check_private_profile,
+               seed_files=None):
     """Create a named group once. Never overwrite or adopt an existing group."""
     if confirmed is not True:
         raise ValueError('confirm trusted parent/emulator and inactive templates')
@@ -59,10 +60,12 @@ def initialize(parent, name, executable, templates_and_games, *, confirmed=False
     exe = identify_emulator(executable)
     if overlap(expected, exe.parent):
         raise ValueError('persistent group must not overlap emulator installation')
+    if any(_present(p/_MANIFEST) or _present(p/_DIRTY) for p in expected.parents):
+        raise ValueError('group nested inside an existing persistent group')
     group = profiles_factory(parent, name=name)
     if group.root != expected:
         raise RuntimeError('unexpected generated profile root')
-    pairs = group.provision(templates_and_games)
+    pairs = group.provision(templates_and_games, seed_files=seed_files)
     check_profile(group.root)
     for root, _ in pairs:
         check_profile(root)
