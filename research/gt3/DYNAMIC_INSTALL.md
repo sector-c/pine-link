@@ -833,3 +833,9 @@ GT3 must remain experimental.
 ## Live stock GT3 Compete/Compete qualification (2026-11-28)
 
 Two original USA v1.10 games on stock PCSX2 2.9.129 reached Super Speedway with two independent drivers, both reporting PLAY/PLAY and no Broadcast node. The previous single-driver/spectator result was caused by role selection in the shared countdown: choose Compete on **both** consoles before confirming either. The live trace corroborates the native state announcements and separate car controls. At the retained checkpoint 5,046 genuine PFIS replies were published with zero failure, future or cancelled replies. See [the experiment and repeatable menu procedure](../../reports/gt3-stock-compete-compete-live.md). This qualifies a research gameplay path, not a complete race, public installer, hot release or reconnect. The production registry remains disabled.
+
+## Repeated race and full menu reentry (2026-11-28)
+
+The old one-key-per-generation policy stalled after the first menu reset. An opt-in one-second refresh of actual observed selector-zero key requests recovered the settings handshake and supported two consecutive Compete/Compete races in the same emulator processes. Native inputs ended each race, returned both games to course selection, then i.LINK settings and Arcade Mode; both reentered i.LINK without reinstalling. The final live checkpoint recorded 14,016 PFIS completions with zero failure/future/cancelled replies. See [the live evidence](../../reports/gt3-stock-race-reentry-live.md).
+
+The new `managed_install.py` composes the audited late-worker build, paused native-heap reservation, fourteen-hook installation and resident process supervisor, with explicit disposable ownership. It is a candidate, not a qualified production launcher. No race finish/results, full installer live qualification or safe hot-free has yet been demonstrated. The protocol stays outside the production registry.
