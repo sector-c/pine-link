@@ -14,7 +14,11 @@ class Pine:
         self.endpoint=str(endpoint)
         self._lock=threading.Lock()
         self._socket=None
+        self._epoch=0
+        self._pinned_epoch=None
     def _connect(self):
+        if self._pinned_epoch is not None:
+            raise RuntimeError('leased PINE connection lost; reconnect forbidden')
         unix=not self.endpoint.isdecimal()
         s=socket.socket(socket.AF_UNIX if unix else socket.AF_INET,socket.SOCK_STREAM)
         try:
@@ -26,6 +30,7 @@ class Pine:
             s.close()
             raise
         self._socket=s
+        self._epoch+=1
         return s
     def _close_locked(self):
         s,self._socket=self._socket,None
@@ -34,6 +39,25 @@ class Pine:
     def close(self):
         with self._lock:
             self._close_locked()
+    def connection_snapshot(self):
+        """Return current transport epoch and Linux Unix peer PID, if available."""
+        with self._lock:
+            s=self._socket
+            if s is None:return None
+            pid=None
+            if s.family==socket.AF_UNIX and hasattr(socket,'SO_PEERCRED'):
+                try:pid=struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[0]
+                except (OSError,struct.error):pass
+            return self._epoch,pid
+    def pin_connection(self,epoch):
+        with self._lock:
+            if self._socket is None or self._epoch!=epoch or self._pinned_epoch is not None:
+                raise RuntimeError('PINE connection generation unavailable')
+            self._pinned_epoch=epoch
+    def unpin_connection(self,epoch):
+        with self._lock:
+            if self._pinned_epoch!=epoch:raise RuntimeError('PINE lease generation mismatch')
+            self._pinned_epoch=None
     def call(self,c):
         # PINE has no request IDs; one complete exchange at a time per endpoint.
         with self._lock:
@@ -59,6 +83,46 @@ class Pine:
         result=self.call(b''.join(P(i) for i in range(a,a+n,4)))
         if len(result)!=n:raise RuntimeError('Unexpected block length')
         return result
+    @staticmethod
+    def _check_word_address(address):
+        if type(address) is not int or not 0 <= address <= 0xfffffffc or address % 4:
+            raise ValueError('unaligned or invalid PINE word address')
+
+    def words(self, addresses):
+        """Read explicit word addresses in order; not an atomic snapshot."""
+        addresses = tuple(addresses)
+        if len(addresses) > 1024:
+            raise ValueError('too many PINE word addresses')
+        for address in addresses:
+            self._check_word_address(address)
+        result = []
+        for off in range(0, len(addresses), 128):
+            batch = addresses[off:off + 128]
+            raw = self.call(b''.join(P(a) for a in batch))
+            if len(raw) != 4 * len(batch):
+                self.close()
+                raise RuntimeError('Unexpected batched word response length')
+            result.extend(struct.unpack('<' + 'I' * len(batch), raw))
+        return tuple(result)
+
+    def write_words(self, entries):
+        """Write ordered word batches; validate all input before any write.
+
+        Partial application is possible. Never replay a failed batch. The
+        caller must own the guest memory and contain any uncertain session.
+        """
+        entries = tuple((a, v) for a, v in entries)
+        if len(entries) > 1024:
+            raise ValueError('too many PINE word writes')
+        for address, value in entries:
+            self._check_word_address(address)
+            if type(value) is not int or not 0 <= value <= 0xffffffff:
+                raise ValueError('invalid PINE word value')
+        for off in range(0, len(entries), 100):
+            if self.call(b''.join(W(a, v) for a, v in entries[off:off + 100])):
+                self.close()
+                raise RuntimeError('Unexpected batched write response')
+
     def info(self):return parse_info(self.call(b'\x0c\x0d\x0e\x0f'))
     def identity(self):return self.info()[0]
     def status(self):return self.info()[1]

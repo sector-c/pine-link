@@ -108,6 +108,7 @@ class ManagedDriver:
         self.error = None
         self.state = 'waiting'
         self.exit_codes = None
+        self.expected_clients = None
 
     def _work(self, clients):
         try:
@@ -129,6 +130,9 @@ class ManagedDriver:
             self.state = 'faulted'
 
     def poll(self, clients):
+        if self.expected_clients is not None and (len(clients) != len(self.expected_clients) or
+                any(a is not b for a, b in zip(clients, self.expected_clients))):
+            raise RuntimeError('hub supplied a different PINE client; refuse admission')
         if self.worker is None:
             self.pair.check()
             self.worker = threading.Thread(target=self._work, args=(tuple(clients),), daemon=False)
@@ -217,21 +221,45 @@ def wait_sockets(runtimes, pair, timeout=60):
 
 
 def drive(driver, clients, *, hub=None):
+    """Run one owned pair; a supplied hub remains open for its owner."""
+    clients = tuple(clients)
+    driver.expected_clients = clients
     if hub is None:
         try:
             while driver.poll(clients): time.sleep(.05)
         finally: driver.close(clients)
     else:
-        # Hub owns the PINE connections until explicit admission, then the
-        # worker is the sole reader/writer. No discovery while leased.
+        # Require observed process and transport generations before admission.
+        # This is additional to OwnedPine's kernel credential and socket checks.
         hub.tick()
-        sid = hub.start_session([p.endpoint for p in clients], driver)
+        names = tuple(p.endpoint for p in clients)
+        observed = {n.endpoint: n for n in hub.snapshot()}
+        nodes = tuple(observed.get(name) for name in names)
+        for node, p in zip(nodes, clients):
+            if (node is None or node.vm_state != 'running' or
+                    node.process is None or node.process.pid != p.process.pid or
+                    node.connection_epoch is None):
+                raise RuntimeError('managed admission requires running owned process and transport evidence')
+        driver.pair.check()
+        sid = hub.start_session(names, driver, expected_tokens=tuple(n.token for n in nodes))
         try:
             while any(n.session == sid for n in hub.snapshot()):
                 hub.tick(); time.sleep(.05)
-        finally: hub.close()
-        if hub.cleanup_failed: raise RuntimeError('hub lease cleanup failed')
+        finally:
+            if any(n.session == sid for n in hub.snapshot()):
+                if not hub.stop_session(sid):
+                    raise RuntimeError('hub lease cleanup failed')
+        events = hub.session_events(sid)
+        if any(e.kind == 'session_cleanup_failed' for e in events):
+            raise RuntimeError('hub lease cleanup failed')
+        faults = [e.detail for e in events if e.kind == 'session_faulted']
+        if faults:
+            raise RuntimeError('hub session fault: ' + '; '.join(faults))
+        if not any(e.kind == 'session_ended' for e in events):
+            raise RuntimeError('missing confirmed hub session completion')
     if driver.error is not None: raise RuntimeError('Cobra worker failed: ' + str(driver.error)) from driver.error
+    if driver.state != 'finished' or driver.exit_codes is None:
+        raise RuntimeError('Cobra session ended without completed relay and confirmed disposal')
 
 
 def main(argv=None):
@@ -282,7 +310,8 @@ def main(argv=None):
             hub=HubManager(tuple(by_address),client_factory=by_address.__getitem__,interval=.05)
             # Metadata may not be ready on socket creation; bounded read-only wait.
             deadline=time.monotonic()+args.startup_timeout
-            while not all(n.info is not None for n in hub.snapshot()):
+            while not all(n.vm_state == 'running' and n.process is not None
+                          and n.connection_epoch is not None for n in hub.snapshot()):
                 pair.check(); hub.tick()
                 if time.monotonic()>=deadline: raise RuntimeError('hub discovery timeout')
                 time.sleep(.05)

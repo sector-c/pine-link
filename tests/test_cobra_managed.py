@@ -83,14 +83,87 @@ class ManagedTests(unittest.TestCase):
             driver.poll(clients);self.assertTrue(entered.wait(1));driver.close(clients)
             self.assertEqual(driver.state,'stopped');self.assertFalse(any(p.armed for p in clients))
     def test_hub_lease_contract(self):
-        # Adapter contract fixture; exact hub integration is a separate test.
-        with tempfile.TemporaryDirectory() as d:
-            pair=OwnedPair([Proc(1),Proc(2)]); clients=[Mock(endpoint='a'),Mock(endpoint='b')]
-            driver=Mock(error=None); hub=Mock(cleanup_failed=False)
-            hub.start_session.return_value=9
-            hub.snapshot.side_effect=[[SimpleNamespace(session=9)], [SimpleNamespace(session=0)]]
-            drive(driver,clients,hub=hub)
-            hub.start_session.assert_called_once_with(['a','b'],driver);hub.close.assert_called_once()
+        from hub.manager import HubManager
+        from hub.node import ProcessIdentity
+
+        class Client:
+            def __init__(self, endpoint, process, pair=None):
+                self.endpoint, self.process, self.pair = endpoint, process, pair
+                self.armed = False
+                self.connected = False
+                self.pinned = None
+                self.probes = 0
+            def probe(self):
+                self.probes += 1
+                if self.process.poll() is not None or (self.pair and self.pair.stop.is_set()):
+                    return None
+                self.connected = True
+                return (('nm00021','00000000','1.00'), 0)
+            def connection_snapshot(self):
+                return (1, self.process.pid) if self.connected else None
+            def pin_connection(self, epoch):
+                assert self.connected and self.pinned is None
+                self.pinned = epoch
+            def unpin_connection(self, epoch):
+                assert self.pinned == epoch
+                self.pinned = None
+            def close(self):
+                self.connected = False
+
+        for mode in ('normal', 'worker-fault', 'generation-loss', 'cleanup-fault', 'unverified'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d:
+                pair = OwnedPair([Proc(28011), Proc(28012)])
+                clients = [Client(str(p.pid), p, pair) for p in pair.processes]
+                other = Client('28013', Proc(28013))
+                by_endpoint = {p.endpoint: p for p in clients + [other]}
+                def identity(pid):
+                    p = by_endpoint[str(pid)].process
+                    if p.poll() is not None or (mode == 'unverified' and pid == 28012):
+                        return None
+                    return ProcessIdentity(pid, 1, 'test-boot')
+                hub = HubManager(tuple(by_endpoint), client_factory=by_endpoint.__getitem__,
+                                 probe=Client.probe, identity_provider=identity)
+                try:
+                    s = Mock(clients=tuple(clients), map=SimpleNamespace(profile='ex'))
+                    def init(timeout, health, before_write):
+                        health(); before_write()
+                        return {'revision':'cobra.ex', 'cabinet_endpoints':['28011','28012']}
+                    s.initialize.side_effect = init
+                    def relay(*args, **kwargs):
+                        self.assertTrue(all(p.armed and p.pinned == 1 for p in clients))
+                        if mode == 'worker-fault':
+                            raise RuntimeError('lost receipt')
+                        if mode == 'generation-loss':
+                            clients[0].connected = False
+                            while True:
+                                pair.check(); time.sleep(.001)
+                    driver = ManagedDriver(pair, d, 1, 1, startup=lambda _:s, relay=relay)
+                    if mode == 'cleanup-fault':
+                        original = driver.close
+                        def failed_close(ps):
+                            original(ps)
+                            raise RuntimeError('cleanup not confirmed')
+                        driver.close = failed_close
+                    if mode == 'normal':
+                        drive(driver, clients, hub=hub)
+                        self.assertEqual(driver.state, 'finished')
+                    elif mode == 'unverified':
+                        with self.assertRaisesRegex(RuntimeError, 'process and transport evidence'):
+                            drive(driver, clients, hub=hub)
+                        self.assertIsNone(driver.worker)
+                        driver.close(clients)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'hub (session fault|lease cleanup failed)'):
+                            drive(driver, clients, hub=hub)
+                    self.assertFalse(hub.closed)
+                    self.assertEqual(hub.snapshot()[2].state, 'detected')
+                    self.assertTrue(all(p.poll() is not None for p in pair.processes))
+                    self.assertTrue(all(p.pinned is None for p in clients))
+                    self.assertEqual(hub.cleanup_failed, mode == 'cleanup-fault')
+                    self.assertEqual(any(n.quarantined for n in hub.snapshot()), mode == 'cleanup-fault')
+                finally:
+                    hub.close()
+                    pair.dispose()
 
     def test_client_close_failure_still_disposes_both(self):
         with tempfile.TemporaryDirectory() as d:

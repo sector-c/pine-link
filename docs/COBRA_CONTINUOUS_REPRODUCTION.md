@@ -41,3 +41,17 @@ The explicit `--cobra-continuous` entry point now accepts two local endpoints in
 The GT3 managed launcher on main separates discovery, explicitly authorized session ownership, game-specific relay and fail-closed disposal. Cobra should follow that boundary without copying GT3's native allocation, guest hooks, compiler dependencies or manual pause/resume installation. The current Cobra CLI attaches to externally started disposable VMs and does **not** own their processes or automatically restart them. The next managed implementation should launch two independent prepared profiles, bind the exact private endpoints to those owned processes, and stop both on a relay fault. No in-place reattachment or hot reset until tested. The shared persistent hub PH-01/02 provides discovery and exclusive leases but does not yet prove stable emulator process identity or automatic writable admission. Keep normal Cobra discovery read-only until an owned-process lifecycle is qualified.
 
 Source comparison: main's `research/gt3/managed_cli.py`, `research/gt3/disposable_supervisor.py`, `docs/gt3-experimental-testing.md`, and `docs/persistent-hub-ph02.md`. Fifteen focused startup tests and 178/178 full unittest tests passed on the recovered local feature snapshot. Exact updated session/test blobs `9216f0fe28ddaaacf96a853dd253f5efdf16fc66` and `6d3bedea158ebf04a73778ec96b06bdbd965b3a0` matched the repository. The launcher help was smoke-tested on that older snapshot; the exact full remote branch and latest main were not locally exercised. No new emulator trial or merge in this update.
+
+## Managed process and shared hub integration
+
+The research branch includes the explicit Linux-only process-owned launcher and the PH-03 hub lease foundation from main (not the unrelated GT3 adapter or PH-04 dynamic topology). For two independently prepared disposable cabinet roots containing `data/PCSX2x6/` and `games/` as described above:
+
+```sh
+python pine_link.py --cobra-managed --pcsx2 /path/to/pcsx2x6 \\
+  --profiles /path/to/cobra-root /path/to/lady-root \\
+  --evidence cobra-managed-test --seconds 180 --confirm-disposable --hub
+````
+
+The launcher checks independent cabinet paths, locks roots, starts both VMs with private runtime directories, validates Unix peer PID/UID and socket identity, waits for running PINE metadata with process/connection generations, and leases the exact owned clients. Native EX/JP identification and role assignment remain the original Cobra startup responsibility. A leased transport cannot reconnect. A worker fault, lost process/connection generation, or cancellation ends the pair; both processes must exit before successful lease release. Failed cleanup quarantines the endpoints. Normal completion requires a finished worker and confirmed disposal, not merely absence of a lease. The driver does not close a caller-owned hub; the one-shot CLI still closes the hub it creates. Discovery of unrelated endpoints is independent of the Cobra lease.
+
+This is explicit fixed-pair management, not automatic admission, a long-running external hub UI, automatic restart or live guest reset detection. No packet format, startup write plan, native game selection or relay timing change is intended. Linux stock emulator end-to-end and full-speed qualification remain pending; this integration adds synthetic real-HubManager regression cases but no live emulator result is claimed. The old attach-only command is unchanged.
