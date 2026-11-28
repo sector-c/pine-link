@@ -13,9 +13,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import socket
+import sys
 import struct
 import time
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from platforms import get_backend
 
 CAVE = 0x0049ED40

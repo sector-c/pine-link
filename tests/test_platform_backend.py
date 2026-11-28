@@ -1,10 +1,15 @@
 """Backend contract tests use no emulator, guest image or writable attachment."""
 import io
+import os
+from pathlib import Path
 import socket
+import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from platforms import Capability, UnsupportedCapability, get_backend
+from platforms import Capability, PlatformError, UnsupportedCapability, get_backend
+from hub.discovery import resolve_endpoint
 from pine_go import Pine
 
 
@@ -58,6 +63,42 @@ class PlatformContractTests(unittest.TestCase):
     def test_noninteractive_terminal(self):
         for platform in ('linux', 'win32', 'other'):
             self.assertFalse(get_backend(platform).reset_key(io.StringIO()))
+
+    def test_windows_discovery_rejects_unix_slots_before_filesystem_scan(self):
+        with patch('hub.discovery.get_backend', return_value=get_backend('win32')):
+            self.assertEqual(resolve_endpoint('28011').key, ('tcp', 28011))
+            for slot in ('unused.sock', 'unix-dir:unused'):
+                with self.assertRaises(UnsupportedCapability):
+                    resolve_endpoint(slot)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux host required')
+    def test_linux_owned_peer_and_lock(self):
+        backend = get_backend()
+        with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as server:
+            path = Path(directory) / 'pcsx2.sock'
+            server.bind(str(path))
+            server.listen(1)
+            key = backend.socket_identity(path)
+            self.assertIsNotNone(key)
+            with backend.connect_unix(path) as client:
+                conn, _ = server.accept()
+                with conn:
+                    self.assertEqual(backend.peer_pid(client), os.getpid())
+                    backend.verify_owned_peer(client, Mock(pid=os.getpid()), path, key)
+                    with self.assertRaises(PlatformError):
+                        backend.verify_owned_peer(client, Mock(pid=os.getpid() + 1), path, key)
+                    with self.assertRaises(PlatformError):
+                        backend.verify_owned_peer(client, Mock(pid=os.getpid()), path, (0, 0))
+            self.assertIsNotNone(backend.process_identity(os.getpid()))
+            self.assertIsNone(backend.process_identity(-1))
+            lock_path = Path(directory) / 'profile.lock'
+            lock = backend.lock_profile(lock_path)
+            try:
+                with self.assertRaises(OSError):
+                    backend.lock_profile(lock_path)
+            finally:
+                backend.close_profile_lock(lock)
+            backend.close_profile_lock(backend.lock_profile(lock_path))
 
     def test_socket_connection_failure_closes_handle(self):
         with patch('platforms.transport.socket.socket') as factory:

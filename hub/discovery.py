@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
-from platforms import get_backend
+from platforms import Capability, get_backend
 
 DIR_PREFIX = 'unix-dir:'
 
@@ -41,6 +41,7 @@ def _socket_target(path):
 def resolve_endpoint(slot):
     if slot.isdecimal():
         return Target(slot, ('tcp', int(slot)))
+    get_backend().require(Capability.UNIX_SOCKET)
     if not slot.startswith(DIR_PREFIX):
         return _socket_target(Path(slot))
     root = Path(slot[len(DIR_PREFIX):])

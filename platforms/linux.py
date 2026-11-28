@@ -31,7 +31,7 @@ class LinuxBackend(PlatformBackend):
         return st.st_dev, st.st_ino
 
     def peer_credentials(self, sock):
-        if sock.family != socket.AF_UNIX or not hasattr(socket, 'SO_PEERCRED'):
+        if not hasattr(socket, 'SO_PEERCRED') or sock.family != getattr(socket, 'AF_UNIX', None):
             return None
         try:
             return PeerCredentials(*struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)))

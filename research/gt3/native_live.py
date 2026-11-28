@@ -1,5 +1,5 @@
 """Explicit Linux-only GT3 PoC launcher for already modified local cores."""
-import argparse, json, socket, struct, sys, time
+import argparse, json, struct, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from research.gt3 import mailbox_host as m
