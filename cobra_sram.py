@@ -12,8 +12,7 @@ import struct
 SIZE = 0x8000
 RECORD_SIZE = 0x1360
 RECORDS = (0, RECORD_SIZE)
-ROLE_OFFSET = 0x12
-ROLE_MASK = 0x40
+ROLE_OFFSET = 0x1bc
 CHECKSUM_OFFSET = 0x1358
 MARKER_OFFSET = 0x1354
 MARKER = 0xAA55AA55
@@ -55,7 +54,10 @@ def inspect(image, table):
         stored = struct.unpack_from('<H', image, base + CHECKSUM_OFFSET)[0]
         if stored != checksum(image[base:base + CHECKSUM_OFFSET], table):
             raise ValueError('invalid SRAM record checksum')
-        roles.append(1 + bool(image[base + ROLE_OFFSET] & ROLE_MASK))
+        selector = struct.unpack_from('<I', image, base + ROLE_OFFSET)[0]
+        if selector not in (0, 1):
+            raise ValueError('unsupported native cabinet selector')
+        roles.append(selector + 1)
     if roles[0] != roles[1]:
         raise ValueError('SRAM cabinet records disagree; resolve natively first')
     return roles[0]
@@ -68,7 +70,7 @@ def prepare(image, table, pcb):
     result = bytearray(image)
     for base in RECORDS:
         pos = base + ROLE_OFFSET
-        result[pos] = (result[pos] & ~ROLE_MASK) | (ROLE_MASK if pcb == 2 else 0)
+        struct.pack_into('<I', result, pos, pcb - 1)
         struct.pack_into('<H', result, base + CHECKSUM_OFFSET,
                          checksum(result[base:base + CHECKSUM_OFFSET], table))
     result = bytes(result)
