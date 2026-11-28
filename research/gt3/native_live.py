@@ -59,6 +59,9 @@ def main():
     ap.add_argument('--seconds',type=float,default=180)
     ap.add_argument('--experimental-coalesce-keys',action='store_true')
     a=ap.parse_args()
+    from platforms import get_backend
+    if not get_backend().capabilities.unix_discovery:
+        ap.error('native research requires the Linux Unix-socket backend')
     paths=[str(Path(x).resolve()) for x in a.sockets]
     if not 2<=len(paths)<=6 or len(paths)!=len(set(paths)):ap.error('2..6 distinct local sockets required')
     if not 0<a.seconds<=3600:ap.error('seconds must be in (0,3600]')

@@ -13,6 +13,7 @@ class Capabilities:
     peer_identity: bool = False
     managed_launch: bool = False
     profile_locking: bool = False
+    private_file_permissions: bool = False
 
 class PlatformBackend(Protocol):
     capabilities: Capabilities

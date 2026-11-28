@@ -285,6 +285,9 @@ def main(argv=None):
     ap.add_argument('--allow-disposable-writes', action='store_true')
     ap.add_argument('--timeout', type=float, default=30)
     args = ap.parse_args(argv)
+    from platforms import get_backend
+    if not get_backend().capabilities.unix_discovery:
+        ap.error('native research requires the Linux Unix-socket backend')
     if not args.allow_disposable_writes:
         ap.error('explicit --allow-disposable-writes required; this changes live guest code')
     if not 1 <= args.timeout <= 60 or not args.socket.is_socket():

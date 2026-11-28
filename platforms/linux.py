@@ -25,7 +25,7 @@ def process_identity(pid):
 
 class LinuxBackend:
     capabilities = Capabilities(process_identity=True, unix_discovery=True, peer_identity=True,
-                                managed_launch=True, profile_locking=True)
+                                managed_launch=True, profile_locking=True, private_file_permissions=True)
     process_identity = staticmethod(process_identity)
     def reset_key(self):
         import select

@@ -154,6 +154,8 @@ def main(argv=None):
     clients = []
     from platforms import get_backend
     backend = get_backend()
+    if not backend.capabilities.private_file_permissions:
+        parser.error('continuous Cobra requires verified private file permissions')
     old_umask = backend.private_umask()
     try:
         args.evidence.mkdir(mode=0o700)

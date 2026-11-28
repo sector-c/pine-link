@@ -1,5 +1,4 @@
 import sys
-import os
 from .base import Capabilities, UnsupportedPlatformError
 from .transport import Target, connect_tcp
 
@@ -11,7 +10,13 @@ class WindowsBackend:
         if not sys.stdin.isatty():
             return False
         import msvcrt
-        return msvcrt.kbhit() and msvcrt.getwch().lower() == 'r'
+        if not msvcrt.kbhit():
+            return False
+        key = msvcrt.getwch()
+        if key in ('\x00', '\xe0'):
+            msvcrt.getwch()  # consume the scan code, not a reset command
+            return False
+        return key.lower() == 'r'
     def reset_hint(self):
         return ''
 
@@ -35,8 +40,4 @@ class WindowsBackend:
     socket_key = verify_peer = private_sockets = clear_sockets = runtime_slot = _unavailable
     launch = lock_profile = unlock_profile = _unavailable
 
-    def private_umask(self):
-        return os.umask(0o077)  # Does not establish Windows ACL isolation.
-
-    def restore_umask(self, previous):
-        os.umask(previous)
+    private_umask = restore_umask = _unavailable
