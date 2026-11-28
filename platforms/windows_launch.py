@@ -9,6 +9,8 @@ from pathlib import Path
 import stat
 import os
 import re
+from .windows_paths import scan_tree
+from .windows_profiles import validate_ini
 
 
 @dataclass(frozen=True)
@@ -81,17 +83,12 @@ def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
         port = cfg.getint('EmuCore', 'PINESlot', fallback=0)
         if not 1 <= port <= 65535 or (not automatic_ports and any(p.port == port for p in plans)):
             raise ValueError('explicit distinct TCP PINE ports required')
-        if cfg.has_section('Folders'):
-            for folder in cfg['Folders'].values():
-                if not folder or Path(folder).is_absolute() or '..' in Path(folder).parts:
-                    raise ValueError('profile folder must be local to its data path')
-                target = root/folder
-                if target.exists():
-                    target = _local_path(target, directory=True)
-                else:
-                    target = target.resolve()
-                if root not in target.parents:
-                    raise ValueError('profile folder escapes data path')
+        # The lock itself is checked by the native exclusive handle primitive.
+        # Once held, Windows may refuse metadata access to that one file.
+        for rel, directory, _ in scan_tree(root, ignore_root_lock=True):
+            if (not directory and rel.suffix.casefold() == '.ini' and
+                    rel.parts[0].casefold() in {'inis', 'gamesettings'}):
+                validate_ini(root, root/rel)
         argv = (str(exe), '-batch', '-datapath', str(root), '-nofullscreen', '--', str(game))
         plans.append(LaunchPlan(argv, root, port))
     return tuple(plans)
