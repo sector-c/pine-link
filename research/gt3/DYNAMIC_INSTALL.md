@@ -35,7 +35,7 @@ Offline verification in this session (clang/LLD 17):
 - Assembly was locally transcribed with comments removed; the legacy byte hash verifies equivalent instructions. No ELF was run in an emulator.
 - `python -m unittest -v tests.test_gt3_mailbox_host tests.test_gt3_guest_build`: 15 passed. Local Python source and test blobs matched the committed GitHub blob SHA values.
 
-The original ISO archives and Linux dependency bundle were present in the workspace, but no runnable PCSX2 binary, BIOS or prior dynamic proof assembly/script archive was available. Container network access could not clone GitHub. No new live memory writes, instruction replacement, worker start/stop, or gameplay were attempted.
+The earlier checkpoint overlooked the nested TC3 source archive, which in fact contains a runnable PCSX2 Linux AppImage and a BIOS. See the corrected source inventory and live stock observations below. The prior dynamic proof assembly/script was not recovered. No live memory writes, instruction replacement, worker start/stop, or gameplay were attempted in that checkpoint.
 
 Remaining decisive gate: verify a reversible RPC routing boundary in an unmodified live guest. The offline builder does not solve this. Retain the actual prior bootstrap proof before further live experiments. The existing worker never exits, so no dynamic allocation containing it may be freed until a separate, tested shutdown protocol exists.
 
@@ -81,13 +81,12 @@ guest-worker cleanup.
 - Local toolchain: Python 3.13.5, clang 17.0.0 and LLD 17.0.0 on Linux x86-64.
 - User-supplied GT3 USA v1.10 7z volume parts 001..007 were present. A
   libarchive header read identified a single ISO entry of **3,878,649,856**
-  bytes. **Full archive extraction, ISO digest and boot verification were not
-  completed**; the incomplete temporary extraction was removed. This is
-  archive identification, not a verified playable image.
+  bytes. That original extraction attempt was incomplete, but the later
+  source-recovery session completed extraction, hashing and live boot; see below.
 - `PCSX2LinuxDepend.zip` contains Linux dependency packages, not a
-  verified executable PCSX2 build. No runnable PCSX2 or BIOS was available
-  in the active workspace, so no VM profile, PINE socket or live game session
-  was created.
+  verified executable PCSX2 build. However, a separate nested source archive
+  contained the runnable PCSX2 AppImage and a BIOS, which were recovered and
+  used in the follow-up verification below.
 - The prior dynamic allocator's exact bootstrap assembly, proof script and
   full raw logs were not recovered from the tracked GT3 research branch.
   The previous observations in this file remain historical reported evidence.
@@ -100,3 +99,48 @@ guest-worker cleanup.
 These are explicit environmental blockers, not completed dynamic installation
 qualification. Do not advance to a live write or worker start on the strength
 of an archive listing or host-side test pass.
+
+
+## Corrected local source inventory and stock live verification (2026-11-27)
+
+The previous no-PCXS2/no-BIOS finding was **incorrect**: inspection of
+`TC3-Decomp.7z.001` through `.005` (combined, nested 7-Zip archive)
+revealed `pcsx2-v2.9.129-linux-appimage-x64-Qt.AppImage`,
+`pcsx2-2.9.129.zip`, `scph39001.bin`, and a Linux 7-Zip binary package.
+`PCSX2LinuxDepend.zip` is a dependency package collection, not the source
+of the emulator binary. The nested archive also includes TC3 tools and
+sources, but it did not supply the GT3 dynamic allocator's original exact
+bootstrap experiment script and raw trace.
+
+Private source verification (no proprietary material committed):
+
+- Fully extracted original ISO size: 3,878,649,856 bytes.
+- Original ISO SHA-256:
+  `0946bb943a766d0afe057fbff5aa96132b16a797f3e3edc985a3b6d2f3afee0e`.
+- `SYSTEM.CNF`: boot executable `PBPX_955.03`, version `1.10`,
+  NTSC mode. `CORE.GT3` SHA-256:
+  `fdcea2aa43231873592adee0fb96499f2e40979e0269191af1eafcf95da12b0b`,
+  matching the original hash in `native-patch-plan.json`.
+- PCSX2 executable reports 2.9.129. A recovered BIOS was recognized as
+  USA v01.60 (2002-07-02). BIOS and image remain private.
+- Two separate `-datapath` profile directories initialized successfully
+  under a Linux virtual X display. Both stock ISO sessions booted and exposed
+  independent Unix-domain PINE sockets: `pcsx2.sock` (slot 28011) and
+  `pcsx2.sock.28012` (slot 28012) under a private `XDG_RUNTIME_DIR`.
+- Both PINE instances returned running identity
+  (`PBPX-95503`, `8aa991b0`, `1.10`) and all **14/14** original
+  EE instruction anchors matched in read-only memory checks.
+- The first console used the emulator's default compatibility-patch setting;
+  the second explicitly disabled `EnablePatches`. The log still listed
+  internal game patch definitions, but with compatibility patches disabled
+  the emulator reported they were not enabled. The **ISO was unchanged**.
+  Future strict original-code trials should disable compatibility patches
+  consistently on both consoles.
+- At sample time the native `session_state`, `sequence`, `node_count`
+  and `node_mask` watched words were zero. These **do not** classify a
+  menu state, a connected session or an active race.
+
+This newly establishes two working **stock-PCXS2 boots and read-only PINE
+connections**, not an installed adapter, native allocation, RPC interception,
+race or lifecycle qualification. No GT3 guest writes were attempted.
+Keep all BIOS, ISO and original executable bytes out of Git.
