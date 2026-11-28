@@ -129,9 +129,9 @@ class GeneratedProfiles:
     Call discard only after all associated jobs and locks are confirmed closed.
     Default caller policy is to retain generated data for recovery/inspection.
     """
-    def __init__(self, parent, *, create=create_private_directory):
+    def __init__(self, parent, *, create=create_private_directory, name=None):
         self.parent = local_directory(parent)
-        self.root = create(self.parent, 'pinelink-'+uuid.uuid4().hex)
+        self.root = create(self.parent, 'pinelink-'+uuid.uuid4().hex if name is None else name)
         self._identity = identity(self.root.stat())
         self._create = create
         self.pairs = ()
