@@ -11,6 +11,7 @@ from arcade_profiles import PROFILES as ARCADE_PROFILES, is_arcade
 from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
 from engines.system2x6_observe import ArcadeObserver, ENGINE as ARCADE_ENGINE, cli as arcade_cli
+from engines.cobra_startup import CobraStartupMonitor
 
 from pine_config import parse_args, describe, DEFAULT_PROTOCOLS
 from pine_lan import require_transport
@@ -29,6 +30,7 @@ def select_protocol(a,b,registry):
 
 def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS):
     last = None; last_registry = None; waiting = False
+    cobra_monitor = None; cobra_monitor_key = None; cobra_monitor_state = None
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
         registry = scan(protocol_dir)
@@ -58,10 +60,25 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                     if not waiting:
                         print('ARCADE OBSERVATION ACTIVE:',tuple(row['revision'] for row in rows),flush=True)
                         waiting=True
+                    # The native startup path only reads original EX/JP state.
+                    # It must not activate the paused research relay on live VMs.
+                    monitor_key = (arcade.profile, arcade.order, ia, ib)
+                    if monitor_key != cobra_monitor_key:
+                        cobra_monitor = CobraStartupMonitor(arcade.profile)
+                        cobra_monitor_key = monitor_key
+                        cobra_monitor_state = None
+                    ordered = tuple((a,b)[i] for i in arcade.order)
+                    readiness = cobra_monitor.poll(ordered)
+                    if readiness.state != cobra_monitor_state:
+                        print('COBRA STARTUP:',readiness.revision,readiness.state,
+                              readiness.detail,flush=True)
+                        cobra_monitor_state = readiness.state
                 except (OSError,EOFError,RuntimeError,ValueError,struct.error) as exc:
                     print('ARCADE OBSERVATION STOPPED:',exc,flush=True);last=None;waiting=False
+                    cobra_monitor = None; cobra_monitor_key = None; cobra_monitor_state = None
             shutdown.wait(interval)
             continue
+        cobra_monitor = None; cobra_monitor_key = None; cobra_monitor_state = None
         profile,status=select_protocol(ia,ib,registry)
         key=(ia,ib,profile,status)
         if key!=last:
