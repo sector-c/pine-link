@@ -9,7 +9,7 @@ This is an explicit experimental local relay, not a production protocol. Use sto
 3. From the research branch repository root, run:
 
 ```bash
-python -m research.cobra_continuous_session --pcb1 28011 --pcb2 28012 --seconds 180 --evidence cobra-test --confirm-disposable
+python pine_link.py --cobra-continuous 28011 28012 --seconds 180 --evidence cobra-test --confirm-disposable
 ```
 
 The session automatically identifies EX or JP on both cabinets from the loaded original executable fingerprints, not the shared serial, SRAM language, or filenames. Mixed revisions are rejected before initialization. Unknown or not-yet-loaded code waits for bounded startup readiness without writes. The optional --revision ex or --revision jp asserts the expected revision; it cannot override detection. Replace endpoint arguments with the actual local ports or Unix sockets. Evidence directory must not already exist. Optional --check-only performs cold-readiness inspection without writes. It is not a concurrent diagnostic. Normal command completion is a bounded run, not proof of co-op or full-speed playability.
@@ -33,3 +33,11 @@ Private Cobra-Reproducibility-Evidence-v001.zip (3713399 bytes, SHA256 5e5af7e7f
 ## Automatic revision detection update
 
 The continuous-session launcher defaults to automatic EX/JP detection, using the existing eight-anchor read-only `arcade_profiles.identify` for each endpoint before startup writes. It requires matching revisions, rejects revision changes during startup, preserves the original scheduler/role/buffer checks, prints the detected title and records the profile ID in initialization.json. The trace auditor still takes an explicit revision. Twelve startup tests (four new) and 175/175 tests on the recovered local feature snapshot passed; updated source and test blob hashes were matched to the repository. This change has not been rerun against live emulator pairs or latest main. Standard writable discovery is still disabled.
+
+## GT3-inspired launcher and lifecycle boundary
+
+The explicit `--cobra-continuous` entry point now accepts two local endpoints in either order, automatically fingerprints both revisions and reads their native PCB selectors to determine Cobra/Lady routing. It waits for complementary cabinet IDs, rejects changes to an already recognized role ordering before initialization, and records the selected endpoints in `initialization.json`. The old module invocation and `--pcb1`/`--pcb2` syntax remain available. The original game still owns assignment of cabinet IDs through its service configuration; this feature orders endpoints, not writes new cabinet IDs.
+
+The GT3 managed launcher on main separates discovery, explicitly authorized session ownership, game-specific relay and fail-closed disposal. Cobra should follow that boundary without copying GT3's native allocation, guest hooks, compiler dependencies or manual pause/resume installation. The current Cobra CLI attaches to externally started disposable VMs and does **not** own their processes or automatically restart them. The next managed implementation should launch two independent prepared profiles, bind the exact private endpoints to those owned processes, and stop both on a relay fault. No in-place reattachment or hot reset until tested. The shared persistent hub PH-01/02 provides discovery and exclusive leases but does not yet prove stable emulator process identity or automatic writable admission. Keep normal Cobra discovery read-only until an owned-process lifecycle is qualified.
+
+Source comparison: main's `research/gt3/managed_cli.py`, `research/gt3/disposable_supervisor.py`, `docs/gt3-experimental-testing.md`, and `docs/persistent-hub-ph02.md`. Fifteen focused startup tests and 178/178 full unittest tests passed on the recovered local feature snapshot. Exact updated session/test blobs `9216f0fe28ddaaacf96a853dd253f5efdf16fc66` and `6d3bedea158ebf04a73778ec96b06bdbd965b3a0` matched the repository. The launcher help was smoke-tested on that older snapshot; the exact full remote branch and latest main were not locally exercised. No new emulator trial or merge in this update.
