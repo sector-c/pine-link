@@ -413,3 +413,16 @@ class CohortWindowsBackend:
 
     def __getattr__(self, name):
         return getattr(self._base, name)
+
+
+class CobraQualificationBackend(CohortWindowsBackend):
+    """Narrow, opt-in development backend; never selected by get_backend()."""
+    observation_only = False
+    cobra_qualification_only = True
+
+    def __init__(self, cohort, *, confirmed=False):
+        if confirmed is not True or cohort.state != 'running':
+            raise ValueError('explicit running Cobra qualification cohort required')
+        if len(cohort.plans) != 2 or any(plan.data_root is None for plan in cohort.plans):
+            raise ValueError('two stock Cobra cabinet launch plans required')
+        super().__init__(cohort, strict_discovery=True)
