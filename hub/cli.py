@@ -4,7 +4,7 @@ import configparser
 import math
 from pathlib import Path
 import signal
-import os
+from platforms import Capability, get_backend
 import sys
 import threading
 import time
@@ -16,13 +16,7 @@ from .manager import HubManager
 
 def reset_key():
     """Nonblocking reset command on an interactive console; no input thread."""
-    if not sys.stdin.isatty():
-        return False
-    if os.name == 'nt':
-        import msvcrt
-        return msvcrt.kbhit() and msvcrt.getwch().lower() == 'r'
-    import select
-    return bool(select.select([sys.stdin], [], [], 0)[0]) and sys.stdin.readline().strip().lower() in ('r', 'reset')
+    return get_backend().reset_key(sys.stdin)
 
 
 def main(argv=None):
@@ -61,8 +55,9 @@ def main(argv=None):
         print('PiNE.LINK persistent hub (PH-04B; discovery only)', flush=True)
         for node in hub.snapshot():
             print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
-        if sys.stdin.isatty():
-            print('Reset protocol: press R' + ('' if os.name == 'nt' else ' then Enter'), flush=True)
+        backend = get_backend()
+        if sys.stdin.isatty() and backend.supports(Capability.TERMINAL_RESET):
+            print(backend.reset_prompt(), flush=True)
         def report(events):
             for event in events:
                 print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)

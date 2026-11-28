@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from research.gt3 import mailbox_host as m
 from pine_go import parse_info
+from platforms import get_backend
 
 GT3_IDENTITY=('pbpx-95503','8aa991b0','1.10')
 
@@ -18,9 +19,7 @@ LAYOUT=m.MailboxLayout(0x4d0000)
 # Use the built original-code ELF as the authority for the adapter bytes.
 class Pine:
     def __init__(self,path):
-        self.s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.s.settimeout(3)
-        try:self.s.connect(path)
-        except BaseException:self.s.close();raise
+        self.s=get_backend().connect_unix(path,timeout=3)
     def call(self,c):
         self.s.sendall(struct.pack('<I',len(c)+4)+c)
         def rx(n):

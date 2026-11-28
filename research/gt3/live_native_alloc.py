@@ -16,6 +16,7 @@ from pathlib import Path
 import socket
 import struct
 import time
+from platforms import get_backend
 
 CAVE = 0x0049ED40
 CAVE_LENGTH = 0x400
@@ -75,13 +76,7 @@ def load_elf(path):
 class Pine:
     """One-shot Unix PINE connection: no reconnect/retry after a failure."""
     def __init__(self, path):
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(3)
-        try:
-            self.sock.connect(str(path))
-        except BaseException:
-            self.sock.close()
-            raise
+        self.sock = get_backend().connect_unix(path, timeout=3)
         self.closed = False
 
     def call(self, cmd):

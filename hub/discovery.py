@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
-import stat
+from platforms import get_backend
 
 DIR_PREFIX = 'unix-dir:'
 
@@ -32,13 +32,10 @@ def normalize_endpoint(value):
 
 
 def _socket_target(path):
-    try:
-        st = path.lstat()
-    except FileNotFoundError:
-        return None
-    if not stat.S_ISSOCK(st.st_mode):
-        return None  # ignore regular files and symlinks
-    return Target(str(path), ('unix', st.st_dev, st.st_ino))
+    key = get_backend().socket_identity(path)
+    if key is None:
+        return None  # ignore missing sockets, regular files and symlinks
+    return Target(str(path), ('unix', *key))
 
 
 def resolve_endpoint(slot):

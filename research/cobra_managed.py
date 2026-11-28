@@ -9,9 +9,7 @@ import json
 import os
 from pathlib import Path
 import signal
-import socket
-import stat
-import struct
+from platforms import Capability, get_backend
 import subprocess
 import sys
 import threading
@@ -61,10 +59,10 @@ class OwnedPair:
 
 
 def socket_key(path):
-    st = Path(path).lstat()
-    if not stat.S_ISSOCK(st.st_mode):
+    key = get_backend().socket_identity(path)
+    if key is None:
         raise RuntimeError('expected private Unix socket, not symlink/file')
-    return st.st_dev, st.st_ino
+    return key
 
 
 class OwnedPine(Pine):
@@ -82,9 +80,7 @@ class OwnedPine(Pine):
             raise RuntimeError('private PINE socket replaced')
         s = super()._connect()
         try:
-            pid, uid, gid = struct.unpack('3i', s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-            if pid != self.process.pid or uid != os.getuid() or socket_key(self.endpoint) != self.key:
-                raise RuntimeError('PINE peer is not the owned emulator process')
+            self._backend.verify_owned_peer(s, self.process, self.endpoint, self.key)
         except BaseException:
             self._close_locked()
             raise
@@ -212,7 +208,7 @@ def wait_sockets(runtimes, pair, timeout=60):
         pair.check()
         found=[]
         for runtime in runtimes:
-            paths=[p for p in runtime.glob('pcsx2.sock*') if not p.is_symlink() and p.is_socket()]
+            paths=get_backend().private_socket_paths(runtime)
             if len(paths)>1: raise RuntimeError('ambiguous private PINE sockets')
             found.append(paths[0] if paths else None)
         if all(found): return found
@@ -280,10 +276,12 @@ def main(argv=None):
     parser.add_argument('--hub', action='store_true', help='use explicit persistent hub lease (requires hub module)')
     parser.add_argument('--confirm-disposable', action='store_true', required=True)
     args=parser.parse_args(argv)
-    if not sys.platform.startswith('linux'): parser.error('managed Cobra currently Linux only')
+    backend = get_backend()
+    if not backend.supports(Capability.MANAGED_LAUNCH, Capability.PEER_CREDENTIALS,
+                            Capability.PRIVATE_RUNTIME, Capability.PROFILE_LOCK):
+        parser.error(f'managed Cobra unavailable on {backend.name}: required host capabilities missing')
     if not 1<=args.seconds<=1800 or not 1<=args.startup_timeout<=300: parser.error('invalid bounded duration')
     try:
-        import fcntl
         exe=args.pcsx2.resolve(strict=True)
         if not exe.is_file() or not os.access(exe,os.X_OK): raise ValueError('executable required')
         cabinets=[cabinet(p) for p in args.profiles]; roots=[c[0] for c in cabinets]
@@ -294,20 +292,19 @@ def main(argv=None):
             from hub.manager import HubManager
     except (OSError, ValueError, configparser.Error, ImportError) as exc: parser.error(str(exc))
     processes=[]; clients=[]; locks=[]; logs=[]; pair=None; driver=None; hub=None
-    previous={}; old_umask=os.umask(0o077)
+    previous={}; old_umask=backend.private_umask()
     def interrupt(*_): raise KeyboardInterrupt
     try:
         evidence.mkdir(mode=0o700)
         for root in roots:
-            lock=os.open(root/'.cobra-managed.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
-            locks.append(lock); fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            locks.append(backend.lock_profile(root/'.cobra-managed.lock'))
         for sig in (signal.SIGINT,signal.SIGTERM): previous[sig]=signal.signal(sig,interrupt)
         runtimes=[]
         for i,(root,data,cfg) in enumerate(cabinets):
             runtime=evidence/f'run{i+1}'; runtime.mkdir(mode=0o700); runtimes.append(runtime)
-            env=dict(os.environ, XDG_RUNTIME_DIR=str(runtime), TMPDIR=str(runtime), XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(root/'config'), XDG_CACHE_HOME=str(root/'cache'))
+            env=backend.private_environment(runtime,data=data,root=root)
             log=(evidence/f'pcb{i+1}.log').open('w'); logs.append(log)
-            processes.append(subprocess.Popen([str(exe),'-datapath',str(data),'-earlyconsolelog','-nofullscreen','-batch','--',str(cfg)],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True))
+            processes.append(backend.launch([str(exe),'-datapath',str(data),'-earlyconsolelog','-nofullscreen','-batch','--',str(cfg)],env=env,stdout=log,stderr=subprocess.STDOUT))
             time.sleep(.35)
         pair=OwnedPair(processes)
         sockets=wait_sockets(runtimes,pair)
@@ -341,9 +338,9 @@ def main(argv=None):
         finally:
             for p in clients: p.close()
             for log in logs: log.close()
-            for lock in locks: os.close(lock)
+            for lock in locks: backend.close_profile_lock(lock)
             for sig,handler in previous.items(): signal.signal(sig,handler)
-            os.umask(old_umask)
+            backend.restore_umask(old_umask)
 
 
 if __name__=='__main__': raise SystemExit(main())
