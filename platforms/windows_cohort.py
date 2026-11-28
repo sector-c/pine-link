@@ -173,8 +173,8 @@ class QualificationCohort:
                     # transports retain their existing single-argument contract.
                     connection = (self._connect(str(port), timeout=min(2, remaining))
                                   if self._connect is connect_tcp else self._connect(str(port)))
-                    with connection:
-                        observed, classification = self.classify_peer(connection)
+                    with connection as active_connection:
+                        observed, classification = self.classify_peer(active_connection)
                         if observed is not None and classification != 'owned':
                             raise RuntimeError('TCP endpoint belongs to a different process')
                         if (classification == 'owned' and observed == identity and

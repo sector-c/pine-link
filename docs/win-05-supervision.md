@@ -25,7 +25,10 @@ Windows and live emulator qualification. No GitHub Actions workflow is added.
 
 Test: python -m unittest tests.test_win05_supervision tests.test_windows_job
 tests.test_windows_cohort tests.test_windows_launch (one command on one line).
-Native tests and current-main regression have not yet been run for this branch.
+Linux regression on the uploaded WIN-05 branch snapshot, including the readiness
+context-manager and test-clock corrections: 680 collected, 669 passed, 11 native
+Windows tests skipped. Focused suite: 38 collected, 34 passed, 4 skipped.
+Native Windows and live emulator qualification remain pending.
 
 The existing `tools/win02_qualify.py` command accepts an explicit emulator installation
 folder and `--exercise-restart` with `--launch --confirm-disposable-profiles`. The exercise

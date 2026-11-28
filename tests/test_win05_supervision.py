@@ -57,7 +57,7 @@ class SupervisionTests(unittest.TestCase):
             check_profile=Mock(), lock=Mock(side_effect=self.locks),
             launch=self.launch, connect=self.connect, observe=self.observe,
             instance_env={self.plans[0].profile: {'TEMP': '独立'}},
-            clock=Mock(return_value=0), sleep=Mock())
+            clock=time.monotonic, sleep=lambda _: None)
         self.cohort.start()
 
     def tearDown(self):
