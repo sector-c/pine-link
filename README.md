@@ -18,6 +18,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Name | ID |
 | :--- | :--- |
 | Time Crisis 3 | **SLUS-20645** |
+| Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 
 ## Quick start
 
