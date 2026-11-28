@@ -12,7 +12,8 @@ class ArenaTests(unittest.TestCase):
         self.assertLessEqual(a.stack + 0x4000, a.base + a.size)
 
     def test_invalid_arena(self):
-        for base, size in ((0x01d205c0, 4096), (0x01801001, 32768),
+        for base, size in ((0x01d205c0, 4096), (0x00200000, 32768),
+                           (0x004B2C00, 32768), (0x01801001, 32768),
                            (0x01ffc000, 32768), (0x01801000, 32769)):
             with self.subTest(base=base, size=size), self.assertRaises(ValueError):
                 Arena(base, size)
