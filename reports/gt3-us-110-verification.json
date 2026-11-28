@@ -1,0 +1,137 @@
+{
+  "identity": "PBPX-95503 / 1.10",
+  "bootstrap_word_xor": "8AA991B0",
+  "core": {
+    "flags": "0x101",
+    "signature_verified": true,
+    "inflated_bytes": 2437879,
+    "entry": "0x100008",
+    "load_address": "0x100000",
+    "image_size": 2437603
+  },
+  "sha256": {
+    "SYSTEM.CNF": "ab4bbcf9e27b896aeb83c2689fbf71286b6015f203021ca99af20db56a5a8fef",
+    "PBPX_955.03": "00a9bec4b54ff2557c3f362de935d4416456f6a979bcd15db94ca500720c7d3b",
+    "CORE.GT3": "fdcea2aa43231873592adee0fb96499f2e40979e0269191af1eafcf95da12b0b",
+    "PDI1394.IRX": "72036438c02856ee2d3a6d01fbc4149b9be2fc3a52abb435717792193c421f3f",
+    "ILINK.IRX": "d4e054ecfc8c5ea0b6647f2674455ec0592b65456a3b70d25baef4db084d5cd4",
+    "LIBPDI.IRX": "6797023b2dc5d59562254d764e1f1b86391518ff9c8f5c999110a06262b3ad6c",
+    "IOPRP224.IMG": "85e0f0209ba5ff3822b33e8669b0796f9bad22f0ed3a588347f51820c8b69582"
+  },
+  "ee_anchors": {
+    "0x00100008": {
+      "actual": "0x3C020035",
+      "expected": "0x3C020035",
+      "match": true
+    },
+    "0x00100048": {
+      "actual": "0x248479F0",
+      "expected": "0x248479F0",
+      "match": true
+    },
+    "0x0022D050": {
+      "actual": "0x2484F140",
+      "expected": "0x2484F140",
+      "match": true
+    },
+    "0x0022D054": {
+      "actual": "0x24A5ED40",
+      "expected": "0x24A5ED40",
+      "match": true
+    },
+    "0x0022D058": {
+      "actual": "0x2406007C",
+      "expected": "0x2406007C",
+      "match": true
+    },
+    "0x0022D05C": {
+      "actual": "0x0C09BA4E",
+      "expected": "0x0C09BA4E",
+      "match": true
+    },
+    "0x0022D144": {
+      "actual": "0x24449910",
+      "expected": "0x24449910",
+      "match": true
+    },
+    "0x0022D148": {
+      "actual": "0x2463ED40",
+      "expected": "0x2463ED40",
+      "match": true
+    },
+    "0x0022D158": {
+      "actual": "0x246503E0",
+      "expected": "0x246503E0",
+      "match": true
+    },
+    "0x0022D200": {
+      "actual": "0x24439CF0",
+      "expected": "0x24439CF0",
+      "match": true
+    },
+    "0x0026E5D0": {
+      "actual": "0x2453B140",
+      "expected": "0x2453B140",
+      "match": true
+    },
+    "0x0026E648": {
+      "actual": "0x0C09BC18",
+      "expected": "0x0C09BC18",
+      "match": true
+    },
+    "0x0026E9FC": {
+      "actual": "0x240A03E0",
+      "expected": "0x240A03E0",
+      "match": true
+    },
+    "0x0026EA00": {
+      "actual": "0x0C0A22DA",
+      "expected": "0x0C0A22DA",
+      "match": true
+    }
+  },
+  "iop_text_relative_anchors": {
+    "0x000002D4": {
+      "actual": "0x3C054D49",
+      "expected": "0x3C054D49",
+      "match": true
+    },
+    "0x000002D8": {
+      "actual": "0x34A54650",
+      "expected": "0x34A54650",
+      "match": true
+    },
+    "0x00000344": {
+      "actual": "0x3C055349",
+      "expected": "0x3C055349",
+      "match": true
+    },
+    "0x00000348": {
+      "actual": "0x34A54650",
+      "expected": "0x34A54650",
+      "match": true
+    },
+    "0x000003B0": {
+      "actual": "0x240603E0",
+      "expected": "0x240603E0",
+      "match": true
+    },
+    "0x00000480": {
+      "actual": "0x2406007C",
+      "expected": "0x2406007C",
+      "match": true
+    },
+    "0x000008F0": {
+      "actual": "0x3C054557",
+      "expected": "0x3C054557",
+      "match": true
+    },
+    "0x000008F4": {
+      "actual": "0x34A54650",
+      "expected": "0x34A54650",
+      "match": true
+    }
+  },
+  "all_anchors_match": true,
+  "scope": "Static only; no emulator interaction; not a runtime protocol."
+}

@@ -71,6 +71,12 @@ The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relo
 
 The original US Time Crisis II revision (SLUS-20219 / D5D560FF / 1.00) uses the same record framing, ring capacity and node-binding mechanism as TC3 but at distinct EE addresses. `tc2.u.protocol` uses the unchanged relay engine. A 35-second stock PCSX2 Linux two-console test reached readiness 3 on both, entered LINK with left/right roles and published 3389 groups; restoration was verified. Sustained combat, transitions and Windows validation remain pending. See [TCII research evidence](reports/tc2-us-ilink.md).
 
+## Gran Turismo 3: A-Spec (research only)
+
+Static research targets the North American Racing Pack revision PBPX-95503 / 8AA991B0 / 1.10. The planned profile filename is `gt3.u.110.protocol`, with proposed engine `ee-rpc-relay-v1`. Neither is implemented or registered. GT3 is not currently playable through PiNE.LINK.
+
+The original core and IOP module contain distinct control-message, topology/callback and sequence-controlled frame-exchange interfaces (PFIM, PFWE and PFIS). This is not the Time Crisis receive-ring contract. Static binary verification passed 22 instruction anchors; the next milestone is to establish a safe RPC interception and completion mechanism through stock PCSX2/PiNE_GO. Existing virtual-node allocation may be reusable, but GT3 also needs per-console node-index mapping and consistent GUID ordering. See [GT3 static research and implementation gates](reports/gt3-us-110-static.md) and [verification results](reports/gt3-us-110-verification.json). No GT3 runtime tests or memory writes have been performed.
+
 ## Safety and limitations
 
 - Only install trusted profiles whose memory locations and patches you have verified against the exact original executable. Structural validation is not proof that a profile is correct or benign.
