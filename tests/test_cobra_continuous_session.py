@@ -1,0 +1,83 @@
+import unittest
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from arcade_profiles import EX, JP
+from research.cobra_continuous_session import Startup
+
+
+class Clock:
+    def __init__(self): self.now = 0
+    def __call__(self): return self.now
+    def sleep(self, n): self.now += n
+
+
+class Client:
+    def __init__(self, endpoint, role):
+        self.endpoint, self.role = endpoint, role
+        self.writes = []
+        self.reply = b''
+        self.flags = 1
+        self.mirror = 0
+        self.fail = False
+    def call(self, plan):
+        self.writes.append(plan)
+        if self.fail: raise EOFError('lost reply')
+        self.flags, self.mirror = 0x61 + 8*self.role, self.role
+        return self.reply
+    def read(self, address):
+        return self.flags if address == 0x80001000 else self.mirror
+
+
+class StartupTests(unittest.TestCase):
+    def session(self, profile=JP):
+        clients = [Client('28011', 0), Client('28012', 1)]
+        s = Startup(clients, profile)
+        m = Mock(flags=0x1000, mirror=0x2000, profile=profile)
+        m.guard.side_effect = lambda p, i: ('nm00021', 'test', '1') if p.role == i else (_ for _ in ()).throw(RuntimeError('wrong role'))
+        m.state.side_effect = lambda p: dict(counter=300+p.role, length=55, flags=p.flags)
+        m.cold_plan.side_effect = lambda r, i, mirror: bytes([i])
+        s.map = m
+        return s, clients
+    def test_initializes_both_revisions_once(self):
+        for profile in (EX, JP):
+            s, c = self.session(profile)
+            r = s.initialize()
+            self.assertEqual([x['flags'] for x in r['after']], [0x61, 0x69])
+            self.assertEqual([x.writes for x in c], [[b'\0'], [b'\1']])
+            with self.assertRaisesRegex(RuntimeError, 'already attempted'): s.initialize()
+    def test_read_only(self):
+        s, c = self.session(); r = s.initialize(check_only=True)
+        self.assertTrue(r['check_only']); self.assertNotIn('after', r)
+        self.assertFalse(s.attempted); self.assertFalse(any(x.writes for x in c))
+    def test_reject_duplicate_endpoint_alias(self):
+        with self.assertRaises(ValueError): Startup([Client('028011',0),Client('28011',1)],JP)
+    def test_skew_and_unready_timeout_without_write(self):
+        for row in (dict(counter=100,length=55),dict(counter=300,length=13),dict(counter=600,length=55)):
+            s,c=self.session();t=Clock()
+            s.map.state.side_effect=lambda p: row if p.role==1 else dict(counter=300,length=55)
+            with self.assertRaisesRegex(RuntimeError,'no initialization attempted'):s.initialize(1,clock=t,sleep=t.sleep)
+            self.assertFalse(any(x.writes for x in c))
+    def test_wrong_identity_and_role(self):
+        for wrong in ('identity','role'):
+            s,c=self.session();t=Clock()
+            if wrong=='identity':s.map.guard.side_effect=lambda p,i: (str(i),)
+            else:c[1].role=0
+            with self.assertRaises(RuntimeError):s.initialize(1,clock=t,sleep=t.sleep)
+            self.assertFalse(any(x.writes for x in c))
+    def test_changed_observation_no_write(self):
+        s,c=self.session();t=Clock();n=[0]
+        def state(p):
+            n[0]+=1
+            return dict(counter=300+n[0],length=55)
+        s.map.state.side_effect=state
+        with self.assertRaises(RuntimeError):s.initialize(1,clock=t,sleep=t.sleep)
+        self.assertFalse(any(x.writes for x in c))
+    def test_partial_write_is_latched(self):
+        s,c=self.session();c[1].fail=True
+        with self.assertRaises(EOFError):s.initialize()
+        with self.assertRaisesRegex(RuntimeError,'already attempted'):s.initialize()
+        self.assertEqual([x.writes for x in c],[[b'\0'],[b'\1']])
+    def test_unexpected_write_reply_stops_before_peer(self):
+        s,c=self.session();c[0].reply=b'bad'
+        with self.assertRaisesRegex(RuntimeError,'write reply'):s.initialize()
+        self.assertEqual(c[1].writes,[]);self.assertTrue(s.attempted)
