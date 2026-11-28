@@ -145,7 +145,10 @@ def _dispose_nodes(nodes):
 
 class FreshResidentCohort:
     """One-time host attachment of independently staged fresh nodes."""
-    def __init__(self, nodes, *, stop_timeout=5):
+    def __init__(self, nodes, *, stop_timeout=5, gate_first_pfim_until_topology=False):
+        if type(gate_first_pfim_until_topology) is not bool:
+            raise ValueError('invalid research first-PFIM gate flag')
+        self.gate_first_pfim_until_topology = gate_first_pfim_until_topology
         self.nodes = tuple(nodes)
         if (not 2 <= len(self.nodes) <= 8 or
                 len({n.identity for n in self.nodes}) != len(self.nodes) or
@@ -169,7 +172,8 @@ class FreshResidentCohort:
             self.host = m.FullResidentHost(tuple(n.peer for n in self.nodes),
                         tuple(n.plan.elf for n in self.nodes), stock,
                         explicitly_disposable=True, worker_entry='late-pfim',
-                        coalesce_observed_key=True, key_refresh_seconds=1.0)
+                        coalesce_observed_key=True, key_refresh_seconds=1.0,
+                        gate_first_pfim_until_topology=self.gate_first_pfim_until_topology)
             self.supervisor = DisposableGt3Supervisor(self.host, tuple(n.process for n in self.nodes),
                                                        stop_timeout=self.timeout,
                                                        release_transport=self.host.release_transport_for_process_disposal)

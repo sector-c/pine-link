@@ -77,6 +77,20 @@ class InstallTests(unittest.TestCase):
         with self.assertRaises(m.InstallRejected):
             self.session.install()
 
+    def test_opt_in_managed_session_forwards_gate(self):
+        session=m.ManagedGt3Installation(self.peers,self.processes,
+                        explicitly_disposable=True,gate_first_pfim_until_topology=True)
+        host=Mock()
+        with patch.object(m,'_preflight',side_effect=self.plans), \
+             patch.object(m,'FullResidentHost',return_value=host) as factory, \
+             patch.object(m,'apply_general'):
+            session.install()
+        self.assertIs(factory.call_args.kwargs['gate_first_pfim_until_topology'], True)
+        session.dispose()
+        with self.assertRaises(m.InstallRejected):
+            m.ManagedGt3Installation(self.peers,self.processes,
+                explicitly_disposable=True, gate_first_pfim_until_topology=1)
+
     def test_requires_disposable_ownership(self):
         with self.assertRaises(m.InstallRejected):
             m.ManagedGt3Installation(self.peers,self.processes)

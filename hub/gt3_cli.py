@@ -1,5 +1,6 @@
 """Explicit persistent Linux GT3 launcher; fresh cohorts only."""
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import queue
@@ -177,6 +178,8 @@ def main(argv=None):
     parser.add_argument('--iso', type=Path, required=True)
     parser.add_argument('--profiles', type=Path, nargs='+', required=True)
     parser.add_argument('--disposable', action='store_true', required=True)
+    parser.add_argument('--experimental-first-pfim-topology', action='store_true',
+                        help='research only: hold first real GT3 PFIM completion until native topology is populated; disabled by default')
     parser.add_argument('--observe-results', action='store_true',
                         help='experimental periodic read-only result candidates; never completion')
     args = parser.parse_args(argv)
@@ -206,7 +209,18 @@ def main(argv=None):
             hub = HubManager(tuple(backend.runtime_slot(p) for p in runtimes),
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             from research.gt3.result_observe import sample_result_candidate
-            staging = Gt3Staging(hub, menu_provider=sample_menu,
+            # Opt-in on the actual persistent launcher, not an injected host
+            # monkeypatch. The default cohort constructor is unchanged.
+            if args.experimental_first_pfim_topology:
+                from research.gt3.resident_nodes import FreshResidentCohort
+                cohort_factory = partial(FreshResidentCohort,
+                                         gate_first_pfim_until_topology=True)
+                print('RESEARCH ONLY: first-PFIM topology gate enabled', flush=True)
+            else:
+                from research.gt3.resident_nodes import FreshResidentCohort
+                cohort_factory = FreshResidentCohort
+            staging = Gt3Staging(hub, cohort_factory=cohort_factory,
+                                 menu_provider=sample_menu,
                                  result_provider=sample_result_candidate if args.observe_results else None)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
             print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, status, end, stop N, stop all, reset, quit', flush=True)
