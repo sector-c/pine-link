@@ -4,7 +4,9 @@ This is NOT retail i.LINK protocol semantics. It only coalesces the exact
 USA 1.10 selector-zero key announcement seen in the 28082/28083 trace.
 Every PFIM call still requires a normal completion; only an identical
 outbound PFWE MESSAGE may be coalesced. No frame, reset, membership, or
-other control is changed. Default RpcBus behavior remains unmodified.
+other control is changed. RpcBus invokes this policy only for selector zero;
+its counters therefore count selector-zero controls, not all PFIM traffic.
+Default RpcBus behavior remains unmodified.
 """
 from dataclasses import dataclass, field
 
