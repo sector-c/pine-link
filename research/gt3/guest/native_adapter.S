@@ -257,6 +257,14 @@ native_bind:
     lw $13,0xb04($12)
     bne $13,$0,93f
     nop
+#if GT3_COOPERATIVE_STOP
+    /* Claim STARTING before invoking GT3's CreateThread/StartThread helper.
+     * Prevents sequential repeated bind calls during startup; concurrent EE
+     * callers still need a real guest-side serialization boundary. */
+    addiu $13,$0,2
+    sw $13,0xb04($12)
+    sync
+#endif
     la $4,native_worker
     move $5,$0
     addiu $6,$0,16
@@ -269,6 +277,13 @@ native_bind:
      * future non-worker reaper. This is NOT evidence the worker has exited. */
     load_mailbox $12
     sw $2,0xb14($12)
+    sync
+    bgtz $2,93f
+    nop
+    /* An invalid thread ID cannot qualify a running worker. Leave the
+     * mailbox poisoned instead of implicitly trying to start another. */
+    addiu $13,$0,4
+    sw $13,0xb04($12)
     sync
 #endif
 93: ld $31,16($29)
