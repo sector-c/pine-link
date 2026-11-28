@@ -11,7 +11,7 @@ TABLE = tuple((i * 5879 + 123) & 0xffff for i in range(256))
 def fixture():
     image = bytearray((i * 37 + 17) & 255 for i in range(s.SIZE))
     for base in s.RECORDS:
-        image[base + s.ROLE_OFFSET] &= ~s.ROLE_MASK
+        struct.pack_into('<I', image, base + s.ROLE_OFFSET, 0)
         struct.pack_into('<I', image, base + s.MARKER_OFFSET, s.MARKER)
         struct.pack_into('<H', image, base + s.CHECKSUM_OFFSET,
                          s.checksum(image[base:base+s.CHECKSUM_OFFSET], TABLE))
@@ -40,6 +40,10 @@ class CabinetTests(unittest.TestCase):
         a = fixture()
         for damaged in (a[:-1], b'\0'*s.SIZE, bytes([a[0]^1])+a[1:]):
             with self.assertRaises(ValueError): s.inspect(damaged,TABLE)
+        bad=bytearray(a)
+        struct.pack_into('<I',bad,s.ROLE_OFFSET,2)
+        struct.pack_into('<H',bad,s.CHECKSUM_OFFSET,s.checksum(bad[:s.CHECKSUM_OFFSET],TABLE))
+        with self.assertRaises(ValueError): s.inspect(bad,TABLE)
         for pcb in (0,3,True):
             with self.assertRaises(ValueError): s.prepare(a,TABLE,pcb)
         with self.assertRaises(ValueError): s.load_table(b'unknown','jp')
