@@ -59,6 +59,7 @@ class InstallTests(unittest.TestCase):
     def test_success_and_disposal_leave_no_hot_restore(self):
         host=Mock()
         host.stage.value='active'
+        host.faulted=False
         with patch.object(m,'_preflight',side_effect=self.plans), \
              patch.object(m,'FullResidentHost',return_value=host), \
              patch.object(m,'apply_general'):
