@@ -65,6 +65,15 @@ class ResidentTests(unittest.TestCase):
         cohort.dispose();self.assertEqual([n.state for n in (a,b,c)],['disposed']*3)
         self.host.close_after_all_guest_processes_exit.assert_called_once_with(verified_all_exited=True)
 
+    def test_opt_in_cohort_forwards_gate_and_default_off(self):
+        a,b=(self.node(i).prepare().stage() for i in (0,1))
+        cohort=r.FreshResidentCohort((a,b),gate_first_pfim_until_topology=True)
+        cohort.attach()
+        self.assertIs(self.factory.call_args.kwargs['gate_first_pfim_until_topology'],True)
+        cohort.dispose()
+        with self.assertRaises(ValueError):
+            r.FreshResidentCohort((a,b),gate_first_pfim_until_topology=1)
+
     def test_bad_process_or_unpinned_connection_rejected(self):
         self.peers[0].pinned=False
         with self.assertRaisesRegex(m.InstallRejected,'pinned'): self.node(0)

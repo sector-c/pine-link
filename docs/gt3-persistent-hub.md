@@ -4,6 +4,8 @@ Current experimental managed launch supports 2–8 fixed local nodes. This is no
 
 ## Target behavior
 
+This GT3-specific roadmap is part of the broader [adaptive eight-port hub architecture](adaptive-hub-architecture.md). The discovery directory remains universal; GT3's capacity and lifecycle are one trusted engine policy, not the default for all games. PH-08 migrates other engines without changing this native qualification history.
+
 Keep one local hub process running with eight logical slots. Discover only configured local endpoints, validate revision and stable VM identity, and show offline, detected, pending, ready, active or faulted states. Keep process ownership separate from discovery. Establish a new topology generation in a native lobby; permit admission/removal there after validation. During a race, hold membership stable unless a separately qualified native reset path exists. Queue newcomers for the next lobby. Departures must never leave an outstanding RPC waiting forever or reuse a stale completion for a different node.
 
 ## Required implementation and tests
@@ -78,3 +80,7 @@ PH-06.01E / PH-05 controlled live qualification: original GT3 USA 1.10 successfu
 PH-06.02: the Linux GT3 managed launcher supports explicitly confirmed, one-shot queued topology changes. It waits for fresh paused native menu evidence and existing native drain proof, consumes its authorization once, and requires native acknowledgement. Default is idle; automatic discovery/staging and post-race changes are not qualified. See [queued membership](persistent-hub-ph06.md#ph-0602--operator-armed-queued-membership-one-shot).
 
 PH-06.02 live queued qualification: a fresh original GT3 three-emulator test used the one-shot queued API to perform **2 → 3 → 2**, with stable paused native control evidence, mandatory drain, both topology acknowledgements, retained original processes and hub session, and no cleanup failure. Automatic discovery/staging and post-PFIS reentry remain unqualified. See [queued live qualification](gt3-queued-232-qualification.md).
+
+## PH-06 handoff and PH-07 fault recovery
+
+PH-06 development-complete for the currently qualified scope; normal finish/results and post-PFIS membership remain deferred qualification. Keep the frame-history lock. PH-07 begins on a separate research branch with bounded PINE exchanges, native heartbeat monitoring, RPC expiry counters, terminal queue discard and two live owned PCSX2 crash/teardown trials with a fresh resident session between them, without hub restart. See [PH-07 roadmap and checkpoint](persistent-hub-ph07.md).

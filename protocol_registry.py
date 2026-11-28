@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
+from engines.contract import capabilities_for, validate_declaration
 
 EE_SIZE = 0x02000000
 MAX_FILE = 128 * 1024
@@ -69,6 +70,10 @@ class Protocol:
     timing: object
     notes: object
 
+    @property
+    def capabilities(self):
+        return capabilities_for(self.engine, self.nodes)
+
 
 def load(path):
     path = Path(path)
@@ -76,6 +81,8 @@ def load(path):
         raw = f.read(MAX_FILE + 1)
     require(len(raw) <= MAX_FILE, 'protocol file too large')
     d = json.loads(raw.decode('utf-8'), object_pairs_hook=no_duplicate_keys)
+    if isinstance(d, dict) and 'capabilities' in d:
+        validate_declaration(d.get('engine'), d.get('nodes'), d.pop('capabilities'))
     if isinstance(d,dict) and d.get('schema_version') == 3:
         from engines.ee_ss2_ring_relay import load_profile
         return load_profile(path,d)

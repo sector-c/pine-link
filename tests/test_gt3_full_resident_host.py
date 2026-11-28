@@ -5,6 +5,7 @@ import unittest
 from research.gt3.full_resident_host import (
     MemoryPeer, _LateWorkerHost, FullResidentHost, FullHostFault)
 from research.gt3.mailbox_host import MailboxLayout, MAGIC
+from engines.ee_rpc_relay import Callback, STATUS, MESSAGE
 from research.gt3.hook_audit import AuditRejected
 from tests.test_gt3_reloc_hooks import guest_elf
 
@@ -63,6 +64,73 @@ class LateWorkerTests(unittest.TestCase):
                              all(self.host.ready.values()))
         self.assertTrue(self.host.can_publish_callback(self.io1,self.a))
         self.assertTrue(self.host.can_publish_callback(self.io2,self.b))
+
+    def test_default_does_not_admit_early_topology(self):
+        self.p1.words_[self.a.proof] = MAGIC
+        self.p1.words_[self.a.proof+4] = 1
+        self.p1.words_[self.a.proof+8] = 1
+        self.host.verify(self.io1, self.a)
+        self.host.events[0].append(Callback(STATUS, b'initial topology'))
+        self.assertFalse(self.host.can_publish_callback(self.io1, self.a))
+        with self.assertRaises(ValueError):
+            _LateWorkerHost((self.io1, self.io2), early_topology_status=1)
+
+    def test_first_ready_worker_can_receive_only_initial_topology(self):
+        self.host.early_topology_status = True  # research-only opt in
+        # The other peer has not yet made its first PFIM request.
+        self.p1.words_[self.a.proof] = MAGIC
+        self.p1.words_[self.a.proof+4] = 1
+        self.p1.words_[self.a.proof+8] = 1
+        self.host.verify(self.io1, self.a)
+        self.assertFalse(self.host.ready[id(self.io2)])
+        self.assertFalse(self.host.can_publish_callback(self.io1, self.a))
+        self.host.events[0].append(Callback(STATUS, b'topology'))
+        self.host.events[1].append(Callback(STATUS, b'topology'))
+        self.assertTrue(self.host.can_publish_callback(self.io1, self.a))
+        self.assertFalse(self.host.can_publish_callback(self.io2, self.b))
+        self.host.events[0].popleft()
+        self.host.events[0].append(Callback(MESSAGE, b'key'))
+        self.assertFalse(self.host.can_publish_callback(self.io1, self.a))
+        self.host.events[0].append(Callback(STATUS, b'topology'))
+        self.assertFalse(self.host.can_publish_callback(self.io1, self.a))
+
+    def test_host_publishes_initial_status_only_to_ready_peer(self):
+        self.host.early_topology_status = True  # research-only opt in
+        self.p1.words_[self.a.proof] = MAGIC
+        self.p1.words_[self.a.proof+4] = 1
+        self.p1.words_[self.a.proof+8] = 1
+        self.host.layouts = (self.a, self.b)
+        self.host.step()
+        self.assertEqual(self.p1.words_.get(self.a.event), 1)
+        self.assertEqual(self.p1.words_.get(self.a.event+4), STATUS)
+        self.assertEqual(self.p2.words_.get(self.b.event, 0), 0)
+        self.assertFalse(self.host.ready[id(self.io2)])
+        # No duplicate event until the native guest retires the mailbox.
+        self.host.step()
+        self.assertEqual(self.p1.words_.get(self.a.event), 1)
+        # Starting peer 2's actual worker permits its own queued status.
+        self.p2.words_[self.b.proof] = MAGIC
+        self.p2.words_[self.b.proof+4] = 1
+        self.p2.words_[self.b.proof+8] = 1
+        self.host.step()
+        self.assertEqual(self.p2.words_.get(self.b.event), 1)
+        self.assertEqual(self.p2.words_.get(self.b.event+4), STATUS)
+
+    def test_later_generation_never_bypasses_peer_readiness(self):
+        self.host.early_topology_status = True  # research-only opt in
+        self.p1.words_[self.a.proof] = MAGIC
+        self.p1.words_[self.a.proof+4] = 1
+        self.p1.words_[self.a.proof+8] = 1
+        self.host.verify(self.io1, self.a)
+        self.host.events[0].append(Callback(STATUS, b'late topology'))
+        self.host.bus.generation = 1
+        self.assertFalse(self.host.can_publish_callback(self.io1, self.a))
+        self.p2.words_[self.b.proof] = MAGIC
+        self.p2.words_[self.b.proof+4] = 1
+        self.p2.words_[self.b.proof+8] = 1
+        self.host.verify(self.io2, self.b)
+        self.assertTrue(self.host.can_publish_callback(self.io1, self.a))
+        self.assertTrue(self.host.can_publish_callback(self.io2, self.b))
 
     def test_worker_disappearance_does_not_revert_to_prebind(self):
         self.p1.words_[self.a.proof]=MAGIC

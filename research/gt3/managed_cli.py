@@ -41,6 +41,8 @@ def main(argv=None):
                         help='2..8 independent disposable PCSX2 data directories')
     parser.add_argument('--disposable', action='store_true', required=True,
                         help='confirm all profiles are disposable and may be forcibly terminated')
+    parser.add_argument('--experimental-first-pfim-topology', action='store_true',
+                        help='research only: hold first real PFIM reply for native topology; disabled by default')
     args = parser.parse_args(argv)
     backend = get_backend()
     if not backend.capabilities.managed_launch:
@@ -81,7 +83,10 @@ def main(argv=None):
                 print(f'Pause ALL {len(profiles)} initialized GT3 VMs before entering i.LINK Battle. '
                       'Use the emulator pause control, not the game pause menu.', flush=True)
                 input('Press Enter when all VMs are paused and will remain paused: ')
-                session = ManagedGt3Installation(peers, processes, explicitly_disposable=True)
+                if args.experimental_first_pfim_topology:
+                    print('RESEARCH ONLY: first-PFIM topology gate enabled', flush=True)
+                session = ManagedGt3Installation(peers, processes, explicitly_disposable=True,
+                    **({'gate_first_pfim_until_topology': True} if args.experimental_first_pfim_topology else {}))
                 session.install()
                 print('GT3 installed. Resume ALL VMs and enter Arcade > i.LINK Battle. '
                       'Ctrl+C stops all owned VMs; do not reset or load states.', flush=True)

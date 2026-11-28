@@ -19,6 +19,7 @@ from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
 from .node import NodeToken, lifecycle, process_identity, is_process_owned
 from .arbitration import ProtocolArbiter, ProtocolChoice
 from .identification import identify_protocol
+from engines.contract import valid_driver
 
 
 @dataclass(frozen=True)
@@ -413,7 +414,7 @@ class HubManager:
         names = tuple(normalize_endpoint(e) for e in endpoints)
         if not names or len(set(names)) != len(names):
             raise ValueError('distinct session endpoints required')
-        if not all(callable(getattr(driver, method, None)) for method in ('poll', 'close')):
+        if not valid_driver(driver):
             raise ValueError('session driver requires poll and close')
         if any(s.driver is driver for s in self._sessions.values()):
             raise ValueError('session driver already active')
@@ -481,7 +482,7 @@ class HubManager:
         ids = tuple(sid for sid, _ in sources)
         if len(ids) < 2 or len(set(ids)) != len(ids):
             raise ValueError('distinct source leases required')
-        if not all(callable(getattr(driver, m, None)) for m in ('poll', 'close')):
+        if not valid_driver(driver):
             raise ValueError('destination driver requires poll and close')
         if any(s.driver is driver for s in self._sessions.values()):
             raise ValueError('destination already active')
@@ -665,8 +666,13 @@ class HubManager:
                 self.reset_protocol()
         for sid, session in tuple(self._sessions.items()):
             try:
-                if not all(self.lease_current(sid, token) for token in session.tokens):
-                    raise RuntimeError('leased transport or process generation lost')
+                for name, token in zip(session.endpoints, session.tokens):
+                    try:
+                        if not self.lease_current(sid, token):
+                            raise RuntimeError('leased transport or process generation lost')
+                    except Exception as exc:
+                        self._emit('session_endpoint_faulted', name, sid, str(exc))
+                        raise
                 keep = session.driver.poll(self._clients(session))
                 if type(keep) is not bool:
                     raise ValueError('session poll must return a boolean')

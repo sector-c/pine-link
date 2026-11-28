@@ -16,9 +16,11 @@ from dataclasses import dataclass
 from enum import Enum
 import hashlib
 import struct
+import math
+import time
 
 from research.gt3.build_guest import Arena, load_segment
-from engines.ee_rpc_relay import RpcBus
+from engines.ee_rpc_relay import RpcBus, STATUS
 from research.gt3.session_key_announcements import SessionKeyAnnouncements
 from research.gt3.control_echo_guard import ControlEchoGuard
 from research.gt3.full_driver_plan import integration_plan
@@ -65,11 +67,52 @@ class MemoryPeer:
 
 
 class _LateWorkerHost(MailboxHost):
-    def __init__(self, peers, **kwargs):
+    def __init__(self, peers, *, heartbeat_timeout=15., clock=time.monotonic,
+                 early_topology_status=False, gate_first_pfim_until_topology=False,
+                 **kwargs):
+        if not math.isfinite(heartbeat_timeout) or not 0 < heartbeat_timeout <= 300:
+            raise ValueError('invalid native heartbeat timeout')
+        if type(early_topology_status) is not bool or type(gate_first_pfim_until_topology) is not bool:
+            raise ValueError('invalid research topology experiment flag')
+        if gate_first_pfim_until_topology and not early_topology_status:
+            raise ValueError('first PFIM topology gate requires early STATUS experiment')
         super().__init__(peers, **kwargs)
-        self.seen_magic = {id(p): False for p in peers}
-        self.ready = {id(p): False for p in peers}
-        self.heartbeats = {id(p): 0 for p in peers}
+        self.early_topology_status = early_topology_status
+        self.gate_first_pfim_until_topology = gate_first_pfim_until_topology
+        self._first_pfim_held = {}
+        self._first_pfim_released = set()
+        self.first_pfim_waits = 0
+        self.first_pfim_topology_ready = 0
+        self.first_pfim_timeouts = 0
+        self.heartbeat_timeout = heartbeat_timeout
+        self.clock = clock
+        self.heartbeat_progress = {}
+        self.paused = set()
+        self.seen_magic = {id(p): False for p in self.peers}
+        self.ready = {id(p): False for p in self.peers}
+        self.heartbeats = {id(p): 0 for p in self.peers}
+
+    def observe_vm(self, p, vm):
+        # A pause is intentional, not proof of a dead native worker.
+        key = id(p)
+        if vm == 1 or key in self.paused:
+            self.heartbeat_progress.pop(key, None)
+        if vm == 1:
+            self.paused.add(key)
+        else:
+            self.paused.discard(key)
+
+    def _heartbeat_watch(self, key, heartbeat):
+        if key in self.paused or not self.ready[key]:
+            self.heartbeat_progress.pop(key, None)
+            return
+        now = self.clock()
+        old = self.heartbeat_progress.get(key)
+        if old is None or old[0] != heartbeat:
+            self.heartbeat_progress[key] = (heartbeat, now)
+        elif now-old[1] >= self.heartbeat_timeout:
+            raise FullHostFault('native worker heartbeat stalled')
+
 
     def verify(self, p, layout):
         # Before binding the normal game's helper has not started our worker.
@@ -90,12 +133,83 @@ class _LateWorkerHost(MailboxHost):
         if heartbeat < self.heartbeats[key]:
             raise FullHostFault('native worker heartbeat regressed')
         self.heartbeats[key] = heartbeat
+        self._heartbeat_watch(key, heartbeat)
+
+    def completions_for(self, i):
+        """Opt-in first-PFIM completion ordering for original GT3 USA 1.10.
+
+        The first genuine PFIM control reply is deferred until the native EE
+        status block reflects the initial STATUS callback. No synthetic
+        traffic, guest status writes or auto input. The first PFIM's guest
+        worker remains runnable while its synchronous RPC awaits completion.
+        Underlying bus completions are drained once and retained locally, so
+        no request is replayed. Timeout after two seconds releases the exact
+        original response and records an unqualified fallback, never a fake
+        success. Generation changes while held abort rather than replaying a
+        stale result. Only peer-local first request ID 1 is eligible.
+        """
+        rows = self.bus.completions(i)
+        if not self.gate_first_pfim_until_topology:
+            return rows
+        if self.bus.generation != 0:
+            if self._first_pfim_held:
+                raise RuntimeError('GT3 reset while first PFIM reply held')
+            return rows
+        accepted = []
+        for c in rows:
+            if c.request_id == 2 and i not in self._first_pfim_released:
+                if i in self._first_pfim_held:
+                    raise RuntimeError('duplicate first PFIM reply')
+                self._first_pfim_held[i] = c, self.clock()
+                self.first_pfim_waits += 1
+            else:
+                accepted.append(c)
+        held = self._first_pfim_held.get(i)
+        if held is not None:
+            if accepted:
+                raise RuntimeError('later completion overtook held first PFIM')
+            c, start = held
+            now = self.clock()
+            if not math.isfinite(now) or now < start:
+                raise RuntimeError('GT3 first PFIM gate clock regressed')
+            p = self.peers[i]
+            # The exact original nodeCount and nodeMask EE addresses are
+            # already verified by the stock revision signature/owner gate.
+            # A read does not prove a coherent guest frame; only diagnostic.
+            count, mask = p.pine.words((0x004AB238, 0x004AB23C))
+            expected = len(self.peers), (1 << len(self.peers)) - 1
+            if (count, mask) == expected:
+                self.first_pfim_topology_ready += 1
+            elif now-start >= 2.0:
+                self.first_pfim_timeouts += 1
+            else:
+                return ()
+            del self._first_pfim_held[i]
+            self._first_pfim_released.add(i)
+            return (c,)
+        return tuple(accepted)
+
+    def abandon(self):
+        self._first_pfim_held.clear()
+        super().abandon()
 
     def can_publish_callback(self, p, layout):
-        # Match the successful bounded native PFWE experiment: hold initial
-        # topology/control events until EVERY linked guest has a live worker.
-        # RPC replies remain available before binding, to avoid deadlock.
-        return all(self.ready.values())
+        # Opt-in research experiment, not a validated correction: the initial
+        # topology STATUS can reach its own
+        # ready native worker even when another console has not yet called
+        # PFIM to start its worker. Waiting for *all* workers can force the
+        # first console to evaluate a zero-node topology and reset the link.
+        # Only the HEAD of that peer's already-queued generation-zero STATUS
+        # is eligible. Keep normal cross-peer readiness for every other
+        # callback and for all later generations. No guest memory is altered
+        # by this policy beyond the existing verified PFWE mailbox contract.
+        if all(self.ready.values()):
+            return True
+        if not self.early_topology_status:
+            return False
+        i = self.peers.index(p)
+        return (self.bus.generation == 0 and self.ready[id(p)]
+                and bool(self.events[i]) and self.events[i][0].selector == STATUS)
 
 
 @dataclass(frozen=True)
@@ -113,7 +227,7 @@ class FullResidentHost:
     def __init__(self, pine_peers, guest_elfs, stock_plan, *, bus=None,
                  explicitly_disposable=False, worker_entry='original-bind',
                  detect_control_echo_storm=False, coalesce_observed_key=False,
-                 key_refresh_seconds=None):
+                 key_refresh_seconds=None, gate_first_pfim_until_topology=False):
         if explicitly_disposable is not True:
             raise ValueError('disposable original GT3 research permission required')
         if worker_entry not in ('original-bind','late-pfim'):
@@ -147,6 +261,8 @@ class FullResidentHost:
         # Explicit research hypothesis, NOT a production transport policy.
         # Keep the default and any caller-supplied bus unchanged.
         self.key_policy = None
+        if type(gate_first_pfim_until_topology) is not bool:
+            raise ValueError('invalid initial PFIM gate flag')
         if key_refresh_seconds is not None and coalesce_observed_key is not True:
             raise ValueError('key refresh requires explicit observed-key experiment')
         if coalesce_observed_key is True:
@@ -160,6 +276,8 @@ class FullResidentHost:
         self.host = _LateWorkerHost(tuple(x.io for x in self.items), bus=bus,
                                     layouts=tuple(MailboxLayout(x.arena.mailbox)
                                                   for x in self.items),
+                                    early_topology_status=gate_first_pfim_until_topology,
+                                    gate_first_pfim_until_topology=gate_first_pfim_until_topology,
                                     control_guard=self.control_guard)
         self.stage = Stage.NEW
         self.polls = 0
@@ -169,6 +287,7 @@ class FullResidentHost:
             ident, vm = x.pine.info()
             if ident != IDENTITY or vm not in ((1,) if paused else (0, 1)):
                 raise FullHostFault(f'guest {i} wrong revision or VM status')
+            self.host.observe_vm(x.io, vm)
             addresses = tuple(h[0] for h in x.hooks)
             expected = tuple(h[2] for h in x.hooks)
             if (x.pine.words(addresses) != expected
@@ -192,6 +311,7 @@ class FullResidentHost:
                     raise FullHostFault(f'guest {i} mailbox not fresh and idle')
         except BaseException:
             self.stage = Stage.FAULTED
+            self.host.abandon()
             raise
         self.stage = Stage.ACTIVE
 
@@ -205,8 +325,7 @@ class FullResidentHost:
             return self.status()
         except BaseException:
             self.stage = Stage.FAULTED
-            self.host.faulted = True
-            self.host.bus.close()
+            self.host.abandon()
             raise
 
     def status(self):
@@ -217,7 +336,12 @@ class FullResidentHost:
                 'traffic':self.host.traffic_snapshot(),
                 'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
+                'rpc_timeouts':list(self.host.bus.timeouts),
                 'worker_entry':self.worker_entry,
+                'first_pfim_topology_gate':self.host.gate_first_pfim_until_topology,
+                'first_pfim_gate_waits':self.host.first_pfim_waits,
+                'first_pfim_gate_ready':self.host.first_pfim_topology_ready,
+                'first_pfim_gate_timeouts':self.host.first_pfim_timeouts,
                 'observed_key_coalescing':self.key_policy is not None,
                 'key_refresh_seconds':None if self.key_policy is None else self.key_policy.refresh_seconds,
                 'key_announcements_coalesced':0 if self.key_policy is None else self.key_policy.coalesced,
@@ -234,6 +358,7 @@ class FullResidentHost:
         if self.stage == Stage.CLOSED:
             raise FullHostFault('full host was already closed')
         self.stage = Stage.DISPOSING
+        self.host.abandon()
         errors = []
         for item in self.items:
             try:
@@ -248,4 +373,5 @@ class FullResidentHost:
             raise FullHostFault('normal detach or native free is not permitted')
         if self.stage == Stage.CLOSED:
             raise FullHostFault('full host was already closed')
+        self.host.abandon()
         self.stage = Stage.CLOSED

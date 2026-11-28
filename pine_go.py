@@ -1,17 +1,24 @@
 """Minimal read/write PINE IPC client; numeric endpoints are localhost TCP."""
-import struct, threading
+import struct, threading, math, time
 from platforms import get_backend
 P=lambda a:struct.pack('<BI',2,a)
 W=lambda a,v:struct.pack('<BII',6,a,v)
-def receive(s,n):
+def receive(s,n, *, deadline=None):
     b=bytearray()
     while len(b)<n:
+        if deadline is not None:
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise TimeoutError('PINE exchange deadline expired')
+            s.settimeout(remaining)
         c=s.recv(n-len(b))
         if not c:raise EOFError('PINE disconnected')
         b.extend(c)
     return bytes(b)
 class Pine:
-    def __init__(self,endpoint, *, backend=None):
+    def __init__(self,endpoint, *, backend=None, exchange_timeout=2.0):
+        if not math.isfinite(exchange_timeout) or not 0 < exchange_timeout <= 60:
+            raise ValueError('invalid PINE exchange timeout')
+        self.exchange_timeout=exchange_timeout
         self._backend = get_backend() if backend is None else backend
         self.endpoint=str(endpoint)
         self._lock=threading.Lock()
@@ -65,10 +72,14 @@ class Pine:
         with self._lock:
             try:
                 s=self._socket if self._socket is not None else self._connect()
+                # One deadline across send, header and body, not per recv.
+                # Connection establishment has its own backend timeout.
+                deadline=time.monotonic()+self.exchange_timeout
+                s.settimeout(self.exchange_timeout)
                 s.sendall(struct.pack('<I',len(c)+4)+c)
-                n=struct.unpack('<I',receive(s,4))[0]
+                n=struct.unpack('<I',receive(s,4,deadline=deadline))[0]
                 if not 5<=n<=65536:raise RuntimeError('Bad PINE reply length')
-                r=receive(s,n-4)
+                r=receive(s,n-4,deadline=deadline)
                 if r[0]:raise RuntimeError('PINE rejected command')
                 return r[1:]
             except BaseException:

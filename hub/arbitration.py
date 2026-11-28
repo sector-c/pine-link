@@ -1,6 +1,7 @@
 """Single-game selection policy; metadata selection is not write admission."""
 from dataclasses import dataclass, field
 import math
+from engines.contract import capabilities_for
 
 
 @dataclass(frozen=True)
@@ -10,6 +11,10 @@ class ProtocolChoice:
     engine: str
     nodes: int
     title: str = field(compare=False)
+
+    @property
+    def capabilities(self):
+        return capabilities_for(self.engine, self.nodes)
 
     @property
     def observation_only(self):
