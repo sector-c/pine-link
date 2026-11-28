@@ -264,8 +264,11 @@ def run(p, stage, timeout=30, settle_seconds=0.25, sleep=time.sleep,
             if saved is not None:
                 # Never erase a running bootstrap. No atomic PC access in PINE.
                 phase_value = p.words((PHASE,))[0]
-                if phase_value in (1, 6, 9):
-                    raise ProbeFailure('unsafe in-flight bootstrap; terminate disposable VM')
+                if (installed and phase_value != 4) or phase_value in (1, 6, 9):
+                    # After any uncertain live hook, the guest may still
+                    # execute inside stage0. Keep its code intact and require
+                    # disposable VM termination instead of erasing it.
+                    raise ProbeFailure('unsafe in-flight or incomplete bootstrap; terminate disposable VM')
                 gate.block(CAVE, saved)
                 if p.block(CAVE, CAVE_LENGTH) != saved:
                     raise ProbeFailure('critical: staging memory restoration unverified')
