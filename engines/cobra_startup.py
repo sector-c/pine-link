@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from arcade_profiles import PROFILES, ee_address
 from engines.system2x6_observe import ArcadeObserver
+from virtual_nodes import endpoint_key
 
 TX = 0x75b170
 RX = 0x75a970
@@ -34,7 +35,7 @@ def probe_native_pair(clients, profile):
     in the native PCB1, PCB2 order. No snapshot is coherent while the VM runs;
     this is a readiness indicator, not authorization to inject packets.
     """
-    if profile not in PROFILES or len(clients) != 2 or clients[0].endpoint == clients[1].endpoint:
+    if profile not in PROFILES or len(clients) != 2 or endpoint_key(clients[0].endpoint) == endpoint_key(clients[1].endpoint):
         raise ValueError('exactly two distinct, built-in Cobra endpoints required')
     inspector = ArcadeObserver(profile)
     delta = profile.data_delta
