@@ -189,7 +189,7 @@ class Gt3Staging:
         selected = self.admission._selected()
         if self.active is not None or selected is None:
             raise ValueError('fresh cohort only; active host cannot be resized')
-        if not 2 <= len(names) <= selected.selected.nodes or len(set(names)) != len(names):
+        if not selected.selected.capabilities.supports_size(len(names)) or len(set(names)) != len(names):
             raise ValueError('2..capacity distinct staged nodes required')
         if any(n not in self.stages or self.stages[n][1].state != 'staged' for n in names):
             raise ValueError('all nodes must be freshly staged')
