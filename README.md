@@ -143,3 +143,7 @@ Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). 
 ## Credits
 
 - **Logo typeface:** [Genos](https://fonts.google.com/specimen/Genos), designed by Robert Leuschke; © 2011 The Genos Project Authors (OFL 1.1)
+
+## Silent Scope 2: Dark Silhouette (USA) experimental branch
+
+`ss2.u.protocol` automatically matches SLUS-20243 / 6689682D / 1.00 and selects the SS2-specific EE ring relay. Original BIN and stock Linux PCSX2 2.9.129: both games showed LINKED PLAY AVAILABLE, rejected duplicate native Link IDs, entered Linked Play with Player1/Player2, and reached first Story mission gameplay. No code patches or IOP modifications. Set complementary Link IDs under Options > System Settings > Link ID. Run the normal local CLI with distinct PINE endpoints. The bridge transports native 744-byte messages as two 492-byte records; it does not emulate physical socket discovery. Disconnect, full campaign, combat synchronization, competitive play, Windows and repeated sessions remain unqualified. Stop before VM reset or save-state load; restart both VMs after uncertain publication. See [research evidence](reports/ss2-us-ilink.md).

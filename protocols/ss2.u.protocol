@@ -1,0 +1,31 @@
+{
+  "schema_version": 3,
+  "id": "ss2.u",
+  "title": "Silent Scope 2: Dark Silhouette (USA) [experimental]",
+  "revision": {"serial": "SLUS-20243", "crc": "6689682D", "version": "1.00"},
+  "engine": "ee-ss2-ring-relay-v1",
+  "nodes": 2,
+  "signatures": [
+    {"address":"0x0019755C","word":"0x244AF770"},
+    {"address":"0x00197580","word":"0x29020078"},
+    {"address":"0x001975A0","word":"0xAD430008"},
+    {"address":"0x00197214","word":"0x2442D8B0"},
+    {"address":"0x00197260","word":"0x2C420010"},
+    {"address":"0x0019748C","word":"0x55040013"},
+    {"address":"0x00191404","word":"0x0C065D44"},
+    {"address":"0x00191408","word":"0x240500BA"},
+    {"address":"0x00190FA0","word":"0x0C065CFC"},
+    {"address":"0x00190FA4","word":"0x240500BA"}
+  ],
+  "memory": {"transmit_buffer":"0x003AF770","receive_ring":"0x003AD8B0","producer_index":"0x00246988","queued_count":"0x0024698C","native_connected":"0x00246990"},
+  "packet": {"record_bytes":492,"records_per_group":2,"ring_entries":16,"payload_words":[120,66],"message_bytes":744,"message_magic":716,"checksum":"sum32-le"},
+  "node_assignment": {"type":"native-link-id"},
+  "timing": {"activity_sample_seconds":0.08,"idle_poll_seconds":0.003,"signature_check_seconds":1.0,"drain_timeout_seconds":1.0},
+  "notes": {
+    "scope":"Experimental same-machine two-console relay on original stock PCSX2; no native IEEE 1394 socket emulation.",
+    "source":"Original SLUS_202.43, SHA-256 43aa127051bbb0b88210dac0f0ad6df4af5c256ac0843e13543afad818abefed.",
+    "commands":["Set Options > System Settings > Link ID to Player1 on one console and Player2 on the other.","Run PiNE.LINK against distinct local PINE sockets; enter Linked Play on both and select Story."],
+    "evidence":"Native linked play discovery and first Story mission demonstrated using original code and a bounded scratch relay; see reports/ss2-us-ilink.md.",
+    "limitations":"Not physical socket emulation; native socket must remain disconnected. PINE is not atomic, packets may be skipped; full combat synchronization, transitions, competitive play, Windows and repeated sessions unqualified. Stop before reset/load/exit; restart both VMs after uncertain publication."
+  }
+}

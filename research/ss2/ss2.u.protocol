@@ -1,7 +1,7 @@
 {
   "id": "ss2.u",
   "title": "Silent Scope 2: Dark Silhouette (USA)",
-  "research_status": "static-framing-and-rpc-recovered",
+  "research_status": "superseded-by-experimental-runtime-profile",
   "runtime_enabled": false,
   "target_identity": {
     "serial": "SLUS-20243",
@@ -110,13 +110,13 @@
     }
   },
   "notes": {
-    "scope": "Inactive research descriptor, not valid runtime schema; no guest writes. Existing TC ring engine cannot be used unchanged. Addresses are statically recovered candidates and not verified through PINE.",
+    "scope": "Historical static descriptor only. Active branch profile: protocols/ss2.u.protocol. See reports/ss2-us-ilink.md for live results.",
     "remaining": [
       "Trace fragment consumers and integrity validation, message lengths and gameplay call sites.",
       "Qualify EUI-64 discovery, socket connection semantics, queue concurrency and teardown.",
       "Design a suitable engine and prove read-only observations and reversible lifecycle on stock PCSX2.",
       "Run live linked discovery, gameplay and restoration before promoting to protocols/."
     ],
-    "limitations": "No emulator launched, no live testing, no protocol runtime implementation, no game binaries committed."
+    "limitations": "Historical static snapshot; original native game-layer discovery and first Story mission demonstrated in subsequent live relay. Physical socket behavior remains unqualified."
   }
 }
