@@ -10,6 +10,8 @@ from research.gt3.late_worker_plan import audited_late_entry
 from research.gt3.reloc_hooks import guest_symbols
 from research.gt3.build_guest import Arena, load_segment
 from research.gt3.paused_pfim_bridge import PFIM_REAL_SITES
+from research.gt3.full_driver_plan import integration_plan
+import json
 
 GUEST = Path(__file__).resolve().parents[1] / 'research/gt3/guest'
 
@@ -48,6 +50,20 @@ class LateWorkerTests(unittest.TestCase):
                     for site in PFIM_REAL_SITES:
                         self.assertNotEqual(_jal(entry,site),_jal(sy['rpc_call'],site))
                     self.assertLess(len(load_segment(raw,Arena(base,0x8000))[1]),0x1000)
+
+    def test_full14_site_plan_changes_only_two_real_pfim_calls(self):
+        plan=json.loads((GUEST.parent/'native-patch-plan.json').read_text())
+        with tempfile.TemporaryDirectory() as name:
+            base=0x004b2c80
+            raw=build(base,Path(name))
+            regular=integration_plan(raw,plan)
+            late=integration_plan(raw,plan,worker_entry='late-pfim')
+            self.assertEqual(len(late['hooks']),14)
+            self.assertFalse(late['safe_to_install'])
+            self.assertEqual(late['worker_entry'],'late-pfim')
+            changed=[int(a['address'],16) for a,b in zip(
+                regular['hooks'],late['hooks']) if a['proposed']!=b['proposed']]
+            self.assertEqual(set(changed),set(PFIM_REAL_SITES))
 
     def test_rejects_wrong_mailbox(self):
         with tempfile.TemporaryDirectory() as name:
