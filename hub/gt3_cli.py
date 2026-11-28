@@ -68,6 +68,9 @@ class Launcher:
                 print('COHORT', self.staging.active[1].state, self.staging.active[1].status, flush=True)
                 print('MENU', self.staging.menu_snapshot(self.staging.active[0]), flush=True)
             print('QUEUE', self.staging.queue_status, flush=True)
+            print('AUTOSTAGE', self.staging.auto_stage_status, flush=True)
+            if self.staging.active:
+                print('RACE', self.staging.race_snapshot(self.staging.active[0]), flush=True)
             return True
         if op == 'reset' and not values:
             self.hub.reset_protocol()
@@ -80,6 +83,26 @@ class Launcher:
             self.staging.stop()
             for p in self.processes.values():
                 stop_process(p)
+            return True
+        if op == 'race' and values == ['status']:
+            sid = self.staging.active[0] if self.staging.active else None
+            print('RACE', self.staging.race_snapshot(sid), flush=True)
+            return True
+        if op == 'autostage':
+            if values == ['status']:
+                print('AUTOSTAGE', self.staging.auto_stage_status, flush=True)
+                return True
+            if values == ['cancel']:
+                print('AUTOSTAGE', self.staging.cancel_auto_staging(), flush=True)
+                return True
+            if len(values) < 2 or values[-1] != 'confirm':
+                raise ValueError('autostage requires slots followed by CONFIRM, or status/cancel')
+            indices = tuple(int(v)-1 for v in values[:-1])
+            if (not indices or len(set(indices)) != len(indices) or
+                    any(not 0 <= i < len(self.slots) for i in indices)):
+                raise ValueError('invalid or duplicate autostage slot')
+            print('AUTOSTAGE', self.staging.arm_auto_staging(
+                tuple(self.slots[i] for i in indices), operator_confirmed=True), flush=True)
             return True
         if op == 'queue':
             if values == ['cancel']:
@@ -110,7 +133,7 @@ class Launcher:
             print('NATIVE RESIZE PENDING ACK', transition, flush=True)
             return True
         if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, end, stop N, stop all, reset, status, quit')
+            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
@@ -170,11 +193,16 @@ def main(argv=None):
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():
                     hub.tick(); staging.reap()
+                    prior_stage = staging.auto_stage_status
+                    current_stage = staging.service_auto_staging()
+                    if current_stage != prior_stage and (current_stage.state != prior_stage.state
+                            or current_stage.state in ('staged','failed','invalidated','expired')):
+                        print('AUTOSTAGE', current_stage, flush=True)
                     prior_queue = staging.queue_status
                     current_queue = staging.service_queue()
                     if current_queue != prior_queue and (current_queue.state != prior_queue.state

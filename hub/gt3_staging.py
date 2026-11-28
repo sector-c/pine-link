@@ -4,6 +4,8 @@ from .gt3_phase import PhaseTracker, observe_native
 from .gt3_monitor import MenuMonitor, MenuSnapshot
 from .gt3_membership import MembershipPolicy
 from .gt3_auto import QueuedMembership
+from .gt3_autostage import OwnedAutoStager
+from .gt3_race_lifecycle import RaceCycleTracker, RaceCycleStatus
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 from research.gt3.lobby_transition import rebind_lobby
@@ -40,12 +42,14 @@ class StageDriver:
 
 
 class CohortDriver:
-    def __init__(self, nodes, factory, *, menu_provider=None, menu_clock=None):
+    def __init__(self, nodes, factory, *, menu_provider=None, menu_clock=None, result_provider=None):
         self.nodes = tuple(nodes)
         self.cohort = factory(self.nodes)
         self.state = 'reserved'
         self.status = None
         self.phase_tracker = PhaseTracker()
+        self.race_tracker = RaceCycleTracker()
+        self.result_provider = result_provider
         kwargs = {} if menu_clock is None else {"clock": menu_clock}
         self.menu_monitor = (MenuMonitor(self.phase_tracker, menu_provider, **kwargs)
                              if menu_provider is not None else None)
@@ -59,12 +63,20 @@ class CohortDriver:
         else:
             self.status = self.cohort.poll()
         if self.menu_monitor is not None:
-            self.menu_monitor.poll(clients, self.status)
+            snapshot = self.menu_monitor.poll(clients, self.status)
+            results = None
+            if self.result_provider is not None and snapshot.observation is not None and snapshot.observation.transport.frame_history:
+                try:
+                    results = tuple(self.result_provider(peer) for peer in clients)
+                except Exception:
+                    results = None  # no result claim on missing/corrupt source
+            self.race_tracker.update(snapshot, self.status, result_rows=results)
         return True
 
     def close(self, clients):
         if self.menu_monitor is not None:
             self.menu_monitor.invalidate("cohort ending")
+        self.race_tracker.invalidate("cohort ending")
         self.cohort.dispose()
         if self.cohort.state != 'closed' or any(n.process.poll() is None for n in self.nodes):
             raise RuntimeError('cohort disposal unconfirmed')
@@ -74,18 +86,21 @@ class CohortDriver:
 class Gt3Staging:
     """Explicit per-slot staging leases with one fresh fixed native cohort."""
     def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort,
-                 menu_provider=None, menu_clock=None, native_rebind=rebind_lobby, **kwargs):
+                 menu_provider=None, menu_clock=None, result_provider=None,
+                 native_rebind=rebind_lobby, **kwargs):
         self.admission = Gt3Admission(hub, **kwargs)
         self.hub = hub
         self.owned = self.admission.owned
         self.identity_provider = self.admission.identity_provider
         self.node_factory, self.cohort_factory = node_factory, cohort_factory
         self.menu_provider, self.menu_clock = menu_provider, menu_clock
+        self.result_provider = result_provider
         self.stages = {}
         self.active = None
         self.membership_policy = MembershipPolicy(self)
         self.native_rebind = native_rebind
         self.queued = QueuedMembership(self, clock=menu_clock) if menu_clock is not None else QueuedMembership(self)
+        self.autostage = OwnedAutoStager(self, clock=menu_clock) if menu_clock is not None else OwnedAutoStager(self)
 
     def authorize(self, *args, **kwargs):
         return self.admission.authorize(*args, **kwargs)
@@ -124,7 +139,8 @@ class Gt3Staging:
         for _, d in sources:
             d.node.verify_staged()
         driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory,
-                              menu_provider=self.menu_provider, menu_clock=self.menu_clock)
+                              menu_provider=self.menu_provider, menu_clock=self.menu_clock,
+                              result_provider=self.result_provider)
         sid = self.hub.transfer_sessions(sources, driver)
         for n, (_, old) in zip(names, sources):
             old.state = 'transferred'
@@ -161,6 +177,29 @@ class Gt3Staging:
         if driver.menu_monitor is None:
             return MenuSnapshot(None, None, 'monitor not configured')
         return driver.menu_monitor.snapshot(driver.status)
+
+    def race_snapshot(self, session):
+        """Diagnostics for next race in the SAME cohort; never topology admission."""
+        if self.active is None or self.active[0] != session:
+            return RaceCycleStatus('unknown', 'no current cohort')
+        current = self.menu_snapshot(session)
+        if current.observation is None:
+            return RaceCycleStatus('unknown', 'current menu/lease evidence expired')
+        return self.active[1].race_tracker.status
+
+    def arm_auto_staging(self, endpoints, *, operator_confirmed=False):
+        return self.autostage.arm(endpoints, operator_confirmed=operator_confirmed)
+
+    def service_auto_staging(self):
+        """Owner-thread, after hub.tick; never launches unknown processes."""
+        return self.autostage.service()
+
+    def cancel_auto_staging(self):
+        return self.autostage.cancel()
+
+    @property
+    def auto_stage_status(self):
+        return self.autostage.status
 
     def check_membership(self, endpoints, *, operator_confirmed=False):
         """Explicit read-only preflight, never an admission/resize operation."""
@@ -212,6 +251,7 @@ class Gt3Staging:
             driver.nodes = nodes
             driver.status = driver.cohort.host.status()
             driver.phase_tracker = PhaseTracker()
+            driver.race_tracker = RaceCycleTracker()
             if driver.menu_monitor is not None:
                 driver.menu_monitor.tracker = driver.phase_tracker
                 driver.menu_monitor.invalidate('native topology replaced')
@@ -236,6 +276,7 @@ class Gt3Staging:
         self.reap()
 
     def stop(self, endpoint=None):
+        self.autostage.cancel('staging stopped')
         self.queued.abandon('staging stopped')
         self.reap()
         if endpoint is None:

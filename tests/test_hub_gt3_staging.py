@@ -167,6 +167,35 @@ class StagingTests(unittest.TestCase):
         self.staging.end_cohort()
         self.assertIsNone(self.staging.menu_snapshot(sid).observation)
 
+    def test_live_cohort_reentry_diagnostic_remains_membership_locked(self):
+        from tests.test_gt3_phase import sample
+        from tests.test_gt3_menu import row
+        clock=[0.]
+        self.staging.menu_clock=lambda:clock[0]
+        self.staging.menu_provider=Mock(return_value=row('',layout=0,info=(IDENTITY,0)))
+        a,b,c=self.names
+        self.stage(a,b)
+        sid=self.staging.connect((a,b))
+        self.hub.tick()
+        driver=self.staging.active[1]
+        for frames, page in ((1,''),(2,''),(2,'ar/select_course'),(2,'ar/select_course')):
+            driver.cohort.poll.return_value=sample(frames=frames,control=2,ready=True,
+                                                  linked=True,seq=frames)[0]
+            self.staging.menu_provider.return_value=row(page,layout=1 if page else 0,
+                                                         info=(IDENTITY,0),seq=frames)
+            clock[0]+=.3;self.hub.tick()
+        observed=self.staging.race_snapshot(sid)
+        self.assertTrue(observed.same_cohort_return and observed.frame_history)
+        self.assertFalse(observed.completed_verified)
+        self.assertTrue(observed.membership_locked)
+        self.stage(c)
+        self.staging.menu_provider.return_value=row('ar/top',info=(IDENTITY,1),seq=2)
+        clock[0]+=.3;self.hub.tick()
+        clock[0]+=.3;self.hub.tick()
+        denied=self.staging.check_membership((a,b,c),operator_confirmed=True)
+        self.assertFalse(denied.eligible)
+        self.assertIn('post-PFIS',denied.reason)
+
     def test_launcher_command_routing(self):
         launcher=Launcher(self.hub,self.staging,'exe','iso',(),())
         with patch.object(launcher,'launch') as launch:
@@ -191,4 +220,14 @@ class StagingTests(unittest.TestCase):
             launcher.command('queue cancel')
             cancelled.assert_called_once_with()
         self.assertTrue(launcher.command('queue status'))
+        with self.assertRaisesRegex(ValueError, 'CONFIRM'):
+            launcher.command('autostage 3')
+        with patch.object(self.staging, 'arm_auto_staging', return_value=Mock(state='watching')) as auto:
+            launcher.command('autostage 3 CONFIRM')
+            auto.assert_called_once_with((self.names[2],), operator_confirmed=True)
+        with patch.object(self.staging, 'cancel_auto_staging', return_value=Mock(state='cancelled')) as cancel:
+            launcher.command('autostage cancel')
+            cancel.assert_called_once_with()
+        self.assertTrue(launcher.command('autostage status'))
+        self.assertTrue(launcher.command('race status'))
         self.assertFalse(launcher.command('quit'))
