@@ -26,3 +26,7 @@ Eight configurable local slots, bounded directory discovery, retry backoff and e
 ## PH-03 lifecycle foundation
 
 Node generations, logical slot identity, Linux peer-process evidence and generation-bound session leases are implemented. See [PH-03](persistent-hub-ph03.md). Native same-process resets and writable automatic admission remain unqualified.
+
+## PH-04 virtual topology foundation
+
+The generation-scoped dynamic bus model is implemented and tested using the unchanged fixed GT3 RPC engine. Host-level transition notices invalidate pending and undrained work. Native topology resets and callback publication remain unqualified; the live launcher is still fixed-membership. See [PH-04](persistent-hub-ph04.md).
