@@ -1,0 +1,24 @@
+name: SS2 branch regression
+on:
+  push:
+    branches: [research/ss2-us-ilink]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python pine_link.py --list-protocols
+      - run: python -m unittest discover -v
