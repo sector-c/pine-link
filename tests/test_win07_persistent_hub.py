@@ -135,3 +135,85 @@ class OwnedObserverTests(unittest.TestCase):
             run_owned_hub(cohort, threading.Event(), keys=keys, hub_factory=Mock(return_value=hub),
                           backend_factory=Mock(return_value=backend), interval=.001, notify=Mock())
         hub.close.assert_called_once()
+
+
+class SharedLifecycleTests(unittest.TestCase):
+    """Full-generation synthetic transport; no production write policy change."""
+    def setUp(self):
+        from pathlib import Path
+        from protocol_registry import scan
+        self.now = 0
+        self.backend = FullEvidenceBackend()
+        self.backend.requires_owned_evidence = True
+        self.clients = {}
+        def factory(address):
+            client = FullEvidenceClient(address, self.backend)
+            client.info = None
+            self.clients[address] = client
+            return client
+        registry = scan(Path(__file__).resolve().parents[1] / 'protocols')
+        self.hub = HubManager(('28011', '28012'), backend=self.backend,
+                              client_factory=factory, probe=lambda c: c.info,
+                              registry_provider=lambda: registry, clock=lambda: self.now,
+                              protocol_grace=5)
+        self.addCleanup(self.hub.close)
+        self.gt3 = (('pbpx-95503', '8aa991b0', '1.10'), 0)
+        self.tc3 = (('slus-20645', '7290669c', '1.00'), 0)
+        self.a, self.b = self.clients.values()
+
+    def test_exact_revision_and_grace_across_restarts(self):
+        self.a.info = self.gt3
+        self.hub.tick()
+        old = self.hub.snapshot()[0].token
+        self.b.info = self.tc3
+        self.a.info = None
+        self.hub.tick()
+        self.now = 4
+        self.hub.tick()
+        self.assertEqual(self.hub.protocol_snapshot().selected.identity, self.gt3[0])
+        self.a.info = self.gt3
+        self.a.epoch += 1
+        self.hub.tick()
+        self.assertNotEqual(self.hub.snapshot()[0].token, old)
+        self.assertIsNone(self.hub.protocol_snapshot().empty_since)
+        self.a.info = None
+        self.hub.tick()
+        self.now = 9
+        self.hub.tick()
+        self.assertEqual(self.hub.protocol_snapshot().selected.identity, self.tc3[0])
+
+    def test_synthetic_lease_release_and_fresh_admission(self):
+        self.backend.observation_only = False  # fixture only; no game writes
+        self.a.info = self.gt3
+        self.hub.tick()
+        old = self.hub.snapshot()[0].token
+        driver = Mock()
+        sid = self.hub.start_session(('28011',), driver, expected_tokens=(old,))
+        self.assertTrue(self.hub.stop_session(sid))
+        driver.close.assert_called_once()
+        self.assertFalse(self.a.pinned)
+        self.a.epoch += 1
+        self.hub.tick()
+        fresh = self.hub.snapshot()[0].token
+        self.assertNotEqual(old, fresh)
+        with self.assertRaisesRegex(ValueError, 'stale node generation'):
+            self.hub.start_session(('28011',), Mock(), expected_tokens=(old,))
+        new_sid = self.hub.start_session(('28011',), Mock(), expected_tokens=(fresh,))
+        self.assertTrue(self.hub.lease_current(new_sid, fresh))
+
+    def test_synthetic_failed_cleanup_blocks_switch_and_admission(self):
+        self.backend.observation_only = False  # fixture only; no game writes
+        self.a.info = self.gt3
+        self.b.info = self.tc3
+        self.hub.tick()
+        driver = Mock()
+        driver.close.side_effect = RuntimeError('uncertain')
+        self.hub.start_session(('28011',), driver)
+        self.assertFalse(self.hub.reset_protocol())
+        self.now = 100
+        self.hub.tick()
+        self.assertTrue(self.hub.snapshot()[0].quarantined)
+        self.assertTrue(self.hub.protocol_snapshot().blocked)
+        self.assertEqual(self.hub.protocol_snapshot().selected.identity, self.gt3[0])
+        with self.assertRaisesRegex(ValueError, 'no available selected protocol'):
+            self.hub.start_session(('28012',), Mock())
