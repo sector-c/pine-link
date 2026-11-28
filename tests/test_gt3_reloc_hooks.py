@@ -63,6 +63,12 @@ class RelocHooksTests(unittest.TestCase):
         with self.assertRaises((AuditRejected,ValueError)):
             proposed_rpc_hooks(b'not-elf',PLAN)
 
+    def test_tampered_original_call_target_rejected(self):
+        p=copy.deepcopy(PLAN)
+        p['changes'][0]['original']='0x0C0A2356'
+        with self.assertRaisesRegex(AuditRejected,'original RPC call target'):
+            proposed_rpc_hooks(guest_elf(),p)
+
     def test_incomplete_plan_rejected(self):
         p=copy.deepcopy(PLAN)
         p['changes']=[x for x in p['changes'] if x['reason']!='rpc_check']
