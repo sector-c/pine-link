@@ -1,7 +1,5 @@
 """Observed node identity; process evidence is not guest authorization."""
 from dataclasses import dataclass
-from pathlib import Path
-
 
 from platforms.process import ProcessIdentity
 from platforms import get_backend
@@ -16,6 +14,16 @@ class NodeToken:
     generation: int
     connection_epoch: int | None
     process: ProcessIdentity | None
+    process_owned: bool = False
+
+
+def is_process_owned(backend, identity):
+    """Only an explicit backend-owned process lease may attest ownership.
+
+    A PID, query-only handle, or OS-reported TCP peer is not by itself owned.
+    """
+    check = getattr(backend, 'owns_process', None)
+    return identity is not None and callable(check) and check(identity) is True
 
 
 def lifecycle(info, match, session, quarantined, issue):

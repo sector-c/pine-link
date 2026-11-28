@@ -108,3 +108,63 @@ class QualificationCohort:
             self.state = 'uncertain'
             raise CleanupUnconfirmed('; '.join(errors))
         self.state = 'closed'
+
+
+    def classify_peer(self, connection):
+        """Read-only: observed external / verified job-owned / unverified.
+
+        Observe both TCP directions, then compare to the ORIGINAL owned job
+        process handle twice. Never adopt a process from a PID or port alone.
+        """
+        if self.state != 'running':
+            return None, 'unverified'
+        try:
+            remote = connection.getpeername()
+            local = connection.getsockname()
+            if (not isinstance(remote, tuple) or not isinstance(local, tuple) or
+                    len(remote) < 2 or len(local) < 2 or remote[0] != '127.0.0.1' or
+                    local[0] != '127.0.0.1' or
+                    type(remote[1]) is not int):
+                return None, 'unverified'
+            job = self._jobs.get(remote[1])
+            observed = self._observe(connection)
+            if observed is None:
+                return None, 'unverified'
+            owned = job.root_identity() if job is not None else None
+            if owned is not None and observed == owned and job.root_identity() == owned:
+                return owned, 'owned'
+            return observed, 'external'
+        except (OSError, ValueError, RuntimeError):
+            return None, 'unverified'
+
+    def verified_peer_pid(self, connection):
+        identity, ownership = self.classify_peer(connection)
+        return identity.pid if ownership == 'owned' else None
+
+    def owns_process(self, identity):
+        if identity is None or self.state != 'running':
+            return False
+        # Ownership is checked against immutable creation-time handles only.
+        return any(job.root_identity() == identity for job in self._jobs.values())
+
+
+class CohortWindowsBackend:
+    """Explicit read-only bridge between a fresh cohort and hub transport.
+
+    Wrap WindowsBackend rather than relaxing its global peer-identity capability.
+    Neither this adapter nor a confirmed TCP observation authorizes guest writes.
+    """
+    def __init__(self, cohort):
+        from .windows import WindowsBackend
+        self._base = WindowsBackend()
+        self._cohort = cohort
+        self.capabilities = self._base.capabilities
+
+    def peer_pid(self, connection):
+        return self._cohort.verified_peer_pid(connection)
+
+    def owns_process(self, identity):
+        return self._cohort.owns_process(identity)
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
