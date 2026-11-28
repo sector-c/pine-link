@@ -120,8 +120,15 @@ class RealPfimControlHost:
             item=self.poll_and_ack()
             if item is None:
                 sleep(0.02)
+        # Reaching an observation count or wall-clock deadline is NOT a
+        # quiescence handshake. A new real GT3 PFIM control can arrive
+        # immediately after the bounded host stops; the abandoned synchronous
+        # guest will time out and poison the mailbox (observed live in 28045).
         return {'observed':len(self.accepted),'requests':self.accepted,
                 'completed_async_may_remain_busy':True,
+                'guest_producer_quiesced':False,
+                'safe_to_detach_host':False,
+                'disposable_vm_must_be_terminated_if_host_stops':True,
                 'native_free_allowed':False,'production_ready':False}
 
 
@@ -150,7 +157,11 @@ def main(argv=None):
     except (OSError,EOFError,RuntimeError,ValueError) as exc:
         p.error(f'PFIM research session must be discarded after: {exc}')
     print(json.dumps(result,indent=2))
-    return 0
+    # The CLI intentionally cannot certify a safe host detach or restore:
+    # no supported native producer-quiescence handshake has been supplied.
+    # Nonzero exit status prevents automation from treating a bounded
+    # research sample as a cleanly ended multiplayer session.
+    return 2 if not result['safe_to_detach_host'] else 0
 
 
 if __name__=='__main__':
