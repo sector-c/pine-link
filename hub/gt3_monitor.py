@@ -77,7 +77,9 @@ class MenuMonitor:
             elif observed.menu.phase == 'unknown':
                 self.invalidate('invalid menu evidence', reset_generation=False)
             else:
-                self._stable_arcade = (self._stable_arcade + 1 if observed.menu.all_arcade else 0)
+                paused = all(row['info'][1] == 1 for row in rows)
+                self._stable_arcade = (self._stable_arcade + 1
+                                       if observed.menu.all_arcade and paused else 0)
                 self._latest = MenuSnapshot(observed, now, 'sampled', self._stable_arcade)
         except Exception as exc:
             self.invalidate('sampling failed: ' + type(exc).__name__, reset_generation=False)

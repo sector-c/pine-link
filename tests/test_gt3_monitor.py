@@ -4,12 +4,13 @@ from hub.gt3_monitor import MenuMonitor
 from hub.gt3_phase import PhaseTracker
 from tests.test_gt3_menu import row
 from tests.test_gt3_phase import sample
+from research.gt3.hook_transaction import IDENTITY
 
 
 class MonitorTests(unittest.TestCase):
     def setUp(self):
         self.now = 10.
-        self.provider = Mock(return_value=row())
+        self.provider = Mock(return_value=row(info=(IDENTITY, 1)))
         self.monitor = MenuMonitor(PhaseTracker(), self.provider, clock=lambda: self.now)
         self.status = sample(control=1, ready=True, linked=True)[0]
         self.clients = ('a', 'b')
@@ -56,6 +57,17 @@ class MonitorTests(unittest.TestCase):
         self.provider.side_effect = slow
         self.assertIsNone(self.poll().observation)
         self.assertIn('freshness budget', self.monitor.snapshot(self.status).reason)
+
+    def test_running_arcade_samples_cannot_qualify_paused_boundary(self):
+        self.provider.return_value = row(info=(IDENTITY, 0))
+        self.poll()
+        self.now += .3
+        self.assertEqual(self.poll().stable_samples, 0)
+        self.provider.return_value = row(info=(IDENTITY, 1))
+        self.now += .3
+        self.assertEqual(self.poll().stable_samples, 1)
+        self.now += .3
+        self.assertEqual(self.poll().stable_samples, 2)
 
     def test_stability_resets_when_samples_were_missing(self):
         self.poll()
