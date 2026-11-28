@@ -24,3 +24,7 @@ Both automatically staged stock GT3 consoles negotiated Compete/Compete after na
 ## PH-06.05 result candidates and graceful resident shutdown
 
 Read-only `result-probe` is available for a current resident driver cohort during fresh frame exchange. All 26 static result-state anchors matched the original CORE; the diagnostic rejects menu/control-only evidence and never authorizes completion or membership. Two stock PCSX2 resident consoles exited normally with no forced slots after disposal-only PINE transport release. Normal finish, result-event observation, deterministic link entry, active-race shutdown and post-PFIS topology changes remain open. See [qualification report](../reports/gt3-ph06-results-shutdown-live.md).
+
+## PH-06.06 active race result probe and disposal
+
+A second normal i.LINK entry recovered the quiet initial transition. Actual Compete/Compete driving yielded three positive live result-object probes on both consoles and clean exit codes (0,0) on quit during active PFIS. The optional `--observe-results` diagnostic and quiet-link advisory pass offline regressions; they do not declare race completion or authorize membership and have not yet been live-tested. Normal finish and post-PFIS migration remain open. See [live report](../reports/gt3-ph06-functional-blockers-live.md).
