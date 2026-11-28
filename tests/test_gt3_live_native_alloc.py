@@ -103,7 +103,7 @@ class NativeAllocLiveTests(unittest.TestCase):
 
     def test_misleading_elf_with_changed_code_rejected(self):
         raw = bytearray(84 + CAVE_LENGTH)
-        raw[:6] = b'\\x7fELF\\x01\\x01'
+        raw[:6] = bytes((0x7f,)) + b'ELF' + bytes((1, 1))
         struct.pack_into('<HH', raw, 16, 2, 8)
         struct.pack_into('<II', raw, 24, CAVE, 52)
         struct.pack_into('<HH', raw, 42, 32, 1)
