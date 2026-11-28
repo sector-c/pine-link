@@ -1,0 +1,192 @@
+"""Disposable stock GT3 USA 1.10 full-mailbox integration gate.
+
+Research only. This class does not allocate, patch, resume, or free a guest.
+It requires all *14* original EE integration hooks, the precise relocated
+MIPS adapter load image in a native-owned 32 KiB arena, and a PAUSED VM
+before it will service PFIM/PFIS/PFWE. Its callbacks and frame exchanges
+are the existing bounded RpcBus model, NOT yet original-game qualified.
+
+The original native_bind callback worker may not have run at the instant
+a host attaches. A pre-ready zero magic is therefore allowed ONCE, with
+strict latching: if an observed worker disappears or becomes poisoned,
+the host faults rather than silently assuming a reconnect/restart.
+No host may detach while an instrumented guest can still execute.
+"""
+from dataclasses import dataclass
+from enum import Enum
+import hashlib
+import struct
+
+from research.gt3.build_guest import Arena, load_segment
+from research.gt3.full_driver_plan import integration_plan
+from research.gt3.hook_transaction import IDENTITY
+from research.gt3.mailbox_host import MailboxHost, MailboxLayout, MAGIC
+
+
+class FullHostFault(RuntimeError):
+    """Do not restart, free, or resume an uncertain disposable guest."""
+
+
+class Stage(str, Enum):
+    NEW = 'new'
+    ACTIVE = 'active'
+    FAULTED = 'faulted'
+    CLOSED = 'closed'
+
+
+class MemoryPeer:
+    """Minimal one-owner PINE adapter used by the existing MailboxHost."""
+    def __init__(self, pine):
+        self.pine = pine
+
+    def read(self, address):
+        r = self.pine.words((address,))
+        if len(r) != 1:
+            raise FullHostFault('short guest EE word')
+        return r[0]
+
+    def block(self, address, count):
+        if (type(address) is not int or address % 4 or type(count) is not int
+                or count < 0 or count % 4 or count > 4096):
+            raise FullHostFault('unaligned or oversized guest memory request')
+        return self.pine.block(address, count)
+
+    def write_block(self, address, data):
+        if not isinstance(data, bytes) or address % 4 or len(data) % 4 or len(data) > 4096:
+            raise FullHostFault('unsafe guest mailbox write')
+        rows = [(address + off, w[0]) for off, w in zip(
+            range(0, len(data), 4), struct.iter_unpack('<I', data))]
+        self.pine.write_words(rows)
+
+
+class _LateWorkerHost(MailboxHost):
+    def __init__(self, peers, **kwargs):
+        super().__init__(peers, **kwargs)
+        self.seen_magic = {id(p): False for p in peers}
+        self.ready = {id(p): False for p in peers}
+        self.heartbeats = {id(p): 0 for p in peers}
+
+    def verify(self, p, layout):
+        # Before binding the normal game's helper has not started our worker.
+        magic = p.read(layout.proof)
+        key = id(p)
+        if magic == 0 and not self.seen_magic[key]:
+            return
+        if magic != MAGIC:
+            raise FullHostFault('disappeared, corrupted, or replaced GT3 native worker')
+        self.seen_magic[key] = True
+        ready, heartbeat = p.read(layout.proof + 4), p.read(layout.proof + 8)
+        if ready not in (0, 1, 2):
+            raise FullHostFault('native worker poisoned readiness')
+        if self.ready[key] and ready != 1:
+            raise FullHostFault('previously active native worker no longer ready')
+        if ready == 1 and heartbeat > 0:
+            self.ready[key] = True
+        if heartbeat < self.heartbeats[key]:
+            raise FullHostFault('native worker heartbeat regressed')
+        self.heartbeats[key] = heartbeat
+
+
+@dataclass(frozen=True)
+class _Arena:
+    pine: object
+    io: MemoryPeer
+    arena: Arena
+    elf: bytes
+    code: bytes
+    hooks: tuple
+
+
+class FullResidentHost:
+    """Two-to-eight original GT3 emulator peers; never auto-installs hooks."""
+    def __init__(self, pine_peers, guest_elfs, stock_plan, *, bus=None,
+                 explicitly_disposable=False):
+        if explicitly_disposable is not True:
+            raise ValueError('disposable original GT3 research permission required')
+        pine_peers = tuple(pine_peers)
+        elf_bytes = tuple(guest_elfs)
+        if not 2 <= len(pine_peers) <= 8 or len(elf_bytes) != len(pine_peers):
+            raise ValueError('2..8 paired original GT3 guests required')
+        if len({id(p) for p in pine_peers}) != len(pine_peers):
+            raise ValueError('duplicate PINE connection')
+        self.items = []
+        for pine, raw in zip(pine_peers, elf_bytes):
+            if not isinstance(raw, bytes):
+                raise TypeError('linked ELF bytes required')
+            manifest = integration_plan(raw, stock_plan)
+            base = int(manifest['guest_base'], 16)
+            arena = Arena(base, 0x8000)
+            _, code = load_segment(raw, arena)
+            hooks = tuple((int(h['address'],16), int(h['original'],16),
+                           int(h['proposed'],16)) for h in manifest['hooks'])
+            if len(hooks) != 14 or len({h[0] for h in hooks}) != 14:
+                raise FullHostFault('wrong 14-site game-specific EE inventory')
+            self.items.append(_Arena(pine, MemoryPeer(pine), arena,
+                                     raw, code, hooks))
+        self.items = tuple(self.items)
+        self.host = _LateWorkerHost(tuple(x.io for x in self.items), bus=bus,
+                                    layouts=tuple(MailboxLayout(x.arena.mailbox)
+                                                  for x in self.items))
+        self.stage = Stage.NEW
+        self.polls = 0
+
+    def _verify(self, *, paused=False):
+        for i, x in enumerate(self.items):
+            ident, vm = x.pine.info()
+            if ident != IDENTITY or vm not in ((1,) if paused else (0, 1)):
+                raise FullHostFault(f'guest {i} wrong revision or VM status')
+            addresses = tuple(h[0] for h in x.hooks)
+            expected = tuple(h[2] for h in x.hooks)
+            if (x.pine.words(addresses) != expected
+                    or x.pine.words(addresses) != expected):
+                raise FullHostFault(f'guest {i} expected 14 code hooks changed')
+            # Readback of linked original EE guest code is a containment
+            # precondition, NOT an EE recompiler cache-invalidation proof.
+            if hashlib.sha256(x.pine.block(x.arena.base, len(x.code))).digest() != hashlib.sha256(x.code).digest():
+                raise FullHostFault(f'guest {i} native adapter bytes differ')
+            if x.pine.words((x.arena.base - 8, x.arena.base - 4)) != (0xffffffff,0xffffffff):
+                raise FullHostFault(f'guest {i} native-owned Rep markers differ')
+
+    def attach_while_paused(self):
+        if self.stage != Stage.NEW:
+            raise FullHostFault('one-time full RPC host attachment only')
+        try:
+            self._verify(paused=True)
+            for i,x in enumerate(self.items):
+                mb = x.arena.mailbox
+                if x.pine.words((mb, mb+0x500, mb+0xa00, mb+0xb00)) != (0,0,0,0):
+                    raise FullHostFault(f'guest {i} mailbox not fresh and idle')
+        except BaseException:
+            self.stage = Stage.FAULTED
+            raise
+        self.stage = Stage.ACTIVE
+
+    def poll(self):
+        if self.stage != Stage.ACTIVE:
+            raise FullHostFault('cannot poll a disconnected or faulted full GT3 host')
+        try:
+            self._verify()
+            self.host.step()
+            self.polls += 1
+            return self.status()
+        except BaseException:
+            self.stage = Stage.FAULTED
+            self.host.faulted = True
+            self.host.bus.close()
+            raise
+
+    def status(self):
+        return {'stage':self.stage.value, 'polls':self.polls,
+                'requests':self.host.submitted, 'completions':self.host.completed,
+                'callbacks_published':self.host.callbacks,
+                'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
+                'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
+                'original_game_multiplayer_verified':False,
+                'safe_native_hot_free':False, 'ee_jit_coherency_proven':False}
+
+    def close_after_all_guest_processes_exit(self, *, verified_all_exited=False):
+        if verified_all_exited is not True:
+            raise FullHostFault('normal detach or native free is not permitted')
+        if self.stage == Stage.CLOSED:
+            raise FullHostFault('full host was already closed')
+        self.stage = Stage.CLOSED
