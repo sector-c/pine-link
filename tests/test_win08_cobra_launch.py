@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from platforms.windows_launch import prepare_launches, set_disposable_port
+from platforms.windows_profiles import GeneratedProfiles
 
 
 class CobraLaunchTests(unittest.TestCase):
@@ -75,6 +76,31 @@ class CobraLaunchTests(unittest.TestCase):
         set_disposable_port(plan, 28031)
         self.assertIn('PINESlot=28031', (plan.data_root/'inis'/'PCSX2.ini').read_text())
         self.assertFalse((plan.profile/'inis').exists())
+
+    def test_generated_nested_profiles_preserve_sources(self):
+        parent = self.root/'generated'
+        parent.mkdir()
+        def create(parent, name):
+            path = parent/name
+            path.mkdir()
+            return path
+        self.sram(0).write_bytes(b'A'*32768)
+        source_ini = self.pairs[0][0]/'PCSX2x6'/'inis'/'PCSX2.ini'
+        original = source_ini.read_bytes()
+        group = GeneratedProfiles(parent, create=create)
+        pairs = group.provision(self.pairs)
+        plans = prepare_launches(self.exe, pairs)
+        self.assertEqual([p.port for p in plans], [28011, 28012])
+        self.assertEqual(source_ini.read_bytes(), original)
+        self.assertEqual((pairs[0][1].parent/'NM00021'/'sram.bin').read_bytes(), b'A'*32768)
+        self.assertFalse((pairs[1][1].parent/'NM00021'/'sram.bin').exists())
+        self.assertTrue(all(not (p.profile/'inis').exists() for p in plans))
+        self.assertTrue(all((p.data_root/'memcards'/'dongle.ps2').is_file() for p in plans))
+
+    def test_lowercase_gameid_does_not_bypass_nested_layout(self):
+        cabinet, game = self.pairs[0]
+        game.write_text(game.read_text().replace('gameid=NM00021', 'gameid=nm00021'))
+        self.assertEqual(prepare_launches(self.exe, self.pairs)[0].data_root, cabinet/'PCSX2x6')
 
     def test_missing_dongle_refused(self):
         (self.pairs[0][0]/'PCSX2x6'/'memcards'/'dongle.ps2').unlink()
