@@ -154,11 +154,12 @@ jobs:
           for base in 0x01801000 0x01d205c0; do
             python - "$base" <<'PY'
           import sys, subprocess
-          base=int(sys.argv[1],16)
+          label=sys.argv[1]
+          base=int(label,16)
           mailbox=base+0x1000
           for n in (1,2):
-              obj=f'/tmp/gt3-lifecycle-{base:#x}-{n}.o'
-              elf=f'/tmp/gt3-lifecycle-{base:#x}-{n}.elf'
+              obj=f'/tmp/gt3-lifecycle-{label}-{n}.o'
+              elf=f'/tmp/gt3-lifecycle-{label}-{n}.elf'
               subprocess.run(['clang','-target','mipsel-none-elf','-march=mips3',
                   '-mabi=32','-mno-abicalls','-fno-pic',
                   f'-DMAILBOX_HI={mailbox>>16:#x}',
@@ -184,8 +185,9 @@ jobs:
           code=stage[offset:offset+filesz]
           assert len(code)==0x400
           assert hashlib.sha256(code).hexdigest()=='ffa56f08d7d40dcf3a1f11ba229f2ddb7099b621dad725b8b112f0ffe6063139'
-          for base in (0x01801000,0x01d205c0):
-              raw=Path(f'/tmp/gt3-lifecycle-{base}-1.elf').read_bytes()
+          for label in ('0x01801000','0x01d205c0'):
+              base=int(label,16)
+              raw=Path(f'/tmp/gt3-lifecycle-{label}-1.elf').read_bytes()
               entry,code=load_segment(raw,Arena(base,0x8000))
               assert 0x800<len(code)<0x1000
               assert code[0x800:0x804] != bytes(4)
