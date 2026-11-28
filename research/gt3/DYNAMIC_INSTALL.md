@@ -38,3 +38,36 @@ Offline verification in this session (clang/LLD 17):
 The original ISO archives and Linux dependency bundle were present in the workspace, but no runnable PCSX2 binary, BIOS or prior dynamic proof assembly/script archive was available. Container network access could not clone GitHub. No new live memory writes, instruction replacement, worker start/stop, or gameplay were attempted.
 
 Remaining decisive gate: verify a reversible RPC routing boundary in an unmodified live guest. The offline builder does not solve this. Retain the actual prior bootstrap proof before further live experiments. The existing worker never exits, so no dynamic allocation containing it may be freed until a separate, tested shutdown protocol exists.
+
+
+## Stock PCSX2 read-only observation tool
+
+`research/gt3/observe_stock.py` is a research-only, **read-only** probe for
+PBPX-95503 / 8AA991B0 / 1.10. It checks the running VM PINE identity and 14
+original executable instruction words before sampling the native EE session
+state, driver pointer, sequence, node count and node mask. It rejects mismatched
+revisions, bad anchors and samples whose watched fields change between two reads.
+
+From the repository root, with a stock GT3 session already running and local
+Unix PINE socket(s) enabled:
+
+```sh
+python -m research.gt3.observe_stock --samples 20 --interval 0.5 /path/to/pcsx2.sock
+python -m research.gt3.observe_stock --samples 20 --interval 0.5 /path/a.sock /path/b.sock
+```
+
+A sample is JSON with `lifecycle: "unclassified"` and
+`installation_allowed: false`. This is intentional: the state words have
+not been qualified against repeated real menu entry/exit, racing or disconnect.
+Matching double reads also are **not** coherent snapshots: PCSX2 can advance
+between reads, and there is no native compare-and-swap in PINE. This tool never
+calls a PINE write method, attaches an adapter, modifies an ISO or attempts an
+installation. All addresses are US 1.10 research anchors, not universal GT3
+signatures. Existing modified-core guests will fail the original-code anchors.
+
+Offline tests `python -m unittest -v tests.test_gt3_observe_stock`: 8/8 passed
+locally on Python 3.13 using simulated endpoints. No stock PCSX2 session was
+run for this addition. GitHub Actions on the research branch now defines jobs
+for the full Python suite (3.10/3.13) and two repeatable offline relocations;
+a successful workflow cannot qualify live ownership, native RPC routing or
+guest-worker cleanup.
