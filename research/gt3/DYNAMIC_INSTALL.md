@@ -564,3 +564,47 @@ preserving the game's callback registration and original IOP behavior, and
 a quiescence plus JIT-cache synchronization boundary strong enough to
 restore all hooks, delete the worker and native-free memory **without**
 restarting the running game. Do not enable GT3 in the production registry.
+
+
+## No-borrowed-staging native heap research and real i.LINK call-through (2026-11-28)
+
+A new strictly **disposable** experimental path avoids the temporary
+unowned 1 KiB executable bootstrap by working on the actual GT3 allocator's
+Rep links while the EE VM is paused. It is a **host-side structural heap
+transaction**, NOT an invocation of native `memalign` and NOT a production
+allocator. It requires the original US 1.10 identity, an expected global
+allocator object and free-list shape, reciprocal neighbors, suitable
+64-byte-alignment split, and repeated stable paused snapshots. The source
+is `research/gt3/native_heap_experiment.py`; synthetic rejection/rollback
+tests are in `tests/test_gt3_native_heap_experiment.py`.
+
+The fresh stock PCSX2 trial **28043** used that transaction to reserve a
+32 KiB aligned block at `0x00FCF840`, verified all metadata, and reversed
+all eleven changed metadata words **without ever resuming or using the
+block**, after which GT3 resumed normally.
+
+A separate original GT3 trial **28044** used the technique to reserve a
+32 KiB block at `0x0098EF00`, loaded original-SIF-preserving pass-through
+code inside it, and installed exactly eleven GT3 i.LINK call-site JALs
+under pause, without a borrowed executable staging buffer. GT3 subsequently
+navigated to Arcade Mode > I.LINK Battle and executed four real monitored
+call sites. The host paused the game, restored all eleven original JALs,
+read-verified them twice, resumed and verified all eleven originals again.
+The game was still running before controlled disposal.
+
+**The block was NOT freed after guest execution.** GT3's free-list head
+changed to `0x01D28580` during the session, and a previously free tail
+Rep had become allocated by normal game activity. Replaying an old
+allocation-time snapshot would corrupt the live heap. Even after restoring
+the SIF call sites, PINE cannot prove no guest thread has an in-flight
+return address into the adapter; freeing executable memory remains unsafe
+without a qualified quiescence barrier. The disposable VM was terminated
+instead. See the detailed
+[28043/28044 experiment record](../../reports/gt3-stock-no-staging-native-heap-28043-28044.md).
+
+This means **no borrowed staging** and **real four-site game call-through**
+have both been demonstrated in a controlled experiment, while
+**safe same-session hot release, native menu-owned lifecycle, recompiler
+invalidation, real multi-console PFIS/PFWE and production installation
+remain open**. No routine in this research is authorized for general
+save games or unattended network sessions.
