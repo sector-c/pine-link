@@ -113,9 +113,10 @@ def _copy_tree(source, destination, *, seed_files=None):
         raise RuntimeError('template tree changed while provisioning')
 
 
-def _configure(root, slot):
-    ini = root/'inis'/'PCSX2.ini'
-    cfg = validate_ini(root, ini)
+def _configure(root, slot, *, data_root=None):
+    data = root if data_root is None else data_root
+    ini = data/'inis'/'PCSX2.ini'
+    cfg = validate_ini(data, ini)
     if not cfg.has_section('EmuCore'):
         raise ValueError('template must contain the EmuCore section')
     for key in ('EnablePINE', 'PINESlot'):
@@ -126,12 +127,14 @@ def _configure(root, slot):
     cfg['EmuCore']['PINESlot'] = str(slot)
     with ini.open('w', encoding='utf-8', newline='') as f:
         cfg.write(f, space_around_delimiters=False)
-    for dirname in {'temp', 'appdata', 'localappdata', 'logs', 'cache', 'memcards'}:
+    for dirname in {'temp', 'appdata', 'localappdata'}:
         (root/dirname).mkdir(exist_ok=True)
+    for dirname in {'logs', 'cache', 'memcards'}:
+        (data/dirname).mkdir(exist_ok=True)
     # Game-specific INIs can also override folders and memory-card names.
-    for rel, directory, _ in scan_tree(root):
+    for rel, directory, _ in scan_tree(data):
         if not directory and rel.suffix.casefold() == '.ini' and rel.parts[0].casefold() in {'inis', 'gamesettings'}:
-            validate_ini(root, root/rel)
+            validate_ini(data, data/rel)
 
 
 class GeneratedProfiles:
@@ -182,15 +185,20 @@ class GeneratedProfiles:
         for index, (source, game) in enumerate(sources):
             root = self._create(self.root, f'cabinet-{index+1}')
             _copy_tree(source, root, seed_files=seed_files)
-            _configure(root, 28011+index)
             if source in game.parents:
                 game = root/game.relative_to(source)
                 if not game.is_file():
                     raise ValueError('game is absent from generated copy')
             elif any(other in game.parents for other, _ in sources):
                 raise ValueError('game overlaps another cabinet template')
+            data_root = None
             if game.suffix.casefold() == '.acgame':
-                validate_arcade(root, game)
+                manifest = validate_arcade(root, game)
+                if manifest.get('game', 'gameid', fallback='').upper() == 'NM00021':
+                    data_root = local_directory(root/'PCSX2x6')
+                    if (root/'inis'/'PCSX2.ini').exists():
+                        raise ValueError('ambiguous Cobra data root')
+            _configure(root, 28011+index, data_root=data_root)
             scan_tree(root)
             generated.append((root, game))
             self.environments[root] = {key: str(root/name) for key, name in _PRIVATE_ENV.items()}
