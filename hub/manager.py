@@ -105,6 +105,7 @@ class _Session:
     endpoints: tuple
     driver: object
     tokens: tuple
+    cobra: bool = False
 
 
 class HubManager:
@@ -367,7 +368,19 @@ class HubManager:
             self._match(name, entry, result)
 
     def start_session(self, endpoints, driver, *, expected_tokens=None):
-        """Explicitly lease detected endpoints to an idle, trusted driver."""
+        """Explicitly lease detected retail endpoints to an idle, trusted driver."""
+        return self._start_session(endpoints, driver, expected_tokens=expected_tokens)
+
+    def start_cobra_session(self, endpoints, driver, *, expected_tokens):
+        """Narrow opt-in owned Cobra admission; never a generic arcade bypass."""
+        from .cobra_admission import _CobraDriver
+        if type(driver) is not _CobraDriver:
+            raise ValueError('explicit Cobra admission driver required')
+        if expected_tokens is None:
+            raise ValueError('Cobra admission requires captured node tokens')
+        return self._start_session(endpoints, driver, expected_tokens=expected_tokens, cobra=True)
+
+    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False):
         self._require_open()
         names = tuple(normalize_endpoint(e) for e in endpoints)
         if not names or len(set(names)) != len(names):
@@ -392,8 +405,14 @@ class HubManager:
         tokens = tuple(self._endpoints[name].token() for name in names)
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
-        if any(is_arcade(self._endpoints[name].info) for name in names):
-            raise ValueError('arcade observation-only; explicit arcade admission not integrated')
+        arcade = tuple(is_arcade(self._endpoints[name].info) for name in names)
+        if cobra:
+            if (self._arbiter is None or self._arbiter.selected is None or
+                    not self._arbiter.selected.observation_only or len(names) != 2 or not all(arcade)
+                    or any(t.connection_epoch is None or t.process is None for t in tokens)):
+                raise ValueError('selected owned Cobra pair required')
+        elif any(arcade):
+            raise ValueError('arcade observation-only; use explicit arcade admission')
         pinned = []
         try:
             for name, token in zip(names, tokens):
@@ -403,13 +422,16 @@ class HubManager:
                         raise RuntimeError('stale transport identity')
                     entry.client.pin_connection(token.connection_epoch)
                     pinned.append((entry, token.connection_epoch))
+            if cobra:
+                driver.bind(names, tuple(self._endpoints[n].client for n in names),
+                            tokens, self._arbiter.selected)
         except BaseException:
             for entry, epoch in reversed(pinned):
                 entry.client.unpin_connection(epoch)
             raise
         sid = self._next_session
         self._next_session += 1
-        self._sessions[sid] = _Session(names, driver, tokens)
+        self._sessions[sid] = _Session(names, driver, tokens, cobra)
         for name in names:
             self._endpoints[name].session = sid
         self._emit('session_started', session=sid)
@@ -436,7 +458,7 @@ class HubManager:
         sessions = []
         for sid, old in sources:
             s = self._sessions.get(sid)
-            if s is None or s.driver is not old or len(s.tokens) != 1:
+            if s is None or s.driver is not old or len(s.tokens) != 1 or s.cobra:
                 raise ValueError('source must be a current single-node lease')
             if not all(self.lease_current(sid, t) for t in s.tokens):
                 raise RuntimeError('source lease generation lost')
@@ -503,6 +525,8 @@ class HubManager:
                 entry.match = 'not-checked'
                 entry.quarantined = error is not None
         if error is not None:
+            if session.cobra:
+                session.driver.note_fault(error)
             self._session_cleanup_uncertain = True
             for name in session.endpoints:
                 self._endpoints[name].quarantined = True
@@ -527,6 +551,8 @@ class HubManager:
                 if type(keep) is not bool:
                     raise ValueError('session poll must return a boolean')
             except Exception as exc:
+                if session.cobra:
+                    session.driver.note_fault(exc)
                 self._emit('session_faulted', session=sid, detail=str(exc))
                 keep = False
             if not keep:
