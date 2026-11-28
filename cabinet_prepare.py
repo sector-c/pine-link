@@ -182,6 +182,12 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
             set_value(game, 'data', key, value)
         add(directory/name, encoded(game))
         cfg = config(text, SETTINGS)
+        # UI window placement is tied to the original display topology.
+        # Keeping it can move the window offscreen after a portable relocation.
+        if cfg.has_section('UI'):
+            for key in list(cfg['UI']):
+                if key.casefold() in ('mainwindowgeometry', 'mainwindowstate'):
+                    del cfg['UI'][key]
         # Do not inherit custom external dump, bezel or font paths.
         for section in cfg.sections():
             for key in list(cfg[section]):

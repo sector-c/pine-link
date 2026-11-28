@@ -54,7 +54,7 @@ class TestCabinetPrepare(unittest.TestCase):
             (install/'inis').mkdir()
             (install/'inis'/'PCSX2.ini').write_text(
                 f'[EmuCore]\nEnablePINE=false\nPINESlot=28011\n[Folders]\nBios={self.bios}\nMemoryCards={self.cards}\n'
-                '[Filenames]\nBIOS=arcade.rom\n[USB1]\nType=guncon2\n[UI]\nStartPaused=true\n'
+                '[Filenames]\nBIOS=arcade.rom\n[USB1]\nType=guncon2\n[UI]\nStartPaused=true\nMainWindowGeometry=old-screen\nMainWindowState=old-layout\n'
                 '[GameList]\nRecursivePaths=A\nRecursivePaths=B\n')
         self.output = self.root/'pine_cabinets'
 
@@ -76,6 +76,8 @@ class TestCabinetPrepare(unittest.TestCase):
             self.assertEqual(cfg.getint('EmuCore', 'PINESlot'), 28010+i)
             self.assertTrue(cfg.getboolean('EmuCore', 'EnablePINE'))
             self.assertFalse(cfg.getboolean('UI', 'StartPaused'))
+            self.assertFalse(cfg.has_option('UI', 'MainWindowGeometry'))
+            self.assertFalse(cfg.has_option('UI', 'MainWindowState'))
             self.assertEqual(cfg.get('USB1','Type'), 'guncon2')
             self.assertEqual(cfg.get('Folders','MemoryCards'), 'memcards')
             game = configparser.ConfigParser(); game.read(root/f'pine_NM00021_pcb{i}.acgame')
@@ -260,6 +262,26 @@ class TestCabinetPrepare(unittest.TestCase):
         self.assertEqual(self.launch_plan()[0], 'jp')
         with self.assertRaisesRegex(ValueError, 'legacy group'):
             cl.launch_plans(self.output, self.elf, media_override=self.chd)
+
+    def test_defaults_do_not_depend_on_working_directory(self):
+        import cabinet_launch as launcher
+        elsewhere = self.root/'unrelated_cwd'
+        elsewhere.mkdir()
+        root_script = Path(cp.__file__).resolve().parent
+        seen = []
+        def capture(group, cbrload, evidence, timeout, seconds, relay, media_override):
+            seen.append((group, evidence))
+        old = Path.cwd()
+        try:
+            os.chdir(elsewhere)
+            with patch.object(launcher, 'run_windows', side_effect=capture):
+                self.assertEqual(launcher.main(['--cbrload', str(self.elf), '--confirm-experimental-launch']), 0)
+        finally:
+            os.chdir(old)
+        self.assertEqual(seen[0][0], root_script/'pine_cabinets')
+        self.assertEqual(seen[0][1].parent, root_script)
+        self.assertTrue(seen[0][1].name.startswith('pine_evidence_'))
+        self.assertFalse(seen[0][1].exists())
 
     def test_source_drift_aborts_before_writes(self):
         report, files, sources = self.plan()

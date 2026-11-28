@@ -307,7 +307,8 @@ def main(argv=None):
     p.add_argument('--group', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--media', type=Path, help='explicit relocated CHD; must match prepared SHA-256')
     p.add_argument('--cbrload', type=Path, required=True)
-    p.add_argument('--evidence', type=Path, required=True)
+    p.add_argument('--evidence', type=Path,
+                   help='new pine_ evidence directory (default: unique folder beside script)')
     p.add_argument('--startup-timeout', type=int, default=130)
     p.add_argument('--seconds', type=int, default=180)
     p.add_argument('--confirm-experimental-launch', action='store_true', required=True)
@@ -316,6 +317,8 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.relay != args.confirm_experimental_relay or not 1 <= args.startup_timeout <= 300 or not 1 <= args.seconds <= 1800:
         p.error('invalid bounds or missing explicit relay confirmation')
+    if args.evidence is None:
+        args.evidence = Path(__file__).resolve().parent / ('pine_evidence_' + uuid.uuid4().hex)
     try:
         run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay, args.media)
     except KeyboardInterrupt:

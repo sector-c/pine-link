@@ -5,7 +5,12 @@ writable relay admission. GitHub Actions are not enabled by this change.
 
 ## Everyday-use candidate: persistent cabinet groups
 
-Persistent groups are now the intended normal managed-profile model. The
+Persistent groups are one intended managed-profile model. The newer,
+separate Cobra-only portable experiment uses cabinet_prepare.py and
+cabinet_launch.py; it does not change this WIN-06 legacy group's fixed
+executable/profile assumptions. See
+[cabinet portability](cabinet-manager-portability.md) and
+[portability audit](portable-first-project-audit.md). The
 original disposable provisioner remains an explicit qualification tool.
 
 ### Preferred: register existing independent cabinet profiles (zero copy)

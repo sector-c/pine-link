@@ -3,7 +3,9 @@
 The default preparation output and launch group are `pine_cabinets` beside
 the Python script, not the process working directory. Explicit --output and
 --group still work. Explicit relative CLI paths use the current working
-directory. Evidence paths remain explicit and must be new pine_ directories.
+directory. When --evidence is omitted, the launcher creates a unique
+pine_evidence_* directory beside the script; explicit relative evidence
+paths retain their current-working-directory meaning.
 
 ## Schema 2 groups
 
@@ -52,10 +54,12 @@ excluded from version control. Never distribute the generated game assets.
 
 ## Verification
 
-28 focused Linux tests passed on the checked-out Cabinet Manager files:
-the 25 existing tests plus relocation of group and library, explicit media
-override/wrong hash/tampered generated manifest refusal, and schema 1
-compatibility. The tests use synthetic CHD/SRAM assets and mocked Windows
+29 focused Linux tests passed on the checked-out Cabinet Manager files:
+the 25 original tests plus relocation of group and library, explicit media
+override/wrong hash/tampered generated manifest refusal, schema 1
+compatibility, and a test of script-relative defaults from another working
+directory. Generated cabinet INIs also discard stale window geometry and
+window state while retaining supported input settings. The tests use synthetic CHD/SRAM assets and mocked Windows
 orchestration. Native Windows drive-letter changes, concurrent media opens,
 actual emulator boot, persistence and full repository regression remain
 unqualified. Windows same-volume relative and cross-drive fallback follow
