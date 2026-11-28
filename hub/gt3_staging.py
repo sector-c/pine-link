@@ -1,5 +1,8 @@
 """Owner-thread staging and fresh-cohort handoff. No running-guest reattachment."""
+from dataclasses import dataclass
+
 from .gt3_admission import Gt3Admission
+from .gt3_menu import IDENTITY
 from .gt3_phase import PhaseTracker, observe_native
 from .gt3_monitor import MenuMonitor, MenuSnapshot
 from .gt3_membership import MembershipPolicy
@@ -8,6 +11,19 @@ from .gt3_autostage import AutoStaging, FreshStageGate
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 from research.gt3.lobby_transition import rebind_lobby
+
+
+@dataclass(frozen=True)
+class ResumeStatus:
+    """Fresh attachment handoff, not native worker readiness or admission."""
+    state: str
+    session: int | None = None
+    endpoints: tuple = ()
+    detail: str = ''
+
+    @property
+    def ready(self):
+        return self.state == 'ready-to-resume'
 
 
 class StageDriver:
@@ -53,6 +69,8 @@ class CohortDriver:
         self.cohort = factory(self.nodes)
         self.state = 'reserved'
         self.status = None
+        self.resume_phase = 'initializing'
+        self.resume_generation = None
         self.phase_tracker = PhaseTracker()
         kwargs = {} if menu_clock is None else {"clock": menu_clock}
         self.menu_monitor = (MenuMonitor(self.phase_tracker, menu_provider, result_provider=result_provider, **kwargs)
@@ -64,13 +82,54 @@ class CohortDriver:
         if self.state == 'reserved':
             self.status = self.cohort.attach()
             self.state = 'resident'
+            # Capture the initial host generation only after attach succeeded.
+            self.resume_generation = self._resume_generation()
         else:
             self.status = self.cohort.poll()
+        self.observe_resume()
         if self.menu_monitor is not None:
             self.menu_monitor.poll(clients, self.status)
         return True
 
+    def _resume_generation(self):
+        try:
+            generation = self.status['traffic']['topology_generation']
+            if (self.status['stage'] == 'active' and type(generation) is int
+                    and generation >= 0 and len(self.status['traffic']['peers']) == len(self.nodes)):
+                return generation
+        except (KeyError, TypeError, AttributeError):
+            pass
+        return None
+
+    def observe_resume(self):
+        """Observe the one-time initial handoff; never pause or resume a VM."""
+        if self.state != 'resident' or self.cohort.state != 'resident':
+            return self.resume_phase
+        if self.resume_phase not in ('initializing', 'ready-to-resume', 'resume-started'):
+            return self.resume_phase
+        if self.resume_generation is None or self._resume_generation() != self.resume_generation:
+            self.resume_phase = 'unavailable'
+            return self.resume_phase
+        try:
+            # Leased endpoint metadata is intentionally not refreshed by discovery.
+            # Read the actual pinned clients instead of cached EndpointState.info.
+            rows = tuple(n.peer.info() for n in self.nodes)
+            if any(row not in ((IDENTITY, 0), (IDENTITY, 1)) for row in rows):
+                raise ValueError('invalid VM identity/status')
+        except Exception:
+            self.resume_phase = 'unavailable'
+            return self.resume_phase
+        if all(row[1] == 0 for row in rows):
+            self.resume_phase = 'resumed'
+        elif any(row[1] == 0 for row in rows):
+            self.resume_phase = 'resume-started'
+        elif self.resume_phase == 'initializing':
+            self.resume_phase = 'ready-to-resume'
+        # Once any resume has been observed, a subsequent pause never re-arms.
+        return self.resume_phase
+
     def close(self, clients):
+        self.resume_phase = 'unavailable'
         if self.menu_monitor is not None:
             self.menu_monitor.invalidate("cohort ending")
         self.cohort.dispose()
@@ -146,6 +205,52 @@ class Gt3Staging:
             del self.stages[n]
         self.active = (sid, driver)
         return sid
+
+    def resume_status(self):
+        """Current initial-resume handoff for the active lease, owner thread only.
+
+        No controller input, guest writes or membership permission. An external
+        resume before attachment can still fault the existing native guard.
+        """
+        self.reap()
+        if self.active is None:
+            return ResumeStatus('no-cohort')
+        sid, driver = self.active
+        session = self.hub._sessions.get(sid)
+        names = () if session is None else session.endpoints
+        def unavailable(detail):
+            driver.resume_phase = 'unavailable'
+            return ResumeStatus('unavailable', sid, names, detail)
+        if (self.hub.closed or self.hub.cleanup_failed or self.hub._reset_requested.is_set()
+                or self.admission._selected() is None or session is None
+                or session.driver is not driver or len(names) != len(driver.nodes)):
+            return unavailable('current owned GT3 lease required')
+        try:
+            def current():
+                return (all(self.hub.lease_current(sid, t) for t in session.tokens)
+                        and tuple(n.peer for n in driver.nodes) == self.hub._clients(session)
+                        and all(n.process.poll() is None and
+                                self.identity_provider(n.process.pid) == n.identity
+                                for n in driver.nodes))
+            if not current():
+                return unavailable('cohort ownership changed')
+            if driver.state == 'reserved' and driver.resume_phase == 'initializing':
+                return ResumeStatus('initializing', sid, names, 'Keep all VMs paused')
+            if driver.state != 'resident' or driver.cohort.state != 'resident':
+                return unavailable('resident attachment not confirmed')
+            phase = driver.observe_resume()
+            if not current():
+                return unavailable('cohort ownership changed during observation')
+        except Exception:
+            return unavailable('cohort status unavailable')
+        detail = {
+            'ready-to-resume': 'Resident host attached; resume all VMs normally',
+            'resume-started': 'Initial resume observed; finish resuming remaining VMs',
+            'resumed': 'Initial resume observed on all VMs',
+            'not-applicable': 'Initial attachment handoff ended by topology change',
+            'unavailable': 'Resume readiness not confirmed',
+        }.get(phase, 'Keep all VMs paused')
+        return ResumeStatus(phase, sid, names, detail)
 
     def observe_menu(self, session, rows):
         """Classify caller-supplied current samples for the active cohort only.
@@ -247,6 +352,7 @@ class Gt3Staging:
                                           expected_tokens=decision.tokens,
                                           retired_processes=retired)
             driver.nodes = nodes
+            driver.resume_phase = 'not-applicable'
             driver.status = driver.cohort.host.status()
             driver.phase_tracker = PhaseTracker()
             if driver.menu_monitor is not None:

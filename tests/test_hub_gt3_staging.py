@@ -1,4 +1,6 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -41,9 +43,13 @@ class StagingTests(unittest.TestCase):
             return node
         def cohort_factory(nodes):
             cohort=Mock(state='new')
+            status = {'stage': 'active', 'traffic': {'topology_generation': 1,
+                       'peers': [{} for _ in nodes]}, 'native_workers_ready': [False]*len(nodes)}
             def attach():
+                for n in nodes: n.verify_staged()
                 for n in nodes: n.state='bound'
-                cohort.state='resident'; return {'native_workers_ready':[False]*len(nodes)}
+                cohort.state='resident'; return status
+            cohort.poll.return_value = status
             def dispose():
                 for n in nodes: n.process.terminate(); n.state='disposed'
                 cohort.state='closed'
@@ -74,6 +80,101 @@ class StagingTests(unittest.TestCase):
         self.assertTrue(all(self.procs[n].poll() is None for n in (a,b)))
         self.staging.stop();self.assertTrue(all(p.poll() is not None for p in self.procs.values()))
         self.assertFalse(self.hub.closed)
+
+    def test_resume_handoff_waits_for_attach_not_worker_startup(self):
+        a,b,_ = self.names
+        self.assertEqual(self.staging.resume_status().state, 'no-cohort')
+        self.stage(a,b)
+        self.assertFalse(self.staging.resume_status().ready)
+        sid = self.staging.connect((a,b))
+        pending = self.staging.resume_status()
+        self.assertEqual((pending.state,pending.session,pending.endpoints),
+                         ('initializing',sid,(a,b)))
+        self.assertFalse(pending.ready)
+        self.hub.tick()
+        ready = self.staging.resume_status()
+        self.assertEqual(ready.state,'ready-to-resume')
+        self.assertTrue(ready.ready)
+        self.assertEqual(self.staging.active[1].status['native_workers_ready'],[False,False])
+        self.clients[a].metadata = (IDENTITY,0)
+        self.assertEqual(self.staging.resume_status().state,'resume-started')
+        # Cached hub discovery metadata is still paused for leased endpoints.
+        self.assertEqual(self.hub.snapshot()[0].info,(IDENTITY,1))
+        self.clients[a].metadata = (IDENTITY,1)
+        self.hub.tick()
+        self.assertEqual(self.staging.resume_status().state,'resume-started')
+        for n in (a,b): self.clients[n].metadata = (IDENTITY,0)
+        self.hub.tick()
+        self.assertEqual(self.staging.resume_status().state,'resumed')
+        for n in (a,b): self.clients[n].metadata = (IDENTITY,1)
+        self.hub.tick()
+        self.assertFalse(self.staging.resume_status().ready)
+        self.staging.end_cohort()
+        self.assertEqual(self.staging.resume_status().state,'no-cohort')
+
+    def test_early_resume_fault_never_reports_ready(self):
+        a,b,_ = self.names
+        self.stage(a,b); self.staging.connect((a,b))
+        self.clients[b].metadata = (IDENTITY,0)
+        self.assertFalse(self.staging.resume_status().ready)
+        self.hub.tick()
+        self.assertEqual(self.staging.resume_status().state,'no-cohort')
+        self.assertTrue(all(self.procs[n].poll() is not None for n in (a,b)))
+        self.assertTrue(any(e.kind=='session_faulted' for e in self.hub.drain_events()))
+
+    def test_resume_revoked_on_lease_change(self):
+        a,b,_ = self.names
+        self.stage(a,b); self.staging.connect((a,b)); self.hub.tick()
+        self.assertTrue(self.staging.resume_status().ready)
+        self.clients[b].epoch += 1
+        self.assertEqual(self.staging.resume_status().state,'unavailable')
+        self.clients[b].epoch -= 1
+        self.assertFalse(self.staging.resume_status().ready)
+
+    def test_resume_revoked_on_reset(self):
+        a,b,_ = self.names
+        self.stage(a,b); self.staging.connect((a,b)); self.hub.tick()
+        self.assertTrue(self.staging.resume_status().ready)
+        self.hub.request_protocol_reset()
+        self.assertEqual(self.staging.resume_status().state,'unavailable')
+        self.hub.tick()
+        self.assertEqual(self.staging.resume_status().state,'no-cohort')
+
+    def test_resume_revoked_on_topology_change(self):
+        a,b,_ = self.names
+        self.stage(a,b); self.staging.connect((a,b)); self.hub.tick()
+        self.assertTrue(self.staging.resume_status().ready)
+        self.staging.active[1].status['traffic']['topology_generation'] += 1
+        self.assertEqual(self.staging.resume_status().state,'unavailable')
+
+    def test_resume_invalid_status_never_arms(self):
+        a,b,_ = self.names
+        self.stage(a,b); self.staging.connect((a,b)); self.hub.tick()
+        self.assertTrue(self.staging.resume_status().ready)
+        with patch.object(self.clients[b], 'info', side_effect=OSError('lost')):
+            self.assertEqual(self.staging.resume_status().state,'unavailable')
+        self.assertFalse(self.staging.resume_status().ready)
+
+    def test_launcher_resume_status_published_only_on_transition(self):
+        a,b,_ = self.names
+        self.stage(a,b)
+        launcher = Launcher(self.hub,self.staging,'exe','iso',(),())
+        out = StringIO()
+        with redirect_stdout(out):
+            launcher.command('connect 1 2')
+            launcher.service_resume_status()
+            self.hub.tick()
+            launcher.service_resume_status()
+            launcher.service_resume_status()
+            launcher.command('resume-status')
+            self.clients[a].metadata = (IDENTITY,0)
+            launcher.service_resume_status()
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines),4)
+        self.assertIn('RESUME INITIALIZING', lines[0])
+        self.assertIn('RESUME READY TO RESUME', lines[1])
+        self.assertEqual(lines[1],lines[2])
+        self.assertIn('RESUME RESUME STARTED', lines[3])
 
     def test_next_cohort_keeps_independent_stage_and_reuses_slot(self):
         a,b,c=self.names

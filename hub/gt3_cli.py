@@ -28,6 +28,16 @@ class Launcher:
         self.exe, self.iso, self.profiles, self.runtimes = exe, iso, profiles, runtimes
         self.slots = tuple(s.endpoint for s in hub.snapshot())
         self.processes = {}
+        self._last_resume_status = None
+
+    def service_resume_status(self, *, force=False):
+        """Publish state transitions from the owner loop, not the stdin thread."""
+        status = self.staging.resume_status()
+        if force or status != self._last_resume_status:
+            print('RESUME', status.state.upper().replace('-', ' '),
+                  'session', status.session, status.detail, flush=True)
+        self._last_resume_status = status
+        return status
 
     def launch(self, i):
         if self.hub.protocol_snapshot().blocked:
@@ -67,8 +77,12 @@ class Launcher:
             if self.staging.active:
                 print('COHORT', self.staging.active[1].state, self.staging.active[1].status, flush=True)
                 print('MENU', self.staging.menu_snapshot(self.staging.active[0]), flush=True)
+            self.service_resume_status(force=True)
             print('QUEUE', self.staging.queue_status, flush=True)
             print('AUTOSTAGE', self.staging.autostaging.status, flush=True)
+            return True
+        if op == 'resume-status' and not values:
+            self.service_resume_status(force=True)
             return True
         if op == 'result-probe' and not values:
             if self.staging.active is None:
@@ -129,12 +143,13 @@ class Launcher:
             print('NATIVE RESIZE PENDING ACK', transition, flush=True)
             return True
         if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, result-probe, end, stop N, stop all, reset, status, quit')
+            raise ValueError('commands: launch N, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
         if op == 'connect':
             self.staging.connect(self.slots[i] for i in indices)
+            self.service_resume_status()
         elif op == 'check':
             decision = self.staging.check_membership(
                 tuple(self.slots[i] for i in indices), operator_confirmed=True)
@@ -194,7 +209,7 @@ def main(argv=None):
             staging = Gt3Staging(hub, menu_provider=sample_menu,
                                  result_provider=sample_result_candidate if args.observe_results else None)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, result-probe, status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():
@@ -205,6 +220,7 @@ def main(argv=None):
                     if current_queue != prior_queue and (current_queue.state != prior_queue.state
                             or current_queue.state in ('failed', 'acknowledged', 'invalidated', 'expired')):
                         print('QUEUE', current_queue, flush=True)
+                    launcher.service_resume_status()
                     for event in hub.drain_events():
                         print(event, flush=True)
                     try:

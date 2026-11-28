@@ -28,3 +28,12 @@ Read-only `result-probe` is available for a current resident driver cohort durin
 ## PH-06.06 active race result probe and disposal
 
 A second normal i.LINK entry recovered the quiet initial transition. Actual Compete/Compete driving yielded three positive live result-object probes on both consoles and clean exit codes (0,0) on quit during active PFIS. The optional `--observe-results` diagnostic and quiet-link advisory pass offline regressions; they do not declare race completion or authorize membership and have not yet been live-tested. Normal finish and post-PFIS migration remain open. See [live report](../reports/gt3-ph06-functional-blockers-live.md).
+
+
+## Initial resident handoff: READY TO RESUME
+
+After staging both paused consoles, issue `connect 1 2`. Keep every VM paused until the launcher publishes `RESUME READY TO RESUME`. `RESUME INITIALIZING` means the lease has transferred but the resident host has not finished attachment. The new `resume-status` command and ordinary `status` report the current handoff; `Gt3Staging.resume_status()` exposes the same structured owner-thread state for a future GUI. The owner loop publishes changes automatically.
+
+Readiness requires successful resident attachment, the original host generation, current owned leases and fresh exact-revision paused VM metadata. It does not wait for native workers: those start after resume and native link entry. Once any resume is observed, subsequent pause does not re-arm initial readiness. Reset, lost ownership or invalid observation revoke the signal; a completed topology replacement makes it not applicable. The operator still resumes the original emulators normally; this indicator cannot intercept PCSX2's pause hotkey. The existing native guard still rejects premature resume. No change to membership admission or race-completion policy.
+
+Two-console Linux live handoff passed: INITIALIZING -> READY TO RESUME -> RESUMED, then four genuine PFIM completions with both native workers ready and graceful quit (0,0). The full regression suite passed (683 passed, nine skipped). See [handoff qualification](../reports/gt3-ph06-ready-to-resume-live.md).
