@@ -47,7 +47,7 @@ class ManagedTests(unittest.TestCase):
             wrong=OwnedPine(path,pair.processes[1],pair)
             with self.assertRaisesRegex(RuntimeError,'not the owned'):wrong._connect()
             self.assertIsNone(wrong._socket)
-    @unittest.skipUnless(hasattr(socket,'AF_UNIX'),'Unix socket')
+    @unittest.skipUnless(hasattr(socket,'SO_PEERCRED'),'Linux Unix socket')
     def test_replaced_socket_rejected(self):
         with tempfile.TemporaryDirectory() as d, socket.socket(socket.AF_UNIX) as a, socket.socket(socket.AF_UNIX) as b:
             path=str(Path(d)/'pcsx2.sock');a.bind(path);pair=OwnedPair([Proc(1),Proc(2)])
