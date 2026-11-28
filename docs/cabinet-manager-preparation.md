@@ -68,6 +68,7 @@ No native Windows test, actual game boot or complete integrated regression
 was run. The unchanged cobra_sram.py is imported from the existing research
 branch (blob 87a2ffd6e7b6a429d48f1757fba8d8be44d65137).
 
-Next: integrate the generated portable layout with the owned Windows
-qualification cohort, validate actual runtime dependencies and effective
-paths, then qualify simultaneous CHD reads, private writes and gameplay.
+Follow-up: the generated layout now has an experimental owned Windows
+qualification adapter. See [portable launch qualification](cabinet-manager-portable-launch.md).
+Actual runtime dependencies, effective paths, simultaneous CHD reads,
+private writes and gameplay still require native qualification.

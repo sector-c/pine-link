@@ -1,13 +1,17 @@
 import configparser
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
 import struct
+import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import cabinet_prepare as cp
+import cabinet_launch as cl
 import cobra_sram as cs
 
 
@@ -82,6 +86,128 @@ class TestCabinetPrepare(unittest.TestCase):
         self.assertEqual({p: p.read_bytes() for p in before}, before)
         with self.assertRaises(FileExistsError):
             cp.provision(self.output, report, files, sources)
+
+    def prepared(self):
+        report, files, sources = self.plan()
+        cp.provision(self.output, report, files, sources)
+        return report
+
+    def launch_plan(self):
+        with patch.object(cl, 'load_table', return_value=self.table):
+            return cl.launch_plans(self.output, self.elf)
+
+    def test_portable_launch_plans(self):
+        report = self.prepared()
+        revision, plans = self.launch_plan()
+        self.assertEqual(revision, 'jp')
+        self.assertEqual([list(p.argv) for p in plans], [r['argv'] for r in report['cabinets']])
+        self.assertEqual([p.port for p in plans], [28011, 28012])
+        self.assertTrue(all(p.data_root == p.profile for p in plans))
+        self.assertNotEqual(plans[0].argv[0], plans[1].argv[0])
+
+    def test_launch_rejects_changed_folder_and_role(self):
+        self.prepared()
+        root = self.output/'pine_cabinet_pcb1'
+        ini = root/'inis'/'PCSX2.ini'
+        original = ini.read_text()
+        ini.write_text(original.replace('MemoryCards=memcards', f'MemoryCards={self.cards}'))
+        with self.assertRaises(ValueError):
+            self.launch_plan()
+        ini.write_text(original)
+        sram = root/'pine_game'/'pine_sram_pcb1.bin'
+        sram.write_bytes(cs.prepare(sram.read_bytes(), self.table, 2))
+        with self.assertRaisesRegex(ValueError, 'SRAM role changed'):
+            self.launch_plan()
+
+    def test_launch_rejects_mismatched_port_and_media(self):
+        self.prepared()
+        root = self.output/'pine_cabinet_pcb1'
+        ini = root/'inis'/'PCSX2.ini'
+        original = ini.read_text()
+        ini.write_text(original.replace('PINESlot=28011', 'PINESlot=28012'))
+        with self.assertRaises(ValueError):
+            self.launch_plan()
+        ini.write_text(original)
+        manifest = root/'pine_NM00021_pcb1.acgame'
+        other = self.game/'other.chd'
+        other.write_bytes(b'MComprHDother')
+        manifest.write_text(manifest.read_text().replace(self.chd.as_posix(), other.as_posix()))
+        with self.assertRaisesRegex(ValueError, 'external CHD'):
+            self.launch_plan()
+
+    def test_launch_rejects_new_portable_redirect_and_overrides(self):
+        self.prepared()
+        root = self.output/'pine_cabinet_pcb1'
+        marker = root/'portable.txt'
+        marker.write_text('elsewhere')
+        with self.assertRaisesRegex(ValueError, 'portable data root changed'):
+            self.launch_plan()
+        marker.unlink()
+        settings = root/'gamesettings'
+        settings.mkdir()
+        (settings/'NM00021_0.ini').write_text('[EmuCore]\nEnablePINE=false\n')
+        with self.assertRaisesRegex(ValueError, 'per-game settings'):
+            self.launch_plan()
+
+    def mock_windows(self, *, wrong_revision=False, close_fails=False, relay=True):
+        # Exercise orchestration only; these are not native jobs, sockets or VMs.
+        jp, ex = SimpleNamespace(id='cobra.jp'), SimpleNamespace(id='cobra.ex')
+        events = []
+        self.events = events
+        class Cohort:
+            def __init__(inner, _exe, _pairs, *, preflight, instance_env):
+                inner.plans = preflight(None, ())
+                inner.state = 'new'
+                self.assertEqual(set(instance_env), {p.profile for p in inner.plans})
+            def start(inner):
+                events.append('start'); inner.state = 'running'
+            def wait_ready(inner, port, *, timeout):
+                events.append(port)
+            def close(inner):
+                events.append('close')
+                if close_fails:
+                    raise RuntimeError('unconfirmed disposal')
+                inner.state = 'closed'
+        def readonly(*args, **kwargs):
+            events.append('readiness')
+            return {'revision': 'cobra.ex' if wrong_revision else 'cobra.jp',
+                    'cabinet_endpoints': ['28011', '28012']}
+        def relay_test(*args, **kwargs):
+            events.append('relay')
+            with self.assertRaises(RuntimeError):
+                kwargs['startup']((), profile=ex)
+            self.assertIs(kwargs['startup']((), profile=jp).profile, jp)
+        modules = {
+            'platforms.windows_cohort': SimpleNamespace(QualificationCohort=Cohort, check_private_profile=Mock()),
+            'platforms.windows_native': SimpleNamespace(lock_profile=lambda path: SimpleNamespace(close=lambda: events.append('unlock'))),
+            'platforms.windows_paths': SimpleNamespace(scan_tree=Mock()),
+            'hub.console': SimpleNamespace(ShutdownController=lambda shutdown: nullcontext()),
+            'hub.cobra_qualification': SimpleNamespace(read_only_check=readonly, relay_check=relay_test),
+            'research.cobra_continuous_session': SimpleNamespace(Startup=lambda clients, profile: SimpleNamespace(profile=profile)),
+            'arcade_profiles': SimpleNamespace(JP=jp, EX=ex),
+        }
+        with patch.dict(sys.modules, modules), patch.object(sys, 'platform', 'win32'), patch.object(cl, 'load_table', return_value=self.table):
+            cl.run_windows(self.output, self.elf, self.root/'pine_evidence', 130, 180, relay)
+
+    def test_mock_owned_launch_readiness_then_relay(self):
+        self.prepared()
+        self.mock_windows()
+        self.assertEqual(self.events, ['start', 28011, 28012, 'readiness', 'relay', 'close', 'unlock'])
+        self.assertFalse((self.output/'pine_run_pending.json').exists())
+
+    def test_mock_revision_mismatch_prevents_relay(self):
+        self.prepared()
+        with self.assertRaisesRegex(RuntimeError, 'native revision or role'):
+            self.mock_windows(wrong_revision=True)
+        self.assertNotIn('relay', self.events)
+        self.assertFalse((self.output/'pine_run_pending.json').exists())
+
+    def test_mock_uncertain_disposal_retains_marker(self):
+        self.prepared()
+        with self.assertRaisesRegex(RuntimeError, 'unconfirmed disposal'):
+            self.mock_windows(close_fails=True, relay=False)
+        self.assertTrue((self.output/'pine_run_pending.json').exists())
+        self.assertNotIn('relay', self.events)
 
     def test_source_drift_aborts_before_writes(self):
         report, files, sources = self.plan()
