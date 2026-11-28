@@ -133,9 +133,10 @@ class ManagedDriver:
             self.pair.check()
             self.worker = threading.Thread(target=self._work, args=(tuple(clients),), daemon=False)
             self.worker.start()
+        alive = self.worker.is_alive()
         if self.error is not None:
             raise RuntimeError('Cobra worker fault: ' + str(self.error)) from self.error
-        if not self.worker.is_alive(): return False
+        if not alive: return False
         try: self.pair.check()
         except BaseException as exc:
             self.error = exc
