@@ -217,12 +217,14 @@ class PersistentGroup:
 def run_group(parent, name, *, timeout=30, automatic_ports=None,
               group_factory=PersistentGroup, cohort_factory=QualificationCohort,
               clock=time.monotonic, sleep=time.sleep, notify=print,
-              observe_hub=False, shutdown=None):
+              observe_hub=False, shutdown=None, hub_runner=None):
     """Start, wait for ownership, then keep cabinets alive until interrupted.
 
     Returns only after confirmed disposal. Does not attach a relay. Default mode
     does not poll PINE after startup; observe_hub exclusively owns PINE polling.
     """
+    if hub_runner is not None and not observe_hub:
+        raise ValueError('custom owner runner requires hub mode')
     if observe_hub and shutdown is None:
         raise ValueError('persistent hub requires an owner shutdown event')
     if not 0 < timeout <= 300:
@@ -253,7 +255,8 @@ def run_group(parent, name, *, timeout=30, automatic_ports=None,
                 return
             if observe_hub:
                 from hub.windows_observer import run_owned_hub
-                run_owned_hub(cohort, shutdown, notify=notify)
+                runner = run_owned_hub if hub_runner is None else hub_runner
+                runner(cohort, shutdown, notify=notify)
                 return
             notify('Owned cabinets ready. No relay attached. Ctrl+C stops the group.')
             while shutdown is None or not shutdown.is_set():
