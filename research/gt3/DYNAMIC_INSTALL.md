@@ -46,7 +46,10 @@ Remaining decisive gate: verify a reversible RPC routing boundary in an unmodifi
 PBPX-95503 / 8AA991B0 / 1.10. It checks the running VM PINE identity and 14
 original executable instruction words before sampling the native EE session
 state, driver pointer, sequence, node count and node mask. It rejects mismatched
-revisions, bad anchors and samples whose watched fields change between two reads.
+revisions and bad anchors. Strict programmatic calls reject changed watched
+fields; the CLI diagnostic mode records those before/after changes in
+`unstable_fields` and retains `installation_allowed: false`, so changing race
+sequences do not prematurely stop a read-only observation.
 
 From the repository root, with a stock GT3 session already running and local
 Unix PINE socket(s) enabled:
@@ -65,7 +68,7 @@ calls a PINE write method, attaches an adapter, modifies an ISO or attempts an
 installation. All addresses are US 1.10 research anchors, not universal GT3
 signatures. Existing modified-core guests will fail the original-code anchors.
 
-Offline tests `python -m unittest -v tests.test_gt3_observe_stock`: 8/8 passed
+Offline tests `python -m unittest -v tests.test_gt3_observe_stock`: 9/9 passed
 locally on Python 3.13 using simulated endpoints. No stock PCSX2 session was
 run for this addition. GitHub Actions on the research branch now defines jobs
 for the full Python suite (3.10/3.13) and two repeatable offline relocations;
