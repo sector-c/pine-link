@@ -13,8 +13,19 @@
 #ifndef MAILBOX_HI
 #define MAILBOX_HI 0x0011
 #endif
+#ifndef MAILBOX_LO
+#define MAILBOX_LO 0
+#endif
+/* Keep legacy aligned builds byte-identical. Other allocations need both
+ * halves of the mailbox address, independent of the code load address. */
+.macro load_mailbox reg
+    lui \reg, MAILBOX_HI
+#if MAILBOX_LO != 0
+    ori \reg, \reg, MAILBOX_LO
+#endif
+.endm
 rpc_call:
-    lui $12, MAILBOX_HI
+    load_mailbox $12
     lui $13, 0x004a
     ori $13,$13,0xb1a8
     beq $4,$13,1f
@@ -125,7 +136,7 @@ rpc_ok:
 /* CheckStatRpc adapter: busy=1, finished=0; copy reply before clearing state.
  * Error is retained in result word; next rpc_call refuses poisoned slot. */
 rpc_check:
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lui $13,0x004a
     ori $13,$13,0xb1a8
     beq $4,$13,7f
@@ -187,7 +198,7 @@ rpc_finish:
  * guest worker, outside original driver locks. Host publishes one event at a
  * time at 0x00110a00. Guest invokes callback(selector, payload, length). */
 callback_pump:
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     addiu $12,$12,0xa00
     lw $13,0($12)
     addiu $14,$0,1
@@ -223,14 +234,14 @@ native_bind:
     sd $31,16($29)
     jal 0x0026e530
     nop
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lw $13,0xb04($12)
     bne $13,$0,93f
     nop
     la $4,native_worker
     move $5,$0
     addiu $6,$0,16
-    lui $7,MAILBOX_HI
+    load_mailbox $7
     addiu $7,$7,0x2000
     jal 0x00269c30
     addiu $8,$0,0x4000
@@ -238,7 +249,7 @@ native_bind:
     jr $31
     addiu $29,$29,32
 native_worker:
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lui $13,0x504c
     ori $13,$13,0x4e4b
     sw $13,0xb00($12)
@@ -248,7 +259,7 @@ native_worker:
     ori $4,$4,0xe5c0
     jal callback_pump
     nop
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lw $13,0xb08($12)
     addiu $13,$13,1
     sw $13,0xb08($12)
