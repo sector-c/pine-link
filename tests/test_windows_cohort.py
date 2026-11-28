@@ -5,7 +5,7 @@ from unittest.mock import Mock, MagicMock
 
 from platforms.process import ProcessIdentity
 from platforms.windows_launch import LaunchPlan
-from platforms.windows_cohort import QualificationCohort, CleanupUnconfirmed
+from platforms.windows_cohort import QualificationCohort, CleanupUnconfirmed, CohortWindowsBackend
 
 
 class CohortTests(unittest.TestCase):
@@ -109,6 +109,20 @@ class NativeCohortTests(unittest.TestCase):
                     if time.monotonic() >= deadline:
                         self.fail('synthetic child ownership not established')
                     time.sleep(.05)
+                # WIN-03: both actual owned listeners are independently bound
+                # to the original Job Object handles, not just their ports.
+                adapter = CohortWindowsBackend(cohort)
+                self.assertFalse(adapter.capabilities.peer_identity)
+                for port, job in cohort._jobs.items():
+                    deadline = time.monotonic() + 10
+                    while True:
+                        with socket.create_connection(('127.0.0.1', port), timeout=1) as conn:
+                            observed_pid = adapter.peer_pid(conn)
+                        if observed_pid == job.pid:
+                            break
+                        if time.monotonic() >= deadline:
+                            self.fail('owned TCP endpoint not corroborated')
+                        time.sleep(.05)
                 for root in roots:
                     with self.assertRaises(BlockingIOError):
                         lock_profile(root/'.pinelink-qualification.lock')

@@ -1,5 +1,7 @@
 """WIN-03 process handle generation and cleanup contract tests (no Windows host needed)."""
 import ctypes as c
+import subprocess
+import sys
 from ctypes import wintypes as w
 import unittest
 
@@ -127,6 +129,37 @@ class WatchTests(unittest.TestCase):
         with patch('platforms.windows_process.open_process_watch', return_value=obj) as fn:
             self.assertIs(get_backend('win32').watch_process(55, expected='generation'), obj)
             fn.assert_called_once_with(55, expected='generation')
+
+
+@unittest.skipUnless(sys.platform == 'win32', 'requires native Windows')
+class NativeWatchTests(unittest.TestCase):
+    def test_two_live_children_then_exit_and_handle_cleanup(self):
+        from platforms.windows_native import process_identity
+        children = [subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+                    for _ in range(2)]
+        watches = []
+        try:
+            for child in children:
+                watch = open_process_watch(child.pid)
+                self.assertIsNotNone(watch)
+                watches.append(watch)
+                self.assertEqual(watch.identity, process_identity(child.pid))
+                self.assertFalse(watch.owned)
+            self.assertNotEqual(watches[0].identity, watches[1].identity)
+            for child in children:
+                child.terminate()
+                child.wait(timeout=10)
+            for watch in watches:
+                self.assertIsNone(watch.current())
+                self.assertEqual(watch.status(), 'exited')
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=10)
+            for watch in watches:
+                watch.close()
+                self.assertTrue(watch.closed)
 
 
 if __name__ == '__main__':
