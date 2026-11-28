@@ -51,11 +51,28 @@ class MailboxHost:
         self.active={}; self.last={}; self.events=[deque() for _ in self.peers]
         self.completed=0; self.submitted=0; self.callbacks=0
         self.coalesce_keys=coalesce_keys; self.coalesced=0
+        self.faulted=False
     def verify(self,p,layout):
         if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
     def step(self):
+        if self.faulted:
+            raise RuntimeError('GT3 host session faulted; restart all disposable VMs')
+        try:
+            return self._step()
+        except (OSError, EOFError, RuntimeError, ValueError, struct.error):
+            # A PINE write or submit may already have happened. No replay,
+            # reattachment, or speculative recovery after a partial failure.
+            self.faulted=True
+            self.bus.close()
+            raise
+
+    def _step(self):
+        # Validate every console and both lanes before admitting ANY request.
+        # This prevents a malformed second console from partially advancing
+        # the first console's host-side bus state in the same poll.
         for p,layout in zip(self.peers,self.layouts):
             self.verify(p,layout)
+        candidates=[]
         for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
             for lane,addr in enumerate(layout.slots):
                 header=words(p.block(addr,28)); state,rid,sel,n,reply_n,_,reply_id=header
@@ -70,8 +87,15 @@ class MailboxHost:
                 if not valid: raise RuntimeError('invalid request lengths')
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
-                self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
-                self.active[key]=rid;self.last[key]=rid;self.submitted+=1
+                candidates.append((i,lane,p,addr,rid,sel,data,header))
+        for i,lane,p,addr,rid,sel,data,header in candidates:
+            # The guest can run concurrently with the host. This last check
+            # narrows, but does NOT eliminate, the no-CAS PINE sampling race.
+            if words(p.block(addr,28))!=header:
+                raise RuntimeError('guest request changed during preflight')
+            self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
+            key=(i,lane)
+            self.active[key]=rid;self.last[key]=rid;self.submitted+=1
         self.bus.tick()
         for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
             for c in self.bus.completions(i):
