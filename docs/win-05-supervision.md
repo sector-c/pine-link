@@ -14,7 +14,7 @@ Windows and live emulator qualification. No GitHub Actions workflow is added.
   and zero-active-member confirmation. No arbitrary process termination.
 - wait_ready(port) requires original root generation, loopback listener and established
   peer evidence. It does not send PINE commands or establish guest readiness. A socket
-  connection attempt can extend the polling deadline by the transport timeout.
+  connection attempt uses the remaining polling deadline (native TCP transport).
 - instance_status() reports root exit; stop_instance/restart_instance require explicit
   session detachment confirmation. They retain profile locks, fail closed on uncertain
   cleanup, and never restart another cabinet. Restart requires fresh peer verification.
@@ -26,3 +26,12 @@ Windows and live emulator qualification. No GitHub Actions workflow is added.
 Test: python -m unittest tests.test_win05_supervision tests.test_windows_job
 tests.test_windows_cohort tests.test_windows_launch (one command on one line).
 Native tests and current-main regression have not yet been run for this branch.
+
+The existing `tools/win02_qualify.py` command accepts an explicit emulator installation
+folder and `--exercise-restart` with `--launch --confirm-disposable-profiles`. The exercise
+requires all original peers to become ready, restarts only the first cabinet, then confirms
+a new generation for that cabinet and unchanged generations for the other cabinets. This
+is a local diagnostic, not a relay or gameplay test.
+
+Native synthetic tests cover Unicode argv/environment and supervisor termination with
+kill-on-close. Mock tests cover graceful/forced disposal and retained handles on timeout.

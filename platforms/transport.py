@@ -30,11 +30,11 @@ def normalize_endpoint(value):
     return os.path.realpath(value)
 
 
-def connect_tcp(endpoint):
+def connect_tcp(endpoint, *, timeout=2):
     import socket
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        s.settimeout(2)
+        s.settimeout(timeout)
         s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         s.connect(('127.0.0.1', int(endpoint)))
     except BaseException:

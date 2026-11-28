@@ -166,7 +166,14 @@ class QualificationCohort:
                 raise RuntimeError('emulator exited or its identity is unavailable')
             if self.discover_owned_listener(port) == identity:
                 try:
-                    with self._connect(str(port)) as connection:
+                    remaining = deadline - self._clock()
+                    if remaining <= 0:
+                        raise TimeoutError('owned emulator listener/peer readiness unconfirmed')
+                    # Native TCP connections use the remaining deadline; injected test
+                    # transports retain their existing single-argument contract.
+                    connection = (self._connect(str(port), timeout=min(2, remaining))
+                                  if self._connect is connect_tcp else self._connect(str(port)))
+                    with connection:
                         observed, classification = self.classify_peer(connection)
                         if observed is not None and classification != 'owned':
                             raise RuntimeError('TCP endpoint belongs to a different process')
