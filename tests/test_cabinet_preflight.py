@@ -36,6 +36,17 @@ class TestCabinetPreflight(unittest.TestCase):
         self.assertIn('duplicate PINE slot', report['issues'])
         self.assertFalse(report['ready_to_launch'])
 
+    def test_generated_name_preview(self):
+        report = plan([self.inspect(), self.inspect(root='C:/Right')], True)
+        names = report['proposed_generated_names']
+        self.assertEqual(names['root'], 'pine_cabinets')
+        self.assertEqual(names['metadata'], 'pine_session.json')
+        for i, cabinet in enumerate(names['cabinets'], 1):
+            self.assertTrue(all(name.startswith('pine_') for name in cabinet.values()))
+            self.assertEqual(cabinet['sram'], f'pine_sram_pcb{i}.bin')
+        self.assertNotEqual(names['cabinets'][0]['manifest'], names['cabinets'][1]['manifest'])
+        self.assertFalse(report['ready_to_launch'])
+
     def test_absolute_media_private_sram(self):
         a = self.inspect(manifest=MANIFEST.replace('cbr1-ha.chd', 'D:/Library/NM00021/cbr1-ha.chd'), location='C:/Left/game.acgame')
         b = self.inspect(manifest=MANIFEST.replace('cbr1-ha.chd', 'd:/library/nm00021/cbr1-ha.chd'), root='C:/Right', location='C:/Right/game.acgame')

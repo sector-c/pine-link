@@ -22,6 +22,10 @@ PCSX2x6 v0.2.22 VMManager.cpp resolves ELF and SRAM relative to the manifest/sub
 
 The real supplied configuration exposed repeated Qt GameList entries. Parsing now selects only the required INI sections, retaining strict duplicate detection there. Actual supplied files were inspected locally and are not committed. A duplicate-configuration simulation with hypothetical separate installation roots detected the shared default SRAM, dongle, memory-card and BIOS directories, and duplicate disabled PINE slot. This is not an inspection of a second actual installation.
 
+## Generated-file naming contract
+
+All PiNE.LINK-created files and directories placed alongside existing user content must use a literal lowercase `pine_` prefix. The preflight now reports proposed names (not paths or reservations): `pine_cabinets`, `pine_session.json`, and per-cabinet `pine_cabinet_pcb1`, `pine_NM00021_pcb1.acgame`, `pine_sram_pcb1.bin`, `pine_dongle_pcb1.ps2` (and corresponding PCB2 names). Emulator-required names such as `inis/PCSX2.ini`, BIOS names and supporting assets may remain unchanged only within a clearly prefixed private managed root. Preserve original files; never overwrite existing generated-looking files or delete by prefix alone. Future provisioners must use exclusive creation, record ownership and validate collisions. The scanner itself creates no files.
+
 ## Next implementation gates
 
 1. Add verified native filesystem identities, reparse/hard-link rejection or controlled read-only handling, effective game-specific settings, executable version checks and source asset validation.
@@ -34,4 +38,4 @@ The real supplied configuration exposed repeated Qt GameList entries. Parsing no
 
     python -m unittest discover -s tests -p test_cabinet_preflight.py -v
 
-Ten focused tests passed on Linux, including duplicate Qt list keys, duplicate critical settings, Windows path comparisons and portable markers. No integrated-main suite or native Windows run was performed in this checkpoint.
+Eleven focused tests passed on Linux, including duplicate Qt list keys, duplicate critical settings, Windows path comparisons and portable markers. No integrated-main suite or native Windows run was performed in this checkpoint.

@@ -148,7 +148,14 @@ def plan(cabinets, windows):
     return {'schema': 1, 'mode': 'read-only lexical preflight', 'cabinets': cabinets,
             'issues': issues, 'shared_chd': same(a['assets']['chd'], b['assets']['chd']),
             'shared_elf': same(a['assets']['elf'], b['assets']['elf']),
-            'proposed_slots': [28011, 28012], 'ready_to_launch': False,
+            'proposed_slots': [28011, 28012],
+            'proposed_generated_names': {
+                'root': 'pine_cabinets', 'metadata': 'pine_session.json',
+                'cabinets': [{'directory': f'pine_cabinet_pcb{i}',
+                              'manifest': f'pine_NM00021_pcb{i}.acgame',
+                              'sram': f'pine_sram_pcb{i}.bin',
+                              'dongle': f'pine_dongle_pcb{i}.ps2'} for i in (1, 2)]},
+            'ready_to_launch': False,
             'limitations': ['No filesystem alias, media, revision or SRAM validation',
                             'No port reservation, process ownership or cabinet role verification',
                             'No files changed; generated cabinet preparation not implemented']}
