@@ -4,11 +4,12 @@ Caller must provide disposable, independently initialized profiles beneath a
 trusted parent. Native and effective emulator profile isolation are separate
 qualification gates. This module never writes to emulator memory.
 """
-from .windows_launch import prepare_launches
+from dataclasses import replace
+from .windows_launch import prepare_launches, set_disposable_port
 from .windows_job import launch_owned_job
 from .windows_native import lock_profile
 from .windows_peer import observe_peer
-from .windows_ports import discover_listener
+from .windows_ports import discover_listener, PortReservations
 from .transport import connect_tcp
 from .windows_profile import inspect_dacl, _native, _user_sid
 
@@ -31,31 +32,54 @@ class QualificationCohort:
     """Explicit owner of profile locks and launched jobs, with no attach API."""
     def __init__(self, executable, profiles_and_games, *, preflight=prepare_launches,
                  check_profile=check_private_profile, lock=lock_profile,
-                 launch=launch_owned_job, connect=connect_tcp, observe=observe_peer):
+                 launch=launch_owned_job, connect=connect_tcp, observe=observe_peer,
+                 automatic_ports=False, reserve=PortReservations, configure_port=set_disposable_port):
         self.executable = executable
         self.pairs = tuple(profiles_and_games)
         self._preflight, self._check_profile = preflight, check_profile
         self._lock, self._launch = lock, launch
         self._connect, self._observe = connect, observe
+        self._automatic_ports = automatic_ports
+        self._reserve, self._configure_port = reserve, configure_port
         self._locks, self._jobs = {}, {}
         self.plans = ()
         self.state = 'new'
+
+    def _plan(self, *, allocated=False):
+        if self._automatic_ports and not allocated:
+            return self._preflight(self.executable, self.pairs, automatic_ports=True)
+        return self._preflight(self.executable, self.pairs)
 
     def start(self):
         if self.state != 'new':
             raise RuntimeError('fresh qualification cohort required')
         self.state = 'starting'
         try:
-            self.plans = self._preflight(self.executable, self.pairs)
+            self.plans = self._plan()
             for plan in self.plans:
                 self._check_profile(plan.profile)
                 self._locks[plan.profile] = self._lock(plan.profile/'.pinelink-qualification.lock')
             # Reject configuration drift between planning and obtaining locks.
-            if self._preflight(self.executable, self.pairs) != self.plans:
+            if self._plan() != self.plans:
                 raise RuntimeError('launch plan changed during lock acquisition')
-            for plan in self.plans:
-                self._check_profile(plan.profile)
-                self._jobs[plan.port] = self._launch(plan.argv, cwd=plan.profile)
+            if self._automatic_ports:
+                with self._reserve(len(self.plans)) as reservations:
+                    assigned = tuple(replace(plan, port=port)
+                                     for plan, port in zip(self.plans, reservations.ports, strict=True))
+                    for old, new in zip(self.plans, assigned):
+                        self._check_profile(old.profile)
+                        self._configure_port(old, new.port)
+                    if self._plan(allocated=True) != assigned:
+                        raise RuntimeError('allocated launch plan changed')
+                    self.plans = assigned
+                    for plan in self.plans:
+                        self._check_profile(plan.profile)
+                        reservations.release(plan.port)
+                        self._jobs[plan.port] = self._launch(plan.argv, cwd=plan.profile)
+            else:
+                for plan in self.plans:
+                    self._check_profile(plan.profile)
+                    self._jobs[plan.port] = self._launch(plan.argv, cwd=plan.profile)
             self.state = 'running'
         except BaseException:
             self.close()
@@ -80,6 +104,9 @@ class QualificationCohort:
             identity = job.root_identity()
             if identity is None:
                 raise RuntimeError('owned emulator root is no longer running')
+            if self._automatic_ports and self.discover_owned_listener(port) != identity:
+                result[port] = False
+                continue
             try:
                 with self._connect(str(port)) as connection:
                     observed = self._observe(connection)
@@ -89,7 +116,8 @@ class QualificationCohort:
                 raise RuntimeError('TCP endpoint belongs to a different process')
             if job.root_identity() != identity:
                 raise RuntimeError('owned emulator root identity changed')
-            result[port] = observed == identity
+            result[port] = observed == identity and (not self._automatic_ports or
+                                                    self.discover_owned_listener(port) == identity)
         return result
 
     def close(self):
@@ -180,6 +208,22 @@ class CohortWindowsBackend:
         if not self._strict_discovery:
             return target
         return target if self._cohort.discover_owned_listener(int(target.address)) else None
+
+    def connect(self, endpoint):
+        if not self._strict_discovery:
+            return self._base.connect(endpoint)
+        target = self.resolve_endpoint(endpoint)
+        if target is None:
+            raise RuntimeError('owned listener unavailable')
+        connection = self._base.connect(target.address)
+        try:
+            identity, owned = self.peer_process_evidence(connection)
+            if identity is None or not owned:
+                raise RuntimeError('owned TCP connection unverified')
+            return connection
+        except BaseException:
+            connection.close()
+            raise
 
     def peer_pid(self, connection):
         if not self._strict_discovery:
