@@ -263,3 +263,20 @@ jobs:
                       built.append(data)
                   assert built[0]==built[1]
           PY
+          # Completed PFIM NOWAIT retirement is guest-owned, not a host
+          # state write. Confirm two extra conditional state0 publications:
+          # one before a new PFIM CallRpc, one during worker shutdown.
+          python - <<'PY'
+          from pathlib import Path
+          from research.gt3.build_guest import Arena, load_segment
+          arena = Arena(0x01801000, 0x8000)
+          legacy = load_segment(Path('/tmp/gt3-b.elf').read_bytes(), arena)[1]
+          stop = load_segment(Path('/tmp/gt3-stop-b1.elf').read_bytes(), arena)[1]
+          def count(code, word):
+              return sum(code[i:i+4] == word.to_bytes(4, 'little')
+                         for i in range(0,len(code),4))
+          # sw zero,0(t4) is the guest-owned slot-state clear.
+          assert count(stop,0xAD800000) >= count(legacy,0xAD800000)+2
+          # lw t5,20(t4) ensures a failed host reply cannot auto-retire.
+          assert count(stop,0x8D8D0014) >= 2
+          PY
