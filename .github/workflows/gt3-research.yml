@@ -311,3 +311,39 @@ jobs:
               _, code=load_segment(elf,arena)
               verified_pfim_entry(elf,code,base=base,mailbox=arena.mailbox)
           PY
+          # GT3 late-PFIM callback worker: offline MIPS audit at two bases.
+          # Never install guest instructions or launch emulator in CI.
+          python - <<'PY'
+          import json,subprocess,tempfile
+          from pathlib import Path
+          from research.gt3.full_driver_plan import integration_plan
+          from research.gt3.late_worker_plan import audited_late_entry
+          from research.gt3.sif_passthrough import manifest as sif_manifest
+          src=Path('research/gt3/guest')
+          text=(src/'native_adapter.S').read_text()+'\n'+(src/'rpc_passthrough.inc.S').read_text()+'\n'+(src/'late_worker_pfim.inc.S').read_text()
+          plan=json.loads(Path('research/gt3/native-patch-plan.json').read_text())
+          with tempfile.TemporaryDirectory() as t:
+              path=Path(t);combined=path/'combined.S';combined.write_text(text)
+              for base in (0x004b2c80,0x01801000):
+                  mb=base+0x1000
+                  obj=path/'late.o';elf=path/'late.elf'
+                  subprocess.run(['clang','-target','mipsel-none-elf','-march=mips3',
+                      '-mabi=32','-mno-abicalls','-fno-pic',
+                      '-DGT3_COOPERATIVE_STOP=1',
+                      f'-DMAILBOX_HI={mb>>16:#x}',f'-DMAILBOX_LO={mb&0xffff:#x}',
+                      '-c',str(combined),'-o',str(obj)],check=True)
+                  subprocess.run(['ld.lld','-m','elf32ltsmip',
+                      f'--defsym=GUEST_BASE={base:#x}', '-T',str(src/'native.ld'),
+                      str(obj),'-o',str(elf)],check=True)
+                  raw=elf.read_bytes()
+                  late=audited_late_entry(raw,base=base,mailbox=mb)
+                  report=integration_plan(raw,plan,worker_entry='late-pfim')
+                  assert len(report['hooks'])==14
+                  assert report['worker_entry']=='late-pfim'
+                  assert not report['safe_to_install']
+                  assert sif_manifest(raw,plan)['driver_sites_verified']==11
+                  for entry in report['hooks']:
+                      if entry['address'] in ('0x0026e8f0','0x0026ebf0'):
+                          expected=0x0c000000|((late>>2)&0x3ffffff)
+                          assert int(entry['proposed'],16)==expected
+          PY
