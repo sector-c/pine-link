@@ -13,6 +13,12 @@ PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2
 
 Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
+## Supported Games
+
+| Name | ID (Serial, Ver. No., Metadata, etc.) |
+| :--- | :--- |
+| Time Crisis 3 | **SLUS-20645** |
+
 ## Quick start
 
 Requires Python 3.10+ (standard library only). On Windows, enable PINE in two independent PCSX2 instances and configure slots 28011 and 28012. Use separate emulator profiles. On Linux, PINE uses Unix-domain sockets; pass their actual paths as positional arguments. Do not expose PINE ports to a network.
