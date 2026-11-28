@@ -1,15 +1,15 @@
 import struct
 import unittest
 from unittest.mock import patch
-from engines.system2x6_observe import ArcadeObserver, SIGNATURES, ee_address, cli
+from engines.system2x6_observe import ArcadeObserver, SIGNATURES, JP_SIGNATURES, PROFILES, ee_address, cli
 
 
 class FakePine:
-    def __init__(self, endpoint='a', identity=('nm00021','00000000','1.00')):
+    def __init__(self, endpoint='a', identity=('nm00021','00000000','1.00'), revision='CBR2'):
         self.endpoint = endpoint
         self.identity = identity
         self.status = 0
-        self.memory = {ee_address(a): w for a,w in SIGNATURES}
+        self.memory = {ee_address(a): w for a,w in PROFILES[revision].signatures}
         self.reads = []
         self.closed = False
     def info(self): return self.identity, self.status
@@ -34,6 +34,34 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(len(result['buffer_sha256']),3)
         self.assertFalse(result['coherent_snapshot'])
         self.assertTrue(all(0x80000000<=a<0x88000000 for a in p.reads))
+    def test_jp_sample(self):
+        p=FakePine(revision='CBR1'); result=ArcadeObserver().sample(p)
+        self.assertEqual(result['revision'],'CBR1')
+        self.assertIn(ee_address(0xc743c0),p.reads)
+        self.assertNotIn(ee_address(0xc741c0),p.reads)
+
+    def test_revision_independent_of_language(self):
+        for revision,language_addr in [('CBR1',0xcf5028),('CBR2',0xcf4e28)]:
+            for language in (0,1):
+                p=FakePine(revision=revision)
+                p.memory[ee_address(language_addr)]=language<<8
+                profile,_,_=ArcadeObserver().detect(p)
+                self.assertEqual(profile.revision,revision)
+                self.assertNotIn(ee_address(language_addr),p.reads)
+
+    def test_mixed_revision_pair(self):
+        a,b=FakePine('a',revision='CBR1'),FakePine('b',revision='CBR2')
+        with self.assertRaisesRegex(RuntimeError,'revision or metadata mismatch'):
+            ArcadeObserver().run([a,b],1,.1)
+        self.assertNotIn(ee_address(0xc743c0),a.reads)
+        self.assertNotIn(ee_address(0xc741c0),b.reads)
+
+    def test_jp_wrong_header_signature(self):
+        p=FakePine(revision='CBR1')
+        p.memory[ee_address(0x551770)]=0x3155
+        with self.assertRaises(RuntimeError): ArcadeObserver().sample(p)
+        self.assertNotIn(ee_address(0xc743c0),p.reads)
+
     def test_bad_signature(self):
         p=FakePine(); p.memory[ee_address(SIGNATURES[-1][0])]=0
         with self.assertRaises(RuntimeError): ArcadeObserver().sample(p)
