@@ -76,6 +76,29 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(self.template.exists())
         self.assertTrue(self.manifest.exists())
 
+    def test_selective_retail_seeds_copy_only_requested_files(self):
+        (self.template/'unrelated.iso').write_bytes(b'large media placeholder')
+        (self.template/'memcards'/'other.ps2').write_bytes(b'unselected')
+        before = (self.template/'memcards'/'card.ps2').read_bytes()
+        group = self.new()
+        pairs = group.provision([(self.template, self.disc)]*2,
+                                seed_files=['memcards/card.ps2'])
+        for root, game in pairs:
+            self.assertEqual(game, self.disc)
+            self.assertTrue((root/'inis'/'PCSX2.ini').is_file())
+            self.assertEqual((root/'memcards'/'card.ps2').read_bytes(), before)
+            self.assertFalse((root/'memcards'/'other.ps2').exists())
+            self.assertFalse((root/'unrelated.iso').exists())
+            self.assertFalse((root/'game').exists())
+        self.assertEqual((self.template/'memcards'/'card.ps2').read_bytes(), before)
+
+    def test_selective_seeds_refuse_missing_unsafe_or_arcade_inputs(self):
+        for seed in ('../outside', 'logs/old.txt', 'missing.bin', 'memcards'):
+            with self.subTest(seed=seed), self.assertRaises(ValueError):
+                self.new().provision([(self.template, self.disc)]*2, seed_files=[seed])
+        with self.assertRaises(ValueError):
+            self.new().provision([(self.template, self.manifest)]*2, seed_files=[])
+
     def test_windows_path_spellings(self):
         for value in ('C:foo', 'C:\\foo', '\\\\server\\share', '..\\other', 'a/../b',
                       'a:stream', 'NUL.bin', 'COM1', 'a.', 'a ', 'a//b', '/root', '.'):
