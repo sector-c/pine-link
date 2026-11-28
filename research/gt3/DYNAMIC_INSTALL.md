@@ -653,3 +653,48 @@ in-flight return addresses and EE JIT execution are qualified, the
 worker is deleted and original hooks restored, may native-owned arena
 free be attempted within a running VM. Real PFIS/PFWE two-console
 traffic and completed race sessions remain unverified.
+
+
+## Generalized no-staging allocator and EE recompiler call-through (2026-11-28)
+
+A further stock JIT experiment resolved why the first host-side heap
+transaction failed on early EE-recompiler boots: GT3's native free-list
+head can have **zero nextFree** and only **16 bytes** of alignment
+slack. The original allocator handles that case by **sliding the Rep
+header** and absorbing the 16-byte gap into the predecessor, not by
+creating a new small free Rep. The new research-only
+`native_heap_general.py` models that documented behavior as well as
+gap-zero and split-free-gap cases, with reciprocal link checks and a
+bounded free-list walk. Synthetic tests cover the resulting layouts.
+It is still **host-side allocator metadata manipulation**, not native
+guest `memalign`.
+
+A paused-only stock EE-recompiler run (28052) reserved an aligned 32 KiB
+block at `0x004B2C80`, verified the native allocated Rep, restored all
+ten changed metadata words **before resuming**, then resumed the original
+game successfully.
+
+A second disposable stock recompiler run (28053) used the same
+no-borrowed-staging approach to reserve an aligned 32 KiB block at
+**`0x004CED80`**, compiled the actual GT3 adapter and audited
+original-SIF pass-throughs into that block, and installed all eleven
+researched i.LINK JALs under pause. GT3 navigated through its original
+Arcade Mode menu to **I.LINK Battle**, executing four pass-through
+call sites. The resulting ELF separately passed the strict
+`sif_passthrough.manifest` machine-word audit. All eleven original JALs
+were restored while paused, then verified again after the game resumed.
+The guest continued running until the disposable process was terminated.
+
+**No safe native free occurred in that resumed session.** The live game
+modified allocator links after activation, and PINE offers no proof that
+guest threads have no in-flight return addresses into the arena. Both
+host-side allocator reversals and guest memory free must remain disabled
+after unknown live activity. This new proof does **not** establish JIT
+invalidation for arbitrary original code, all eleven hooks executing,
+multiplayer frame relay, or production menu reentry.
+
+See the [live no-staging JIT evidence](../../reports/gt3-stock-no-staging-jit-28050-28053.md).
+The next release-blocking engineering need is a guest execution
+quiescence barrier tied to i.LINK activation/deactivation, then native
+thread reaping and **guest-owned** allocation release. PINE readback
+cannot replace that barrier.
