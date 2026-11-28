@@ -101,9 +101,12 @@ class _Arena:
 class FullResidentHost:
     """Two-to-eight original GT3 emulator peers; never auto-installs hooks."""
     def __init__(self, pine_peers, guest_elfs, stock_plan, *, bus=None,
-                 explicitly_disposable=False):
+                 explicitly_disposable=False, worker_entry='original-bind'):
         if explicitly_disposable is not True:
             raise ValueError('disposable original GT3 research permission required')
+        if worker_entry not in ('original-bind','late-pfim'):
+            raise ValueError('invalid GT3 callback worker entry policy')
+        self.worker_entry=worker_entry
         pine_peers = tuple(pine_peers)
         elf_bytes = tuple(guest_elfs)
         if not 2 <= len(pine_peers) <= 8 or len(elf_bytes) != len(pine_peers):
@@ -114,7 +117,7 @@ class FullResidentHost:
         for pine, raw in zip(pine_peers, elf_bytes):
             if not isinstance(raw, bytes):
                 raise TypeError('linked ELF bytes required')
-            manifest = integration_plan(raw, stock_plan)
+            manifest = integration_plan(raw, stock_plan, worker_entry=worker_entry)
             base = int(manifest['guest_base'], 16)
             arena = Arena(base, 0x8000)
             _, code = load_segment(raw, arena)
@@ -186,6 +189,7 @@ class FullResidentHost:
                 'callbacks_published':self.host.callbacks,
                 'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
+                'worker_entry':self.worker_entry,
                 'original_game_multiplayer_verified':False,
                 'safe_native_hot_free':False, 'ee_jit_coherency_proven':False}
 
