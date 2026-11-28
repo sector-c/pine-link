@@ -7,11 +7,19 @@ import hashlib
 import struct
 from arcade_profiles import EX, JP
 from virtual_nodes import endpoint_key
+from arcade_profiles import EX, JP
+from virtual_nodes import endpoint_key
 from engines.system2x6_observe import ArcadeObserver, ee_address
 from engines.cobra_packet import require, encode, decode, check_receipt
 
 ENGINE = 'system2x6-frame-relay-experimental-v1'
 TX, RX, CTX, FLAGS = 0x75b170, 0x75a970, 0x75b970, 0xc741bc
+# Whole original scheduler region, independently rehashed from both original
+# executables. The existing discovery fingerprints deliberately do not cover it.
+STOCK_SCHEDULERS = {
+    EX.id: (0x25d870, '6f5161d8fceb524fe4efaa1df3256bc728982d0724d24233a16146321615d09a'),
+    JP.id: (0x25d9f0, '6196b6c754a79536ea3cd0aa5f6d08e74f0d35784f8ee2233720e96ff5d679e2'),
+}
 # Whole original scheduler region, independently rehashed from both original
 # executables. The existing discovery fingerprints deliberately do not cover it.
 STOCK_SCHEDULERS = {
@@ -49,6 +57,8 @@ class FrameRelay:
         require(s['status'] == 1 and s['selector'] == role, 'paused native roles 0 and 1 required')
         address, digest = STOCK_SCHEDULERS[self.profile.id]
         require(hashlib.sha256(read(p, address, 288)).hexdigest() == digest, 'original scheduler required')
+        address, digest = STOCK_SCHEDULERS[self.profile.id]
+        require(hashlib.sha256(read(p, address, 288)).hexdigest() == digest, 'original scheduler required')
         require(s['local_port'] == s['peer_port'] == 0 and s['transport_words'][2:] == [0xffffffff]*3, 'native connection already active')
         require((s['flags'] & ~0x60) == (1 if role == 0 else 9), 'native transport state changed')
         require(s['tx_source'] == self.tx and s['rx_destination'] == self.rx and s['rx_length_field'] == 0 and s['alternate_rx_length_field'] == 0, 'buffer contract changed')
@@ -59,6 +69,8 @@ class FrameRelay:
         source = read(p, self.tx, (n+2)&~3)[:n-1]
         require(source[:2] == self.profile.packet_header and source[4] == mode, 'native source header changed')
         require(read(p, self.tx, (n+2)&~3)[:n-1] == source, 'unstable source')
+        rx_header = read(p,self.rx,4).hex()
+        require(self.observer.check(p) == (tuple(s['identity']), 1), 'VM state changed during inspect')
         rx_header = read(p,self.rx,4).hex()
         require(self.observer.check(p) == (tuple(s['identity']), 1), 'VM state changed during inspect')
         return dict(identity=tuple(s['identity']),mode=mode,state=state,command=command,good=good,
