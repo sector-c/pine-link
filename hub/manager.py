@@ -16,7 +16,7 @@ from pine_go import Pine, discover
 from platforms import get_backend
 from arcade_profiles import is_arcade
 from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
-from .node import NodeToken, lifecycle, process_identity
+from .node import NodeToken, lifecycle, process_identity, is_process_owned
 from .arbitration import ProtocolArbiter, ProtocolChoice
 from .identification import identify_protocol
 
@@ -48,10 +48,11 @@ class EndpointState:
     protocol_relation: str = 'unselected'
     observed_identity: tuple | None = None
     identification_issue: str = ''
+    process_owned: bool = False
 
     @property
     def token(self):
-        return NodeToken(self.slot, self.generation, self.connection_epoch, self.process)
+        return NodeToken(self.slot, self.generation, self.connection_epoch, self.process, self.process_owned)
 
     @property
     def lifecycle(self):
@@ -59,7 +60,8 @@ class EndpointState:
 
     @property
     def identity_confidence(self):
-        return 'process-observed' if self.process is not None else 'unverified'
+        return ('process-owned' if self.process_owned else
+                'process-observed' if self.process is not None else 'unverified')
 
     @property
     def vm_state(self):
@@ -96,9 +98,10 @@ class _Endpoint:
     protocol_relation: str = 'unselected'
     observed_identity: tuple | None = None
     identification_issue: str = ''
+    process_owned: bool = False
 
     def token(self):
-        return NodeToken(self.slot, self.generation, self.connection_epoch, self.process)
+        return NodeToken(self.slot, self.generation, self.connection_epoch, self.process, self.process_owned)
 
 
 @dataclass(frozen=True)
@@ -135,6 +138,7 @@ class HubManager:
         if (len(slots) != len(names) or len(set(slots)) != len(slots)
                 or any(type(s) is not int or not 1 <= s <= 8 for s in slots)):
             raise ValueError('invalid logical slot IDs')
+        self._backend = backend
         self._identity_provider = identity_provider
         self._endpoints = {}
         self._sessions = {}
@@ -179,7 +183,7 @@ class HubManager:
         return tuple(EndpointState(name, e.info, e.generation, e.session, e.quarantined,
                                    e.address, e.protocol_id, e.engine, e.match, e.retry_at,
                                    e.discovery_issue, e.slot, e.connection_epoch, e.process, e.protocol_relation,
-                                   e.observed_identity, e.identification_issue)
+                                   e.observed_identity, e.identification_issue, e.process_owned)
                      for name, e in self._endpoints.items())
 
     def protocol_snapshot(self):
@@ -276,12 +280,23 @@ class HubManager:
             self._emit('protocol_match_changed', name, detail=' '.join(value).strip())
 
     def _transport_identity(self, entry):
+        if getattr(self._backend, 'full_process_evidence', False) is True:
+            method = getattr(entry.client, 'connection_process_snapshot', None)
+            if not callable(method):
+                raise RuntimeError('full process evidence required')
+            observed = method()
+            if observed is None:
+                return None, None, False
+            epoch, identity, owned = observed
+            return epoch, identity, (owned is True and identity is not None and
+                                     is_process_owned(self._backend, identity))
         method = getattr(entry.client, 'connection_snapshot', None)
         observed = method() if callable(method) else None
         if observed is None:
-            return None, None
+            return None, None, False
         epoch, pid = observed
-        return epoch, self._identity_provider(pid) if pid is not None else None
+        identity = self._identity_provider(pid) if pid is not None else None
+        return epoch, identity, is_process_owned(self._backend, identity)
 
     def _discover(self):
         registry = None
@@ -305,6 +320,7 @@ class HubManager:
             info = None
             issue = ''
             epoch = process = None
+            owned = False
             result = None
             try:
                 target = self._resolver(name)
@@ -330,7 +346,7 @@ class HubManager:
                         if info is not None:
                             result = identify_protocol(entry.client, info, registry,
                                                        enabled=self._arbiter is not None)
-                            epoch, process = self._transport_identity(entry)
+                            epoch, process, owned = self._transport_identity(entry)
                             if callable(getattr(entry.client, 'connection_snapshot', None)) and epoch is None:
                                 raise RuntimeError('transport lost during identification')
                             if process is not None and any(
@@ -338,7 +354,8 @@ class HubManager:
                                     for other in self._endpoints.values()):
                                 issue = 'duplicate local process'
                                 info = None
-                            elif (entry.connection_epoch != epoch or entry.process != process):
+                            elif (entry.connection_epoch != epoch or entry.process != process
+                                  or entry.process_owned != owned):
                                 previous = None
             except (OSError, EOFError, RuntimeError, ValueError, struct.error) as exc:
                 info = None
@@ -358,11 +375,14 @@ class HubManager:
             self._issue(name, entry, issue)
             old_info = entry.info
             old_process = entry.process
+            old_owned = entry.process_owned
             entry.connection_epoch = epoch if info is not None else None
             entry.process = process if info is not None else None
-            if old_process != entry.process:
+            entry.process_owned = owned if info is not None else False
+            if old_process != entry.process or old_owned != entry.process_owned:
                 self._emit('process_identity_changed', name, detail=(f'pid={entry.process.pid} start={entry.process.start_ticks}'
-                                   if entry.process is not None else 'unavailable'))
+                                   if entry.process is not None else 'unavailable') +
+                           (' owned' if entry.process_owned else ''))
             entry.info = info
             if info is None and (old_info is not None or previous is not None):
                 self._emit('endpoint_offline', name)
@@ -410,9 +430,13 @@ class HubManager:
                 raise ValueError('endpoint does not match selected protocol')
             if sum(len(s.endpoints) for s in self._sessions.values()) + len(names) > selected.nodes:
                 raise ValueError('selected protocol capacity exceeded')
+        if getattr(self._backend, 'observation_only', False) is True:
+            raise RuntimeError('qualification backend is observation-only')
         tokens = tuple(self._endpoints[name].token() for name in names)
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
+        if any(t.process_owned and not is_process_owned(self._backend, t.process) for t in tokens):
+            raise RuntimeError('owned process generation lost')
         arcade = tuple(is_arcade(self._endpoints[name].info) for name in names)
         if cobra:
             if (self._arbiter is None or self._arbiter.selected is None or
@@ -426,7 +450,7 @@ class HubManager:
             for name, token in zip(names, tokens):
                 entry = self._endpoints[name]
                 if token.connection_epoch is not None:
-                    if self._transport_identity(entry) != (token.connection_epoch, token.process):
+                    if self._transport_identity(entry) != (token.connection_epoch, token.process, token.process_owned):
                         raise RuntimeError('stale transport identity')
                     entry.client.pin_connection(token.connection_epoch)
                     pinned.append((entry, token.connection_epoch))
@@ -562,6 +586,7 @@ class HubManager:
             entry.session = 0
             entry.info = None
             entry.process = entry.connection_epoch = None
+            entry.process_owned = False
             entry.target = None
             entry.protocol_id = entry.engine = ''
             entry.choice = None
@@ -580,8 +605,9 @@ class HubManager:
             return False
         entry = self._endpoints[session.endpoints[session.tokens.index(token)]]
         return (entry.session == sid and entry.token() == token and
+                (not token.process_owned or is_process_owned(self._backend, token.process)) and
                 (token.connection_epoch is None or self._transport_identity(entry) ==
-                 (token.connection_epoch, token.process)))
+                 (token.connection_epoch, token.process, token.process_owned)))
 
     def _clients(self, session):
         return tuple(self._endpoints[name].client for name in session.endpoints)
@@ -608,6 +634,7 @@ class HubManager:
                         self.cleanup_failed = True
                 entry.connection_epoch = None
                 entry.process = None
+                entry.process_owned = False
                 entry.session = 0
                 entry.info = None  # require fresh discovery after every lease
                 entry.retry_at = entry.retry_delay = 0.0
