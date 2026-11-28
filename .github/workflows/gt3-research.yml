@@ -51,3 +51,22 @@ jobs:
           python research/gt3/build_guest.py --base 0x01801000 --size 0x8000 --output /tmp/gt3-b.elf
           python research/gt3/build_guest.py --base 0x01801000 --size 0x8000 --output /tmp/gt3-b2.elf
           cmp /tmp/gt3-b.elf /tmp/gt3-b2.elf
+          # Prototype stop branch is optional, must build deterministically at
+          # independent addresses, and must not be identical to the legacy code.
+          python research/gt3/build_guest.py --cooperative-stop --base 0x01d205c0 --size 0x8000 --output /tmp/gt3-stop-a1.elf
+          python research/gt3/build_guest.py --cooperative-stop --base 0x01d205c0 --size 0x8000 --output /tmp/gt3-stop-a2.elf
+          cmp /tmp/gt3-stop-a1.elf /tmp/gt3-stop-a2.elf
+          python research/gt3/build_guest.py --cooperative-stop --base 0x01801000 --size 0x8000 --output /tmp/gt3-stop-b1.elf
+          python research/gt3/build_guest.py --cooperative-stop --base 0x01801000 --size 0x8000 --output /tmp/gt3-stop-b2.elf
+          cmp /tmp/gt3-stop-b1.elf /tmp/gt3-stop-b2.elf
+          ! cmp -s /tmp/gt3-a1.elf /tmp/gt3-stop-a1.elf
+          python - <<'PY'
+          from pathlib import Path
+          import struct
+          from research.gt3.build_guest import Arena, load_segment
+          nop = load_segment(Path('/tmp/gt3-a1.elf').read_bytes(), Arena(0x01d205c0, 0x8000))[1]
+          stop = load_segment(Path('/tmp/gt3-stop-a1.elf').read_bytes(), Arena(0x01d205c0, 0x8000))[1]
+          exit_thread_jal = struct.pack('<I', 0x0C0A16A4)  # 0x00285a90
+          assert exit_thread_jal not in nop
+          assert exit_thread_jal in stop
+          PY
