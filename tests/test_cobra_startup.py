@@ -33,6 +33,12 @@ class StartupTests(unittest.TestCase):
         for p in (a,b):p.memory[ee_address(0x75b970+JP.data_delta+16)] = 11
         self.assertTrue(m.poll((a,b)).native_source_active)
 
+    def test_wrong_revision_header_rejected(self):
+        for profile, wrong in ((JP, b'U1'), (EX, b'J1')):
+            a,b=prepared('a',profile,0),prepared('b',profile,1)
+            b.memory[ee_address(0x75b170+profile.data_delta)] = int.from_bytes(wrong + b'\0\0', 'little')
+            self.assertEqual(probe_native_pair((a,b),profile).state,'waiting-native-source')
+
     def test_paused_and_uninitialized_fail_closed(self):
         a,b=prepared('a',EX,0),prepared('b',EX,1)
         b.status=1
