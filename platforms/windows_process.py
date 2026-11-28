@@ -40,16 +40,21 @@ class WindowsProcessWatch:
         """running, exited, replaced, unverified or closed; fail closed on errors."""
         if self.closed:
             return 'closed'
-        current = self.current()
+        # A failed wait is not evidence of exit. Only WAIT_OBJECT_0 is.
+        _, _, k = self._api
+        wait = k.WaitForSingleObject(self._handle, 0)
+        if wait not in (0, 0x102):
+            return 'unverified'
+        current = self.current() if wait == 0x102 else None
         try:
             latest = lookup(self.pid)
         except (OSError, ValueError):
             latest = None
         if latest is not None and latest != self.identity:
             return 'replaced'
-        if current is None:
-            return 'exited' if latest is None else 'unverified'
-        return 'running' if latest == self.identity else 'unverified'
+        if wait == 0:
+            return 'exited'
+        return 'running' if current is not None and latest == self.identity else 'unverified'
 
     def close(self):
         if self._handle is None:

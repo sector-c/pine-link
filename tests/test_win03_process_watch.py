@@ -18,6 +18,7 @@ class FakeKernel:
         self.closed = []
         self.opens = []
         self.fail_close = False
+        self.fail_wait = False
 
     def spawn(self, pid, ticks):
         self.current[pid] = (pid, ticks)
@@ -41,7 +42,7 @@ class FakeKernel:
         return self.objects[handle]['pid']
 
     def WaitForSingleObject(self, handle, timeout):
-        return 0x102 if self.objects[handle]['alive'] else 0
+        return 0xffffffff if self.fail_wait else (0x102 if self.objects[handle]['alive'] else 0)
 
     def GetProcessTimes(self, handle, creation, exit_time, kernel, user):
         ticks = self.objects[handle]['ticks']
@@ -109,6 +110,15 @@ class WatchTests(unittest.TestCase):
         watch.close()
         self.assertEqual(len(self.kernel.closed), 1)
         self.assertEqual(self.kernel.lookup(3), ProcessIdentity(3, 2020, 'windows-filetime'))
+
+    def test_wait_failure_is_not_misclassified_as_exit(self):
+        self.kernel.spawn(33, 424242)
+        watch = open_process_watch(33, api=self.api)
+        self.kernel.fail_wait = True
+        self.assertEqual(watch.status(lookup=lambda pid: None), 'unverified')
+        self.kernel.fail_wait = False
+        self.assertEqual(watch.status(lookup=self.kernel.lookup), 'running')
+        watch.close()
 
     def test_simultaneous_independent_processes(self):
         self.kernel.spawn(21, 310)
