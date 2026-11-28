@@ -75,7 +75,8 @@ class Client:
             raise OSError('unconfirmed client close')
 
 
-@unittest.skipUnless(hasattr(socket, 'AF_UNIX'), 'Unix sockets required')
+@unittest.skipUnless(sys.platform.startswith('linux') and hasattr(socket, 'AF_UNIX'),
+                     'Linux Unix discovery backend required')
 class CobraAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

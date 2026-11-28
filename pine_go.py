@@ -1,5 +1,6 @@
 """Minimal read/write PINE IPC client; numeric endpoints are localhost TCP."""
-import socket, struct, threading
+import struct, threading
+from platforms import get_backend
 P=lambda a:struct.pack('<BI',2,a)
 W=lambda a,v:struct.pack('<BII',6,a,v)
 def receive(s,n):
@@ -10,7 +11,8 @@ def receive(s,n):
         b.extend(c)
     return bytes(b)
 class Pine:
-    def __init__(self,endpoint):
+    def __init__(self,endpoint, *, backend=None):
+        self._backend = get_backend() if backend is None else backend
         self.endpoint=str(endpoint)
         self._lock=threading.Lock()
         self._socket=None
@@ -19,16 +21,7 @@ class Pine:
     def _connect(self):
         if self._pinned_epoch is not None:
             raise RuntimeError('leased PINE connection lost; reconnect forbidden')
-        unix=not self.endpoint.isdecimal()
-        s=socket.socket(socket.AF_UNIX if unix else socket.AF_INET,socket.SOCK_STREAM)
-        try:
-            s.settimeout(2)
-            if not unix:
-                s.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
-            s.connect(self.endpoint if unix else ('127.0.0.1',int(self.endpoint)))
-        except BaseException:
-            s.close()
-            raise
+        s=self._backend.connect(self.endpoint)
         self._socket=s
         self._epoch+=1
         return s
@@ -40,14 +33,11 @@ class Pine:
         with self._lock:
             self._close_locked()
     def connection_snapshot(self):
-        """Return current transport epoch and Linux Unix peer PID, if available."""
+        """Return current transport epoch and verified peer PID, if available."""
         with self._lock:
             s=self._socket
             if s is None:return None
-            pid=None
-            if s.family==socket.AF_UNIX and hasattr(socket,'SO_PEERCRED'):
-                try:pid=struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[0]
-                except (OSError,struct.error):pass
+            pid=self._backend.peer_pid(s)
             return self._epoch,pid
     def connection_is_pinned(self,epoch):
         with self._lock:

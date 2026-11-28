@@ -10,6 +10,8 @@ import tempfile
 import threading
 
 from protocol_registry import scan
+from platforms import get_backend
+from platforms.process import stop_owned_processes
 from research.gt3.hook_transaction import IDENTITY
 from research.gt3.menu_observe import sample_menu
 from .gt3_staging import Gt3Staging
@@ -17,15 +19,7 @@ from .manager import HubManager
 
 
 def stop_process(process):
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
-    if process.poll() is None:
-        raise RuntimeError('owned process still running')
+    stop_owned_processes((process,))
 
 
 class Launcher:
@@ -46,13 +40,10 @@ class Launcher:
         runtime = self.runtimes[i]
         # Each directory is private to this launcher. Remove stale sockets only
         # after the old owned process has exited.
-        for path in runtime.glob('pcsx2.sock*'):
-            if path.is_socket() and not path.is_symlink():
-                path.unlink()
-        env = dict(os.environ, TMPDIR=str(runtime), XDG_RUNTIME_DIR=str(runtime))
-        p = subprocess.Popen([str(self.exe), '-batch', '-datapath', str(self.profiles[i]),
-                              '-fastboot', '-nofullscreen', '--', str(self.iso)],
-                             env=env, start_new_session=True)
+        backend = get_backend()
+        backend.clear_sockets(runtime)
+        p = backend.launch([str(self.exe), '-batch', '-datapath', str(self.profiles[i]),
+                            '-fastboot', '-nofullscreen', '--', str(self.iso)], runtime)
         self.processes[i] = p
         try:
             self.staging.authorize(self.slots[i], p, explicitly_disposable=True)
@@ -138,7 +129,8 @@ def main(argv=None):
     profiles = tuple(p.resolve() for p in args.profiles)
     root = Path(__file__).resolve().parents[1] / 'protocols'
     profile = scan(root).entries.get(IDENTITY)
-    if (not sys.platform.startswith('linux') or not exe.is_file() or not os.access(exe, os.X_OK)
+    backend = get_backend()
+    if (not backend.capabilities.managed_launch or not backend.capabilities.peer_identity or not exe.is_file() or not os.access(exe, os.X_OK)
             or not iso.is_file() or profile is None or profile.engine != 'gt3-managed-v1'
             or not 2 <= len(profiles) <= profile.nodes or any(not p.is_dir() for p in profiles)
             or len(set(profiles)) != len(profiles)
@@ -156,7 +148,7 @@ def main(argv=None):
             runtimes = tuple(Path(temp)/str(i+1) for i in range(len(profiles)))
             for p in runtimes:
                 p.mkdir(mode=0o700)
-            hub = HubManager(tuple('unix-dir:'+str(p) for p in runtimes),
+            hub = HubManager(tuple(backend.runtime_slot(p) for p in runtimes),
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)

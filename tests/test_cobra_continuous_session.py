@@ -158,6 +158,7 @@ class StartupTests(unittest.TestCase):
     def test_cli_uses_native_order_for_relay(self):
         fixture, c = self.session(EX)
         with tempfile.TemporaryDirectory() as root, \
+             patch('platforms.get_backend', return_value=Mock()), \
              patch('research.cobra_continuous_session.Pine', side_effect=c[::-1]), \
              patch('research.cobra_continuous_session.LiveMap', return_value=fixture.map), \
              patch('research.cobra_continuous_session.run') as relay:
