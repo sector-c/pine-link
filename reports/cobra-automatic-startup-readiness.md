@@ -13,7 +13,13 @@ Five independently selected original instruction sites per revision were checked
 
 The source of the supplied stock PCSX2X6 v0.2.22 PINE server was inspected directly. Its opcodes 0x00 through 0x0f provide memory reads/writes, metadata, save-state scheduling and status; **none controls VM pause, resume, or single-frame advance**. PINE operations do not provide a coherent two-VM snapshot or atomic cross-emulator write. Thus the existing paused-frame experimental relay cannot be safely changed into an unattended live relay just by calling it from the supervisor.
 
-The runtime-captures ZIP contains screenshots, not the historical paired Cobra link checkpoints or current live VM sessions. No live EX/JP pair was attached in this development pass.
+The runtime-captures ZIP contains screenshots, not the historical paired Cobra link checkpoints. A new bounded EX/EX fresh-boot read-only observation was completed as described below; there was no linked gameplay, JP pair or live writable session.
+
+## New bounded EX fresh-boot observation
+
+Two disposable stock PCSX2X6 v0.2.22 EX instances were launched from the original CHD and independently copied original CBR2 dongles, separate SRAM, separate writable profiles, and separate local PINE sockets. Original inputs were not modified. Both reported NM00021/00000000/empty version, running VM status and **8/8 original EX instruction anchors**. Both independently produced a U1 source with mode 2, TX length 55, EX TX/RX pointer contract intact, ports zero and three native worker handles -1. Both started with **selector 0, flags 1 (PCB1)**. Sampling 0.6 seconds apart showed native counters advancing by 36 each (lower 16-bit counter), establishing only active original packet generation.
+
+A guarded early-PCB2 selector assignment experiment required flags and TX pointer to be uninitialized. By the time the guard was applied, both were initialized (flags 1, TX pointer 0x75b170), so it **aborted before any PINE write**. This directly demonstrates that an automatic attach after the original networking initialization cannot assume a safe early role-setting window. No manual or automatic cabinet-setting writes were made. No link handshake or game-layer packet exchange was attempted. Both processes and Xvfb were stopped; cgroup reported zero OOM kills and the CHD/dongle source hashes matched prior acquisition. Local diagnostic snapshot: live-logs/ex-pair-fresh-boot-probe.json (not committed, contains no game payload).
 
 ## Changes
 
