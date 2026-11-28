@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
-from arcade_profiles import EX, JP
-from research.cobra_continuous_session import Startup
+from arcade_profiles import EX, JP, ee_address
+from research.cobra_continuous_session import Startup, RevisionMismatch
 
 
 class Clock:
@@ -12,8 +12,9 @@ class Clock:
 
 
 class Client:
-    def __init__(self, endpoint, role):
+    def __init__(self, endpoint, role, profile=JP):
         self.endpoint, self.role = endpoint, role
+        self.profile = profile
         self.writes = []
         self.reply = b''
         self.flags = 1
@@ -25,18 +26,24 @@ class Client:
         self.flags, self.mirror = 0x61 + 8*self.role, self.role
         return self.reply
     def read(self, address):
+        if self.profile is not None:
+            anchors = {ee_address(a): w for a, w in self.profile.signatures}
+            if address in anchors: return anchors[address]
         return self.flags if address == 0x80001000 else self.mirror
+    def info(self):
+        return ('nm00021', 'test', '1'), 0
 
 
 class StartupTests(unittest.TestCase):
     def session(self, profile=JP):
-        clients = [Client('28011', 0), Client('28012', 1)]
+        clients = [Client('28011', 0, profile), Client('28012', 1, profile)]
         s = Startup(clients, profile)
         m = Mock(flags=0x1000, mirror=0x2000, profile=profile)
         m.guard.side_effect = lambda p, i: ('nm00021', 'test', '1') if p.role == i else (_ for _ in ()).throw(RuntimeError('wrong role'))
         m.state.side_effect = lambda p: dict(counter=300+p.role, length=55, flags=p.flags)
         m.cold_plan.side_effect = lambda r, i, mirror: bytes([i])
         s.map = m
+        s.detected_profile = profile
         return s, clients
     def test_initializes_both_revisions_once(self):
         for profile in (EX, JP):
@@ -81,3 +88,49 @@ class StartupTests(unittest.TestCase):
         s,c=self.session();c[0].reply=b'bad'
         with self.assertRaisesRegex(RuntimeError,'write reply'):s.initialize()
         self.assertEqual(c[1].writes,[]);self.assertTrue(s.attempted)
+
+    def test_auto_detects_both_original_fingerprints(self):
+        for profile in (EX, JP):
+            fixture, c = self.session(profile)
+            s = Startup(c)
+            with patch('research.cobra_continuous_session.LiveMap', return_value=fixture.map) as factory:
+                r = s.initialize()
+            factory.assert_called_once_with(profile)
+            self.assertIs(s.detected_profile, profile)
+            self.assertEqual(r['revision'], profile.id)
+            self.assertEqual([x.writes for x in c], [[b'\0'], [b'\1']])
+
+    def test_mixed_or_explicit_mismatch_never_writes(self):
+        for profiles, expected in (((EX, JP), None), ((JP, EX), None), ((JP, JP), EX)):
+            c = [Client(str(28011+i), i, p) for i, p in enumerate(profiles)]
+            s = Startup(c, expected)
+            with self.assertRaises(RevisionMismatch): s.initialize()
+            self.assertIsNone(s.map)
+            self.assertFalse(s.attempted)
+            self.assertFalse(any(x.writes for x in c))
+
+    def test_waits_for_loaded_code_without_writes(self):
+        fixture, c = self.session(EX)
+        c[1].profile = None
+        s = Startup(c); t = Clock()
+        def sleep(n):
+            self.assertFalse(any(x.writes for x in c))
+            c[1].profile = EX
+            t.sleep(n)
+        with patch('research.cobra_continuous_session.LiveMap', return_value=fixture.map):
+            r = s.initialize(1, check_only=True, clock=t, sleep=sleep)
+        self.assertEqual(r['revision'], EX.id)
+        self.assertGreater(t.now, 0)
+        self.assertFalse(any(x.writes for x in c))
+
+    def test_unknown_timeout_and_revision_change(self):
+        c = [Client('28011', 0, None), Client('28012', 1, None)]
+        s = Startup(c); t = Clock()
+        with self.assertRaisesRegex(RuntimeError, 'no initialization attempted'):
+            s.initialize(1, clock=t, sleep=t.sleep)
+        self.assertFalse(any(x.writes for x in c))
+        for p in c: p.profile = EX
+        self.assertIs(s.detect(), EX)
+        for p in c: p.profile = JP
+        with self.assertRaisesRegex(RevisionMismatch, 'revision changed'): s.detect()
+        self.assertFalse(any(x.writes for x in c))
