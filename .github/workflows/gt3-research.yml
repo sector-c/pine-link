@@ -143,3 +143,46 @@ jobs:
           assert PHASE == CAVE + 0x2c0
           assert JUMP == 0x08127b50
           PY
+          # Disposable stock GT3 native-owned adapter lifecycle proof: BUILD
+          # ONLY in CI, without a game image, BIOS, emulator or guest writes.
+          clang -target mipsel-none-elf -march=mips3 -mabi=32 -mno-abicalls -fno-pic \
+            -c research/gt3/guest/adapter_lifecycle_stage.S -o /tmp/gt3-stage.o
+          ld.lld -m elf32ltsmip -T research/gt3/guest/native_alloc_probe.ld \
+            /tmp/gt3-stage.o -o /tmp/gt3-stage.elf
+          cat research/gt3/guest/native_adapter.S \
+              research/gt3/guest/adapter_lifecycle_probe.inc.S > /tmp/gt3-lifecycle-combined.S
+          for base in 0x01801000 0x01d205c0; do
+            python - "$base" <<'PY'
+          import sys, subprocess
+          base=int(sys.argv[1],16)
+          mailbox=base+0x1000
+          for n in (1,2):
+              obj=f'/tmp/gt3-lifecycle-{base}-{n}.o'
+              elf=f'/tmp/gt3-lifecycle-{base}-{n}.elf'
+              subprocess.run(['clang','-target','mipsel-none-elf','-march=mips3',
+                  '-mabi=32','-mno-abicalls','-fno-pic',
+                  f'-DMAILBOX_HI={mailbox>>16:#x}',
+                  f'-DMAILBOX_LO={mailbox & 0xffff:#x}',
+                  '-DGT3_COOPERATIVE_STOP=1','-c',
+                  '/tmp/gt3-lifecycle-combined.S','-o',obj],check=True)
+              subprocess.run(['ld.lld','-m','elf32ltsmip',
+                  f'--defsym=GUEST_BASE={base:#x}',
+                  '-T','research/gt3/guest/native.ld',obj,
+                  '-o',elf],check=True)
+          PY
+            cmp "/tmp/gt3-lifecycle-${base}-1.elf" "/tmp/gt3-lifecycle-${base}-2.elf"
+          done
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          from research.gt3.build_guest import Arena,load_segment
+          stage=Path('/tmp/gt3-stage.elf').read_bytes()
+          entry,code=load_segment(stage,Arena(0x0049ed40,0x8000))
+          assert len(code)==0x400
+          assert hashlib.sha256(code).hexdigest()=='ffa56f08d7d40dcf3a1f11ba229f2ddb7099b621dad725b8b112f0ffe6063139'
+          for base in (0x01801000,0x01d205c0):
+              raw=Path(f'/tmp/gt3-lifecycle-{base}-1.elf').read_bytes()
+              entry,code=load_segment(raw,Arena(base,0x8000))
+              assert 0x800<len(code)<0x1000
+              assert code[0x800:0x804] != bytes(4)
+          PY
