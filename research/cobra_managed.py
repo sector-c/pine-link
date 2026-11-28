@@ -145,12 +145,17 @@ class ManagedDriver:
     def close(self, clients):
         self.pair.stop.set()
         if self.worker is not None: self.worker.join(timeout=4)
-        # If a PINE call is blocked, terminating owned processes unblocks it.
+        # Stock PINE's shutdown can wait for an idle connected client. Cobra
+        # has no resident guest hooks: close IPC after the worker is quiescent,
+        # while retaining the lease until both owned processes have exited.
+        quiescent = self.worker is None or not self.worker.is_alive()
+        if quiescent:
+            for p in clients: p.close()
         self.exit_codes = self.pair.dispose()
-        if self.worker is not None:
+        if not quiescent:
             self.worker.join(timeout=4)
             if self.worker.is_alive(): raise RuntimeError('Cobra worker still alive; quarantine lease')
-        for p in clients: p.close()
+            for p in clients: p.close()
         (self.evidence/'disposal.json').write_text(json.dumps({
             'all_owned_exited': True, 'exit_codes': self.exit_codes,
             'relay_state': self.state, 'error': str(self.error) if self.error else None}, indent=2), encoding='utf-8')
