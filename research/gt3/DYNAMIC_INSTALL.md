@@ -74,3 +74,29 @@ run for this addition. GitHub Actions on the research branch now defines jobs
 for the full Python suite (3.10/3.13) and two repeatable offline relocations;
 a successful workflow cannot qualify live ownership, native RPC routing or
 guest-worker cleanup.
+
+
+## Recovery inventory for the resumed research workspace
+
+- Local toolchain: Python 3.13.5, clang 17.0.0 and LLD 17.0.0 on Linux x86-64.
+- User-supplied GT3 USA v1.10 7z volume parts 001..007 were present. A
+  libarchive header read identified a single ISO entry of **3,878,649,856**
+  bytes. **Full archive extraction, ISO digest and boot verification were not
+  completed**; the incomplete temporary extraction was removed. This is
+  archive identification, not a verified playable image.
+- `PCSX2LinuxDepend.zip` contains Linux dependency packages, not a
+  verified executable PCSX2 build. No runnable PCSX2 or BIOS was available
+  in the active workspace, so no VM profile, PINE socket or live game session
+  was created.
+- The prior dynamic allocator's exact bootstrap assembly, proof script and
+  full raw logs were not recovered from the tracked GT3 research branch.
+  The previous observations in this file remain historical reported evidence.
+- The standalone modified-core PoC therefore was **not** reproduced during
+  this continuation. No proprietary binary or extracted ISO is committed.
+- The research CI workflow runs the full Python suite on 3.10 and 3.13,
+  plus offline two-address guest builds on Ubuntu. See the branch's Actions
+  history for the **current commit's** result; CI never bootstraps a VM.
+
+These are explicit environmental blockers, not completed dynamic installation
+qualification. Do not advance to a live write or worker start on the strength
+of an archive listing or host-side test pass.
