@@ -78,6 +78,21 @@ class MembershipTests(unittest.TestCase):
         self.tick()
         self.assertTrue(self.decision().eligible)
 
+    def test_native_link_arming_requires_pause_repeat_and_real_drain(self):
+        self.ready()
+        self.tick(page=row(info=(IDENTITY, 1), decided=1))
+        self.assertFalse(self.decision().eligible)
+        self.tick()
+        self.assertTrue(self.decision().eligible)
+        self.probe.side_effect = RuntimeError('PFIM unretired')
+        self.assertIn('drain', self.decision().reason)
+
+    def test_ambiguous_transition_does_not_authorize(self):
+        self.ready()
+        self.tick(page=row(info=(IDENTITY, 1), decided=1, exited=1))
+        self.tick()
+        self.assertFalse(self.decision().eligible)
+
     def test_postrace_arcade_still_denied(self):
         self.ready()
         race = sample(frames=5,control=2,ready=True,linked=True,seq=5)[0]

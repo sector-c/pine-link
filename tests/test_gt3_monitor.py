@@ -76,6 +76,35 @@ class MonitorTests(unittest.TestCase):
         self.now += 1.5
         self.assertEqual(self.poll().stable_samples, 1)
 
+    def test_paused_native_link_arming_is_not_arcade(self):
+        self.provider.return_value = row(info=(IDENTITY, 1), decided=1)
+        self.poll()
+        self.assertEqual(self.monitor.snapshot(self.status).stable_samples, 0)
+        self.now += .3
+        snap = self.poll()
+        self.assertEqual(snap.observation.menu.phase, 'transition')
+        self.assertEqual(snap.stable_link_arming, 2)
+        self.assertTrue(snap.membership_locked)
+
+    def test_invalid_link_arming_clears_stability(self):
+        self.provider.return_value = row(info=(IDENTITY, 1), decided=1)
+        self.poll(); self.now += .3; self.poll()
+        self.provider.return_value = row(info=(IDENTITY, 1), decided=1, exited=1)
+        self.now += .3
+        self.assertEqual(self.poll().stable_link_arming, 0)
+        self.provider.return_value = row(info=(IDENTITY, 1), decided=1)
+        self.now += .3
+        self.assertEqual(self.poll().stable_link_arming, 1)
+        self.provider.return_value = row(info=(IDENTITY, 1), decided=1, consistent=False)
+        self.now += .3
+        self.assertEqual(self.poll().stable_link_arming, 0)
+
+    def test_post_frame_link_arming_not_stable(self):
+        self.status = sample(frames=2, control=2, ready=True, linked=True, seq=2)[0]
+        self.provider.return_value = row(info=(IDENTITY, 1), decided=1, seq=2)
+        self.poll(); self.now += .3
+        self.assertEqual(self.poll().stable_link_arming, 0)
+
     def test_frame_history_survives_menu_return(self):
         self.status = sample(frames=5, control=1, ready=True, linked=True, seq=5)[0]
         self.provider.return_value = row('', layout=0, seq=5)

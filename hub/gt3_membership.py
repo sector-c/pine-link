@@ -93,12 +93,15 @@ class MembershipPolicy:
         if not isinstance(status, dict) or not isinstance(status.get('traffic'), dict):
             return deny('native status unavailable')
         snapshot = staging.menu_snapshot(sid)
-        if (snapshot.observation is None or snapshot.sampled_at is None
-                or snapshot.stable_samples < 2):
-            return deny('fresh repeated Arcade observations required')
+        if snapshot.observation is None or snapshot.sampled_at is None:
+            return deny('fresh repeated Arcade or native link-arming observations required')
         observation = snapshot.observation
-        if not observation.menu.all_arcade or observation.transport.phase == 'unknown':
-            return deny('every current console must be in active Arcade')
+        arcade = snapshot.stable_samples >= 2 and observation.menu.all_arcade
+        link_arming = (snapshot.stable_link_arming >= 2
+                       and observation.menu.phase == 'transition'
+                       and observation.transport.phase == 'control-only')
+        if not (arcade or link_arming) or observation.transport.phase == 'unknown':
+            return deny('fresh repeated Arcade or native link-arming observations required')
         if observation.transport.frame_history:
             return deny('post-PFIS membership migration not qualified')
         if (observation.transport.generation != status['traffic'].get('topology_generation')

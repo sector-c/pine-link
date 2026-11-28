@@ -9,6 +9,7 @@ import math
 import time
 
 from .gt3_phase import observe_native
+from .gt3_menu import IDENTITY
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,7 @@ class MenuSnapshot:
     sampled_at: float | None
     reason: str
     stable_samples: int = 0
+    stable_link_arming: int = 0
 
     @property
     def membership_locked(self):
@@ -34,6 +36,7 @@ class MenuMonitor:
         self._generation = None
         self._latest = MenuSnapshot(None, None, 'awaiting sample')
         self._stable_arcade = 0
+        self._stable_link_arming = 0
 
     @staticmethod
     def _key(status):
@@ -49,6 +52,7 @@ class MenuMonitor:
     def invalidate(self, reason, *, reset_generation=True):
         self._latest = MenuSnapshot(None, None, reason)
         self._stable_arcade = 0
+        self._stable_link_arming = 0
         if reset_generation:
             self._generation = None
             self._next = -math.inf
@@ -68,6 +72,7 @@ class MenuMonitor:
         if (self._latest.sampled_at is not None and
                 not 0 <= now - self._latest.sampled_at <= self.max_age):
             self._stable_arcade = 0
+            self._stable_link_arming = 0
         try:
             rows = tuple(self.provider(client) for client in clients)
             observed = observe_native(self.tracker, status, rows)
@@ -80,7 +85,22 @@ class MenuMonitor:
                 paused = all(row['info'][1] == 1 for row in rows)
                 self._stable_arcade = (self._stable_arcade + 1
                                        if observed.menu.all_arcade and paused else 0)
-                self._latest = MenuSnapshot(observed, now, 'sampled', self._stable_arcade)
+                # A separate, narrowly-qualified native control handoff state:
+                # the game's ar/top is still installed but its menu decision
+                # has been issued. Do not misclassify this as ordinary Arcade.
+                # Only native-drained control-only transport may authorize it.
+                arming = (paused and observed.transport.phase == 'control-only'
+                          and not observed.transport.frame_history
+                          and observed.menu.phase == 'transition'
+                          and len(observed.menu.peers) == len(rows)
+                          and all(row['info'][0] == IDENTITY
+                                  and row['consistent'] is True
+                                  and row['name'] == 'ar/top' and row['exited'] == 0
+                                  and row['decided'] == 1 and row['layout']
+                                  and row['owner'] for row in rows))
+                self._stable_link_arming = self._stable_link_arming + 1 if arming else 0
+                self._latest = MenuSnapshot(observed, now, 'sampled',
+                                            self._stable_arcade, self._stable_link_arming)
         except Exception as exc:
             self.invalidate('sampling failed: ' + type(exc).__name__, reset_generation=False)
         return self.snapshot(status)
