@@ -1,6 +1,7 @@
 """Persistent group lifecycle contracts; native launch remains separately gated."""
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import Mock
 
@@ -176,3 +177,37 @@ class PersistentTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'disposal unconfirmed'):
             self.open()
         self.assertTrue((root/'cabinet-1'/'memcards'/'card.ps2').exists())
+
+
+@unittest.skipUnless(sys.platform == 'win32', 'native Windows required')
+class NativePersistentTests(unittest.TestCase):
+    def test_private_persistent_group_and_native_lease(self):
+        from platforms.windows_profile import inspect_dacl
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            parent = root/'groups'
+            parent.mkdir()
+            template = root/'template'
+            (template/'inis').mkdir(parents=True)
+            (template/'inis'/'PCSX2.ini').write_text(
+                '[EmuCore]\nEnablePINE=true\nPINESlot=28011\n', encoding='utf-8')
+            exe = root/'emulator'/'pcsx2-qt.exe'
+            exe.parent.mkdir()
+            exe.touch()
+            game = root/'game.iso'
+            game.touch()
+            group_root = initialize(parent, 'native-test', exe, [(template, game)]*2,
+                                    confirmed=True)
+            self.assertTrue(inspect_dacl(group_root)[0])
+            with PersistentGroup(parent, 'native-test') as group:
+                with self.assertRaises(BlockingIOError):
+                    PersistentGroup(parent, 'native-test')
+                a, b = (p for p, _ in group.pairs)
+                self.assertTrue(inspect_dacl(a)[0])
+                self.assertTrue(inspect_dacl(b)[0])
+                group.begin()
+                (a/'memcards'/'native.bin').write_bytes(b'persist')
+                group.finish(cleanup_confirmed=True)
+            with PersistentGroup(parent, 'native-test') as group:
+                self.assertEqual((a/'memcards'/'native.bin').read_bytes(), b'persist')
+                self.assertFalse((b/'memcards'/'native.bin').exists())
