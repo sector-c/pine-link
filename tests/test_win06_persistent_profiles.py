@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 from platforms.windows_profiles import GeneratedProfiles
 from platforms.windows_persistent_profiles import (
-    initialize, PersistentGroup, run_group, recover_after_reboot,
+    initialize, register_existing, PersistentGroup, run_group, recover_after_reboot,
 )
 from platforms.windows_launch import prepare_launches
 
@@ -177,6 +177,75 @@ class PersistentTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'disposal unconfirmed'):
             self.open()
         self.assertTrue((root/'cabinet-1'/'memcards'/'card.ps2').exists())
+
+
+    def existing_profiles(self, *, duplicate_ports=False):
+        root = self.parent/'existing'
+        root.mkdir()
+        pairs = []
+        for i, name in enumerate(('left cabinet', 'right cabinet')):
+            profile = root/name
+            (profile/'inis').mkdir(parents=True)
+            ini = profile/'inis'/'PCSX2.ini'
+            ini.write_text('[EmuCore]\nEnablePINE=true\nPINESlot='
+                           + str(28011+(0 if duplicate_ports else i)) + '\n',
+                           encoding='utf-8')
+            (profile/'memcards').mkdir()
+            (profile/'memcards'/'card.ps2').write_bytes(b'existing')
+            pairs.append((profile, self.disc))
+        return root, pairs
+
+    def register(self, pairs):
+        return register_existing(self.parent, 'existing', self.exe, pairs,
+                                 confirmed=True, lock=self.pool.lock,
+                                 check_profile=lambda _: None)
+
+    def test_zero_copy_registration_leaves_existing_files_unchanged(self):
+        root, pairs = self.existing_profiles()
+        before = {p: (p.read_bytes(), p.stat().st_ino)
+                  for p in root.rglob('*') if p.is_file()}
+        self.assertEqual(self.register(pairs), root)
+        for p, stamp in before.items():
+            self.assertEqual((p.read_bytes(), p.stat().st_ino), stamp)
+        with self.open(name='existing') as group:
+            self.assertTrue(group.registered)
+            self.assertFalse(group.automatic_ports)
+            self.assertEqual(group.pairs, tuple(pairs))
+        after = {p: (p.read_bytes(), p.stat().st_ino) for p in before}
+        self.assertEqual(before, after)
+        with self.assertRaises(ValueError):
+            self.register(pairs)
+
+    def test_registration_requires_unique_existing_ports(self):
+        root, pairs = self.existing_profiles(duplicate_ports=True)
+        with self.assertRaises(ValueError):
+            self.register(pairs)
+        self.assertFalse((root/'.pinelink-group.json').exists())
+        self.assertFalse(self.pool.held)
+
+    def test_registered_group_rejects_automatic_ini_edits(self):
+        root, pairs = self.existing_profiles()
+        self.register(pairs)
+        cohort = Mock()
+        with self.assertRaisesRegex(ValueError, 'no INI edits'):
+            run_group(self.parent, 'existing', automatic_ports=True,
+                      group_factory=self.open, cohort_factory=cohort)
+        cohort.assert_not_called()
+        self.assertFalse((root/'.pinelink-run-pending').exists())
+
+    def test_registered_run_uses_fixed_ports(self):
+        root, pairs = self.existing_profiles()
+        self.register(pairs)
+        cohort = Mock(state='closed')
+        cohort.plans = prepare_launches(self.exe, pairs)
+        cohort.instance_status.return_value = {p.port: ('running', None)
+                                               for p in cohort.plans}
+        factory = Mock(return_value=cohort)
+        run_group(self.parent, 'existing', group_factory=self.open,
+                  cohort_factory=factory, sleep=Mock(side_effect=KeyboardInterrupt),
+                  notify=Mock())
+        self.assertFalse(factory.call_args.kwargs['automatic_ports'])
+        self.assertFalse((root/'.pinelink-run-pending').exists())
 
 
 @unittest.skipUnless(sys.platform == 'win32', 'native Windows required')
