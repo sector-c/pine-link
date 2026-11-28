@@ -114,6 +114,7 @@ def _request_window_close(job):
 class OwnedJob:
     def __init__(self, api, job, process, pid):
         self._api, self._job, self._process, self.pid = api, job, process, pid
+        self._exit_code = None
 
     def active_count(self):
         if self._job is None:
@@ -133,6 +134,8 @@ class OwnedJob:
     def root_exit_code(self):
         c, w, k, *_ = self._api
         if self._process is None:
+            if self._exit_code is not None:
+                return self._exit_code
             raise RuntimeError('owned job is closed')
         status = k.WaitForSingleObject(self._process, 0)
         if status == 0x102:
@@ -144,12 +147,12 @@ class OwnedJob:
             raise c.WinError(c.get_last_error())
         return code.value
 
-    def close(self, timeout=10, *, grace=2):
+    def close(self, timeout=10, *, grace=2, capture_exit=False):
         """Request graceful root close, then terminate only the private job."""
         if not math.isfinite(timeout) or timeout < 0 or not math.isfinite(grace) or grace < 0:
             raise ValueError('finite nonnegative cleanup timeouts required')
         if self._job is None:
-            return
+            return self._exit_code
         c, _, k, *_ = self._api
         if grace and self.active_count():
             try:
@@ -167,6 +170,10 @@ class OwnedJob:
             if time.monotonic() >= deadline:
                 raise TimeoutError('owned job cleanup unconfirmed; retain handle')
             time.sleep(.01)
+        if capture_exit:
+            self._exit_code = self.root_exit_code()
+            if self._exit_code is None:
+                raise RuntimeError('owned root exit unconfirmed')
         if self._process is not None:
             if not k.CloseHandle(self._process):
                 raise c.WinError(c.get_last_error())
@@ -174,6 +181,7 @@ class OwnedJob:
         if not k.CloseHandle(self._job):
             raise c.WinError(c.get_last_error())
         self._job = None
+        return self._exit_code
 
 
 def launch_owned_job(command, *, cwd, env=None):
