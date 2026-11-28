@@ -18,6 +18,8 @@ import hashlib
 import struct
 
 from research.gt3.build_guest import Arena, load_segment
+from engines.ee_rpc_relay import RpcBus
+from research.gt3.session_key_announcements import SessionKeyAnnouncements
 from research.gt3.control_echo_guard import ControlEchoGuard
 from research.gt3.full_driver_plan import integration_plan
 from research.gt3.paused_pfim_bridge import verified_pfim_entry
@@ -103,7 +105,7 @@ class FullResidentHost:
     """Two-to-eight original GT3 emulator peers; never auto-installs hooks."""
     def __init__(self, pine_peers, guest_elfs, stock_plan, *, bus=None,
                  explicitly_disposable=False, worker_entry='original-bind',
-                 detect_control_echo_storm=False):
+                 detect_control_echo_storm=False, coalesce_observed_key=False):
         if explicitly_disposable is not True:
             raise ValueError('disposable original GT3 research permission required')
         if worker_entry not in ('original-bind','late-pfim'):
@@ -134,6 +136,15 @@ class FullResidentHost:
             self.items.append(_Arena(pine, MemoryPeer(pine), arena,
                                      raw, code, hooks))
         self.items = tuple(self.items)
+        # Explicit research hypothesis, NOT a production transport policy.
+        # Keep the default and any caller-supplied bus unchanged.
+        self.key_policy = None
+        if coalesce_observed_key is True:
+            if bus is not None:
+                raise ValueError('cannot combine custom bus with observed-key experiment')
+            self.key_policy = SessionKeyAnnouncements()
+            bus = RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.items))),
+                         control_policy=self.key_policy)
         self.control_guard = (ControlEchoGuard()
                               if detect_control_echo_storm is True else None)
         self.host = _LateWorkerHost(tuple(x.io for x in self.items), bus=bus,
@@ -195,6 +206,8 @@ class FullResidentHost:
                 'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
                 'worker_entry':self.worker_entry,
+                'observed_key_coalescing':self.key_policy is not None,
+                'key_announcements_coalesced':0 if self.key_policy is None else self.key_policy.coalesced,
                 'original_game_multiplayer_verified':False,
                 'safe_native_hot_free':False, 'ee_jit_coherency_proven':False}
 
