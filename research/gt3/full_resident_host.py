@@ -20,7 +20,7 @@ import math
 import time
 
 from research.gt3.build_guest import Arena, load_segment
-from engines.ee_rpc_relay import RpcBus
+from engines.ee_rpc_relay import RpcBus, STATUS
 from research.gt3.session_key_announcements import SessionKeyAnnouncements
 from research.gt3.control_echo_guard import ControlEchoGuard
 from research.gt3.full_driver_plan import integration_plan
@@ -67,10 +67,14 @@ class MemoryPeer:
 
 
 class _LateWorkerHost(MailboxHost):
-    def __init__(self, peers, *, heartbeat_timeout=15., clock=time.monotonic, **kwargs):
+    def __init__(self, peers, *, heartbeat_timeout=15., clock=time.monotonic,
+                 early_topology_status=False, **kwargs):
         if not math.isfinite(heartbeat_timeout) or not 0 < heartbeat_timeout <= 300:
             raise ValueError('invalid native heartbeat timeout')
+        if type(early_topology_status) is not bool:
+            raise ValueError('invalid research topology experiment flag')
         super().__init__(peers, **kwargs)
+        self.early_topology_status = early_topology_status
         self.heartbeat_timeout = heartbeat_timeout
         self.clock = clock
         self.heartbeat_progress = {}
@@ -123,10 +127,22 @@ class _LateWorkerHost(MailboxHost):
         self._heartbeat_watch(key, heartbeat)
 
     def can_publish_callback(self, p, layout):
-        # Match the successful bounded native PFWE experiment: hold initial
-        # topology/control events until EVERY linked guest has a live worker.
-        # RPC replies remain available before binding, to avoid deadlock.
-        return all(self.ready.values())
+        # Opt-in research experiment, not a validated correction: the initial
+        # topology STATUS can reach its own
+        # ready native worker even when another console has not yet called
+        # PFIM to start its worker. Waiting for *all* workers can force the
+        # first console to evaluate a zero-node topology and reset the link.
+        # Only the HEAD of that peer's already-queued generation-zero STATUS
+        # is eligible. Keep normal cross-peer readiness for every other
+        # callback and for all later generations. No guest memory is altered
+        # by this policy beyond the existing verified PFWE mailbox contract.
+        if all(self.ready.values()):
+            return True
+        if not self.early_topology_status:
+            return False
+        i = self.peers.index(p)
+        return (self.bus.generation == 0 and self.ready[id(p)]
+                and bool(self.events[i]) and self.events[i][0].selector == STATUS)
 
 
 @dataclass(frozen=True)
