@@ -13,6 +13,10 @@
 #ifndef MAILBOX_HI
 #define MAILBOX_HI 0x0011
 #endif
+/* Optional experimental stop contract. Disabled for the original PoC build. */
+#ifndef GT3_COOPERATIVE_STOP
+#define GT3_COOPERATIVE_STOP 0
+#endif
 #ifndef MAILBOX_LO
 #define MAILBOX_LO 0
 #endif
@@ -245,6 +249,13 @@ native_bind:
     addiu $7,$7,0x2000
     jal 0x00269c30
     addiu $8,$0,0x4000
+#if GT3_COOPERATIVE_STOP
+    /* GT3 helper returns CreateThread/StartThread ID; record it for a
+     * future non-worker reaper. This is NOT evidence the worker has exited. */
+    load_mailbox $12
+    sw $2,0xb14($12)
+    sync
+#endif
 93: ld $31,16($29)
     jr $31
     addiu $29,$29,32
@@ -255,7 +266,22 @@ native_worker:
     sw $13,0xb00($12)
     addiu $13,$0,1
     sw $13,0xb04($12)
-94: lui $4,0x0026
+#if GT3_COOPERATIVE_STOP
+    /* +b0c stop request (host), +b10 phase (guest), +b14 thread ID.
+     * Phases 1 running, 2 draining, 3 ExitThread attempted, 4 failure.
+     * Phase 3 is NOT a thread-termination or memory-free acknowledgement. */
+    sw $0,0xb0c($12)
+    sw $13,0xb10($12)
+    sync
+#endif
+94:
+#if GT3_COOPERATIVE_STOP
+    load_mailbox $12
+    lw $13,0xb0c($12)
+    bne $13,$0,95f
+    nop
+#endif
+    lui $4,0x0026
     ori $4,$4,0xe5c0
     jal callback_pump
     nop
@@ -267,3 +293,38 @@ native_worker:
     nop
     b 94b
     nop
+#if GT3_COOPERATIVE_STOP
+95: /* On shutdown request, cease new callback pumping. Drain guest-owned
+     * mailbox slots and the current event; requests must be quiesced by
+     * an external integration boundary BEFORE requesting shutdown. */
+    addiu $13,$0,2
+    sw $13,0xb10($12)
+    lw $13,0($12)
+    bne $13,$0,96f
+    nop
+    lw $13,0x500($12)
+    bne $13,$0,96f
+    nop
+    lw $13,0xa00($12)
+    bne $13,$0,96f
+    nop
+    /* ExitThread (original-core syscall veneer 0x00285a90) leaves a
+     * dormant, undeleted thread. A separate guest controller must verify
+     * nonrunning status, call DeleteThread, restore hooks, and only then
+     * free the arena. Host/PINE alone cannot prove any of those steps. */
+    addiu $13,$0,3
+    sw $13,0xb10($12)
+    sync
+    jal 0x00285a90
+    nop
+    load_mailbox $12
+    addiu $13,$0,4
+    sw $13,0xb10($12)
+    sync
+97: b 97b
+    nop
+96: jal 0x00269ba0
+    nop
+    b 94b
+    nop
+#endif
