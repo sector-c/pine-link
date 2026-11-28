@@ -101,6 +101,21 @@ class NativeAllocLiveTests(unittest.TestCase):
         self.assertEqual(fake.words((HOOK,)), (ORIGINAL_HOOK,))
         self.assertEqual(fake.words((PHASE,)), (9,))
 
+    def test_untriggered_hook_does_not_erase_possible_guest_code(self):
+        fake = self.fake
+        original = fake.write_words
+        def no_malloc(items):
+            items = list(items)
+            original(items)
+            if (HOOK, JUMP) in items:
+                fake.memory[PHASE] = 0
+        fake.write_words = no_malloc
+        with self.assertRaisesRegex(ProbeFailure, 'incomplete bootstrap'):
+            run(fake, self.stage, timeout=0, settle_seconds=0,
+                sleep=lambda _: None)
+        self.assertEqual(fake.words((HOOK,)), (ORIGINAL_HOOK,))
+        self.assertNotEqual(fake.block(CAVE, CAVE_LENGTH), b'\\0'*CAVE_LENGTH)
+
     def test_misleading_elf_with_changed_code_rejected(self):
         raw = bytearray(84 + CAVE_LENGTH)
         raw[:6] = bytes((0x7f,)) + b'ELF' + bytes((1, 1))
