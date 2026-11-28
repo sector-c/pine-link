@@ -142,4 +142,4 @@ Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). 
 
 ## Credits
 
-- **Logo typeface:** [Genos](https://fonts.google.com/specimen/Genos), designed by Robert Leuschke; © 2011 The Genos Project Authors. Licensed under the [SIL Open Font License 1.1](https://openfontlicense.org/).
+- **Logo typeface:** [Genos](https://fonts.google.com/specimen/Genos), designed by Robert Leuschke; © 2011 The Genos Project Authors (OFL 1.1)
