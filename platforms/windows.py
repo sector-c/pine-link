@@ -7,6 +7,10 @@ class WindowsBackend:
     capabilities = Capabilities(process_identity=True, profile_locking=True)
     def process_identity(self, pid):
         return windows_native.process_identity(pid)
+    def watch_process(self, pid, *, expected=None):
+        from .windows_process import open_process_watch
+        return open_process_watch(pid, expected=expected)
+
     def reset_key(self):
         if not sys.stdin.isatty():
             return False

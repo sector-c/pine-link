@@ -16,6 +16,7 @@ def _api():
         fn.argtypes, fn.restype = args, result
         return fn
     bind('OpenProcess', [w.DWORD, w.BOOL, w.DWORD], w.HANDLE)
+    bind('GetProcessId', [w.HANDLE], w.DWORD)
     bind('GetProcessTimes', [w.HANDLE] + [c.POINTER(w.FILETIME)] * 4, w.BOOL)
     bind('WaitForSingleObject', [w.HANDLE, w.DWORD], w.DWORD)
     bind('CloseHandle', [w.HANDLE], w.BOOL)
@@ -42,15 +43,21 @@ def process_identity(pid):
 
 
 def identity_from_handle(handle, pid, *, api=None):
-    """Query the original owned process handle, without reopening a PID."""
+    """Read a live identity from an existing process handle, not a recycled PID."""
+    if type(pid) is not int or pid <= 0:
+        return None
     c, w, k = _api() if api is None else api
+    # Validate that the handle really belongs to the requested process.
+    if k.GetProcessId(handle) != pid or k.WaitForSingleObject(handle, 0) != 0x102:
+        return None
     creation, exit_time, kernel, user = (w.FILETIME() for _ in range(4))
     if not k.GetProcessTimes(handle, *(c.byref(t) for t in (creation, exit_time, kernel, user))):
         return None
+    # Exit may occur between the initial wait and GetProcessTimes.
     if k.WaitForSingleObject(handle, 0) != 0x102:
         return None
     ticks = (creation.dwHighDateTime << 32) | creation.dwLowDateTime
-    # FILETIME is absolute, unlike Linux's boot-relative start ticks.
+    # FILETIME is an absolute 100ns creation timestamp (not a boot tick).
     return ProcessIdentity(pid, ticks, 'windows-filetime') if ticks else None
 
 
