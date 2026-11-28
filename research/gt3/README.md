@@ -11,6 +11,33 @@ clang -target mipsel-none-elf -march=mips3 -mabi=32 -mno-abicalls -fno-pic -DMAI
 ld.lld -m elf32ltsmip -T research/gt3/guest/native.ld /tmp/gt3-native.o -o /tmp/native_adapter.elf
 ```
 
+An equivalent **explicitly legacy** builder mode is available. It pins the
+original fixed mailbox at 0x004D0000 and checks the known 880-byte code hash:
+
+```sh
+python research/gt3/build_guest.py --legacy-modified-core --base 0x004c0000 --size 0x8000 --output /tmp/native_adapter.elf
+```
+
+Do not pass only `--base 0x004c0000` to the dynamic builder: its mailbox
+would be 0x004C1000 and the original patch plan expects 0x004D0000.
+The legacy builder is **not a dynamic allocator or modified-ISO installer**.
+
+The experimental unmodified-image research remains separate and disabled:
+
+```sh
+python research/gt3/build_guest.py --base 0x01801000 --size 0x8000 --output /tmp/gt3-dynamic.elf
+python research/gt3/reloc_hooks.py /tmp/gt3-dynamic.elf
+python -m research.gt3.live_hook_probe --seconds 60 /path/to/local/pcsx2.sock
+```
+
+The first two commands only produce offline guest bytes and proposed
+game-specific hook words. The last command **reads only** verified original
+instructions from a running US 1.10 stock guest. The optional
+`--cooperative-stop` builder path is not a safe installer or remover.
+See [the dynamic-install evidence and acceptance gates](DYNAMIC_INSTALL.md).
+Neither native allocator ownership, EE instruction-cache synchronization nor
+hot removal is qualified.
+
 The tested ELF load segment at 0x004C0000 is 880 bytes (SHA-256 2959b1e56f1e78abf4b15dc76c3dd84d9e300b39491b14f5736041907f58a127). The experimental native run used the original bootstrap and a private modified CORE.GT3 container: verified original core SHA-256, changed the 17 words in the patch plan, included an additional load section at 0x004C0000 of 0x16000 bytes (original adapter text followed by zeroes), reserved the arena by shifting both heap starts, and rebuilt the container and its embedded consistency signature. The earlier local patch preparation was interactive and is not an automated installer in this commit. Do not overwrite original media or distribute modified game binaries. The committed sources and plan document the actual approach; an automated, verified installer remains a separate task.
 
 For already prepared matching modified cores, boot stock PCSX2 Linux with separate profiles, enable PINE and use the actual distinct Unix sockets. From repository root:
