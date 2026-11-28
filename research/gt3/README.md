@@ -134,3 +134,41 @@ activation, gameplay, shutdown, and reentry during ordinary menu activity.
 None of these is implied by synthetic RPC ABI success. Keep all game images,
 BIOS files, emulator binaries, private logs, and compiled proprietary
 artifacts out of source control.
+
+
+## Real-game 11-site SIF pass-through research
+
+The next stage has tested **all eleven original i.LINK driver call-site
+JAL replacements on running stock GT3** without changing the ISO or
+global SIF implementations. The landings are in a GT3-native 32 KiB
+allocation and **tail-jump to the exact original SIF functions** after
+counting calls. The temporary unowned bootstrap and its original
+instruction were restored **before entering the actual game menu**.
+
+Both EE interpreter and recompiler trials observed four genuine GT3
+i.LINK Battle call sites. The original SIF client pointers were populated
+in the recompiler trial. The other seven hooks were installed and
+restored but not reached in this limited menu observation. All eleven
+original instructions were restored/read-verified under paused VM
+status; the native observer arena was *not* freed during a running game.
+
+See [the detailed stock-game report](../../reports/gt3-stock-native-sif-hook-live.md)
+and the research-only components:
+
+- guest/rpc_passthrough.inc.S: eleven original-SIF-preserving landings.
+- sif_passthrough.py: actual ELF machine-word and original-target audit.
+- paused_sif_transaction.py: explicit, fail-closed paused-VM hook guard
+  with 32 KiB native Rep ownership, exact code and original instruction
+  checks. It never pauses/resumes the VM itself or authorizes free.
+- tests/test_gt3_sif_passthrough.py and tests/test_gt3_paused_sif_transaction.py:
+  offline relocation, mutation, partial-PINE-write and recovery checks.
+
+The live experiments used private disposable harness scripts. Running
+sif_passthrough.py alone is **dry-run only** and never connects to PINE.
+The independent paused transaction module does not manufacture a
+native allocation, prove JIT cache synchronization, or establish
+an exclusively owned initial bootstrap. Do not install these hooks on a
+normal profile or attempt a free during an active guest SIF path.
+
+Actual PFIM/PFIS **redirection**, PFWE server integration, safe
+same-session hot unload and linked multiplayer are **not yet achieved**.
