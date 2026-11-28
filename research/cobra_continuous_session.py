@@ -12,22 +12,45 @@ from pathlib import Path
 import sys
 import time
 
-from arcade_profiles import EX, JP, ee_address as A
+from arcade_profiles import EX, JP, identify, ee_address as A
 from pine_go import Pine
 from virtual_nodes import endpoint_key
 from research.cobra_live_profile import LiveMap
 from research.cobra_continuous_ex_jp_candidate import run
 
 
+class RevisionMismatch(RuntimeError):
+    """Recognized but incompatible cabinet revisions; never initialize."""
+
+
 class Startup:
-    def __init__(self, clients, profile):
+    def __init__(self, clients, profile=None):
         self.clients = tuple(clients)
         if len(self.clients) != 2 or len({endpoint_key(p.endpoint) for p in self.clients}) != 2:
             raise ValueError('two distinct local PINE endpoints required')
-        self.map = LiveMap(profile)
+        if profile is not None and profile is not EX and profile is not JP:
+            raise ValueError('built-in Cobra revision required')
+        self.requested_profile = profile
+        self.detected_profile = None
+        self.map = None
         self.attempted = False
 
+    def detect(self):
+        profiles = [identify(p) for p in self.clients]
+        if profiles[0] is not profiles[1]:
+            raise RevisionMismatch(f'mixed Cobra revisions: {profiles[0].id} / {profiles[1].id}')
+        profile = profiles[0]
+        if self.requested_profile is not None and profile is not self.requested_profile:
+            raise RevisionMismatch(f'expected {self.requested_profile.id}, detected {profile.id}')
+        if self.detected_profile is not None and profile is not self.detected_profile:
+            raise RevisionMismatch('Cobra revision changed during startup; restart both VMs')
+        if self.detected_profile is None:
+            self.map = LiveMap(profile)
+            self.detected_profile = profile
+        return profile
+
     def observe(self):
+        self.detect()
         m = self.map
         identities = [m.guard(p, i) for i, p in enumerate(self.clients)]
         if identities[0] != identities[1]:
@@ -54,6 +77,8 @@ class Startup:
         while clock() < deadline:
             try:
                 observation = self.observe()
+            except RevisionMismatch:
+                raise
             except (OSError, EOFError, RuntimeError, ValueError) as exc:
                 reason = str(exc)
                 observation = None
@@ -61,7 +86,8 @@ class Startup:
                 sleep(.02)
                 continue
             identities, before, mirrors, plans = observation
-            result = {'identity': identities, 'before': before, 'mirrors': mirrors,
+            result = {'revision': self.detected_profile.id, 'identity': identities,
+                      'before': before, 'mirrors': mirrors,
                       'check_only': check_only}
             if check_only:
                 return result
@@ -80,7 +106,8 @@ class Startup:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--revision', choices=('ex', 'jp'), required=True)
+    parser.add_argument('--revision', choices=('auto', 'ex', 'jp'), default='auto',
+                        help='auto-detect loaded executable (default); ex/jp assert expected revision')
     parser.add_argument('--pcb1', required=True, help='Cobra local PINE socket or localhost TCP port')
     parser.add_argument('--pcb2', required=True, help='Lady local PINE socket or localhost TCP port')
     parser.add_argument('--startup-timeout', type=int, default=130)
@@ -97,9 +124,10 @@ def main(argv=None):
         args.evidence.mkdir(mode=0o700)
         for endpoint in (args.pcb1, args.pcb2):
             clients.append(Pine(endpoint))
-        startup = Startup(clients, EX if args.revision == 'ex' else JP)
+        startup = Startup(clients, {'auto': None, 'ex': EX, 'jp': JP}[args.revision])
         result = startup.initialize(args.startup_timeout, check_only=args.check_only)
         (args.evidence/'initialization.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+        print(f'Detected Cobra revision: {startup.detected_profile.title}', flush=True)
         if args.check_only:
             print('cold readiness observed; no writes performed', flush=True)
             return 0
