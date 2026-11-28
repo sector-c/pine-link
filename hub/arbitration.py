@@ -11,6 +11,15 @@ class ProtocolChoice:
     nodes: int
     title: str = field(compare=False)
 
+    @property
+    def observation_only(self):
+        return len(self.identity) == 4 and self.identity[0] == 'arcade'
+
+    @classmethod
+    def from_arcade(cls, profile):
+        return cls(('arcade', profile.serial, profile.id, profile.elf_sha256),
+                   profile.id, profile.observer_engine, 2, profile.title)
+
     @classmethod
     def from_profile(cls, profile):
         return cls(profile.identity, profile.id, profile.engine, profile.nodes, profile.title)

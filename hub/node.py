@@ -42,6 +42,10 @@ def lifecycle(info, match, session, quarantined, issue):
         return 'offline'
     if info[1] not in (0, 1):
         return 'waiting-vm'
+    if match == 'fingerprint-pending':
+        return 'waiting-fingerprint'
+    if match == 'observation-only':
+        return 'observation-only'
     if match == 'unmatched':
         return 'unsupported'
     if match == 'managed-only':

@@ -8,13 +8,16 @@ or game writes are provided here. All methods run on the hub owner thread.
 from collections import deque
 from dataclasses import dataclass
 import math
+import struct
 import threading
 import time
 
 from pine_go import Pine, discover
+from arcade_profiles import is_arcade
 from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
 from .node import NodeToken, lifecycle, process_identity
 from .arbitration import ProtocolArbiter, ProtocolChoice
+from .identification import identify_protocol
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,8 @@ class EndpointState:
     connection_epoch: int | None = None
     process: object = None
     protocol_relation: str = 'unselected'
+    observed_identity: tuple | None = None
+    identification_issue: str = ''
 
     @property
     def token(self):
@@ -88,6 +93,8 @@ class _Endpoint:
     process: object = None
     choice: ProtocolChoice | None = None
     protocol_relation: str = 'unselected'
+    observed_identity: tuple | None = None
+    identification_issue: str = ''
 
     def token(self):
         return NodeToken(self.slot, self.generation, self.connection_epoch, self.process)
@@ -162,7 +169,8 @@ class HubManager:
     def snapshot(self):
         return tuple(EndpointState(name, e.info, e.generation, e.session, e.quarantined,
                                    e.address, e.protocol_id, e.engine, e.match, e.retry_at,
-                                   e.discovery_issue, e.slot, e.connection_epoch, e.process, e.protocol_relation)
+                                   e.discovery_issue, e.slot, e.connection_epoch, e.process, e.protocol_relation,
+                                   e.observed_identity, e.identification_issue)
                      for name, e in self._endpoints.items())
 
     def protocol_snapshot(self):
@@ -215,7 +223,8 @@ class HubManager:
         if self._arbiter is None:
             return
         entries = tuple(self._endpoints.values())
-        present = {e.info[0] for e in entries if e.info is not None}
+        present = {e.observed_identity for e in entries if e.observed_identity is not None
+                   and e.info is not None and not e.quarantined}
         candidates = [(e.slot, e.choice) for e in entries if e.choice is not None
                       and e.info is not None and e.info[1] in (0, 1)
                       and not e.quarantined and not e.discovery_issue]
@@ -244,15 +253,15 @@ class HubManager:
             return False
         return True
 
-    def _match(self, name, entry, registry):
-        profile = registry.entries.get(entry.info[0]) if registry is not None and entry.info else None
-        match = ('not-checked' if self._registry_provider is None else
-                 'offline' if entry.info is None else
-                 'registry-unavailable' if registry is None else
-                 'unmatched' if profile is None else
-                 'managed-only' if profile.engine == 'gt3-managed-v1' else 'recognized')
-        entry.choice = ProtocolChoice.from_profile(profile) if profile is not None else None
-        value = (profile.id if profile else '', profile.engine if profile else '', match)
+    def _match(self, name, entry, result):
+        entry.observed_identity = result.identity
+        entry.choice = result.choice
+        if entry.identification_issue != result.issue:
+            entry.identification_issue = result.issue
+            self._emit('identification_issue' if result.issue else 'identification_issue_cleared',
+                       name, detail=result.issue)
+        choice = result.choice
+        value = (choice.id if choice else '', choice.engine if choice else '', result.match)
         if value != (entry.protocol_id, entry.engine, entry.match):
             entry.protocol_id, entry.engine, entry.match = value
             self._emit('protocol_match_changed', name, detail=' '.join(value).strip())
@@ -281,13 +290,13 @@ class HubManager:
             if entry.session or entry.quarantined:
                 continue  # exactly one owner of a PINE connection
             if self._clock() < entry.retry_at:
-                self._match(name, entry, registry)
                 continue
             previous = entry.info
             target = None
             info = None
             issue = ''
             epoch = process = None
+            result = None
             try:
                 target = self._resolver(name)
                 if target != entry.target:
@@ -310,7 +319,11 @@ class HubManager:
                         entry.target = target
                         info = self._probe(entry.client)
                         if info is not None:
+                            result = identify_protocol(entry.client, info, registry,
+                                                       enabled=self._arbiter is not None)
                             epoch, process = self._transport_identity(entry)
+                            if callable(getattr(entry.client, 'connection_snapshot', None)) and epoch is None:
+                                raise RuntimeError('transport lost during identification')
                             if process is not None and any(
                                     other is not entry and other.process == process
                                     for other in self._endpoints.values()):
@@ -318,7 +331,7 @@ class HubManager:
                                 info = None
                             elif (entry.connection_epoch != epoch or entry.process != process):
                                 previous = None
-            except (OSError, EOFError, RuntimeError, ValueError) as exc:
+            except (OSError, EOFError, RuntimeError, ValueError, struct.error) as exc:
                 info = None
                 issue = str(exc)
             if info is None:
@@ -329,6 +342,10 @@ class HubManager:
                 entry.retry_at = self._clock() + entry.retry_delay
             else:
                 entry.retry_delay = entry.retry_at = 0.0
+            if info is None:
+                result = identify_protocol(entry.client, None, registry,
+                                           enabled=self._arbiter is not None)
+            old_identity = entry.observed_identity
             self._issue(name, entry, issue)
             old_info = entry.info
             old_process = entry.process
@@ -341,12 +358,13 @@ class HubManager:
             if info is None and (old_info is not None or previous is not None):
                 self._emit('endpoint_offline', name)
             elif info is not None and (previous is None or previous[0] != info[0]
+                                       or old_identity != result.identity
                                        or (previous[1] not in (0, 1)) != (info[1] not in (0, 1))):
                 entry.generation += 1
                 self._emit('endpoint_detected', name, detail=str(info))
             elif info is not None and info != previous:
                 self._emit('endpoint_changed', name, detail=str(info))
-            self._match(name, entry, registry)
+            self._match(name, entry, result)
 
     def start_session(self, endpoints, driver, *, expected_tokens=None):
         """Explicitly lease detected endpoints to an idle, trusted driver."""
@@ -374,6 +392,8 @@ class HubManager:
         tokens = tuple(self._endpoints[name].token() for name in names)
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
+        if any(is_arcade(self._endpoints[name].info) for name in names):
+            raise ValueError('arcade observation-only; explicit arcade admission not integrated')
         pinned = []
         try:
             for name, token in zip(names, tokens):
@@ -433,6 +453,8 @@ class HubManager:
                 entry.info = None  # require fresh discovery after every lease
                 entry.retry_at = entry.retry_delay = 0.0
                 entry.choice = None
+                entry.observed_identity = None
+                entry.identification_issue = ''
                 entry.protocol_id = entry.engine = ''
                 entry.match = 'not-checked'
                 entry.quarantined = error is not None

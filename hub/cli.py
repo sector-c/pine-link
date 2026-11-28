@@ -1,4 +1,4 @@
-"""Opt-in PH-04A discovery hub. No automatic guest installation or relay."""
+"""Opt-in PH-04B discovery hub. No automatic guest installation or relay."""
 import argparse
 import configparser
 import math
@@ -58,7 +58,7 @@ def main(argv=None):
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, lambda *_: shutdown.set())
-        print('PiNE.LINK persistent hub (PH-04A; discovery only)', flush=True)
+        print('PiNE.LINK persistent hub (PH-04B; discovery only)', flush=True)
         for node in hub.snapshot():
             print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
         if sys.stdin.isatty():

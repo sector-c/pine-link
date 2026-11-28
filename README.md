@@ -178,7 +178,7 @@ organizations unless explicitly expressed otherwise.
 
 All trademarks and game titles belong to their respective owners.
 
-## Persistent hub alpha (PH-04A)
+## Persistent hub alpha (PH-04B)
 
 The opt-in `python pine_link.py --hub` discovery mode remains running with no connected emulators and uses eight configured slots (default localhost ports 28011–28018). Linux users can configure actual Unix socket paths or `unix-dir:PATH` slots, each watching a dedicated directory for a single PCSX2 socket. The hub matches exact game identities against the protocol registry and applies per-slot retry backoff. This remains discovery-only; it does not automatically attach or relay games. The existing CLI and managed GT3 launcher are unchanged. See [PH-02 setup and verification](docs/persistent-hub-ph02.md).
 
@@ -187,3 +187,5 @@ PH-03 adds stable configured slot numbers, node generations, observed Linux Unix
 PH-04 adds the independently tested `hub.topology.DynamicRpcBus` host model: zero to eight logical members, immutable route generations, preserved survivor GUIDs, fresh per-generation RPC queues, and explicit race membership locks. The discovery CLI and fixed managed GT3 launcher do not yet use this model for live admission or hot-plug. See [PH-04 topology contract and test evidence](docs/persistent-hub-ph04.md).
 
 PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission yet. See [PH-04A arbitration](docs/persistent-hub-ph04a.md).
+
+PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection is observation-only; no arcade session lease or automatic relay is enabled in the persistent hub. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/persistent-hub-ph04b.md).

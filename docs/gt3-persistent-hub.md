@@ -34,3 +34,7 @@ The generation-scoped dynamic bus model is implemented and tested using the unch
 ## PH-04A automatic protocol arbitration
 
 The hub automatically selects and retains one registered protocol, rejects incompatible leases, and supports a cleanup-gated manual reset and timed empty-lock release. See [PH-04A](persistent-hub-ph04a.md). Native adapter admission and dynamic guest reset remain PH-05/06 work.
+
+## PH-04B unified protocol identification
+
+The existing Cobra EX/JP executable detector now feeds the shared hub arbitration layer. Fingerprint-derived identities are distinct from retail metadata and from each other; revision changes invalidate node observations. Automatic selection is read-only and explicit arcade session admission remains a separate integration gate. See [PH-04B](persistent-hub-ph04b.md).
