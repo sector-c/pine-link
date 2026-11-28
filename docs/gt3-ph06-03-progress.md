@@ -27,3 +27,4 @@ Date: November 28, 2026. Tested in the reconstructed Linux repository checkout `
 ## Reference research
 
 The original GT3 decomp describes `ResultLinkBattle` in `core/include/game/menu/records/T191_result_link_battle.h`, its `start`, `goal`, `update` and `waitEnd` methods in `core/src/game/menu/records/T191_result_link_battle.cpp`, and the `ResultBoard` fields in `core/include/game/menu/records/T200_result_board.h`. These are **static reference candidates**, not yet runtime-address-validated in our specific GT3 v1.10 execution.
+A subsequent two-console original GT3 live auto-stage passed, with full evidence in [live qualification](gt3-ph06-03-live-autostage.md). The full race/results cycle remains pending.
