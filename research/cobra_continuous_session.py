@@ -23,9 +23,14 @@ class RevisionMismatch(RuntimeError):
     """Recognized but incompatible cabinet revisions; never initialize."""
 
 
+class CabinetOrderChanged(RuntimeError):
+    """Native cabinet assignment changed during startup; never initialize."""
+
+
 class Startup:
     def __init__(self, clients, profile=None):
-        self.clients = tuple(clients)
+        self.clients = self.input_clients = tuple(clients)
+        self.order = None
         if len(self.clients) != 2 or len({endpoint_key(p.endpoint) for p in self.clients}) != 2:
             raise ValueError('two distinct local PINE endpoints required')
         if profile is not None and profile is not EX and profile is not JP:
@@ -36,7 +41,7 @@ class Startup:
         self.attempted = False
 
     def detect(self):
-        profiles = [identify(p) for p in self.clients]
+        profiles = [identify(p) for p in self.input_clients]
         if profiles[0] is not profiles[1]:
             raise RevisionMismatch(f'mixed Cobra revisions: {profiles[0].id} / {profiles[1].id}')
         profile = profiles[0]
@@ -49,8 +54,22 @@ class Startup:
             self.detected_profile = profile
         return profile
 
+    def order_clients(self):
+        profile = self.detected_profile
+        roles = tuple(p.read(A(profile.selector)) for p in self.input_clients)
+        if sorted(roles) != [0, 1]:
+            if self.order is not None:
+                raise CabinetOrderChanged(f'native cabinet assignment lost: {roles}; restart both VMs')
+            raise RuntimeError(f'cabinet IDs not complementary: {roles}')
+        order = (roles.index(0), roles.index(1))
+        if self.order is not None and self.order != order:
+            raise CabinetOrderChanged('native cabinet order changed; restart both VMs')
+        self.order = order
+        self.clients = tuple(self.input_clients[i] for i in order)
+
     def observe(self):
         self.detect()
+        self.order_clients()
         m = self.map
         identities = [m.guard(p, i) for i, p in enumerate(self.clients)]
         if identities[0] != identities[1]:
@@ -77,7 +96,7 @@ class Startup:
         while clock() < deadline:
             try:
                 observation = self.observe()
-            except RevisionMismatch:
+            except (RevisionMismatch, CabinetOrderChanged):
                 raise
             except (OSError, EOFError, RuntimeError, ValueError) as exc:
                 reason = str(exc)
@@ -88,7 +107,8 @@ class Startup:
             identities, before, mirrors, plans = observation
             result = {'revision': self.detected_profile.id, 'identity': identities,
                       'before': before, 'mirrors': mirrors,
-                      'check_only': check_only}
+                      'check_only': check_only,
+                      'cabinet_endpoints': [p.endpoint for p in self.clients]}
             if check_only:
                 return result
             # The last repeated observation and the write are not a transaction.
@@ -108,8 +128,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--revision', choices=('auto', 'ex', 'jp'), default='auto',
                         help='auto-detect loaded executable (default); ex/jp assert expected revision')
-    parser.add_argument('--pcb1', required=True, help='Cobra local PINE socket or localhost TCP port')
-    parser.add_argument('--pcb2', required=True, help='Lady local PINE socket or localhost TCP port')
+    parser.add_argument('endpoints', nargs='*', help='two local PINE endpoints, in either order')
+    parser.add_argument('--pcb1', help='first endpoint (legacy syntax; native roles detected)')
+    parser.add_argument('--pcb2', help='second endpoint (legacy syntax; native roles detected)')
     parser.add_argument('--startup-timeout', type=int, default=130)
     parser.add_argument('--seconds', type=int, default=180)
     parser.add_argument('--evidence', required=True, type=Path, help='new private trace directory')
@@ -118,21 +139,30 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not 1 <= args.startup_timeout <= 300 or not 1 <= args.seconds <= 1800:
         parser.error('startup timeout 1-300 seconds; run duration 1-1800 seconds')
+    if args.endpoints:
+        if len(args.endpoints) != 2 or args.pcb1 is not None or args.pcb2 is not None:
+            parser.error('supply exactly two positional endpoints or both --pcb1/--pcb2')
+        endpoints = args.endpoints
+    else:
+        if args.pcb1 is None or args.pcb2 is None:
+            parser.error('two local PINE endpoints required')
+        endpoints = (args.pcb1, args.pcb2)
     clients = []
     old_umask = os.umask(0o077)
     try:
         args.evidence.mkdir(mode=0o700)
-        for endpoint in (args.pcb1, args.pcb2):
+        for endpoint in endpoints:
             clients.append(Pine(endpoint))
         startup = Startup(clients, {'auto': None, 'ex': EX, 'jp': JP}[args.revision])
         result = startup.initialize(args.startup_timeout, check_only=args.check_only)
         (args.evidence/'initialization.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
         print(f'Detected Cobra revision: {startup.detected_profile.title}', flush=True)
+        print(f'PCB1 Cobra: {startup.clients[0].endpoint}; PCB2 Lady: {startup.clients[1].endpoint}', flush=True)
         if args.check_only:
             print('cold readiness observed; no writes performed', flush=True)
             return 0
         print('native initialization applied; starting experimental continuous relay', flush=True)
-        run(clients, args.evidence, args.seconds, profile=startup.map.profile, cold=True)
+        run(startup.clients, args.evidence, args.seconds, profile=startup.map.profile, cold=True)
         print('bounded relay ended; stop/restart both VMs before another session', flush=True)
         return 0
     except (OSError, EOFError, RuntimeError, ValueError, KeyboardInterrupt) as exc:
