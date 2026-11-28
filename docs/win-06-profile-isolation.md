@@ -8,6 +8,32 @@ writable relay admission. GitHub Actions are not enabled by this change.
 Persistent groups are now the intended normal managed-profile model. The
 original disposable provisioner remains an explicit qualification tool.
 
+### Preferred: register existing independent cabinet profiles (zero copy)
+
+For already configured independent PCSX2/PCSX2x6 profiles, no emulator data
+needs to be copied. Place or retain them as direct children of a common
+trusted, private group directory. The registration candidate requires that
+the root and each profile already pass the Windows private-DACL checks;
+it does not silently change ACLs, move directories or repair a shared layout.
+Enable PINE and set distinct slots in the emulator's own configuration
+before registering. Shut down those instances before registration and
+launch only through the managed group thereafter.
+
+    python tools/windows_cabinets.py register --parent "C:\PiNE\Cabinets" --name cobra-pair --emulator "C:\Emulators\PCSX2x6" --cabinet "C:\PiNE\Cabinets\cobra-pair\Left" "C:\PiNE\Cabinets\cobra-pair\Left\game\cobra.acgame" --cabinet "C:\PiNE\Cabinets\cobra-pair\Right" "C:\PiNE\Cabinets\cobra-pair\Right\game\cobra.acgame" --confirm-inactive-profiles
+
+Registration creates only group metadata and lock files. It does not copy,
+rewrite, or delete existing INIs, BIOS, media, SRAM, cards, or manifests.
+The run command below reuses this group and its configured PINE slots,
+without rewriting its INI. It can create small private runtime directories
+if absent. The same crash marker, group lease and native ownership gates
+apply. Existing profiles not satisfying the supported common-root and
+isolation contract remain unsupported by this zero-copy managed path.
+External retail disc files can be shared when treated as read-only by the
+emulator. Arcade manifests and their writable assets must still be local
+to each independent profile; shared arcade media paths are unqualified.
+
+### Fallback: provision once from inactive templates
+
 Create a group once from inactive templates. For example (Windows):
 
     python tools/windows_cabinets.py init --parent "C:\PiNE\Cabinets" --name cobra-pair --emulator "C:\Emulators\PCSX2x6" --cabinet "C:\Templates\Cobra1" "C:\Templates\Cobra1\game\cobra.acgame" --cabinet "C:\Templates\Cobra2" "C:\Templates\Cobra2\game\cobra.acgame" --confirm-inactive-templates
@@ -25,7 +51,8 @@ cohort and preserves all profiles. A failed cabinet stops the cohort rather
 than silently adopting a new process. Actual PINE slots are printed after
 ownership verification. Add --fixed-ports to reuse the slots in the existing
 INI files, with the same listener and peer checks. With automatic ports the
-current slot can change between launches.
+current slot can change between launches. Automatic INI edits are not used
+for registered existing profiles.
 
 A separate exclusive group lease prevents two persistent launchers from
 running the same group. Individual cabinet leases are still required and
@@ -144,3 +171,7 @@ Persistent-group tests additionally cover re-opening without resetting saved
 state, shared retail discs, group lease contention, dirty-marker recovery,
 startup failure, uncertain cleanup, and native private ACL/lease checks.
 They are committed but not yet executed in this environment.
+
+Zero-copy registration tests cover existing file bytes and identities, fixed
+PINE slots, duplicate-port refusal, and normal cleanup. These tests are
+committed but have not yet been executed.
