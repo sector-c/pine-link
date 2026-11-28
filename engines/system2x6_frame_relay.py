@@ -5,29 +5,10 @@ Never used by automatic protocol discovery. No instruction patches.
 import hashlib
 import struct
 from engines.system2x6_observe import ArcadeObserver, ee_address
+from engines.cobra_packet import require, encode, decode, check_receipt
 
 ENGINE = 'system2x6-frame-relay-experimental-v1'
 TX, RX, CTX, FLAGS = 0x75b170, 0x75a970, 0x75b970, 0xc741bc
-
-
-def require(ok, message):
-    if not ok:
-        raise RuntimeError(message)
-
-
-def encode(payload):
-    """Source length L-1 -> original zero-prefixed, sum8 wire candidate."""
-    require(isinstance(payload, bytes) and 7 <= len(payload) <= 2045, 'source length')
-    require(payload[:2] == b'U1', 'source header')
-    return b'\0' + payload + bytes([(1 + sum(payload)) & 255])
-
-
-def decode(wire):
-    require(isinstance(wire, bytes) and 9 <= len(wire) <= 2047, 'wire length')
-    require(wire[0] == 0 and wire[1:3] == b'U1', 'wire header')
-    require(wire[-1] == (1 + sum(wire[1:-1])) & 255, 'wire checksum')
-    # The native RX copy includes the checksum byte.
-    return wire[1:]
 
 
 def read(p, offset, size):
@@ -39,14 +20,6 @@ def read(p, offset, size):
 def commands(offset, data):
     ee_address(offset, len(data))
     return b''.join(struct.pack('<BII', 6, ee_address(offset+i), int.from_bytes(data[i:i+4], 'little')) for i in range(0,len(data),4))
-
-
-def check_receipt(before, after, source):
-    """Native 0x1d1e80..0x1d1eb0: ACK copied, expected advances on matching sequence."""
-    require(len(source) >= 7 and source[:2] == b'U1', 'peer source header')
-    require(after['ack'] == source[5], 'peer acknowledgement not consumed')
-    expected = (before['expected'] + int(source[6] == before['expected'])) & 255
-    require(after['expected'] == expected, 'peer sequence not consumed')
 
 
 class FrameRelay:
