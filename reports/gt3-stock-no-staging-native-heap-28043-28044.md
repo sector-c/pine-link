@@ -34,3 +34,20 @@ This path is invasive host emulation of the game's own allocator and **has not b
 The existing `research/gt3/hook_transaction.py` restricts an opt-in hook transaction to **exactly** the eleven researched GT3 US 1.10 call-site instructions. The allocator experiment remains separate and must never be confused with a real native `memalign`/free execution. The correct next gate is a guest-side quiescence / execution safety interface that can prove no in-flight trampoline code remains before freeing native memory. Only then should original-game RPC redirection replace the diagnostic pass-through.
 
 **No BIOS, ISO, emulator binary, modified game executable or proprietary data is included in this report.**
+
+
+## Additional EE-recompiler attempt 28046: correctly rejected
+
+An independent disposable PCSX2 2.9.129 stock EE-recompiler profile
+(28046) was started with compatibility patches disabled to compare
+the 28044 EE-interpreter no-staging experiment. It reached a valid
+US 1.10 game identity and initialized global native heap, but
+`native_heap_experiment.prepare` rejected its current free-list
+geometry: **"free head must be a terminal free block with a successor"**.
+
+**No native allocator metadata changes, guest code writes, SIF hooks or
+guest execution were attempted in this rejected trial.** The failure
+handler terminated the disposable emulator. The allocator transaction is
+intentionally narrow: a safe result in the interpreter at one heap state
+does not authorize a guessed allocation at another heap state. This
+recompiler case is **not** a demonstrated no-staging success.
