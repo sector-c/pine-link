@@ -60,3 +60,5 @@ Three real owned GT3 VMs demonstrated native acknowledged 2 -> 3 -> 2 membership
 ## PH-06 initial native phase evidence
 
 Read-only phase tracking distinguishes pre-link candidates, control exchange, frame exchange and unresolved frame history. Existing live traces were replayed; every observation remains membership-locked. Automatic lobby recognition and public lease resizing are still open. See [PH-06](persistent-hub-ph06.md).
+
+PH-06.01 screen audit: retained live captures and reduced telemetry checkpoints confirm overlapping native watches for Arcade and role settings, and frame exchange at both the grid and during driving. Added regression coverage; automatic lobby recognition remains open. See [screen correlation audit](persistent-hub-ph06.md#screen-correlation-audit--recorded-live-evidence).

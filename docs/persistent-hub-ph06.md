@@ -27,3 +27,29 @@ Source log SHA-256:
 ## Next gate
 
 PH-06.01 remains open for live screen-correlated lobby evidence. PH-06.02–04 require independent native role/selection/grid/race/results evidence. Integrate verified observations into the persistent launcher, then qualify the PH-05 lease resize and native acknowledgement end-to-end. No automatic admission, migration after PFIS history, lost-transport reattachment or mid-race joining is enabled by this change.
+
+## Screen correlation audit — recorded live evidence
+
+The original screenshots and both retained live logs were reopened and inspected. This is a retrospective correlation, not a fresh emulator run. Screen labels come from human inspection of the screenshots and the associated live reports, not from the tracker. See [PH-05 native-used transition](persistent-hub-ph05.md) and [managed driving report](../reports/gt3-managed-race-start-live.md). A sample's line numbers below refer to the two hashed logs above, counting from 1. Counts are per peer.
+
+| Observed screen | Log lines (POLL/WATCH) | Generation | PFIM requests | PFIS requests | Native sequence | Count/mask | Tracker |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Arcade, two peers before expansion (operator report and boundary audit) | PH05 66–69 | 2 | 2/2 | 0/0 | 0/0 | 2/3 | control-only |
+| Arcade, three peers after acknowledgement (stage-associated screenshot) | PH05 167–174 | 4 | 2/2/2 | 0/0/0 | 0/0/0 | 3/7 | control-only |
+| i.LINK Battle Settings, two peers (final capture) | PH05 310–311 | 5 | 3407/3404 | 0/0 | 0/0 | 2/3 | control-only |
+| Compete driving at 35 mph / Broadcast camera (report-correlated checkpoint) | race 222–223 | 2 | 1229/671 | 978/977 | 978/977 | 2/3 | frame-exchange |
+| Compete/Compete grid, zero speed (final capture) | race 422–423 | 3 | 3082/3021 | 1874/1873 | 131/130 | 2/3 | frame-exchange |
+
+All rows have session_state zero, initialized drivers, all workers ready, and zero PFIS failure/future/cancelled replies. For the two-node Arcade and two-node settings checkpoints the native watch values are identical. Between the sampled Arcade checkpoints PFIM request totals stay constant; between settings checkpoints 308–311 each peer adds 66 PFIM requests. This is a useful correlation in this run, not a proof of a universally valid idle or rate threshold. A quiet or paused role screen must not be treated as Arcade. The grid and driving examples also share the same transport class: advancing PFIS does not prove racing has begun.
+
+The first Arcade label comes from the operator report and adjacent audit, not a uniquely time-stamped two-node screenshot. Three-node Arcade is stage-associated, not an exact screenshot-to-poll timestamp. Final captures were emitted after telemetry by the original harness, not atomically; the driving checkpoint is aligned by the report's exact 978/977 frame completions. Do not claim pixel-exact alignment. The earlier course/car navigation is documented but its screenshots and separately labeled samples are not retained here; no race selection/results predicate can be qualified from these records.
+
+Screenshot evidence retained outside Git, SHA-256:
+- PH05-native-three-node-ack.png: 3c3bcf7027af7556f37c1b752e0c349ad110e9234d3dfac90d593715248996cc
+- PH05-native-reentry-after-resize.png: ca963d890d432edc5ef421fe36e275cbfb038e09faa1c80f02164ca8aa251c90
+- GT3-managed-driving-broadcast.png: b639a944b9a4cec8172492a689492822d3d462eb15818ddd0ef13cf1ded1ce04
+- GT3-managed-two-driver-grid.png: b6caea05b00b0f27092c79ca1aa31edf0cb8caedca24f7d66b985017ada0e298
+
+Added tests/test_gt3_screen_correlation.py using reduced, labeled checkpoints, with the nonzero driver pointer normalized to 1. All three new tests passed; reconstructed checkout regression 415/415 passed. Initial test command was run outside the checkout and corrected. This is not full integrated main CI. No production tracker, live launcher, or membership policy changed.
+
+Conclusion: current native watches cannot distinguish the observed Arcade and role settings states; the transport tracker appropriately reports control-only for both. PH-06.01 retrospective audit is complete, but automatic lobby recognition remains open. Next live collection needs individually labeled, time-stamped, per-peer samples across Arcade, waiting, role settings, role confirmation, course and car selection, grid, active race, results and return. Include quiet, paused, and mixed-screen negative cases, repeat entry/exit, and confirm the distinguishing observation on a fresh run before any membership unlock. Retain operator confirmation and existing native drain/acknowledgement checks. No live join or post-race qualification in this change.
