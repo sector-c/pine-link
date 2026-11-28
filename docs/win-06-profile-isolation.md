@@ -38,6 +38,16 @@ Create a group once from inactive templates. For example (Windows):
 
     python tools/windows_cabinets.py init --parent "C:\PiNE\Cabinets" --name cobra-pair --emulator "C:\Emulators\PCSX2x6" --cabinet "C:\Templates\Cobra1" "C:\Templates\Cobra1\game\cobra.acgame" --cabinet "C:\Templates\Cobra2" "C:\Templates\Cobra2\game\cobra.acgame" --confirm-inactive-templates
 
+For an external retail ISO or CHD, repeat `--seed-file RELATIVE_FILE` on
+`init` to copy only `inis/PCSX2.ini` and explicitly selected existing files
+from each template (for example `memcards/card.ps2` and the required BIOS
+files). Unselected saves, media, and other files are not copied. This is an
+opt-in selection, not automatic determination of the emulator's required
+files. Missing or unsafe seed paths and arcade selective provisioning are
+refused. Without `--seed-file`, the full-template compatibility fallback
+remains available. Runtime directories and stale PiNE.LINK metadata are
+excluded from the copy.
+
 The parent must exist. Cabinet templates may be identical or separately
 initialized for their native cabinet IDs and calibration. Initialization
 never overwrites an existing group. Subsequent launches need only:
@@ -157,9 +167,13 @@ https://ps2homebrew-arcade.github.io/pcsx2x6/game_config/ .
 
 The WIN-06 tests cover copied file independence, paths and game configuration,
 source preservation, cleanup gating and replacement detection, and native
-Windows lock contention/junction rejection. At initial commit the source
-changes and tests are unexecuted in this environment; obtain a complete branch
-snapshot for Linux regression and execute the native subset on Windows.
+Windows lock contention/junction rejection. Linux regression on the uploaded
+snapshot e868d1a: 704 collected, 690 passed, 14 native-Windows skips.
+After adding selective retail seed provisioning and nested-group refusal,
+706 collected, 692 passed, 14 native-Windows skips. Focused suite: 56
+collected, 49 passed, 7 native-Windows skips. The changed source/test blobs
+were verified against the GitHub commits. Native Windows and live emulator
+qualification remain outstanding.
 
 Native acceptance additionally requires actual PCSX2 and PCSX2x6 runs with
 two or more distinct profiles, observed unique PINE ownership, per-cabinet
@@ -170,8 +184,9 @@ does not establish linked gameplay or authorize guest writes.
 Persistent-group tests additionally cover re-opening without resetting saved
 state, shared retail discs, group lease contention, dirty-marker recovery,
 startup failure, uncertain cleanup, and native private ACL/lease checks.
-They are committed but not yet executed in this environment.
+The Linux-compatible cases passed in the regression above.
 
 Zero-copy registration tests cover existing file bytes and identities, fixed
-PINE slots, duplicate-port refusal, and normal cleanup. These tests are
-committed but have not yet been executed.
+PINE slots, duplicate-port refusal, and normal cleanup. The Linux-compatible cases passed in the regression above.
+Selective provisioning tests cover exact file selection, retained source bytes,
+shared external retail images, and refusal of unsafe/missing seeds and arcade inputs.
