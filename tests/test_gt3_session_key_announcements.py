@@ -63,6 +63,31 @@ class KeyPolicyTests(unittest.TestCase):
         bus.submit(0,5,PFIM,0,OBSERVED_KEY)
         self.assertEqual(len(bus.callbacks(1)),1)
 
+    def test_nonzero_control_selectors_remain_transparent(self):
+        policy=SessionKeyAnnouncements()
+        bus=RpcBus(GUIDS,control_policy=policy)
+        for i in range(2): bus.callbacks(i)
+        for rid,sel in enumerate((0,1,1,0,0x3fffffff),1):
+            bus.submit(0,rid,PFIM,sel,OBSERVED_KEY)
+        self.assertEqual([c.request_id for c in bus.completions(0)],list(range(1,6)))
+        events=bus.callbacks(1)
+        self.assertEqual(len(events),4)
+        self.assertTrue(all(e.selector==MESSAGE and
+                            e.payload==struct.pack('<I',1)+OBSERVED_KEY for e in events))
+        self.assertEqual((policy.forwarded,policy.coalesced),(1,1))
+
+    def test_other_selectors_do_not_replace_selector_zero_key(self):
+        policy=SessionKeyAnnouncements()
+        bus=RpcBus(GUIDS,control_policy=policy)
+        for i in range(2): bus.callbacks(i)
+        for rid,sel,data in ((1,0,OBSERVED_KEY),
+                             (2,1,bytes.fromhex('4003000000000000')),
+                             (3,0,OBSERVED_KEY)):
+            bus.submit(0,rid,PFIM,sel,data)
+        self.assertEqual(len(bus.completions(0)),3)
+        self.assertEqual(len(bus.callbacks(1)),2)
+        self.assertEqual(policy.coalesced,1)
+
     def test_synthetic_echo_storm_is_bounded(self):
         p=SessionKeyAnnouncements()
         bus=RpcBus(GUIDS,control_policy=p)
