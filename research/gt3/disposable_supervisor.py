@@ -10,6 +10,7 @@ automatically recover a poisoned/partially written session. Do not attach
 to unrelated processes. It owns only processes created by the test runner.
 """
 from enum import Enum
+import subprocess
 
 
 class SupervisorFault(RuntimeError):
@@ -68,7 +69,7 @@ class DisposableGt3Supervisor:
                 if p.poll() is None:
                     try:
                         p.wait(timeout=self.timeout)
-                    except TimeoutError:
+                    except (TimeoutError, subprocess.TimeoutExpired):
                         p.kill()
                         p.wait(timeout=self.timeout)
             if any(p.poll() is None for p in self.processes):
