@@ -51,3 +51,25 @@ handler terminated the disposable emulator. The allocator transaction is
 intentionally narrow: a safe result in the interpreter at one heap state
 does not authorize a guessed allocation at another heap state. This
 recompiler case is **not** a demonstrated no-staging success.
+
+
+## General free-list walker comparison 28048: rejected before writes
+
+A further stock GT3 disposable EE-recompiler profile (28048) was used to
+test a **private offline-prototype** generalized free-list walker. It
+checks reciprocal free-list and address-chain pointers and can represent
+internal free blocks, but deliberately permits only a safe split before a
+64-byte-aligned 32 KiB allocation. Five new **offline synthetic** tests
+passed, including an internal-block split and a stale-snapshot rejection.
+
+During the 28048 live preflight, however, the current GT3 native free
+list contained **no candidate meeting those strict conditions**. The
+walker rejected the request with **"no suitably aligned free native block
+found"**. The VM was terminated; **zero heap writes, code writes and
+hook installations occurred**. The generalized prototype remains private
+and unqualified for live activation rather than being promoted to a
+production allocator by relaxing structural checks.
+
+The no-staging capability is consequently **heap-state-dependent** at this
+stage, even though the successful 28043/28044 interpreter runs established
+feasibility.
