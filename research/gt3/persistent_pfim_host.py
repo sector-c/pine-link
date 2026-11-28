@@ -128,8 +128,11 @@ class ResidentPfimHost:
                 h = p.words(addrs)
                 state, rid, selector, size, result, reply = self._fields(h)
                 if state == 0:
-                    if rid > peer.last_id:
-                        self._fail(f'peer {i}: unacknowledged PFIM cleared')
+                    # rpc_call publishes request ID/header/payload first and
+                    # state=1 last. Exactly last_id+1 while state is zero is
+                    # therefore a normal pre-publication window, not loss.
+                    if rid > peer.last_id + 1:
+                        self._fail(f'peer {i}: PFIM request ID skipped while idle')
                     peer.last_header = h
                     continue
                 if rid < peer.last_id:
