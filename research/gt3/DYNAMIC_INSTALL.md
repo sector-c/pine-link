@@ -249,3 +249,52 @@ historical 4 KiB allocation is insufficient for the current adapter.
 This continuation performed no live writes, native allocator invocations,
 guest instruction replacement, or linked gameplay. GT3 remains outside
 the production registry.
+
+
+## PCSX2 PINE cache boundary and cooperative-stop corrections
+
+### Source-verified limitation
+
+Examined the uploaded PCSX2 2.9.129 source, not an inferred emulator API:
+
+- pcsx2/PINE.cpp routes MsgWrite32 to vtlb_ramWrite<mem32_t>.
+- pcsx2/vtlb.cpp implements vtlb_ramWrite by std::memcpy into mapped RAM.
+  No explicit EE-recompiler invalidation or guest instruction-cache flush
+  occurs in this write function.
+- The PINE command set has no atomic compare-and-write or call-guest-routine
+  command. Validation, writing and guest execution are not one transaction.
+
+Consequently, successful PINE readback of a modified instruction does **not**
+prove that the recompiler executes it. No unmodified-game code patch is
+authorized by this research.
+
+### Stock EE interpreter boot (read-only)
+
+A separate disposable profile disabled EE recompiler with
+[EmuCore/CPU/Recompiler] EnableEE = false, and disabled compatibility
+patches. PCSX2 2.9.129 explicitly logged that the EE recompiler was disabled.
+The original unmodified GT3 US 1.10 ISO booted, PINE slot 28013 returned the
+exact running game identity, and original instruction anchors sampled after
+initialization matched 4/4 at about 8 s (0/4 at about 2 s and 2/4 at about
+6 s). No guest memory writes or allocator calls were attempted. This is an
+interpreter-boot feasibility observation, not a proof that code injection or
+live multiplayer works safely.
+
+### Conditional worker fixes
+
+The --cooperative-stop assembly variant now checks the stop word both
+before a new rpc_call and immediately before publishing its guest request.
+It also drains a previously published PFWE callback during shutdown;
+otherwise waiting for an event that the worker stopped consuming could
+deadlock forever.
+
+The optional native_bind claims a starting state (2) before creating the
+worker, reducing repeated *sequential* bind attempts while ready is not yet
+published. An invalid thread ID poisons readiness (4), rather than retrying.
+Concurrent EE callers still require a real native serialization boundary.
+
+The default original PoC variant does not include these conditional changes.
+Offline CI tests both build variants at two relocated addresses and validates
+actual linked MIPS instruction words, including two stop gates and the extra
+callback drain. These changes do not establish thread deletion, guest cache
+synchronization, allocator ownership or hot removal.
