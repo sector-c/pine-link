@@ -1,8 +1,10 @@
 import unittest
+import tempfile
+from pathlib import Path
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 from arcade_profiles import EX, JP, ee_address
-from research.cobra_continuous_session import Startup, RevisionMismatch
+from research.cobra_continuous_session import Startup, RevisionMismatch, CabinetOrderChanged, main
 
 
 class Clock:
@@ -27,6 +29,7 @@ class Client:
         return self.reply
     def read(self, address):
         if self.profile is not None:
+            if address == ee_address(self.profile.selector): return self.role
             anchors = {ee_address(a): w for a, w in self.profile.signatures}
             if address in anchors: return anchors[address]
         return self.flags if address == 0x80001000 else self.mirror
@@ -134,3 +137,34 @@ class StartupTests(unittest.TestCase):
         for p in c: p.profile = JP
         with self.assertRaisesRegex(RevisionMismatch, 'revision changed'): s.detect()
         self.assertFalse(any(x.writes for x in c))
+
+    def test_native_role_order_ignores_argument_order(self):
+        for profile in (EX, JP):
+            fixture, c = self.session(profile)
+            s = Startup(c[::-1])
+            with patch('research.cobra_continuous_session.LiveMap', return_value=fixture.map):
+                r = s.initialize()
+            self.assertEqual(s.order, (1, 0))
+            self.assertEqual(r['cabinet_endpoints'], ['28011', '28012'])
+            self.assertEqual([p.writes for p in c], [[b'\0'], [b'\1']])
+
+    def test_changed_roles_after_binding_never_write(self):
+        for roles in ((1, 0), (0, 0), (0, 2)):
+            s, c = self.session(); s.order_clients()
+            c[0].role, c[1].role = roles
+            with self.assertRaises(CabinetOrderChanged): s.initialize()
+            self.assertFalse(any(p.writes for p in c))
+
+    def test_cli_uses_native_order_for_relay(self):
+        fixture, c = self.session(EX)
+        with tempfile.TemporaryDirectory() as root, \
+             patch('research.cobra_continuous_session.Pine', side_effect=c[::-1]), \
+             patch('research.cobra_continuous_session.LiveMap', return_value=fixture.map), \
+             patch('research.cobra_continuous_session.run') as relay:
+            for p in c: p.close = Mock()
+            target = Path(root) / 'trace'
+            code = main(['28012', '28011', '--seconds', '1', '--evidence', str(target), '--confirm-disposable'])
+            self.assertEqual(code, 0)
+            self.assertEqual(relay.call_args.args[0], tuple(c))
+            self.assertIs(relay.call_args.kwargs['profile'], EX)
+            for p in c: p.close.assert_called_once()
