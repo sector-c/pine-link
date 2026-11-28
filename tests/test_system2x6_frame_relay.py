@@ -23,7 +23,7 @@ class RelayTests(unittest.TestCase):
     def test_duplicate_endpoints(self):
         with self.assertRaises(RuntimeError): FrameRelay([Mock(endpoint='a'),Mock(endpoint='a')])
     def test_unconsumed_rx(self):
-        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);r.inspect_pair=Mock(return_value=[({'rx_header':'55310000'},b''),({'rx_header':'00000000'},b'')]);step=Mock()
+        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);r.profile=PROFILES['CBR2'];r.inspect_pair=Mock(return_value=[({'rx_header':'55310000'},b''),({'rx_header':'00000000'},b'')]);step=Mock()
         with self.assertRaises(RuntimeError): r.exchange(step)
         a.call.assert_not_called();b.call.assert_not_called();step.assert_not_called()
     def test_pair_identity(self):
