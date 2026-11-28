@@ -32,3 +32,7 @@ For a report, include OS/PCSX2 version, game identity, profile/commit, PINE endp
 ## Interruption and restart
 
 Do not stop and restart PiNE.LINK in the middle of a match and assume that the two consoles remain synchronized. The games can continue advancing while the relay is absent. A resumed Forest Duel experiment showed differing round/timer state and did not establish matching results. Restart both emulators and reverify native Link IDs for a fresh match. Live testing with an intentionally suspended emulator verified a nonzero exit and no automatic reattachment; a separate fresh boot subsequently attached and drained normally. Seamless reconnection is not supported or qualified.
+
+## RC1
+
+The full Linux repository regression suite now passes (159 tests). See [RC1 qualification and release limits](ss2-release-candidate.md) before testing. Live Windows and completed linked matches remain unqualified.

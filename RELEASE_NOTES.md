@@ -1,3 +1,11 @@
+# SS2 experimental RC1 — 2026-11-27
+
+Silent Scope 2 USA support is prepared for controlled local Linux testing. See [RC1 release qualification and setup](docs/ss2-release-candidate.md) and [tester guide](docs/ss2-experimental-testing.md). The full repository regression suite passed on Linux (159 tests), all four retail profiles validate, and repeated live discovery and clean queue drain were demonstrated. Matching Story and Duel entry were demonstrated previously; completed matches, shared scoring and mission transitions remain unqualified. Windows live testing remains pending. This is not a stable release, and the underlying v0.3.2 runtime version is unchanged.
+
+---
+
+Historical release notes follow.
+
 # PiNE.LINK v0.3.2 — persistent IPC transport testing snapshot (2026-11-27)
 
 Experimental source distribution for Python 3.10+ and stock PCSX2. This snapshot is intended for functional multiplayer testing, not a claim of hardware-accurate i.LINK emulation.
