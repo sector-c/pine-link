@@ -1,0 +1,53 @@
+name: GT3 research verification
+
+on:
+  push:
+    branches: [research/gt3-dynamic-install]
+  pull_request:
+    paths:
+      - 'research/gt3/**'
+      - 'engines/ee_rpc_relay.py'
+      - 'tests/**'
+      - '.github/workflows/gt3-research.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Full offline regression suite
+        run: python -m unittest discover -v
+
+  guest-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install cross-target tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang lld
+          clang --version
+          ld.lld --version
+      - name: Deterministic offline guest builds (two proposed arenas)
+        run: |
+          set -eu
+          python research/gt3/build_guest.py --base 0x01d205c0 --size 0x8000 --output /tmp/gt3-a1.elf
+          python research/gt3/build_guest.py --base 0x01d205c0 --size 0x8000 --output /tmp/gt3-a2.elf
+          cmp /tmp/gt3-a1.elf /tmp/gt3-a2.elf
+          python research/gt3/build_guest.py --base 0x01801000 --size 0x8000 --output /tmp/gt3-b.elf
+          python research/gt3/build_guest.py --base 0x01801000 --size 0x8000 --output /tmp/gt3-b2.elf
+          cmp /tmp/gt3-b.elf /tmp/gt3-b2.elf
