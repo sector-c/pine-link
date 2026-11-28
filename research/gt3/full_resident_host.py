@@ -90,6 +90,12 @@ class _LateWorkerHost(MailboxHost):
             raise FullHostFault('native worker heartbeat regressed')
         self.heartbeats[key] = heartbeat
 
+    def can_publish_callback(self, p, layout):
+        # Match the successful bounded native PFWE experiment: hold initial
+        # topology/control events until EVERY linked guest has a live worker.
+        # RPC replies remain available before binding, to avoid deadlock.
+        return all(self.ready.values())
+
 
 @dataclass(frozen=True)
 class _Arena:
@@ -203,6 +209,7 @@ class FullResidentHost:
         return {'stage':self.stage.value, 'polls':self.polls,
                 'requests':self.host.submitted, 'completions':self.host.completed,
                 'callbacks_published':self.host.callbacks,
+                'stale_callbacks_discarded':self.host.stale_callbacks_discarded,
                 'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
                 'worker_entry':self.worker_entry,
