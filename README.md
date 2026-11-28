@@ -1,9 +1,8 @@
-```text
-▄▄▄▄▄▄▄  ▄  ▄▄▄▄▄▄▄ ▄▄▄▄▄▄▄     ▄       ▄▄▄▄▄▄▄ ▄▄▄▄▄▄▄ ▄     ▄
-▓     ▓     ▓     ▓ ▓     ▓     ▓          ▓    ▓     ▓ ▓    ▄▀
-▒ ▀▀▀▀▀  ▒  ▒     ▒ ▒▄▄▄▄▄▒     ▒          ▒    ▒     ▒ ▒▀▀▀▀▄
-░        ░  ░     ░ ░▄▄▄▄▄▄  ▄  ░▄▄▄▄▄▄ ▄▄▄░▄▄▄ ░     ░ ░     ░
-```
+<p align="center">
+  <img src="./logo.svg" 
+       alt="PiNE.LINK" width="400">
+</p>
+
 
 # PiNE.LINK v0.3.2 — protocol-driven experimental bridge
 
