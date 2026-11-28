@@ -57,14 +57,15 @@ class Lease:
         self._advance(Phase.DRAINING, Phase.EXIT_REPORTED)
 
     def worker_deleted(self, *, reaper_thread_id, dormant_observed, delete_result,
-                       post_delete_status=None):
+                       post_delete_status):
         # The stock GT3 USA 1.10 BIOS was observed returning the deleted
         # thread's ID from DeleteThread and returning status 0 afterward.
-        # Other wrappers may return 0 on success, but a returned ID alone
-        # does not prove deletion. Require the post-query when provided.
+        # A returned ID alone cannot prove deletion. Require a separate
+        # status query reporting zero before permitting hook restoration/free.
         if (reaper_thread_id != self.thread_id or dormant_observed is not True
+                or type(delete_result) is not int
                 or delete_result not in (0, self.thread_id)
-                or (post_delete_status is not None and post_delete_status != 0)):
+                or type(post_delete_status) is not int or post_delete_status != 0):
             raise RuntimeError('worker not demonstrably dormant and deleted by guest-side reaper')
         self._advance(Phase.EXIT_REPORTED, Phase.REAPED)
 
