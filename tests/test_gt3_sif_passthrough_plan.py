@@ -21,7 +21,7 @@ class PassthroughPlanTests(unittest.TestCase):
 
     def test_no_live_claim_from_offline_evidence(self):
         # The CLI report is verified with a freshly linked ELF by CI.
-        from research.gt3.sif_passthrough_plan import STUBS
+        from research.gt3.sif_passthrough import EXPECTED_NAMES as STUBS
         self.assertEqual(len(STUBS),11)
         self.assertEqual(len(set(STUBS)),11)
 
