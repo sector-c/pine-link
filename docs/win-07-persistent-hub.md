@@ -34,9 +34,15 @@ From repository root:
     python -m unittest tests.test_win07_persistent_hub -v
     python -m unittest discover -v
 
-These are newly added synthetic tests, not an executed test report. The
-development environment cannot clone the repository or execute native Windows.
-Run the full Linux suite and the native Windows suite before merging.
+Linux regression on the uploaded branch snapshot plus the three tested source
+corrections (Python 3.13.5): 746 collected, 732 passed, 14 native Windows
+skipped, zero failures. All 12 WIN-07 focused tests passed; the bounded Linux
+hub CLI smoke test also exited normally. The initial full run caught an old
+WIN-04 PID-only mock incompatible with full-generation snapshots; corrected
+without relaxing the observation-only admission assertion. The three added
+shared lifecycle tests exercise exact revision/grace, clean lease release and
+fresh admission, and cleanup-failure quarantine using synthetic clients only.
+Native Windows execution remains outstanding.
 
 With a previously initialized or registered independent cabinet group:
 
@@ -58,7 +64,7 @@ Capture event output, emulator/Python/Windows versions and marker state.
 
 ## Outstanding
 
-- Full regression and native console/PCSX2/PCSX2X6 qualification.
+- Native Windows regression and console/PCSX2/PCSX2X6 qualification.
 - Actual writable Windows session lease admission/release, cleanup quarantine
   and mixed-protocol switching: both Windows backends are still observation-only.
   The synthetic shared lifecycle tests are not proof of native managed writes.
