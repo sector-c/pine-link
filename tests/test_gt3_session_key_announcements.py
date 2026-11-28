@@ -88,6 +88,46 @@ class KeyPolicyTests(unittest.TestCase):
         self.assertEqual(len(bus.callbacks(1)),2)
         self.assertEqual(policy.coalesced,1)
 
+    def test_refresh_is_a_real_request_not_timer_injection(self):
+        now=[0.0]
+        policy=SessionKeyAnnouncements(refresh_seconds=1.0,clock=lambda:now[0])
+        bus=RpcBus(GUIDS,control_policy=policy,clock=lambda:now[0])
+        for i in range(2): bus.callbacks(i)
+        bus.submit(0,1,PFIM,0,OBSERVED_KEY)
+        self.assertEqual(len(bus.callbacks(1)),1)
+        now[0]=0.75
+        bus.submit(0,2,PFIM,0,OBSERVED_KEY)
+        self.assertEqual(len(bus.callbacks(1)),0)
+        now[0]=1.0
+        bus.tick()
+        self.assertEqual(len(bus.callbacks(1)),0)
+        bus.submit(0,3,PFIM,0,OBSERVED_KEY)
+        self.assertEqual(len(bus.callbacks(1)),1)
+        self.assertEqual([c.request_id for c in bus.completions(0)],[1,2,3])
+
+    def test_refresh_is_scoped_per_peer_and_generation(self):
+        now=[0.0]
+        p=SessionKeyAnnouncements(refresh_seconds=1.0,clock=lambda:now[0])
+        self.assertTrue(p.forward(0,0,OBSERVED_KEY))
+        self.assertTrue(p.forward(0,1,OBSERVED_KEY))
+        self.assertFalse(p.forward(0,0,OBSERVED_KEY))
+        self.assertTrue(p.forward(1,0,OBSERVED_KEY))
+        self.assertFalse(p.forward(1,0,OBSERVED_KEY))
+        now[0]=1.0
+        self.assertTrue(p.forward(1,0,OBSERVED_KEY))
+        self.assertTrue(p.forward(1,1,OBSERVED_KEY))
+
+    def test_refresh_validation_and_clock_regression(self):
+        for value in (0,-1,True,float('nan'),float('inf'),31):
+            with self.subTest(value=value),self.assertRaises(ValueError):
+                SessionKeyAnnouncements(refresh_seconds=value)
+        now=[1.0]
+        p=SessionKeyAnnouncements(refresh_seconds=1.0,clock=lambda:now[0])
+        self.assertTrue(p.forward(0,0,OBSERVED_KEY))
+        now[0]=0.5
+        with self.assertRaisesRegex(RuntimeError,'regressing'):
+            p.forward(0,0,OBSERVED_KEY)
+
     def test_synthetic_echo_storm_is_bounded(self):
         p=SessionKeyAnnouncements()
         bus=RpcBus(GUIDS,control_policy=p)
