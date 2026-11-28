@@ -10,12 +10,13 @@ from protocol_registry import scan
 from arcade_profiles import PROFILES as ARCADE_PROFILES, is_arcade
 from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
+from engines.ee_ss2_ring_relay import SS2RingRelay, SS2SessionUncertain, ENGINE as SS2_ENGINE
 from engines.system2x6_observe import ArcadeObserver, ENGINE as ARCADE_ENGINE, cli as arcade_cli
 
 from pine_config import parse_args, describe, DEFAULT_PROTOCOLS
 from pine_lan import require_transport
 # Engine types, not game IDs. No arbitrary Python import from a profile or guest.
-ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver}
+ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver, SS2_ENGINE: SS2RingRelay}
 
 
 def select_protocol(a,b,registry):
@@ -28,7 +29,7 @@ def select_protocol(a,b,registry):
 
 
 def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS):
-    last = None; last_registry = None; waiting = False
+    last = None; last_registry = None; waiting = False; exit_status = 0
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
         registry = scan(protocol_dir)
@@ -74,10 +75,13 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                 elif not shutdown.is_set() and time.monotonic()<deadline:
                     print('Selected protocol:',profile.id,profile.path.name,flush=True)
                     engine.run(a,b,shutdown,deadline);last=None;waiting=False
+            except SS2SessionUncertain as e:
+                print('SS2 SESSION UNCONFIRMED:',e,flush=True);exit_status=1;shutdown.set()
             except (OSError,EOFError,RuntimeError,ValueError) as e:
                 print('SESSION ENDED:',e,flush=True);last=None;waiting=False
         shutdown.wait(interval)
     print('PiNE.LINK stopped',flush=True)
+    return exit_status
 
 
 def main(argv=None):
@@ -109,11 +113,10 @@ def main(argv=None):
     deadline=time.monotonic()+args.seconds if args.seconds is not None else float('inf')
     a,b=Pine(args.a),Pine(args.b)
     try:
-        supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
+        return supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
     finally:
         a.close()
         b.close()
-    return 0
 
 
 if __name__=='__main__': raise SystemExit(main())

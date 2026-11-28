@@ -19,6 +19,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | :--- | :--- |
 | Time Crisis 2 | **SLUS-20219** |
 | Time Crisis 3 | **SLUS-20645** |
+| Silent Scope 2: Dark Silhouette (USA, experimental) | **SLUS-20243** |
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 
 ## Quick start
@@ -37,6 +38,8 @@ The first command validates installed profiles without connecting to any emulato
 For the included NTSC-U and experimental NTSC-J Time Crisis 3 profiles, navigate both games to Arcade mode and wait for LINK to become available. Select LINK on both, then select Story Mode on the first console. No lightgun or controller configuration is performed by PiNE.LINK.
 
 For experimental Time Crisis II (USA), start both games, enter Arcade, wait for the bridge to establish nodes 0 and 1 (readiness 3), select LINK on both, and select Story Mode on the first. The LINK menu should identify left (Keith) and right (Robert).
+
+For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
 ## Configuration file
 
@@ -65,6 +68,7 @@ engines/
   node_binding.py               verified EE identity binding and rollback
   ee_ring_relay.py              reusable two-node EE ring relay
 protocols/
+  ss2.u.protocol    US retail SLUS-20243 (experimental)
   tc2.u.protocol    US retail SLUS-20219 (experimental)
   tc3.u.protocol    US retail SLUS-20645
   tc3.j.protocol    Japanese retail SLPS-25290 (experimental)
@@ -87,6 +91,12 @@ The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relo
 ## Time Crisis II US support
 
 The original US Time Crisis II revision (SLUS-20219 / D5D560FF / 1.00) uses the same record framing, ring capacity and node-binding mechanism as TC3 but at distinct EE addresses. `tc2.u.protocol` uses the unchanged relay engine. A 35-second stock PCSX2 Linux two-console test reached readiness 3 on both, entered LINK with left/right roles and published 3389 groups; restoration was verified. Sustained combat, transitions and Windows validation remain pending. See [TCII research evidence](reports/tc2-us-ilink.md).
+
+## Silent Scope 2: Dark Silhouette (USA, experimental)
+
+The exact original retail revision SLUS-20243 / 6689682D / 1.00 uses the dedicated schema-3 SS2 engine, relaying native 744-byte messages as two 492-byte records. No executable patches or IOP modifications are used. Stock Linux PCSX2 2.9.129 tests demonstrated repeatable cold-boot detection, linked Story and Forest Duel entry, matching timeout/continue progression, an independent 200-point enemy elimination, a native remote PARTNER'S SHOT notification and removal of corresponding target indicators. Direct remote enemy death verification, repeatable damage synchronization, complete matches, mission transitions and live Windows are not yet qualified. Full repository regression passed on Linux (159 tests) before integration. The bridge is experimental, not hardware-accurate or frame-locked.
+
+Set complementary native Link IDs and matching modes. Optional read-only preflight: `python tools/ss2_preflight.py 28011 28012 --samples 20` (use actual Unix socket paths on Linux). Stop other PINE clients before preflight. Stop PiNE.LINK before either VM resets or loads a save state; restart both after an interrupted match or uncertain publication. See [tester guide](docs/ss2-experimental-testing.md), [release qualification](docs/ss2-release-candidate.md) and [research report](reports/ss2-us-ilink.md).
 
 ## Gran Turismo 3: A-Spec (successful experimental proof of concept)
 

@@ -76,6 +76,9 @@ def load(path):
         raw = f.read(MAX_FILE + 1)
     require(len(raw) <= MAX_FILE, 'protocol file too large')
     d = json.loads(raw.decode('utf-8'), object_pairs_hook=no_duplicate_keys)
+    if isinstance(d,dict) and d.get('schema_version') == 3:
+        from engines.ee_ss2_ring_relay import load_profile
+        return load_profile(path,d)
     keys(d, 'schema_version id title revision engine nodes signatures memory packet node_assignment timing notes', 'protocol')
     schema = integer(d['schema_version'], 1, 2, 'schema_version')
     pid = string(d['id'], r'[a-z0-9][a-z0-9._-]{0,127}', 'id')
