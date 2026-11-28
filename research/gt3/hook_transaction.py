@@ -8,6 +8,7 @@ cache coherence. Research infrastructure, NOT a production installer.
 from dataclasses import dataclass
 from enum import Enum
 from research.gt3.hook_audit import _jal, RPC_TARGETS, AuditRejected
+from research.gt3.sif_passthrough import CALL_SITES, CHECK_SITES
 
 IDENTITY = ('pbpx-95503', '8aa991b0', '1.10')
 DRIVER_START, DRIVER_END = 0x0026e800, 0x0026ed00
@@ -54,9 +55,9 @@ def checked_sites(hook_rows):
             raise AuditRejected('malformed hook instruction') from exc
     if len({s.address for s in sites}) != 11:
         raise AuditRejected('repeated GT3 driver site')
-    if (sum(s.kind == 'rpc_call' for s in sites),
-            sum(s.kind == 'rpc_check' for s in sites)) != (7, 4):
-        raise AuditRejected('incorrect GT3 driver RPC scope')
+    if ({s.address for s in sites if s.kind == 'rpc_call'} != set(CALL_SITES)
+            or {s.address for s in sites if s.kind == 'rpc_check'} != set(CHECK_SITES)):
+        raise AuditRejected('incorrect exact GT3 1.10 driver RPC scope')
     return tuple(sites)
 
 
