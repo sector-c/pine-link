@@ -2,6 +2,54 @@
 
 Scope: original GT3 USA v1.10 (PBPX-95503, 8AA991B0), local stock PCSX2. This branch is experimental and must not activate GT3 in the production registry.
 
+
+## Current real-game SIF integration checkpoint (2026-11-27/28)
+
+In addition to the controlled native-owned adapter lifecycle proof, the
+**original stock GT3 game itself** has now executed native-owned
+per-call-site SIF pass-through hooks during Arcade Mode → i.LINK Battle in
+**both the EE interpreter and EE recompiler**. No modified ISO, modified
+PCSX2 binary, global SIF intercept or production registry entry was used.
+See [the complete real-menu results](../../reports/gt3-stock-native-sif-hook-live.md).
+
+Both independently disposable VM runs allocated a 64-byte-aligned 32 KiB
+block through the game's native heap, loaded 11 audited pass-through
+landing functions inside it, and restored the temporary unowned bootstrap
+buffer **before actual game navigation**. Under Paused VM status, all 11
+original GT3 i.LINK driver JAL words matched and were rewritten to those
+per-site landings. Each landing increments a counter then **jumps to the
+same original sceSifCallRpc or sceSifCheckStatRpc function**, not the
+host's replacement relay. After selecting the original i.LINK menu,
+both CPU modes observed **four sites reached**:
+
+- sceSifCallRpc at 0x0026E8F0 and 0x0026EBF0 (one call each).
+- sceSifCheckStatRpc at 0x0026E8AC and 0x0026EBB4 (one call each).
+- Seven other originally targeted sites remained unhit in the tested
+  time window. The recompiler saw nonzero original PFIM/PFIS SIF server
+  bindings, but no completed linked gameplay.
+
+Both experiments subsequently paused, restored and read-verified 11/11
+original SIF instructions, resumed and rechecked the original code before
+terminating the disposable emulator. **Neither test frees the observer
+arena while the live game may retain references**. This is demonstrated
+original-game hook reachability and RAM restoration, not validated JIT
+invalidation, same-session hot free or actual relay interception.
+
+The fail-closed **paused_sif_transaction.py** implements strict
+preconditions and one-time installation/restoration logic for that exact
+original-SIF observer, including native Rep metadata, relocated ELF
+machine bytes and 11 original call sites. It never resumes the VM
+automatically or authorizes native free; a PINE partial-write fault
+invalidates the transaction. New negative offline tests cover these
+rejection boundaries.
+
+Next **uncompleted** acceptance gates: an **exclusively owned bootstrap
+boundary**, normal game-level PFIM/PFIS redirection and PFWE callback
+integration, explicit EE cache coherency/guest quiescence for the
+recompiler, same-session hook/worker deletion and native free, and two
+real original-game peers completing i.LINK menu synchronization, races
+and reentry. Avoid claiming the pass-through observation meets those.
+
 ## Reported live evidence (not independently reproduced here)
 
 - Native page manager transitions from `ar/top` to `ar/connect`; countdown starts at 540 frames and times out normally without nodes.
