@@ -2,6 +2,10 @@
 
 Priority: medium. Based on the PH-07 development handoff fbfe0036d5ddfc084e98862ff6a4eccf1b8d0f8e. Recovery quarantine, managed ownership checks and the post-PFIS membership lock are unchanged.
 
+## P0 release blocker — GT3 initial connection reliability
+
+Maintainer decision (2026-11-28): [issue #15](https://github.com/sector-c/pine-link/issues/15) is an explicit public-release gate. Intermittent native i.LINK entry and asymmetric role confirmation must be investigated, corrected and live-qualified before the upcoming public release. See [PH-06.08 live evidence](../reports/gt3-ph06-role-and-observer-live.md). Manual retries, successful staging, isolated successful gameplay and passing offline regression alone do not close this gate. Root cause remains unproven; quiet-link advisory is not automatic recovery. Proposed initial qualification includes 20 consecutive independent cold-session successes with ordinary inputs, varied peer order and Compete/Broadcast roles, repeatable cancel/reentry, full regression and live qualification of the actual supported release path. Keep existing managed ownership, quarantine and post-PFIS locks. This blocker is separate from deferred hot-swapping and does not require redesigning the common hub contract.
+
 ## Architecture direction
 
 Follow the [adaptive eight-port hub decision](adaptive-hub-architecture.md): eight shared discovery slots, protocol-driven session capacity, no fixed slot-number requirement for pairs, and no interference from surplus or incompatible detected endpoints. Retain one selected protocol and one active multiplayer cohort for now. Multiple simultaneous pairs or games are deferred, not a migration requirement. The aggregate lease budget remains deliberate at this stage and includes managed staging leases.
