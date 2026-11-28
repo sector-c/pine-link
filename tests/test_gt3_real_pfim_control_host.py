@@ -146,6 +146,18 @@ class PfimHostTests(unittest.TestCase):
             h.poll_and_ack()
         self.assertTrue(h.faulted)
 
+    def test_bounded_host_exit_cannot_be_mistaken_for_guest_quiescence(self):
+        self.g.incoming(1,0)
+        result=self.h.run(seconds=1,limit=1)
+        self.assertEqual(result['observed'],1)
+        self.assertFalse(result['guest_producer_quiesced'])
+        self.assertFalse(result['safe_to_detach_host'])
+        self.assertTrue(result['disposable_vm_must_be_terminated_if_host_stops'])
+        self.assertFalse(result['native_free_allowed'])
+        self.assertFalse(result['production_ready'])
+        # A successful reply may still be active in guest slot state.
+        self.assertEqual(self.g.mem[self.arena.mailbox],1)
+
     def test_idle_slot_requires_no_write(self):
         self.assertIsNone(self.h.poll_and_ack())
         self.assertEqual(self.g.writes,[])
