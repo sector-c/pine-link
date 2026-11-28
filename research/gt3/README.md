@@ -172,3 +172,36 @@ normal profile or attempt a free during an active guest SIF path.
 
 Actual PFIM/PFIS **redirection**, PFWE server integration, safe
 same-session hot unload and linked multiplayer are **not yet achieved**.
+
+
+## Real PFIM bridge hardening, and the remaining exclusive bootstrap blocker
+
+The real GT3 i.LINK menu has now used the relocated adapter to acknowledge
+**seven consecutive original PFIM controls** via PINE while running under
+the EE recompiler. This validated two actual game CallRpc sites and the
+guest's completed-NOWAIT PFIM retirement. The private live trial ended
+with another request pending, so **live native free was not attempted**.
+Read [the original-game PFIM evidence](../../reports/gt3-stock-native-pfim-real-live.md).
+
+For repeatable controlled research, `paused_pfim_bridge.py` now checks
+the exact MIPS `rpc_call` prologue, full original-SIF pass-through
+installation, native Rep ownership, paused state and empty mailboxes
+before redirecting just the two qualified PFIM sites. It restores the
+eleven originals only with all slots idle. It never assumes EE JIT cache
+coherency or grants native free permission. Ten targeted synthetic
+tests pass locally, and the actual linked guest ELF passed offline
+machine-word verification. This is **not** a standalone installer or
+newly demonstrated live-run use of the standardized wrapper.
+
+The built-in PCSX2 debugger was tested as an alternative to borrowing
+a temporary, unowned GT3 1 KiB frame buffer. An attempted paused-register
+entry to the native allocator did not yield a verified allocation and
+reversible CPU return. The result is documented as
+[a failed exclusive-bootstrap experiment](../../reports/gt3-stock-debugger-allocator-negative.md).
+Do not treat debugger availability as safe dynamic installation.
+
+The remaining production gates are an exclusively owned first-stage entry,
+real two-console PFIS/PFWE operation, reliable original i.LINK callback
+integration, JIT-cache coherency for hook replacement/restoration, and
+same-session hook/worker cleanup plus native free. The normal PiNE.LINK
+protocol registry still excludes this game.
