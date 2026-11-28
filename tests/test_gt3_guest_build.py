@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from research.gt3.build_guest import Arena, load_segment
+from research.gt3.build_guest import Arena, build, load_segment
 
 
 class ArenaTests(unittest.TestCase):
@@ -17,6 +17,18 @@ class ArenaTests(unittest.TestCase):
                            (0x01ffc000, 32768), (0x01801000, 32769)):
             with self.subTest(base=base, size=size), self.assertRaises(ValueError):
                 Arena(base, size)
+
+
+class LegacyLayoutTests(unittest.TestCase):
+    def test_legacy_rejects_arbitrary_arena(self):
+        with self.assertRaisesRegex(ValueError, 'legacy modified-core layout'):
+            build(Arena(0x01801000, 0x8000), '/tmp/unused.elf',
+                  legacy_modified_core=True)
+
+    def test_legacy_rejects_cooperative_stop_without_building(self):
+        with self.assertRaisesRegex(ValueError, 'legacy modified-core layout'):
+            build(Arena(0x004C0000, 0x8000), '/tmp/unused.elf',
+                  cooperative_stop=True, legacy_modified_core=True)
 
 
 class SegmentTests(unittest.TestCase):
