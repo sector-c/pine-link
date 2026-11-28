@@ -1,10 +1,11 @@
+import hashlib
 import struct
 import unittest
 from unittest.mock import patch
 from arcade_profiles import EX, JP, ee_address, identify
 from arcade_discovery import select_arcade_pair, observe_pair, open_experimental_relay
 from engines.system2x6_observe import ArcadeObserver, cli
-from engines.system2x6_frame_relay import FrameRelay
+from engines.system2x6_frame_relay import FrameRelay, STOCK_SCHEDULERS
 
 META = ('nm00021', '00000000', '')
 
@@ -44,6 +45,11 @@ def decide(a,b):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        # Synthetic scheduler bytes; production hashes remain pinned to originals.
+        fixture = {k: (a, hashlib.sha256(bytes(288)).hexdigest())
+                   for k, (a, _) in STOCK_SCHEDULERS.items()}
+        self.enterContext(patch.dict(STOCK_SCHEDULERS, fixture))
     def test_identical_metadata_distinct_revisions(self):
         self.assertIs(identify(Client('a',EX)), EX)
         self.assertIs(identify(Client('b',JP)), JP)
