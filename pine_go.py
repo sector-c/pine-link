@@ -49,6 +49,9 @@ class Pine:
                 try:pid=struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[0]
                 except (OSError,struct.error):pass
             return self._epoch,pid
+    def connection_is_pinned(self,epoch):
+        with self._lock:
+            return self._socket is not None and self._epoch==epoch and self._pinned_epoch==epoch
     def pin_connection(self,epoch):
         with self._lock:
             if self._socket is None or self._epoch!=epoch or self._pinned_epoch is not None:
