@@ -3,6 +3,7 @@ from .gt3_admission import Gt3Admission
 from .gt3_phase import PhaseTracker, observe_native
 from .gt3_monitor import MenuMonitor, MenuSnapshot
 from .gt3_membership import MembershipPolicy
+from .gt3_auto import QueuedMembership
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 from research.gt3.lobby_transition import rebind_lobby
@@ -84,6 +85,7 @@ class Gt3Staging:
         self.active = None
         self.membership_policy = MembershipPolicy(self)
         self.native_rebind = native_rebind
+        self.queued = QueuedMembership(self, clock=menu_clock) if menu_clock is not None else QueuedMembership(self)
 
     def authorize(self, *args, **kwargs):
         return self.admission.authorize(*args, **kwargs)
@@ -164,6 +166,21 @@ class Gt3Staging:
         """Explicit read-only preflight, never an admission/resize operation."""
         return self.membership_policy.check(endpoints, operator_confirmed=operator_confirmed)
 
+    def queue_resize(self, endpoints, *, operator_confirmed=False):
+        """Arm exactly one time-bound, fail-closed member change."""
+        return self.queued.arm(endpoints, operator_confirmed=operator_confirmed)
+
+    def service_queue(self):
+        """Called after HubManager.tick() by its owner-thread launcher."""
+        return self.queued.service()
+
+    def cancel_queue(self):
+        return self.queued.cancel()
+
+    @property
+    def queue_status(self):
+        return self.queued.status
+
     def resize(self, endpoints, *, operator_confirmed=False):
         """Experimental paused pre-PFIS native resize with one-owner leases.
 
@@ -173,6 +190,8 @@ class Gt3Staging:
         decision = self.check_membership(endpoints, operator_confirmed=operator_confirmed)
         if not decision.eligible:
             raise ValueError('GT3 resize rejected: ' + decision.reason)
+        if self.queued._plan is not None:
+            self.queued.abandon('manual native resize superseded queue')
         sid, driver = self.active
         old = self.hub._sessions[sid].endpoints
         old_nodes = dict(zip(old, driver.nodes))
@@ -208,6 +227,7 @@ class Gt3Staging:
 
     def end_cohort(self):
         """Dispose only the active cohort; retain independently staged nodes."""
+        self.queued.abandon('active cohort ended')
         self.reap()
         if self.active is not None:
             if not self.hub.stop_session(self.active[0]):
@@ -216,6 +236,7 @@ class Gt3Staging:
         self.reap()
 
     def stop(self, endpoint=None):
+        self.queued.abandon('staging stopped')
         self.reap()
         if endpoint is None:
             if self.active is not None:

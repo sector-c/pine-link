@@ -67,6 +67,7 @@ class Launcher:
             if self.staging.active:
                 print('COHORT', self.staging.active[1].state, self.staging.active[1].status, flush=True)
                 print('MENU', self.staging.menu_snapshot(self.staging.active[0]), flush=True)
+            print('QUEUE', self.staging.queue_status, flush=True)
             return True
         if op == 'reset' and not values:
             self.hub.reset_protocol()
@@ -80,6 +81,23 @@ class Launcher:
             for p in self.processes.values():
                 stop_process(p)
             return True
+        if op == 'queue':
+            if values == ['cancel']:
+                print('QUEUE', self.staging.cancel_queue(), flush=True)
+                return True
+            if values == ['status']:
+                print('QUEUE', self.staging.queue_status, flush=True)
+                return True
+            if len(values) < 3 or values[-1] != 'confirm':
+                raise ValueError('queue requires 2..8 slots followed by CONFIRM, or status/cancel')
+            indices = tuple(int(v)-1 for v in values[:-1])
+            if (len(set(indices)) != len(indices) or
+                    any(not 0 <= i < len(self.slots) for i in indices)):
+                raise ValueError('invalid or duplicate queue slot')
+            armed = self.staging.queue_resize(tuple(self.slots[i] for i in indices),
+                                              operator_confirmed=True)
+            print('QUEUE', armed, 'WAITING FOR NATIVE SAFETY GATE', flush=True)
+            return True
         if op == 'resize':
             if len(values) < 3 or values[-1] != 'confirm':
                 raise ValueError('resize requires 2..8 slot numbers followed by CONFIRM')
@@ -92,7 +110,7 @@ class Launcher:
             print('NATIVE RESIZE PENDING ACK', transition, flush=True)
             return True
         if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., resize N N... CONFIRM, end, stop N, stop all, reset, status, quit')
+            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
@@ -152,11 +170,16 @@ def main(argv=None):
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():
                     hub.tick(); staging.reap()
+                    prior_queue = staging.queue_status
+                    current_queue = staging.service_queue()
+                    if current_queue != prior_queue and (current_queue.state != prior_queue.state
+                            or current_queue.state in ('failed', 'acknowledged', 'invalidated', 'expired')):
+                        print('QUEUE', current_queue, flush=True)
                     for event in hub.drain_events():
                         print(event, flush=True)
                     try:

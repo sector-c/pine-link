@@ -182,4 +182,13 @@ class StagingTests(unittest.TestCase):
         with patch.object(self.staging, 'resize', return_value=Mock()) as resize:
             launcher.command('resize 1 2 3 CONFIRM')
             resize.assert_called_once_with(self.names, operator_confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'CONFIRM'):
+            launcher.command('queue 1 2 3')
+        with patch.object(self.staging, 'queue_resize', return_value=Mock(state='queued')) as queued:
+            launcher.command('queue 1 2 3 CONFIRM')
+            queued.assert_called_once_with(self.names, operator_confirmed=True)
+        with patch.object(self.staging, 'cancel_queue', return_value=Mock(state='cancelled')) as cancelled:
+            launcher.command('queue cancel')
+            cancelled.assert_called_once_with()
+        self.assertTrue(launcher.command('queue status'))
         self.assertFalse(launcher.command('quit'))
