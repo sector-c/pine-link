@@ -76,6 +76,8 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                 except (OSError,EOFError,RuntimeError,ValueError,struct.error) as exc:
                     print('ARCADE OBSERVATION STOPPED:',exc,flush=True);last=None;waiting=False
                     cobra_monitor = None; cobra_monitor_key = None; cobra_monitor_state = None
+            else:
+                cobra_monitor = None; cobra_monitor_key = None; cobra_monitor_state = None
             shutdown.wait(interval)
             continue
         cobra_monitor = None; cobra_monitor_key = None; cobra_monitor_state = None
@@ -99,6 +101,10 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    # Offline preparation is explicit, copy-only and never edits mounted SRAM.
+    if argv[:1] == ['--cobra-prepare']:
+        from cobra_sram import main as prepare_cobra
+        return prepare_cobra(argv[1:])
     # Explicit research mode, never auto-selected from a writable .protocol.
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
