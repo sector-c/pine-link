@@ -127,3 +127,19 @@ jobs:
           assert result['worker_stack'] == '0x4d2000'
           assert result['cooperative_stop'] is False
           PY
+          # Controlled live bootstrap: BUILD AND AUDIT ONLY in CI. Never
+          # connect to a game, write a guest, or distribute proprietary data.
+          clang -target mipsel-none-elf -march=mips3 -mabi=32 -mno-abicalls -fno-pic -c research/gt3/guest/native_alloc_probe.S -o /tmp/gt3-native-alloc.o
+          ld.lld -m elf32ltsmip -T research/gt3/guest/native_alloc_probe.ld /tmp/gt3-native-alloc.o -o /tmp/gt3-native-alloc.elf
+          clang -target mipsel-none-elf -march=mips3 -mabi=32 -mno-abicalls -fno-pic -c research/gt3/guest/native_alloc_probe.S -o /tmp/gt3-native-alloc-2.o
+          ld.lld -m elf32ltsmip -T research/gt3/guest/native_alloc_probe.ld /tmp/gt3-native-alloc-2.o -o /tmp/gt3-native-alloc-2.elf
+          cmp /tmp/gt3-native-alloc.elf /tmp/gt3-native-alloc-2.elf
+          python - <<'PY'
+          import hashlib
+          from research.gt3.live_native_alloc import load_elf, PHASE, CAVE, JUMP
+          code = load_elf('/tmp/gt3-native-alloc.elf')
+          assert len(code) == 0x400
+          assert hashlib.sha256(code).hexdigest() == 'c2bff35bcc406b6a8f8c9a18c2cbad13416896f740ae7c9d9826a220c520ba5e'
+          assert PHASE == CAVE + 0x2c0
+          assert JUMP == 0x08127b50
+          PY
