@@ -19,6 +19,7 @@ import time
 
 CAVE = 0x0049ED40
 CAVE_LENGTH = 0x400
+EXPECTED_STAGE_SHA256 = 'c2bff35bcc406b6a8f8c9a18c2cbad13416896f740ae7c9d9826a220c520ba5e'
 HOOK = 0x0026C3AC
 ORIGINAL_HOOK = 0xFFB00000
 JUMP = 0x08000000 | ((CAVE >> 2) & 0x03FFFFFF)
@@ -62,6 +63,8 @@ def load_elf(path):
             fo < offset + phsize or fo + length > len(raw)):
         raise ProbeFailure('unexpected probe segment and address')
     segment = raw[fo:fo + length]
+    if hashlib.sha256(segment).hexdigest() != EXPECTED_STAGE_SHA256:
+        raise ProbeFailure('unrecognized GT3 bootstrap bytes; refusing guest execution')
     if struct.unpack_from('<I', segment, 0)[0] != ORIGINAL_HOOK:
         raise ProbeFailure('probe does not replay the displaced original instruction')
     if struct.unpack_from('<I', segment, 0x2D0)[0] != 0x47543341:
