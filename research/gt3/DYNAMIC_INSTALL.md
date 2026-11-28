@@ -316,3 +316,27 @@ disconnect restoration procedure is still needed before automatic restart
 can be considered. The new tests simulate a poisoned second console, a bad
 second payload and a lost PINE connection while publishing a reply. No live
 race or multi-console session is claimed by these synthetic cases.
+
+
+### Exact legacy modified-core adapter build
+
+The original fixed-layout modified-core proof uses **code 0x004c0000**
+and **mailbox 0x004d0000**, not code+0x1000. Running the new dynamic
+builder at 0x004c0000 alone is therefore **not** a compatible reproduction.
+
+The builder now requires an explicit legacy flag:
+
+    python research/gt3/build_guest.py --legacy-modified-core --base 0x004c0000 --size 0x8000 --output /tmp/gt3-legacy.elf
+
+This pins the old fixed mailbox, rejects --cooperative-stop and checks that
+the built legacy **load-segment** SHA-256 matches the historical 880-byte PoC:
+2959b1e56f1e78abf4b15dc76c3dd84d9e300b39491b14f5736041907f58a127.
+The 0x8000 size in the offline command is a validation placeholder; the
+modified-core proof actually reserved code and mailbox using its private
+patch plan rather than a native-owned heap allocation. The legacy mode is
+not an installer and must not be used on an original stock guest.
+
+The legacy modified-core launcher now validates the exact parsed PINE
+(serial, CRC, version) tuple and running VM status; it no longer accepts
+arbitrary reply byte streams containing those identifiers as substrings.
+This does not extend launcher support to stock unmodified games.
