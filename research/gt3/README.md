@@ -101,3 +101,36 @@ rather than trying to reconnect or continuing gameplay.
 This tests the native 32 KiB heap allocation/execution/free contract,
 **not** the full GT3 RPC adapter, worker shutdown, reversible i.LINK
 integration or JIT coherency for already-compiled code.
+
+
+## Relocated adapter and worker lifecycle live qualification
+
+The controlled **native-owned relocatable adapter** test now passes in both
+stock PCSX2 2.9.129 EE interpreter and recompiler modes. Read the
+[live evidence, including limitations](../../reports/gt3-stock-native-adapter-lifecycle-live.md).
+This is still a **disposable research proof**, not enabled GT3 multiplayer.
+
+The test differs from the earlier 7-instruction marker: it places the actual
+`native_adapter.S` code in GT3's own 32 KiB allocation, calls the real
+`rpc_call`, `rpc_check`, and `callback_pump` entry points with controlled
+PFIM/PFIS/PFWE messages, starts the adapter's worker on an allocated stack,
+and requests cooperative stop. A separate EE guest harness checks
+`THS_DORMANT`, deletes the worker, verifies its disappearance, and permits
+native free only after the temporary hook is restored. The temporary staging
+buffer is restored after the guest-side free-list transition is recorded.
+
+Research sources are `guest/adapter_lifecycle_stage.S` and
+`guest/adapter_lifecycle_probe.inc.S`. The harness is appended to the
+original adapter **only for the disposable test**, starting at guest
+allocation +0x800; the normal adapter is unchanged in production.
+CI builds that composition offline at two distinct addresses, checks
+deterministic output, and does not execute guest writes.
+
+There are **four separate unresolved production gates**: exclusive and safe
+bootstrap storage; verified installation and restoration of all 11 original
+i.LINK RPC call sites with JIT/cache synchronization; real native PFWE
+callback integration and host request timing; and repeatable two-console
+activation, gameplay, shutdown, and reentry during ordinary menu activity.
+None of these is implied by synthetic RPC ABI success. Keep all game images,
+BIOS files, emulator binaries, private logs, and compiled proprietary
+artifacts out of source control.
