@@ -170,9 +170,11 @@ class RpcBus:
         p.outstanding.add(request_id)
         if service == PFIM:
             if kind == 0:
-                # Research-only opt-in: default is still transparent remote
-                # delivery. The PFIM completion is independent of forwarding.
-                forward = (self.control_policy is None or
+                # The optional hypothesis was qualified only against selector
+                # zero in the captured GT3 trace. Other control selectors must
+                # remain transparent, even when their payload bytes match.
+                # PFIM completion is independent of callback forwarding.
+                forward = (value != 0 or self.control_policy is None or
                            self.control_policy.forward(self.generation, i, payload))
                 if forward:
                     for j, dst in enumerate(self.peers):
