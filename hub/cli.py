@@ -1,4 +1,4 @@
-"""Opt-in PH-02 discovery hub. No automatic guest installation or relay."""
+"""Opt-in PH-03 discovery hub. No automatic guest installation or relay."""
 import argparse
 import configparser
 import math
@@ -35,7 +35,8 @@ def main(argv=None):
             return 0
         hub = HubManager(settings.endpoints, interval=settings.interval,
                          retry_initial=settings.retry_initial, retry_max=settings.retry_max,
-                         registry_provider=lambda: scan(settings.protocol_dir))
+                         registry_provider=lambda: scan(settings.protocol_dir),
+                         slot_ids=settings.slot_ids)
     except (ValueError, OSError, configparser.Error) as exc:
         parser.error(str(exc))
     shutdown = threading.Event()
@@ -43,9 +44,9 @@ def main(argv=None):
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, lambda *_: shutdown.set())
-        print('PiNE.LINK persistent hub (PH-02; discovery only)', flush=True)
+        print('PiNE.LINK persistent hub (PH-03; discovery only)', flush=True)
         for node in hub.snapshot():
-            print('ENDPOINT', node.endpoint, node.state, flush=True)
+            print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
         def report(events):
             for event in events:
                 print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)

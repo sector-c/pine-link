@@ -14,7 +14,11 @@ class Pine:
         self.endpoint=str(endpoint)
         self._lock=threading.Lock()
         self._socket=None
+        self._epoch=0
+        self._pinned_epoch=None
     def _connect(self):
+        if self._pinned_epoch is not None:
+            raise RuntimeError('leased PINE connection lost; reconnect forbidden')
         unix=not self.endpoint.isdecimal()
         s=socket.socket(socket.AF_UNIX if unix else socket.AF_INET,socket.SOCK_STREAM)
         try:
@@ -26,6 +30,7 @@ class Pine:
             s.close()
             raise
         self._socket=s
+        self._epoch+=1
         return s
     def _close_locked(self):
         s,self._socket=self._socket,None
@@ -34,6 +39,25 @@ class Pine:
     def close(self):
         with self._lock:
             self._close_locked()
+    def connection_snapshot(self):
+        """Return current transport epoch and Linux Unix peer PID, if available."""
+        with self._lock:
+            s=self._socket
+            if s is None:return None
+            pid=None
+            if s.family==socket.AF_UNIX and hasattr(socket,'SO_PEERCRED'):
+                try:pid=struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[0]
+                except (OSError,struct.error):pass
+            return self._epoch,pid
+    def pin_connection(self,epoch):
+        with self._lock:
+            if self._socket is None or self._epoch!=epoch or self._pinned_epoch is not None:
+                raise RuntimeError('PINE connection generation unavailable')
+            self._pinned_epoch=epoch
+    def unpin_connection(self,epoch):
+        with self._lock:
+            if self._pinned_epoch!=epoch:raise RuntimeError('PINE lease generation mismatch')
+            self._pinned_epoch=None
     def call(self,c):
         # PINE has no request IDs; one complete exchange at a time per endpoint.
         with self._lock:

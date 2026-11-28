@@ -19,6 +19,7 @@ class HubSettings:
     retry_initial: float
     retry_max: float
     protocol_dir: Path
+    slot_ids: tuple
 
 
 def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_initial=None,
@@ -47,9 +48,11 @@ def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_ini
             return DIR_PREFIX + str(path.parent / root)
         return str(path.parent / value)
 
+    slot_ids = tuple(range(1, len(endpoints) + 1))
     if not endpoints:
         values = [get(key, str(28011 + i)).strip() for i, key in enumerate(SLOT_KEYS)]
         endpoints = tuple(configured_endpoint(v) for v in values if v)
+        slot_ids = tuple(i for i, v in enumerate(values, 1) if v)
     names = tuple(normalize_endpoint(v) for v in endpoints)
     if len(names) > 8 or len(set(names)) != len(names):
         raise ValueError('at most eight distinct local endpoints required')
@@ -62,4 +65,4 @@ def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_ini
     if protocol_dir is None:
         configured = get('protocol_dir', cfg.get('PiNE.LINK', 'protocol_dir', fallback=None))
         protocol_dir = ROOT / 'protocols' if configured is None else path.parent / configured
-    return HubSettings(names, interval, retry_initial, retry_max, Path(protocol_dir).resolve())
+    return HubSettings(names, interval, retry_initial, retry_max, Path(protocol_dir).resolve(), slot_ids)

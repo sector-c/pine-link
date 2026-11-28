@@ -178,6 +178,8 @@ organizations unless explicitly expressed otherwise.
 
 All trademarks and game titles belong to their respective owners.
 
-## Persistent hub alpha (PH-02)
+## Persistent hub alpha (PH-03)
 
 The opt-in `python pine_link.py --hub` discovery mode remains running with no connected emulators and uses eight configured slots (default localhost ports 28011–28018). Linux users can configure actual Unix socket paths or `unix-dir:PATH` slots, each watching a dedicated directory for a single PCSX2 socket. The hub matches exact game identities against the protocol registry and applies per-slot retry backoff. This remains discovery-only; it does not automatically attach or relay games. The existing CLI and managed GT3 launcher are unchanged. See [PH-02 setup and verification](docs/persistent-hub-ph02.md).
+
+PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission remains disabled. See [PH-03 lifecycle verification](docs/persistent-hub-ph03.md).

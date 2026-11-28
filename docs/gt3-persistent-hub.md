@@ -22,3 +22,7 @@ The opt-in discovery and session-lease core is implemented; see [PH-01 implement
 ## PH-02 discovery
 
 Eight configurable local slots, bounded directory discovery, retry backoff and exact metadata matching are implemented. See [PH-02](persistent-hub-ph02.md). Stable process identities, automatic admission and native topology changes remain separate gates.
+
+## PH-03 lifecycle foundation
+
+Node generations, logical slot identity, Linux peer-process evidence and generation-bound session leases are implemented. See [PH-03](persistent-hub-ph03.md). Native same-process resets and writable automatic admission remain unqualified.
