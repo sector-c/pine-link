@@ -3,7 +3,62 @@
 Based on WIN-05 commit bd53cba8. No change to production managed-launch or
 writable relay admission. GitHub Actions are not enabled by this change.
 
-## Provisioning and qualification
+## Everyday-use candidate: persistent cabinet groups
+
+Persistent groups are now the intended normal managed-profile model. The
+original disposable provisioner remains an explicit qualification tool.
+
+Create a group once from inactive templates. For example (Windows):
+
+    python tools/windows_cabinets.py init --parent "C:\PiNE\Cabinets" --name cobra-pair --emulator "C:\Emulators\PCSX2x6" --cabinet "C:\Templates\Cobra1" "C:\Templates\Cobra1\game\cobra.acgame" --cabinet "C:\Templates\Cobra2" "C:\Templates\Cobra2\game\cobra.acgame" --confirm-inactive-templates
+
+The parent must exist. Cabinet templates may be identical or separately
+initialized for their native cabinet IDs and calibration. Initialization
+never overwrites an existing group. Subsequent launches need only:
+
+    python tools/windows_cabinets.py run --parent "C:\PiNE\Cabinets" --name cobra-pair
+
+The stored emulator and game paths are used; no template is copied or opened
+again. SRAM, dongles, cards, BIOS/NVRAM, configuration, calibration and logs
+remain in each cabinet directory after shutdown. CTRL+C stops only the owned
+cohort and preserves all profiles. A failed cabinet stops the cohort rather
+than silently adopting a new process. Actual PINE slots are printed after
+ownership verification. Add --fixed-ports to reuse the slots in the existing
+INI files, with the same listener and peer checks. With automatic ports the
+current slot can change between launches.
+
+A separate exclusive group lease prevents two persistent launchers from
+running the same group. Individual cabinet leases are still required and
+held through confirmed Job Object disposal. A run marker is flushed before
+starting any child and removed only after all jobs and leases are confirmed
+closed. A supervisor crash or unconfirmed disposal leaves the marker and
+blocks the next launch. Do not bypass the persistent launcher with the
+older qualification CLI for these groups.
+
+After a full Windows restart (not sleep or hibernation), and only if no
+emulator has subsequently been started using that group, the operator may
+explicitly clear the marker:
+
+    python tools/windows_cabinets.py recover --parent "C:\PiNE\Cabinets" --name cobra-pair --confirm-rebooted-and-inactive
+
+This is operator confirmation, not automated boot-generation proof. It
+never deletes cabinet data. Power-loss durability and native crash cleanup
+remain to be qualified. A malformed or partially initialized group is never
+automatically adopted. Keep it for inspection and choose a new group name.
+
+The group stores a fixed cabinet-to-game mapping. A separate named group
+can be created for a different game or topology. Game switching, GUI
+selection and production HubManager integration are not implemented here.
+Retail optical images outside templates are shared; arcade media and BIOS
+files are still copied **once** at initialization. PCSX2x6 resolves arcade
+media relative to its game configuration, so sharing that media via links
+is deliberately not enabled until the exact build's effective paths and
+read-only behavior are qualified. No media is recopied each launch.
+
+This launcher is a supervised observation-only development candidate; it
+does not start the PiNE.LINK relay or enable production Windows gameplay.
+
+## Disposable provisioning and qualification
 
 Use an inactive, trusted, independently initialized PCSX2 or PCSX2x6 template.
 An existing trusted local parent is required. Each cabinet receives a fresh
@@ -70,7 +125,7 @@ https://ps2homebrew-arcade.github.io/pcsx2x6/game_config/ .
 
 ## Qualification
 
-    python -m unittest tests.test_win06_profiles tests.test_windows_profile tests.test_windows_launch tests.test_windows_cohort tests.test_win05_supervision -v
+    python -m unittest tests.test_win06_persistent_profiles tests.test_win06_profiles tests.test_windows_profile tests.test_windows_launch tests.test_windows_cohort tests.test_win05_supervision -v
     python -m unittest discover -v
 
 The WIN-06 tests cover copied file independence, paths and game configuration,
@@ -84,3 +139,8 @@ two or more distinct profiles, observed unique PINE ownership, per-cabinet
 card/SRAM/dongle/log writes in the intended trees, unchanged source hashes,
 verified disposal, and no shared writes outside those trees. Qualification
 does not establish linked gameplay or authorize guest writes.
+
+Persistent-group tests additionally cover re-opening without resetting saved
+state, shared retail discs, group lease contention, dirty-marker recovery,
+startup failure, uncertain cleanup, and native private ACL/lease checks.
+They are committed but not yet executed in this environment.
