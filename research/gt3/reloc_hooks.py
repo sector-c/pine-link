@@ -7,6 +7,11 @@ import argparse
 import json
 from pathlib import Path
 import struct
+import sys
+
+# Support both direct script invocation and python -m research.gt3.reloc_hooks.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from research.gt3.build_guest import Arena, load_segment
 from research.gt3.hook_audit import AuditRejected, _jal, _original_word
