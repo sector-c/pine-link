@@ -143,6 +143,11 @@ class ResidentPfimHost:
                 if rid <= peer.last_id or (peer.last_id and rid != peer.last_id + 1):
                     self._fail(f'peer {i}: duplicate/nonconsecutive PFIM ID')
                 payload = p.words((peer.mailbox + 32, peer.mailbox + 36)) if size == 8 else ()
+                # Only this stock US 1.10 payload has actually been
+                # qualified by the real-game experiments. Unsupported
+                # topology/control variants require a new trace first.
+                if size == 8 and payload != (0x00000240, 0):
+                    self._fail(f'peer {i}: unqualified real PFIM control payload')
                 if p.words(addrs) != h:
                     self._fail(f'peer {i}: torn PFIM header')
                 pending.append((i, h, payload, addrs))
