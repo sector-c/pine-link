@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from hub.config import read_settings
 from hub.manager import HubManager
+from tests.hub_synthetic_backend import SyntheticHubBackend
 from protocol_registry import scan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +36,7 @@ class ArbitrationTests(unittest.TestCase):
             self.clients[name] = Client(name)
             return self.clients[name]
         self.hub = HubManager(('28011', '28012', '28013'), slot_ids=(8, 1, 4),
-                              client_factory=factory, probe=Client.probe,
+                              client_factory=factory, backend=SyntheticHubBackend(), probe=Client.probe,
                               clock=lambda: self.now, protocol_grace=5,
                               registry_provider=lambda: self.registry)
         self.addCleanup(self.hub.close)

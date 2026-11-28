@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 import arcade_profiles as arcade
 from hub.arbitration import ProtocolChoice
 from hub.manager import HubManager
+from tests.hub_synthetic_backend import SyntheticHubBackend
 from pine_go import receive
 from protocol_registry import scan
 
@@ -53,7 +54,7 @@ class IdentificationTests(unittest.TestCase):
         def factory(name):
             self.clients[name] = Client(name)
             return self.clients[name]
-        self.hub = HubManager(('28011', '28012', '28013'), client_factory=factory,
+        self.hub = HubManager(('28011', '28012', '28013'), client_factory=factory, backend=SyntheticHubBackend(),
                               clock=lambda: self.now, registry_provider=lambda: self.registry)
         self.addCleanup(self.hub.close)
         self.a, self.b, self.c = self.clients.values()

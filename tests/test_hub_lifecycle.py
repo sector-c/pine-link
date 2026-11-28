@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 from hub.config import read_settings
 from hub.manager import HubManager
+from tests.hub_synthetic_backend import SyntheticHubBackend
 from hub.node import ProcessIdentity, process_identity
 from pine_go import Pine, receive
 from protocol_registry import scan
@@ -51,7 +52,7 @@ class LifecycleTests(unittest.TestCase):
         def factory(ep):
             clients[ep] = Client(ep)
             return clients[ep]
-        hub = HubManager(('28011', '28012'), client_factory=factory, probe=Client.probe,
+        hub = HubManager(('28011', '28012'), client_factory=factory, backend=SyntheticHubBackend(), probe=Client.probe,
                          slot_ids=(1, 8), identity_provider=identities.get,
                          registry_provider=lambda: scan(ROOT / 'protocols'))
         self.addCleanup(hub.close)

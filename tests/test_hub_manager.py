@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 from hub.manager import HubManager
+from tests.hub_synthetic_backend import SyntheticHubBackend
 
 INFO = (('pbpx-95503', '8aa991b0', '1.10'), 0)
 
@@ -31,7 +32,7 @@ class HubTests(unittest.TestCase):
         def factory(name):
             self.clients[name] = Client(name)
             return self.clients[name]
-        self.hub = HubManager(('28011', '28012', '28013'), client_factory=factory,
+        self.hub = HubManager(('28011', '28012', '28013'), client_factory=factory, backend=SyntheticHubBackend(),
                               probe=Client.probe, interval=.001)
         self.addCleanup(self.hub.close)
 

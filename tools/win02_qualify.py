@@ -15,7 +15,7 @@ from platforms.windows_cohort import QualificationCohort
 from platforms.windows_launch import prepare_launches
 
 
-def run(executable, pairs, *, launch=False, confirmed=False, timeout=30,
+def run(executable, pairs, *, launch=False, confirmed=False, timeout=30, automatic_ports=False,
         preflight=prepare_launches, cohort_factory=QualificationCohort,
         clock=time.monotonic, sleep=time.sleep, platform=sys.platform):
     """Return a diagnostic report; no PINE requests or relay authorization."""
@@ -30,13 +30,18 @@ def run(executable, pairs, *, launch=False, confirmed=False, timeout=30,
         if launch and (not confirmed or platform != 'win32'):
             raise ValueError('launch requires native Windows and explicit disposable-profile confirmation')
         pairs = tuple(pairs)
-        plans = preflight(executable, pairs)
+        plans = (preflight(executable, pairs, automatic_ports=True) if automatic_ports
+                 else preflight(executable, pairs))
         report['plans'] = [{**asdict(p), 'profile': str(p.profile)} for p in plans]
         if not launch:
             report['pass'] = True  # launch-plan validation only
             return report
-        cohort = cohort_factory(executable, pairs)
+        cohort = (cohort_factory(executable, pairs, automatic_ports=True) if automatic_ports
+                  else cohort_factory(executable, pairs))
         cohort.start()
+        if automatic_ports:
+            plans = cohort.plans
+            report['plans'] = [{**asdict(p), 'profile': str(p.profile)} for p in plans]
         deadline = clock() + timeout
         while True:
             evidence = cohort.observe_ownership()
@@ -71,10 +76,13 @@ def main(argv=None):
     p.add_argument('--launch', action='store_true', help='actually start fresh owned emulator jobs')
     p.add_argument('--confirm-disposable-profiles', action='store_true',
                    help='confirm trusted parent paths and disposable independently initialized profiles')
+    p.add_argument('--automatic-ports', action='store_true',
+                   help='allocate new ports and edit PINESlot in confirmed disposable profiles')
     p.add_argument('--timeout', type=float, default=30)
     a = p.parse_args(argv)
     report = run(a.emulator, a.cabinet, launch=a.launch,
-                 confirmed=a.confirm_disposable_profiles, timeout=a.timeout)
+                 confirmed=a.confirm_disposable_profiles, timeout=a.timeout,
+                 automatic_ports=a.automatic_ports)
     print(json.dumps(report, indent=2))
     return 0 if report['pass'] else 1
 

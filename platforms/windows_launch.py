@@ -7,6 +7,8 @@ import configparser
 from dataclasses import dataclass
 from pathlib import Path
 import stat
+import os
+import re
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,7 @@ def _local_path(path, *, directory=False):
     return path.resolve(strict=True)
 
 
-def prepare_launches(executable, profiles_and_games):
+def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
     """Preflight an explicit two-to-eight cabinet cohort; no side effects."""
     exe = _local_path(executable)
     if exe.suffix.lower() != '.exe':
@@ -59,7 +61,7 @@ def prepare_launches(executable, profiles_and_games):
         if not cfg.getboolean('EmuCore', 'EnablePINE', fallback=False):
             raise ValueError('PINE must be enabled in each profile')
         port = cfg.getint('EmuCore', 'PINESlot', fallback=0)
-        if not 1 <= port <= 65535 or any(p.port == port for p in plans):
+        if not 1 <= port <= 65535 or (not automatic_ports and any(p.port == port for p in plans)):
             raise ValueError('explicit distinct TCP PINE ports required')
         if cfg.has_section('Folders'):
             for folder in cfg['Folders'].values():
@@ -75,3 +77,39 @@ def prepare_launches(executable, profiles_and_games):
         argv = (str(exe), '-batch', '-datapath', str(root), '-nofullscreen', '--', str(game))
         plans.append(LaunchPlan(argv, root, port))
     return tuple(plans)
+
+
+def set_disposable_port(plan, port):
+    """Change only PINESlot in a locked, explicitly disposable profile.
+
+    Keep the original file object/ACL; a failed edit must abort launch.
+    Other settings and the original line endings are preserved.
+    """
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError('invalid reserved port')
+    ini = _local_path(plan.profile/'inis'/'PCSX2.ini')
+    with ini.open('r+b') as handle:
+        before = handle.read()
+        section = None
+        changed = 0
+        lines = before.splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            header = re.fullmatch(rb'\s*\[([^\]]+)\]\s*', line.removeprefix(b'\xef\xbb\xbf'))
+            if header:
+                section = header[1]
+            if section != b'EmuCore':
+                continue
+            match = re.fullmatch(rb'([ \t]*PINESlot[ \t]*=[ \t]*)([0-9]+)([ \t]*(?:\r\n|\n|\r)?)', line)
+            if match:
+                if int(match[2]) != plan.port:
+                    raise RuntimeError('PINE slot changed before allocation')
+                lines[i] = match[1] + str(port).encode('ascii') + match[3]
+                changed += 1
+        if changed != 1:
+            raise ValueError('expected exactly one explicit EmuCore/PINESlot line')
+        after = b''.join(lines)
+        handle.seek(0)
+        handle.write(after)
+        handle.truncate()
+        handle.flush()
+        os.fsync(handle.fileno())

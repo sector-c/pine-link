@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 from hub.gt3_staging import Gt3Staging
 from hub.gt3_cli import Launcher
 from hub.manager import HubManager
+from tests.hub_synthetic_backend import SyntheticHubBackend
 from hub.node import ProcessIdentity
 from protocol_registry import scan
 from tests.test_hub_gt3_admission import Client
@@ -21,7 +22,7 @@ class StagingTests(unittest.TestCase):
         self.procs = {n:FakeProcess() for n in self.names}
         for n, p in self.procs.items(): p.pid = int(n)
         self.identities = {p.pid:ProcessIdentity(p.pid,1,'boot') for p in self.procs.values()}
-        self.hub = HubManager(self.names, client_factory=self.clients.get,
+        self.hub = HubManager(self.names, client_factory=self.clients.get, backend=SyntheticHubBackend(),
                               identity_provider=self.identities.get,
                               registry_provider=lambda:scan(ROOT/'protocols'))
         self.addCleanup(self.hub.close)

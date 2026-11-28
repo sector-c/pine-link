@@ -59,3 +59,12 @@ class QualificationCliTests(unittest.TestCase):
         self.cohort.observe_ownership.return_value = {28011: True}
         report = self.call(launch=True, confirmed=True, platform='win32', timeout=.1)
         self.assertFalse(report['pass'])
+
+    def test_automatic_port_report_uses_assigned_cohort_plans(self):
+        from dataclasses import replace
+        self.cohort.plans = tuple(replace(p, port=p.port + 100) for p in self.plans)
+        self.cohort.observe_ownership.return_value = {28111: True, 28112: True}
+        report = self.call(launch=True, confirmed=True, platform='win32', automatic_ports=True)
+        self.assertTrue(report['pass'])
+        self.assertEqual([p['port'] for p in report['plans']], [28111, 28112])
+        self.factory.assert_called_once_with('emulator.exe', (), automatic_ports=True)
