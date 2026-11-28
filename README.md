@@ -159,7 +159,7 @@ Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). 
 ## Disclaimer
 
 PiNE.LINK is an independent, unofficial project and is not
-affiliated with or endorsed by Sony, Bandai Namco, or any organizations unless
-explicitly expressed otherwise.
+affiliated with or endorsed by Sony, Bandai Namco, or any other 
+organizations unless explicitly expressed otherwise.
 
 All trademarks and game titles belong to their respective owners.
