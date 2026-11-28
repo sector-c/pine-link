@@ -101,6 +101,22 @@ class NativeAllocLiveTests(unittest.TestCase):
         self.assertEqual(fake.words((HOOK,)), (ORIGINAL_HOOK,))
         self.assertEqual(fake.words((PHASE,)), (9,))
 
+    def test_misleading_elf_with_changed_code_rejected(self):
+        raw = bytearray(84 + CAVE_LENGTH)
+        raw[:6] = b'\\x7fELF\\x01\\x01'
+        struct.pack_into('<HH', raw, 16, 2, 8)
+        struct.pack_into('<II', raw, 24, CAVE, 52)
+        struct.pack_into('<HH', raw, 42, 32, 1)
+        struct.pack_into('<8I', raw, 52, 1, 84, CAVE, CAVE,
+                         CAVE_LENGTH, CAVE_LENGTH, 5, 64)
+        struct.pack_into('<I', raw, 84, ORIGINAL_HOOK)
+        struct.pack_into('<I', raw, 84 + 0x2d0, 0x47543341)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'untrusted.elf'
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ProbeFailure, 'unrecognized GT3 bootstrap bytes'):
+                load_elf(path)
+
     def test_invalid_elf_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp)/'probe.elf'
