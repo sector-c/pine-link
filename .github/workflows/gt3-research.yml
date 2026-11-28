@@ -192,3 +192,39 @@ jobs:
               assert 0x800<len(code)<0x1000
               assert code[0x800:0x804] != bytes(4)
           PY
+          # Compile/audit an original-SIF-preserving 11-site observer, not the
+          # real relay. No PCSX2, no live writes and no production activation.
+          python - <<'PY'
+          from pathlib import Path
+          import json, subprocess, tempfile
+          from research.gt3.sif_passthrough import manifest
+          plan=json.loads(Path('research/gt3/native-patch-plan.json').read_text())
+          code=(Path('research/gt3/guest/native_adapter.S').read_text()+'\n'+
+                Path('research/gt3/guest/rpc_passthrough.inc.S').read_text())
+          with tempfile.TemporaryDirectory(prefix='gt3-original-sif-') as tmp:
+              source=Path(tmp)/'combined.S'
+              source.write_text(code)
+              for base in (0x01801000,0x01d205c0):
+                  mailbox=base+0x1000
+                  built=[]
+                  for n in (1,2):
+                      obj=Path(tmp)/f'{base:x}-{n}.o'
+                      elf=Path(tmp)/f'{base:x}-{n}.elf'
+                      subprocess.run(['clang','-target','mipsel-none-elf',
+                          '-march=mips3','-mabi=32','-mno-abicalls','-fno-pic',
+                          f'-DMAILBOX_HI={mailbox>>16:#x}',
+                          f'-DMAILBOX_LO={mailbox&0xffff:#x}',
+                          '-DGT3_COOPERATIVE_STOP=1',
+                          '-c',str(source),'-o',str(obj)],check=True)
+                      subprocess.run(['ld.lld','-m','elf32ltsmip',
+                          f'--defsym=GUEST_BASE={base:#x}',
+                          '-T','research/gt3/guest/native.ld',
+                          str(obj),'-o',str(elf)],check=True)
+                      data=elf.read_bytes()
+                      report=manifest(data,plan)
+                      assert report['driver_sites_verified']==11
+                      assert report['original_sif_preserved'] is True
+                      assert report['safe_for_production'] is False
+                      built.append(data)
+                  assert built[0]==built[1]
+          PY
