@@ -1,0 +1,35 @@
+# Network multiplayer roadmap
+
+Status: approved development direction, not implemented functionality. Local v0.3.2 relay remains the baseline. LAN and direct peer-to-peer internet play are the next priority alongside game compatibility; research diagnostics, matchmaking and hosted relay services are deferred.
+
+## Architecture
+
+One PiNE.LINK process and one local PCSX2 per player. Host is virtual node 0, joiner node 1 for the existing two-node profiles. Each peer loads its own trusted protocol, verifies its own game identity, signatures and node getter, samples native TX groups and publishes validated remote groups to its own RX ring. Never expose PINE ports or implement remote arbitrary memory access. Only exchange bounded game payloads and session control messages. Existing local two-console CLI remains supported. Separate network transport from game-layer relay and local node binding, using shared queue/checksum/patch safeguards rather than duplicating game-specific logic.
+
+## N1 — LAN functional foundation (target v0.4.0 experimental)
+
+- [ ] Extract local endpoint operations for preflight, native activity sampling, node activation/verification/restoration and ring publication; preserve existing local tests and behavior.
+- [ ] Define versioned, length-bounded network framing, exact executable identity and compatible profile semantic fingerprint, role negotiation, session ID, ready/activate barrier, monotonic group sequence, heartbeat and orderly stop. No remote addresses, opcodes, patch values or profile downloads.
+- [ ] Implement direct host/join TCP sessions with separate continuous send/receive workers; one persistent socket, TCP_NODELAY, bounded queues and timeouts. Start with ordered reliable delivery; do not assume retransmission/backpressure is harmless. On excessive backlog or transport failure stop session rather than silently replay old data or discard game events.
+- [ ] Authenticate peers and encrypt transport with standard TLS and independently verified peer identity (e.g. certificate pinning exchanged out of band); use supported Python versions, no custom cryptography. Bind only explicitly selected interfaces, default loopback. No unauthenticated exposed listener.
+- [ ] Validate packet length, checksum, sequence, session/role, local VM identity and signatures before publishing to locally configured addresses. No remote PINE proxy.
+- [ ] Require both native-ready preflights before node assignment. On disconnect, invalid data, identity change, shutdown or timeout stop writes, join workers, locally restore attempted node patch even if peer is unreachable; fail closed if restoration unconfirmed. No automatic mid-session reconnect.
+- [ ] Add host/join CLI, documentation and firewall guidance. Proposed syntax only: python pine_link.py --host --bind LAN_IP --port 7777 --pine 28011 ; python pine_link.py --join HOST_IP:7777 --pine 28011. Pairing options TBD.
+- [ ] Run existing tests plus synthetic two-peer tests (fragmented frames, malformed/oversized messages, wrong protocol/profile, wrong identity, failed authentication, replay/ordering, stalled peer, queue limits, timeout, write failure and local rollback). Test both endpoints on loopback, then two physical LAN computers using stock PCSX2 and TCII USA, TC3 USA and TC3 Japan. Record readiness, linked combat, continues, transitions and cleanup. No release claim before actual results.
+
+## N2 — Direct internet qualification
+
+- [ ] Measure latency, jitter, throughput and queue age with bounded impairment tests (e.g. RTT 0/20/50/100/150 ms, jitter 0/5/20 ms, loss 0/0.1/1%; record asymmetry and actual observed timing). Determine title-specific limits by gameplay, not assumed bandwidth.
+- [ ] Evaluate TCP head-of-line blocking, pacing and buffering; compare datagram transport only if measurements justify it. The 1476-byte TCII/TC3 group already exceeds common safe UDP payload sizes after headers; define fragmentation/reassembly or smaller validated records and delivery rules before considering UDP. Never assume sampled state packets are interchangeable with reliable events.
+- [ ] Qualify direct IPv4 port forwarding and IPv6 connectivity with authenticated/encrypted PiNE.LINK port only; never forward PINE. Document CGNAT and firewall limitations. Optional virtual LAN overlay can be used where direct routing fails.
+- [ ] Test actual WAN sessions at multiple distances on Windows and Linux; verify disconnect handling, extended combat, transitions and synchronization. Report observed limits separately per profile.
+
+## N3 — Connectivity improvements (after N1/N2)
+
+- [ ] Evaluate NAT traversal, rendezvous and optional relay fallback using established protocols/libraries; do not promise universal P2P connectivity.
+- [ ] Consider lightweight GUI/lobby, invitation flow and hosted relay only if users need them.
+- [ ] Generalize node count only after a multi-console game protocol is verified.
+
+## Acceptance
+
+Local mode remains functional. LAN milestone requires successful real two-machine gameplay and safe cleanup, not simply a TCP handshake or readiness 3. Internet milestone requires real WAN play and measured tolerance to delay/jitter/loss, with no exposure of PINE. No hardware-accuracy or arbitrary-game compatibility claim. Existing source snapshots are not network-enabled.
