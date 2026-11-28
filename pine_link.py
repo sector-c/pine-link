@@ -94,6 +94,9 @@ def main(argv=None):
     if argv[:1] == ['--gt3-managed']:
         from research.gt3.managed_cli import main as gt3_cli
         return gt3_cli(argv[1:])
+    if argv[:1] == ['--hub']:
+        from hub.cli import main as hub_cli
+        return hub_cli(argv[1:])
     args=parse_args(argv)
     if args.check_config:
         print(describe(args))

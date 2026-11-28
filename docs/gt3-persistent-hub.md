@@ -14,3 +14,7 @@ Keep one local hub process running with eight logical slots. Discover only confi
 - Keep PINE local and preserve the existing fixed-membership path. Never advertise hot-plug until genuine game tests demonstrate it.
 
 The current launcher stops all owned emulators on a peer failure because no safe dynamic detach or reattachment has been demonstrated. Ordinary in-game race exit/reentry with unchanged membership has already been observed.
+
+## PH-01 foundation
+
+The opt-in discovery and session-lease core is implemented; see [PH-01 implementation and limits](persistent-hub-ph01.md). This does not change the fixed-membership GT3 managed launcher.

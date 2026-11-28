@@ -177,3 +177,7 @@ affiliated with or endorsed by Sony, Bandai Namco, or any other
 organizations unless explicitly expressed otherwise.
 
 All trademarks and game titles belong to their respective owners.
+
+## Persistent hub alpha (PH-01)
+
+The opt-in `python pine_link.py --hub 28011 28012` discovery mode remains running with no connected emulators. Pass up to eight configured local ports or actual Unix socket paths. This is a discovery-only foundation; it does not automatically attach or relay games. The existing CLI and managed GT3 launcher are unchanged. See [PH-01 implementation and testing](docs/persistent-hub-ph01.md).
