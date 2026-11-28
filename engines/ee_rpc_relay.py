@@ -90,6 +90,7 @@ class RpcBus:
         self.peers = []
         self.closed = False
         self.generation = 0
+        self.timeouts = [0] * len(guids)
         for i in range(len(guids)):
             slots = (i,) + tuple(j for j in range(len(guids)) if j != i)
             self.peers.append(Peer(slots, {j: deque() for j in slots}))
@@ -150,6 +151,14 @@ class RpcBus:
             if p.pending is not None: self._finish(p, FAILURE, cancelled=True)
             for q in p.queues.values(): q.clear()
             p.callbacks.clear()
+
+    def abandon(self):
+        """Terminal disposal only: no cancelled reply may reach another guest."""
+        self.close()
+        for p in self.peers:
+            p.completions.clear()
+            p.outstanding.clear()
+            p.members.clear()
 
     def submit(self, i, request_id, service, value, payload=b''):
         p = self._peer(i)
@@ -217,6 +226,7 @@ class RpcBus:
                 r = p.pending
                 if r is None: continue
                 if self.clock() >= r.deadline:
+                    self.timeouts[i] += 1
                     self._finish(p, FAILURE); progress = True; continue
                 _, mode, seq = decode(r.selector)
                 if mode not in (0, 3):

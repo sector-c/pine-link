@@ -89,6 +89,16 @@ class MailboxHost:
     def can_publish_callback(self, p, layout):
         """Legacy resident worker is already active; subclasses may defer."""
         return True
+    def abandon(self):
+        """Drop host-owned work only; never clear a live guest mailbox."""
+        self.faulted = True
+        self.bus.abandon()
+        self.active.clear()
+        self.last.clear()
+        for q in self.events:
+            self.stale_callbacks_discarded += len(q)
+            q.clear()
+
     def step(self):
         if self.faulted:
             raise RuntimeError('GT3 host session faulted; restart all disposable VMs')
@@ -97,8 +107,7 @@ class MailboxHost:
         except (OSError, EOFError, RuntimeError, ValueError, struct.error):
             # A PINE write or submit may already have happened. No replay,
             # reattachment, or speculative recovery after a partial failure.
-            self.faulted=True
-            self.bus.close()
+            self.abandon()
             raise
 
     def _step(self):

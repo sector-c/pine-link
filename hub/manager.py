@@ -665,8 +665,13 @@ class HubManager:
                 self.reset_protocol()
         for sid, session in tuple(self._sessions.items()):
             try:
-                if not all(self.lease_current(sid, token) for token in session.tokens):
-                    raise RuntimeError('leased transport or process generation lost')
+                for name, token in zip(session.endpoints, session.tokens):
+                    try:
+                        if not self.lease_current(sid, token):
+                            raise RuntimeError('leased transport or process generation lost')
+                    except Exception as exc:
+                        self._emit('session_endpoint_faulted', name, sid, str(exc))
+                        raise
                 keep = session.driver.poll(self._clients(session))
                 if type(keep) is not bool:
                     raise ValueError('session poll must return a boolean')

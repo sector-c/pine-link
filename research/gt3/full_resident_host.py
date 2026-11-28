@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from enum import Enum
 import hashlib
 import struct
+import math
+import time
 
 from research.gt3.build_guest import Arena, load_segment
 from engines.ee_rpc_relay import RpcBus
@@ -65,11 +67,39 @@ class MemoryPeer:
 
 
 class _LateWorkerHost(MailboxHost):
-    def __init__(self, peers, **kwargs):
+    def __init__(self, peers, *, heartbeat_timeout=15., clock=time.monotonic, **kwargs):
+        if not math.isfinite(heartbeat_timeout) or not 0 < heartbeat_timeout <= 300:
+            raise ValueError('invalid native heartbeat timeout')
         super().__init__(peers, **kwargs)
-        self.seen_magic = {id(p): False for p in peers}
-        self.ready = {id(p): False for p in peers}
-        self.heartbeats = {id(p): 0 for p in peers}
+        self.heartbeat_timeout = heartbeat_timeout
+        self.clock = clock
+        self.heartbeat_progress = {}
+        self.paused = set()
+        self.seen_magic = {id(p): False for p in self.peers}
+        self.ready = {id(p): False for p in self.peers}
+        self.heartbeats = {id(p): 0 for p in self.peers}
+
+    def observe_vm(self, p, vm):
+        # A pause is intentional, not proof of a dead native worker.
+        key = id(p)
+        if vm == 1 or key in self.paused:
+            self.heartbeat_progress.pop(key, None)
+        if vm == 1:
+            self.paused.add(key)
+        else:
+            self.paused.discard(key)
+
+    def _heartbeat_watch(self, key, heartbeat):
+        if key in self.paused or not self.ready[key]:
+            self.heartbeat_progress.pop(key, None)
+            return
+        now = self.clock()
+        old = self.heartbeat_progress.get(key)
+        if old is None or old[0] != heartbeat:
+            self.heartbeat_progress[key] = (heartbeat, now)
+        elif now-old[1] >= self.heartbeat_timeout:
+            raise FullHostFault('native worker heartbeat stalled')
+
 
     def verify(self, p, layout):
         # Before binding the normal game's helper has not started our worker.
@@ -90,6 +120,7 @@ class _LateWorkerHost(MailboxHost):
         if heartbeat < self.heartbeats[key]:
             raise FullHostFault('native worker heartbeat regressed')
         self.heartbeats[key] = heartbeat
+        self._heartbeat_watch(key, heartbeat)
 
     def can_publish_callback(self, p, layout):
         # Match the successful bounded native PFWE experiment: hold initial
@@ -169,6 +200,7 @@ class FullResidentHost:
             ident, vm = x.pine.info()
             if ident != IDENTITY or vm not in ((1,) if paused else (0, 1)):
                 raise FullHostFault(f'guest {i} wrong revision or VM status')
+            self.host.observe_vm(x.io, vm)
             addresses = tuple(h[0] for h in x.hooks)
             expected = tuple(h[2] for h in x.hooks)
             if (x.pine.words(addresses) != expected
@@ -192,6 +224,7 @@ class FullResidentHost:
                     raise FullHostFault(f'guest {i} mailbox not fresh and idle')
         except BaseException:
             self.stage = Stage.FAULTED
+            self.host.abandon()
             raise
         self.stage = Stage.ACTIVE
 
@@ -205,8 +238,7 @@ class FullResidentHost:
             return self.status()
         except BaseException:
             self.stage = Stage.FAULTED
-            self.host.faulted = True
-            self.host.bus.close()
+            self.host.abandon()
             raise
 
     def status(self):
@@ -217,6 +249,7 @@ class FullResidentHost:
                 'traffic':self.host.traffic_snapshot(),
                 'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
+                'rpc_timeouts':list(self.host.bus.timeouts),
                 'worker_entry':self.worker_entry,
                 'observed_key_coalescing':self.key_policy is not None,
                 'key_refresh_seconds':None if self.key_policy is None else self.key_policy.refresh_seconds,
@@ -234,6 +267,7 @@ class FullResidentHost:
         if self.stage == Stage.CLOSED:
             raise FullHostFault('full host was already closed')
         self.stage = Stage.DISPOSING
+        self.host.abandon()
         errors = []
         for item in self.items:
             try:
@@ -248,4 +282,5 @@ class FullResidentHost:
             raise FullHostFault('normal detach or native free is not permitted')
         if self.stage == Stage.CLOSED:
             raise FullHostFault('full host was already closed')
+        self.host.abandon()
         self.stage = Stage.CLOSED
