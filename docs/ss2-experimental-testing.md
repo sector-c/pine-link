@@ -36,3 +36,7 @@ Do not stop and restart PiNE.LINK in the middle of a match and assume that the t
 ## RC1
 
 The full Linux repository regression suite now passes (159 tests). See [RC1 qualification and release limits](ss2-release-candidate.md) before testing. Live Windows and completed linked matches remain unqualified.
+
+## Controller configuration for combat tests
+
+The earlier minimal keyboard configuration mapped only D-pad navigation, Cross, Circle and Start; it did not map left analog aiming. For the Linux headless test, the native PCSX2 DualShock 2 bindings LUp=W, LDown=S, LLeft=A, LRight=D, Cross=X, Circle=C, Start=Return and optional R1=F enabled aiming and firing. Configure these in the emulator's controller settings (or use a physical controller). Keep controls independent across VMs. The first successful one-sided firing test recorded a 200-point local elimination, remote PARTNER'S SHOT display and removal of corresponding target indicators; direct peer enemy death observation remains a follow-up test. Do not treat equal scores as required or inferred; record individual scores and the same enemy's state on both views.

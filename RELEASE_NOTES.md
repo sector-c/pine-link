@@ -1,3 +1,6 @@
+
+**Combat qualification update:** the unchanged SS2 RC1 build has now demonstrated an independent local 200-point enemy elimination and a native remote PARTNER'S SHOT event, with corresponding remote target indicators disappearing. This is initial combat smoke evidence, not definitive remote death or general damage synchronization qualification. See [RC1 qualification](docs/ss2-release-candidate.md). Experimental Linux release status is unchanged.
+
 # SS2 experimental RC1 — 2026-11-27
 
 Silent Scope 2 USA support is prepared for controlled local Linux testing. See [RC1 release qualification and setup](docs/ss2-release-candidate.md) and [tester guide](docs/ss2-experimental-testing.md). The full repository regression suite passed on Linux (159 tests), all four retail profiles validate, and repeated live discovery and clean queue drain were demonstrated. Matching Story and Duel entry were demonstrated previously; completed matches, shared scoring and mission transitions remain unqualified. Windows live testing remains pending. This is not a stable release, and the underlying v0.3.2 runtime version is unchanged.
