@@ -12,3 +12,7 @@ The menu monitor now reports frame exchange, unresolved frame history, and repea
 - Verify same-process reentry and a second completed race, with the original pinned connections.
 - Only separately qualify native drain and post-PFIS membership replacement after that. Do not clear the historical PFIS lock to enable it.
 - Live-test automatic staging, including wrong page, resume, reset, replacement and timeout. No live qualification is claimed by this branch.
+
+## 2026-11-28 verification checkpoint
+
+The complete Linux regression suite and offline guest-build workflow passed. Two stock disposable GT3 instances demonstrated explicitly armed automatic staging, resident attachment, native PFIM control and pre-race menu reentry. Role negotiation did not reach race entry in this run; the results and post-race gates remain open. See [verification report](../reports/gt3-ph06-autostage-live.md).
