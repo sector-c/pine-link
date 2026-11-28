@@ -144,3 +144,108 @@ This newly establishes two working **stock-PCSX2 boots and read-only PINE
 connections**, not an installed adapter, native allocation, RPC interception,
 race or lifecycle qualification. No GT3 guest writes were attempted.
 Keep all BIOS, ISO and original executable bytes out of Git.
+
+
+## Native RPC, ownership and worker shutdown continuation
+
+### Recovery provenance
+
+The uploaded five-part TC3 source archive contains PCSX2 2.9.129, PS2SDK,
+PINE, PCSX2-MCP, coney, PS2Recomp and TimeCrisis3-Native. Five nested research
+ZIPs were searched by file names and text content for GT3, PBPX-95503, the
+reported allocation address, dynamic allocation proof markers and PiNE.LINK;
+no original GT3 bootstrap script or raw allocation traces were found.
+The earlier 4 KiB allocation at 0x01d205c0 and two PLA1/PLA2 marker
+observations remain **historical reported evidence**, not recovered source.
+Any new experiment must be labeled a reconstruction, not the exact original.
+
+### Original image and scoped native SIF calls
+
+Run read-only original-code validation on a privately extracted original
+CORE.GT3:
+
+    python research/gt3/hook_audit.py /private/CORE.GT3
+
+The supplied original core passed **17/17** original patch instruction checks
+and **7/7** EE thread/syscall wrapper checks. Whole-core static scanning found
+76 direct sceSifCallRpc and 12 direct sceSifCheckStatRpc sites. The modified
+core proof redirected only **7 CallRpc and 4 CheckStatRpc** sites within the
+GT3 i.LINK driver. The remaining 69 and 8 sites serve other native functions
+and must be left alone. A global SIF hook is therefore not an acceptable
+replacement. The audit verifies the original core SHA-256, embedded signature
+and original instruction words; it never connects to an emulator or writes.
+
+Dynamic relocation can now derive proposed JAL words from **real ELF symbols**,
+rather than reusing the old fixed offsets:
+
+    python research/gt3/build_guest.py --base 0x01801000 --size 0x8000 --output /tmp/gt3.elf
+    python research/gt3/reloc_hooks.py /tmp/gt3.elf
+
+The report is deliberately dry-run and installation_allowed remains false.
+The proposal covers only 11 driver SIF calls, not callback suppression,
+thread startup, live hooks, JIT flush or allocator ownership.
+
+A new stock PCSX2 read-only session confirmed that PINE may report the
+correct GT3 identity before the EE core has loaded: initially all 24
+baseline words were zero; after load, **24/24** matched. To repeat that
+read-only preflight with a bounded wait:
+
+    python -m research.gt3.live_hook_probe --seconds 60 /path/to/pcsx2.sock
+
+Identity plus two matching reads is not a coherent guest-frame snapshot and
+does not authorize runtime interception.
+
+### Optional cooperative worker prototype
+
+The new guest assembly macro GT3_COOPERATIVE_STOP defaults to 0. Building
+with --cooperative-stop enables a separately compiled, **experimental**
+draining worker. The legacy worker build remains the default. The guest
+mailbox proof section starts at mailbox + 0xb00; existing offsets +0x00,
++0x04 and +0x08 retain the magic, readiness and heartbeat. Optional words
+are +0x0c stop request, +0x10 worker phase, +0x14 recorded EE thread ID.
+
+Worker phases: 1 running, 2 draining, 3 ExitThread attempted, 4 unexpected
+return. After a requested stop, the worker ceases new callback pumping,
+checks both guest RPC slots and the callback event mailbox are idle, then
+calls the original EE ExitThread syscall veneer (0x00285a90, syscall 0x23).
+**Phase 3 is written before ExitThread. It proves neither termination nor
+that the worker stack is safe to free.** Original code confirms the
+CreateThread (0x20), DeleteThread (0x21), StartThread (0x22), ExitThread
+(0x23), and ExitDeleteThread (0x24) ABI. The proposed non-worker reaper
+must use ReferThreadStatus (0x30), verify THS_DORMANT (0x10), DeleteThread,
+verify the result, restore hooks and synchronize guest instruction caches.
+No such live guest controller is implemented or qualified.
+
+A future integration must also block NEW RPC calls/callbacks before shutdown;
+an idle memory sample by itself is racy. The current experimental stop
+variant is not a safe live hot-uninstaller. Do not send its stop word to
+a live game yet.
+
+The offline lifecycle_gate module formalizes the strict release sequence:
+native-owned allocation, running, draining, exit reported, verified thread
+deletion, original instruction restoration with cache synchronization, and
+confirmed native free. A disconnect faults the lease. It checks two
+independent emulator address spaces and prevents same-endpoint overlapping
+leases. This is a synthetic safety model and performs no guest operations.
+
+The guest Arena builder now rejects any proposed base below the
+64-byte-aligned original GT3 native heap start 0x004b2c40. It still cannot
+verify that a native allocator owns any accepted 32 KiB region. The
+historical 4 KiB allocation is insufficient for the current adapter.
+
+### Remaining decisive live experiments
+
+1. Reconstruct the missing bootstrap **with new provenance**, discover the
+   native allocator and verify repeated 32 KiB allocations/releases on both
+   stock endpoints. Demonstrate ownership beyond an observed address.
+2. Validate the 11 driver RPC call replacements, physical PFWE callback
+   suppression boundary and safe live guest instruction-cache transitions,
+   without affecting unrelated SIF functions.
+3. Implement a callable non-worker reaper, correct pending request/callback
+   shutdown, native hook restoration and verified thread deletion.
+4. Only after those gates pass, test ordinary menu exit and repeated reentry
+   with no emulator restart; then progress to live stock multiplayer.
+
+This continuation performed no live writes, native allocator invocations,
+guest instruction replacement, or linked gameplay. GT3 remains outside
+the production registry.
