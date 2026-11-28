@@ -38,3 +38,7 @@ The hub automatically selects and retains one registered protocol, rejects incom
 ## PH-04B unified protocol identification
 
 The existing Cobra EX/JP executable detector now feeds the shared hub arbitration layer. Fingerprint-derived identities are distinct from retail metadata and from each other; revision changes invalidate node observations. Automatic selection is read-only and explicit arcade session admission remains a separate integration gate. See [PH-04B](persistent-hub-ph04b.md).
+
+## PH-05 initial managed admission
+
+The explicit owner-thread GT3 cohort coordinator connects selected protocol identity and pinned hub leases to the unchanged managed installer. Two real stock PCSX2 instances were installed and polled, then disposed while the hub remained online. This is a fixed-cohort first step, not independent resident installation or live topology change. See [PH-05 initial integration and evidence](persistent-hub-ph05.md).

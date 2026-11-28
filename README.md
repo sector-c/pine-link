@@ -178,7 +178,7 @@ organizations unless explicitly expressed otherwise.
 
 All trademarks and game titles belong to their respective owners.
 
-## Persistent hub alpha (PH-04B)
+## Persistent hub alpha (PH-05 initial integration)
 
 The opt-in `python pine_link.py --hub` discovery mode remains running with no connected emulators and uses eight configured slots (default localhost ports 28011–28018). Linux users can configure actual Unix socket paths or `unix-dir:PATH` slots, each watching a dedicated directory for a single PCSX2 socket. The hub matches exact game identities against the protocol registry and applies per-slot retry backoff. This remains discovery-only; it does not automatically attach or relay games. The existing CLI and managed GT3 launcher are unchanged. See [PH-02 setup and verification](docs/persistent-hub-ph02.md).
 
@@ -189,3 +189,5 @@ PH-04 adds the independently tested `hub.topology.DynamicRpcBus` host model: zer
 PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission yet. See [PH-04A arbitration](docs/persistent-hub-ph04a.md).
 
 PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection is observation-only; no arcade session lease or automatic relay is enabled in the persistent hub. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/persistent-hub-ph04b.md).
+
+PH-05 introduces the opt-in `hub.gt3_admission.Gt3Admission` owner-thread coordinator, bridging selected GT3 metadata and generation-pinned endpoint leases to the unchanged managed installer. A trusted launcher explicitly authorizes its disposable process handles and arms a fixed cohort; the coordinator waits for matching Linux peer process identity and paused VM observations. The first live two-console resident installation and disposal through this API succeeded. The public discovery CLI still does not automatically install adapters; native dynamic membership and resident reattachment are not yet qualified. See [PH-05 initial integration](docs/persistent-hub-ph05.md).
