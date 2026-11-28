@@ -114,7 +114,7 @@ class NativeAllocLiveTests(unittest.TestCase):
             run(fake, self.stage, timeout=0, settle_seconds=0,
                 sleep=lambda _: None)
         self.assertEqual(fake.words((HOOK,)), (ORIGINAL_HOOK,))
-        self.assertNotEqual(fake.block(CAVE, CAVE_LENGTH), b'\\0'*CAVE_LENGTH)
+        self.assertNotEqual(fake.block(CAVE, CAVE_LENGTH), bytes(CAVE_LENGTH))
 
     def test_misleading_elf_with_changed_code_rejected(self):
         raw = bytearray(84 + CAVE_LENGTH)
