@@ -166,7 +166,8 @@ def rebind_lobby(cohort, nodes, *, operator_confirmed=False, timeout=90):
         new._callback_traffic[i] = previous._callback_traffic[j].copy()
     if _check_used(cohort) != before:
         raise m.InstallRejected('native boundary changed during validation')
-    supervisor = DisposableGt3Supervisor(h, tuple(n.process for n in nodes), stop_timeout=cohort.timeout)
+    supervisor = DisposableGt3Supervisor(h, tuple(n.process for n in nodes), stop_timeout=cohort.timeout,
+                                        release_transport=h.release_transport_for_process_disposal)
     # After this point failure must dispose the old cohort and any fresh nodes.
     try:
         for n in old:

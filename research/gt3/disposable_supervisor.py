@@ -25,7 +25,7 @@ class State(str, Enum):
 
 
 class DisposableGt3Supervisor:
-    def __init__(self, host, processes, *, stop_timeout=5):
+    def __init__(self, host, processes, *, stop_timeout=5, release_transport=None):
         self.processes = tuple(processes)
         if len(self.processes) < 2 or len({id(p) for p in self.processes}) != len(self.processes):
             raise ValueError('two or more independently managed PCSX2 handles required')
@@ -37,6 +37,9 @@ class DisposableGt3Supervisor:
         if not callable(getattr(host, 'close_after_guest_disposal', None)) and not callable(
                 getattr(host,'close_after_all_guest_processes_exit', None)):
             raise ValueError('host lacks verified disposal-only close operation')
+        if release_transport is not None and not callable(release_transport):
+            raise ValueError('disposal-only transport release callback required')
+        self.release_transport = release_transport
         self.host = host
         self.timeout = stop_timeout
         self.state = State.MANAGED
@@ -65,11 +68,23 @@ class DisposableGt3Supervisor:
             for p in self.processes:
                 if p.poll() is None:
                     p.terminate()
-            for p in self.processes:
+            # PCSX2 Linux can block joining its PINE server if the accepted
+            # client socket remains open. Release only after all owned VMs
+            # have been asked to terminate. Keep leases and resident arena
+            # ownership until all processes actually exit. Never resume/poll.
+            transport_error = None
+            if self.release_transport is not None:
+                try:
+                    self.release_transport()
+                except Exception as exc:
+                    transport_error = type(exc).__name__
+            escalated = []
+            for slot, p in enumerate(self.processes):
                 if p.poll() is None:
                     try:
                         p.wait(timeout=self.timeout)
                     except (TimeoutError, subprocess.TimeoutExpired):
+                        escalated.append(slot)
                         p.kill()
                         p.wait(timeout=self.timeout)
             if any(p.poll() is None for p in self.processes):
@@ -84,4 +99,7 @@ class DisposableGt3Supervisor:
         self.state = State.CLOSED
         return {'all_guest_processes_exited':True,
                 'host_detached_after_disposal':True,
-                'native_arena_hot_free_performed':False}
+                'native_arena_hot_free_performed':False,
+                'exit_codes':tuple(p.poll() for p in self.processes),
+                'forced_slots':tuple(escalated),
+                'transport_release_error':transport_error}

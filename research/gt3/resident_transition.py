@@ -137,7 +137,8 @@ def rebind_fresh(cohort, nodes):
                                    stock, bus=bus, explicitly_disposable=True, worker_entry='late-pfim')
     candidate.key_policy = policy
     candidate.attach_while_paused()
-    supervisor = DisposableGt3Supervisor(h, tuple(n.process for n in nodes), stop_timeout=cohort.timeout)
+    supervisor = DisposableGt3Supervisor(h, tuple(n.process for n in nodes), stop_timeout=cohort.timeout,
+                                        release_transport=h.release_transport_for_process_disposal)
     if observe_boundary(cohort) != before:
         raise m.InstallRejected('boundary changed during candidate validation')
     for n in nodes:

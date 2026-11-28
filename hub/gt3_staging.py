@@ -175,6 +175,28 @@ class Gt3Staging:
             return MenuSnapshot(None, None, 'monitor not configured')
         return driver.menu_monitor.snapshot(driver.status)
 
+    def result_candidates(self, session):
+        """One-shot diagnostic, current resident frame exchange only.
+
+        Results never authorize membership or signal a completed race.
+        """
+        from research.gt3.result_observe import sample_result_candidate
+        snapshot = self.menu_snapshot(session)
+        obs = snapshot.observation
+        if (obs is None or obs.transport.phase != 'frame-exchange' or
+                obs.menu.phase != 'no-active-page'):
+            raise ValueError('fresh resident frame exchange required for result probe')
+        sid, driver = self.active
+        leased = self.hub._sessions.get(sid)
+        if (sid != session or leased is None or leased.driver is not driver or
+                not all(self.hub.lease_current(sid, t) for t in leased.tokens)):
+            raise ValueError('current resident lease required for result probe')
+        rows = tuple(sample_result_candidate(n.peer) for n in driver.nodes)
+        if (not all(self.hub.lease_current(sid, t) for t in leased.tokens) or
+                self.menu_snapshot(sid).observation is not obs):
+            raise ValueError('result probe exceeded current lease or freshness')
+        return rows
+
     def check_membership(self, endpoints, *, operator_confirmed=False):
         """Explicit read-only preflight, never an admission/resize operation."""
         return self.membership_policy.check(endpoints, operator_confirmed=operator_confirmed)

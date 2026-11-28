@@ -1,0 +1,88 @@
+import struct
+import unittest
+from unittest.mock import Mock, patch
+
+from research.gt3 import result_observe as r
+from hub.gt3_menu import IDENTITY
+
+
+def floatword(x):
+    return struct.unpack('<I', struct.pack('<f', x))[0]
+
+
+class ResultTests(unittest.TestCase):
+    def setUp(self):
+        self.org, self.race = 0x600000, 0x700000
+        self.result = self.race+r.RESULT_OFFSET
+        self.peer = Mock()
+        self.peer.connection_snapshot.return_value = (1, 9)
+        self.peer.connection_is_pinned.return_value = True
+        self.row = dict(info=(IDENTITY, 0), consistent=True, name='', layout=0,
+                        watches=(1, 1, 10, 2, 3))
+        self.words = dict(r.ANCHORS)
+        self.words.update({r.ORGANIZATION:self.org, self.org+0x3c:self.race,
+                           self.org+0x8c0:r.ORG_VTABLE, self.race:r.RACE_VTABLE,
+                           self.race+4:self.org, self.race+0x34fb4:0,
+                           self.result+8:r.RESULT_VTABLE, self.result:0,
+                           self.result+0x950:0, self.result+0x940:0,
+                           self.result+0x918:0, self.result+0x94c:floatword(20.),
+                           self.result+0x944:floatword(20.),
+                           self.result+0x910:floatword(0.), self.result+0x91c:floatword(6.)})
+        self.peer.words.side_effect = lambda addresses: tuple(self.words[a] for a in addresses)
+
+    def probe(self):
+        with patch.object(r, 'sample_menu', return_value=self.row):
+            return r.sample_result_candidate(self.peer)
+
+    def test_active_race_and_goal_and_board_never_authorize_completion(self):
+        a = self.probe()
+        self.assertFalse(a.first_goal or a.result_started or a.completed)
+        self.words[self.result+0x950] = 1
+        self.assertTrue(self.probe().first_goal)
+        self.words[self.result] = 1
+        self.words[self.result+0x918] = 1
+        self.words[self.result+0x910] = floatword(7.)
+        self.words[self.result+0x944] = floatword(-.1)
+        self.words[self.result+0x94c] = floatword(-22.)
+        b = self.probe()
+        self.assertTrue(b.first_goal and b.result_started and b.board_animation_done)
+        self.assertFalse(b.completed)
+        self.assertTrue(b.membership_locked)
+
+    def test_wrong_menu_or_view_rejected(self):
+        self.row['name'] = 'ar/select_course'
+        with self.assertRaises(ValueError): self.probe()
+        self.peer.words.assert_not_called()
+        self.row['name'] = ''
+        self.words[self.race+0x34fb4] = 1
+        with self.assertRaises(ValueError): self.probe()
+
+    def test_stale_pointer_wrong_vtable_and_nan_rejected(self):
+        for key, wrong in ((r.ORGANIZATION,0), (self.race+4,0),
+                           (self.result+8,0), (self.result+0x94c,floatword(float('nan')))):
+            good = self.words[key]
+            self.words[key] = wrong
+            with self.assertRaises(ValueError): self.probe()
+            self.words[key] = good
+
+    def test_changed_anchor_and_connection_rejected(self):
+        anchor = next(iter(r.ANCHORS))
+        self.words[anchor] ^= 1
+        with self.assertRaisesRegex(ValueError,'anchors'): self.probe()
+        self.words[anchor] ^= 1
+        self.peer.connection_snapshot.side_effect = [(1,9),(2,9)]
+        with self.assertRaisesRegex(ValueError,'changed'): self.probe()
+
+    def test_torn_flags_rejected(self):
+        a = r._read(self.peer)
+        self.words[self.result+0x950] = 1
+        b = r._read(self.peer)
+        with patch.object(r,'_read',side_effect=(a,b)):
+            with self.assertRaisesRegex(ValueError,'changed'): self.probe()
+
+    def test_nonmatching_core_rejected(self):
+        with self.assertRaisesRegex(ValueError,'digest'): r.verify_core(b'')
+
+
+if __name__ == '__main__':
+    unittest.main()

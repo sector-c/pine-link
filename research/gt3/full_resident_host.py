@@ -35,6 +35,7 @@ class Stage(str, Enum):
     NEW = 'new'
     ACTIVE = 'active'
     FAULTED = 'faulted'
+    DISPOSING = 'disposing'
     CLOSED = 'closed'
 
 
@@ -222,6 +223,25 @@ class FullResidentHost:
                 'key_announcements_coalesced':0 if self.key_policy is None else self.key_policy.coalesced,
                 'original_game_multiplayer_verified':False,
                 'safe_native_hot_free':False, 'ee_jit_coherency_proven':False}
+
+    def release_transport_for_process_disposal(self):
+        """Irreversibly stop polling; close the client sockets, not the arena.
+
+        Only the owner-thread disposal supervisor calls this after requesting
+        termination of all owned guests. Pinned connections cannot reconnect.
+        The host is NOT closed until all processes have been confirmed exited.
+        """
+        if self.stage == Stage.CLOSED:
+            raise FullHostFault('full host was already closed')
+        self.stage = Stage.DISPOSING
+        errors = []
+        for item in self.items:
+            try:
+                item.pine.close()
+            except Exception as exc:
+                errors.append(exc)
+        if errors:
+            raise FullHostFault('disposal transport close failed') from errors[0]
 
     def close_after_all_guest_processes_exit(self, *, verified_all_exited=False):
         if verified_all_exited is not True:

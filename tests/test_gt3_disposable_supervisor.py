@@ -67,6 +67,27 @@ class Tests(unittest.TestCase):
         self.assertEqual(a.killed,1)
         self.assertEqual(h.closed,1)
 
+    def test_transport_release_after_all_signals_before_detach(self):
+        h=FullHost(); a,b=FakeProcess(stuck=True),FakeProcess(stuck=True)
+        def release():
+            self.assertEqual((a.terminated,b.terminated,h.closed),(1,1,0))
+            a.code=b.code=0
+        result=DisposableGt3Supervisor(h,(a,b),release_transport=release).dispose()
+        self.assertEqual(result['exit_codes'],(0,0))
+        self.assertEqual(result['forced_slots'],())
+        self.assertIsNone(result['transport_release_error'])
+        self.assertEqual(h.closed,1)
+
+    def test_transport_failure_still_contains_processes(self):
+        h=FullHost(); a,b=FakeProcess(stuck=True),FakeProcess(stuck=True)
+        def release():
+            raise OSError('close failed')
+        result=DisposableGt3Supervisor(h,(a,b),release_transport=release).dispose()
+        self.assertEqual(result['forced_slots'],(0,1))
+        self.assertEqual(result['exit_codes'],(-9,-9))
+        self.assertEqual(result['transport_release_error'],'OSError')
+        self.assertEqual(h.closed,1)
+
     def test_unexpected_exit_faults_monitor_and_requires_disposal(self):
         h=Host()
         a,b=FakeProcess(),FakeProcess()

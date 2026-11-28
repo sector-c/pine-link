@@ -156,6 +156,7 @@ class FreshResidentCohort:
             raise ValueError('invalid stop timeout')
         self.timeout = stop_timeout
         self.host = self.supervisor = None
+        self.disposal_report = None
         self.state = 'new'
 
     def attach(self):
@@ -170,7 +171,8 @@ class FreshResidentCohort:
                         explicitly_disposable=True, worker_entry='late-pfim',
                         coalesce_observed_key=True, key_refresh_seconds=1.0)
             self.supervisor = DisposableGt3Supervisor(self.host, tuple(n.process for n in self.nodes),
-                                                       stop_timeout=self.timeout)
+                                                       stop_timeout=self.timeout,
+                                                       release_transport=self.host.release_transport_for_process_disposal)
             self.host.attach_while_paused()
             for n in self.nodes:
                 n.state = 'bound'
@@ -205,7 +207,8 @@ class FreshResidentCohort:
             return
         try:
             if self.supervisor is not None:
-                self.supervisor.dispose()
+                self.state = 'disposing'
+                self.disposal_report = self.supervisor.dispose()
             else:
                 if any(n.state == 'bound' for n in self.nodes):
                     raise m.InstallRejected('node belongs to another cohort')
