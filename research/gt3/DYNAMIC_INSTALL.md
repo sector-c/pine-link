@@ -298,3 +298,21 @@ Offline CI tests both build variants at two relocated addresses and validates
 actual linked MIPS instruction words, including two stop gates and the extra
 callback drain. These changes do not establish thread deletion, guest cache
 synchronization, allocator ownership or hot removal.
+
+
+### Host RPC relay fail-closed preflight
+
+The experimental MailboxHost now checks **all endpoints and both RPC lanes**
+before submitting any new request to RpcBus. This prevents a malformed second
+endpoint from partially advancing the first endpoint's host-side bus state in
+the same polling cycle. Each candidate's header is sampled again before bus
+submission, although PINE still has no atomic compare-and-swap, so a race with
+a concurrent guest modification remains possible.
+
+Any encountered mailbox, RPC, PINE or publication error now latches the host
+session in a faulted state and closes its bus. Further calls fail immediately:
+no implicit reconnect or replay after an uncertain partial write. A verified
+disconnect restoration procedure is still needed before automatic restart
+can be considered. The new tests simulate a poisoned second console, a bad
+second payload and a lost PINE connection while publishing a reply. No live
+race or multi-console session is claimed by these synthetic cases.
