@@ -288,3 +288,26 @@ jobs:
           # lw t5,20(t4) ensures a failed host reply cannot auto-retire.
           assert count(stop,0x8D8D0014) >= 2
           PY
+
+          # Complete original GT3 SIF/PFWE/worker integration: OFFLINE
+          # manifest only. No emulator, code writes or production activation.
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from research.gt3.full_driver_plan import integration_plan
+          from research.gt3.paused_pfim_bridge import verified_pfim_entry
+          from research.gt3.build_guest import Arena, load_segment
+          plan=json.loads(Path('research/gt3/native-patch-plan.json').read_text())
+          for name, base in (('a1',0x01d205c0), ('b1',0x01801000)):
+              path=Path('/tmp/gt3-stop-'+name+'.elf')
+              elf=path.read_bytes()
+              report=integration_plan(elf,plan)
+              assert len(report['hooks'])==14
+              assert report['callrpc_count']==7 and report['checkstat_count']==4
+              assert report['callback_suppression_count']==2
+              assert report['worker_binding_count']==1
+              assert not report['safe_to_install'] and not report['actual_multiplayer_verified']
+              arena=Arena(base,0x8000)
+              _, code=load_segment(elf,arena)
+              verified_pfim_entry(elf,code,base=base,mailbox=arena.mailbox)
+          PY
