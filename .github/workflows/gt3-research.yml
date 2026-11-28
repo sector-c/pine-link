@@ -157,8 +157,8 @@ jobs:
           base=int(sys.argv[1],16)
           mailbox=base+0x1000
           for n in (1,2):
-              obj=f'/tmp/gt3-lifecycle-{base}-{n}.o'
-              elf=f'/tmp/gt3-lifecycle-{base}-{n}.elf'
+              obj=f'/tmp/gt3-lifecycle-{base:#x}-{n}.o'
+              elf=f'/tmp/gt3-lifecycle-{base:#x}-{n}.elf'
               subprocess.run(['clang','-target','mipsel-none-elf','-march=mips3',
                   '-mabi=32','-mno-abicalls','-fno-pic',
                   f'-DMAILBOX_HI={mailbox>>16:#x}',
@@ -175,9 +175,13 @@ jobs:
           python - <<'PY'
           import hashlib
           from pathlib import Path
+          import struct
           from research.gt3.build_guest import Arena,load_segment
           stage=Path('/tmp/gt3-stage.elf').read_bytes()
-          entry,code=load_segment(stage,Arena(0x0049ed40,0x8000))
+          phoff=struct.unpack_from('<I',stage,28)[0]
+          typ,offset,virt,physical,filesz,memsz,flags,_=struct.unpack_from('<8I',stage,phoff)
+          assert (typ,virt,physical,filesz,memsz,flags)==(1,0x49ed40,0x49ed40,0x400,0x400,5)
+          code=stage[offset:offset+filesz]
           assert len(code)==0x400
           assert hashlib.sha256(code).hexdigest()=='ffa56f08d7d40dcf3a1f11ba229f2ddb7099b621dad725b8b112f0ffe6063139'
           for base in (0x01801000,0x01d205c0):
