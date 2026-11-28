@@ -84,14 +84,14 @@ def load(path):
         require(type(d['schema_version']) is int and d['engine'] == 'gt3-managed-v1'
                 and d['id'] == 'polyphony.gt3.usa.1.10'
                 and d['activation'] == 'explicit-managed-only', 'unsupported managed protocol')
-        integer(d['nodes'], 2, 2, 'nodes')
+        nodes = integer(d['nodes'], 2, 8, 'nodes')
         rev = d['revision']; keys(rev, 'serial crc version', 'revision')
         require(rev == {'serial': 'PBPX-95503', 'crc': '8AA991B0', 'version': '1.10'},
                 'unsupported managed revision')
         title = string(d['title'], r'[^\x00-\x1f\x7f]{1,160}', 'title')
         empty = MappingProxyType({})
         return Protocol(path, d['id'], title, ('pbpx-95503','8aa991b0','1.10'),
-                        d['engine'], 2, (), empty, empty, empty, empty,
+                        d['engine'], nodes, (), empty, empty, empty, empty,
                         MappingProxyType({'activation': d['activation']}))
     keys(d, 'schema_version id title revision engine nodes signatures memory packet node_assignment timing notes', 'protocol')
     schema = integer(d['schema_version'], 1, 2, 'schema_version')

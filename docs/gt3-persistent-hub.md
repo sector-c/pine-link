@@ -1,0 +1,16 @@
+# GT3 persistent i.LINK hub roadmap
+
+Current experimental managed launch supports 2–8 fixed local nodes. This is not an eight-racer claim, LAN support, or automatic attachment to unrelated running emulators. Earlier native multi-console experiments and synthetic eight-node frame exchange do not prove dynamic membership.
+
+## Target behavior
+
+Keep one local hub process running with eight logical slots. Discover only configured local endpoints, validate revision and stable VM identity, and show offline, detected, pending, ready, active or faulted states. Keep process ownership separate from discovery. Establish a new topology generation in a native lobby; permit admission/removal there after validation. During a race, hold membership stable unless a separately qualified native reset path exists. Queue newcomers for the next lobby. Departures must never leave an outstanding RPC waiting forever or reuse a stale completion for a different node.
+
+## Required implementation and tests
+
+- Separate long-lived hub from the disposable installation/session lifetime. Use stable endpoint identities and generation-tagged work; no arbitrary writes to a merely discovered process.
+- Establish native topology-change behavior in both lobby and race, including bus reset, in-flight PFIS and callback invalidation, and stale worker rejection.
+- Prove safe admission and removal with three peers then eight nodes; verify remaining clients recover or return safely to the lobby; check repeated join/leave, ID reuse, crashes and stale endpoints.
+- Keep PINE local and preserve the existing fixed-membership path. Never advertise hot-plug until genuine game tests demonstrate it.
+
+The current launcher stops all owned emulators on a peer failure because no safe dynamic detach or reattachment has been demonstrated. Ordinary in-game race exit/reentry with unchanged membership has already been observed.

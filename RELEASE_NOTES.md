@@ -1,3 +1,9 @@
+# GT3 experimental node-capacity expansion — 2026-11-28
+
+The managed launcher and profile accept two to eight explicitly selected disposable local PCSX2 instances. The local research snapshot passed 324 offline tests, including every node count and last-peer failure containment. Prior live qualification is unchanged: two managed consoles, historical three-console modified-core research, no eight-console live qualification. Fixed session membership; live hot-plug and arbitrary endpoint attachment remain unsupported. See [tester guide](docs/gt3-experimental-testing.md) and [persistent hub roadmap](docs/gt3-persistent-hub.md).
+
+---
+
 # GT3 provisional community-testing support — 2026-11-28
 
 GT3 USA 1.10 is now listed as experimental managed-only support on main. Original ISO, stock Linux PCSX2, two local disposable emulator processes. The managed installer demonstrated linked driving and a subsequent two-driver race start; no complete race/results or graceful shutdown qualification. The public `--gt3-managed` wrapper and schema-4 profile are new and have passed targeted offline tests in the research checkout; integrated-main regression/CI and live wrapper qualification remain outstanding. See [tester guide](docs/gt3-experimental-testing.md) and [live evidence](reports/gt3-managed-race-start-live.md). Existing v0.3.2 release version remains unchanged.

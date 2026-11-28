@@ -1,8 +1,8 @@
 """Managed, disposable GT3 USA 1.10 installation candidate (Linux research).
 
-This is deliberately outside the production registry. The caller owns and has
-paused two newly launched PCSX2 processes before the game enters i.LINK.
-The allocated arena stays resident until both processes exit. No hot restore,
+Explicit experimental managed mode. The caller owns and has paused two to
+eight newly launched PCSX2 processes before any game enters i.LINK.
+The allocated arenas stay resident until all processes exit. No hot restore,
 free, resume, or automatic reattachment is attempted.
 """
 from dataclasses import dataclass
@@ -12,6 +12,7 @@ import struct
 import subprocess
 import tempfile
 
+from engines.ee_rpc_relay import NODES
 from research.gt3.build_guest import Arena, load_segment
 from research.gt3.native_heap_general import prepare_general, apply_general
 from research.gt3.full_driver_plan import integration_plan
@@ -102,11 +103,11 @@ def _write_block(p,address,data):
 
 
 class ManagedGt3Installation:
-    """Own exactly two disposable Popen-style processes for one installation.
+    """Own two to eight disposable Popen-style processes for one installation.
 
     The caller must establish endpoint/process ownership and continuous VM
     pause; PINE cannot prove either. On any uncertain installation or poll,
-    terminate both managed processes rather than roll back live guest memory.
+    terminate all managed processes rather than roll back live guest memory.
     """
     def __init__(self, peers, processes, *, explicitly_disposable=False,
                  builder=build_late_guest, stop_timeout=5):
@@ -114,10 +115,14 @@ class ManagedGt3Installation:
             raise InstallRejected('explicit disposable process ownership required')
         self.peers=tuple(peers)
         self.processes=tuple(processes)
-        if (len(self.peers)!=2 or len(self.processes)!=2
-                or len({id(p) for p in self.peers})!=2
-                or len({id(p) for p in self.processes})!=2):
-            raise InstallRejected('exactly two distinct managed peer/process pairs required')
+        count = len(self.peers)
+        if (not 2 <= count <= NODES or len(self.processes) != count
+                or len({id(p) for p in self.peers}) != count
+                or len({id(p) for p in self.processes}) != count):
+            raise InstallRejected('2..8 distinct managed peer/process pairs required')
+        endpoints = [p.endpoint for p in self.peers if getattr(p, 'endpoint', None) is not None]
+        if len(set(endpoints)) != len(endpoints):
+            raise InstallRejected('duplicate PINE endpoint')
         if any(not all(callable(getattr(p,n,None)) for n in ('poll','terminate','wait','kill'))
                for p in self.processes):
             raise InstallRejected('invalid process handles')
@@ -141,7 +146,7 @@ class ManagedGt3Installation:
             self._check_processes()
             stock=json.loads(Path(__file__).with_name('native-patch-plan.json').read_text())
             prepared=tuple(_preflight(p,stock,self.builder) for p in self.peers)
-            # Validate both actual linked ELFs and all hooks before first write.
+            # Validate every actual linked ELF and all hooks before first write.
             self.host=FullResidentHost(self.peers,tuple(x.elf for x in prepared),stock,
                         explicitly_disposable=True,worker_entry='late-pfim',
                         coalesce_observed_key=True,key_refresh_seconds=1.0)
@@ -187,7 +192,7 @@ class ManagedGt3Installation:
         if self.state=='closed':
             return
         if self.supervisor is None:
-            # Preflight may fail before any host exists; still own both VMs.
+            # Preflight may fail before any host exists; still own all VMs.
             class NoHost:
                 def close_after_all_guest_processes_exit(self,*,verified_all_exited):
                     if verified_all_exited is not True:

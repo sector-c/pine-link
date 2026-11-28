@@ -1,4 +1,4 @@
-"""Explicit Linux community-test launcher for two disposable GT3 VMs."""
+"""Explicit Linux community-test launcher for two to eight disposable GT3 VMs."""
 import argparse
 import json
 import os
@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+from engines.ee_rpc_relay import NODES
 from pine_go import Pine
 from research.gt3.managed_install import ManagedGt3Installation
 from research.gt3.observe_stock import EXPECTED_IDENTITY
@@ -27,7 +28,7 @@ def wait_socket(runtime, process, timeout=60):
         if len(sockets) > 1:
             raise RuntimeError('ambiguous private PINE sockets')
         time.sleep(.2)
-    raise RuntimeError('PINE socket not found; enable PINE in both profiles')
+    raise RuntimeError('PINE socket not found; enable PINE in every profile')
 
 
 def main(argv=None):
@@ -35,10 +36,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pcsx2', type=Path, required=True)
     parser.add_argument('--iso', type=Path, required=True)
-    parser.add_argument('--profiles', type=Path, nargs=2, required=True,
-                        metavar=('PROFILE_A', 'PROFILE_B'))
+    parser.add_argument('--profiles', type=Path, nargs='+', required=True, metavar='PROFILE',
+                        help='2..8 independent disposable PCSX2 data directories')
     parser.add_argument('--disposable', action='store_true', required=True,
-                        help='confirm both profiles are disposable and may be forcibly terminated')
+                        help='confirm all profiles are disposable and may be forcibly terminated')
     args = parser.parse_args(argv)
     if not sys.platform.startswith('linux'):
         parser.error('GT3 managed testing currently supports Linux only')
@@ -46,13 +47,17 @@ def main(argv=None):
     profiles = tuple(p.resolve() for p in args.profiles)
     if not exe.is_file() or not os.access(exe, os.X_OK) or not iso.is_file():
         parser.error('use an existing executable and original ISO')
-    if (any(not p.is_dir() for p in profiles) or profiles[0] == profiles[1]
-            or profiles[0] in profiles[1].parents or profiles[1] in profiles[0].parents):
-        parser.error('two separate disposable preconfigured profile directories required')
+    if not 2 <= len(profiles) <= NODES:
+        parser.error('2..8 disposable profile directories required')
+    if (any(not p.is_dir() for p in profiles) or len(set(profiles)) != len(profiles)
+            or any(a in b.parents for a in profiles for b in profiles if a != b)):
+        parser.error('separate, non-nested disposable preconfigured profile directories required')
     registry = scan(Path(__file__).resolve().parents[2] / 'protocols')
     profile = registry.entries.get(EXPECTED_IDENTITY)
     if profile is None or profile.engine != ENGINE:
         parser.error('GT3 managed protocol is not installed or is disabled')
+    if len(profiles) > profile.nodes:
+        parser.error(f'GT3 protocol allows at most {profile.nodes} managed nodes')
     processes, peers = [], []
     session = None
     def stop(*_):
@@ -70,14 +75,16 @@ def main(argv=None):
                                                 '-fastboot', '-nofullscreen', '--', str(iso)], env=env,
                                                start_new_session=True)
                     processes.append(process)
-                    peers.append(Pine(str(wait_socket(runtime, process))))
-                print('Pause BOTH initialized GT3 VMs before entering i.LINK Battle. '
+                    endpoint = wait_socket(runtime, process)
+                    peers.append(Pine(str(endpoint)))
+                    print(f'GT3 node {i + 1}/{len(profiles)}: private PINE endpoint ready', flush=True)
+                print(f'Pause ALL {len(profiles)} initialized GT3 VMs before entering i.LINK Battle. '
                       'Use the emulator pause control, not the game pause menu.', flush=True)
-                input('Press Enter when both VMs are paused and will remain paused: ')
+                input('Press Enter when all VMs are paused and will remain paused: ')
                 session = ManagedGt3Installation(peers, processes, explicitly_disposable=True)
                 session.install()
-                print('GT3 installed. Resume BOTH VMs and enter Arcade > i.LINK Battle. '
-                      'Ctrl+C stops both owned VMs; do not reset or load states.', flush=True)
+                print('GT3 installed. Resume ALL VMs and enter Arcade > i.LINK Battle. '
+                      'Ctrl+C stops all owned VMs; do not reset or load states.', flush=True)
                 last = time.monotonic()
                 while True:
                     status = session.poll()

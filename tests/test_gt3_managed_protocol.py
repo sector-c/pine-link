@@ -14,6 +14,7 @@ class ManagedProtocolTests(unittest.TestCase):
         p = load(PROFILE)
         self.assertEqual(p.identity, ('pbpx-95503','8aa991b0','1.10'))
         self.assertEqual(p.engine, 'gt3-managed-v1')
+        self.assertEqual(p.nodes, 8)
         r = scan(PROFILE.parent)
         self.assertIn(p.identity, r.entries)
         for status in (0, 1):
@@ -25,7 +26,7 @@ class ManagedProtocolTests(unittest.TestCase):
         raw = json.loads(PROFILE.read_text())
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'test.protocol'
-            for change in ({'activation':'automatic'}, {'nodes':3}, {'engine':'ee-ring-relay-v1'},
+            for change in ({'activation':'automatic'}, {'nodes':1}, {'nodes':9}, {'nodes':True}, {'engine':'ee-ring-relay-v1'},
                            {'revision':dict(raw['revision'],crc='00000000')}, {'write':True}):
                 p.write_text(json.dumps(dict(raw, **change)))
                 with self.assertRaises(ValueError):

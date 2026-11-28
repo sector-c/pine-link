@@ -4,6 +4,6 @@
   "title": "Gran Turismo 3: A-Spec (USA v1.10, experimental)",
   "revision": {"serial": "PBPX-95503", "crc": "8AA991B0", "version": "1.10"},
   "engine": "gt3-managed-v1",
-  "nodes": 2,
+  "nodes": 8,
   "activation": "explicit-managed-only"
 }

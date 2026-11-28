@@ -4,7 +4,7 @@ from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, FRAME, REPLY, selector
 
 class GT3MultinodeTests(unittest.TestCase):
     def test_100_exchanges_per_topology(self):
-        for count in (2, 3, 4, 5, 6, 8):
+        for count in range(2, 9):
             with self.subTest(nodes=count):
                 bus=RpcBus(tuple(f'PINE{i:04d}'.encode() for i in range(count)))
                 for i in range(count):
