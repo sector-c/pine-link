@@ -99,6 +99,15 @@ class MailboxHost:
             self.stale_callbacks_discarded += len(q)
             q.clear()
 
+    def completions_for(self, i):
+        """Host-side completion admission; default preserves RpcBus behavior.
+
+        The GT3 late-worker host may defer a reply under a research-only
+        startup gate. This does not change native mailbox writes, PFIS,
+        callback delivery, or any other MailboxHost configuration.
+        """
+        return self.bus.completions(i)
+
     def step(self):
         if self.faulted:
             raise RuntimeError('GT3 host session faulted; restart all disposable VMs')
@@ -162,7 +171,7 @@ class MailboxHost:
                 q.clear()
             self.callback_generation=self.bus.generation
         for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
-            for c in self.bus.completions(i):
+            for c in self.completions_for(i):
                 lane=c.request_id&1; rid=c.request_id>>1; addr=layout.slots[lane];key=(i,lane)
                 self.verify(p,layout)
                 if self.active.get(key)!=rid or words(p.block(addr,8))!=(1,rid): raise RuntimeError('completion lost ownership')
