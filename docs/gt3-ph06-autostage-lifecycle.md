@@ -20,3 +20,7 @@ The complete Linux regression suite and offline guest-build workflow passed. Two
 ## Live race retry
 
 Both automatically staged stock GT3 consoles negotiated Compete/Compete after native menu recovery and entered Super Speedway. Live PFIS activity, cancellation without false completion, and repeat entry into a second race in the same resident session were observed. Normal finish, results and post-PFIS membership remain unqualified. See [live race retry](../reports/gt3-ph06-race-reentry-live.md).
+
+## PH-06.05 result candidates and graceful resident shutdown
+
+Read-only `result-probe` is available for a current resident driver cohort during fresh frame exchange. All 26 static result-state anchors matched the original CORE; the diagnostic rejects menu/control-only evidence and never authorizes completion or membership. Two stock PCSX2 resident consoles exited normally with no forced slots after disposal-only PINE transport release. Normal finish, result-event observation, deterministic link entry, active-race shutdown and post-PFIS topology changes remain open. See [qualification report](../reports/gt3-ph06-results-shutdown-live.md).
