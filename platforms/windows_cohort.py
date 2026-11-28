@@ -5,6 +5,9 @@ trusted parent. Native and effective emulator profile isolation are separate
 qualification gates. This module never writes to emulator memory.
 """
 from dataclasses import replace
+import math
+from pathlib import Path
+import time
 from .windows_launch import prepare_launches, set_disposable_port
 from .windows_job import launch_owned_job
 from .windows_native import lock_profile
@@ -33,7 +36,8 @@ class QualificationCohort:
     def __init__(self, executable, profiles_and_games, *, preflight=prepare_launches,
                  check_profile=check_private_profile, lock=lock_profile,
                  launch=launch_owned_job, connect=connect_tcp, observe=observe_peer,
-                 automatic_ports=False, reserve=PortReservations, configure_port=set_disposable_port):
+                 automatic_ports=False, reserve=PortReservations, configure_port=set_disposable_port,
+                 instance_env=None, clock=time.monotonic, sleep=time.sleep):
         self.executable = executable
         self.pairs = tuple(profiles_and_games)
         self._preflight, self._check_profile = preflight, check_profile
@@ -42,6 +46,9 @@ class QualificationCohort:
         self._automatic_ports = automatic_ports
         self._reserve, self._configure_port = reserve, configure_port
         self._locks, self._jobs = {}, {}
+        self._blocked = set()
+        self._instance_env = {Path(path): dict(env) for path, env in (instance_env or {}).items()}
+        self._clock, self._sleep = clock, sleep
         self.plans = ()
         self.state = 'new'
 
@@ -50,12 +57,20 @@ class QualificationCohort:
             return self._preflight(self.executable, self.pairs, automatic_ports=True)
         return self._preflight(self.executable, self.pairs)
 
+    def _start_job(self, plan):
+        env = self._instance_env.get(plan.profile)
+        if env is None:
+            return self._launch(plan.argv, cwd=plan.profile)
+        return self._launch(plan.argv, cwd=plan.profile, env=dict(env))
+
     def start(self):
         if self.state != 'new':
             raise RuntimeError('fresh qualification cohort required')
         self.state = 'starting'
         try:
             self.plans = self._plan()
+            if not set(self._instance_env) <= {plan.profile for plan in self.plans}:
+                raise ValueError('environment overrides must name an explicit profile')
             for plan in self.plans:
                 self._check_profile(plan.profile)
                 self._locks[plan.profile] = self._lock(plan.profile/'.pinelink-qualification.lock')
@@ -75,11 +90,11 @@ class QualificationCohort:
                     for plan in self.plans:
                         self._check_profile(plan.profile)
                         reservations.release(plan.port)
-                        self._jobs[plan.port] = self._launch(plan.argv, cwd=plan.profile)
+                        self._jobs[plan.port] = self._start_job(plan)
             else:
                 for plan in self.plans:
                     self._check_profile(plan.profile)
-                    self._jobs[plan.port] = self._launch(plan.argv, cwd=plan.profile)
+                    self._jobs[plan.port] = self._start_job(plan)
             self.state = 'running'
         except BaseException:
             self.close()
@@ -87,7 +102,7 @@ class QualificationCohort:
 
     def discover_owned_listener(self, port, *, discover=discover_listener):
         """Check an explicitly launched root against its configured listener."""
-        if self.state != 'running' or port not in self._jobs:
+        if self.state != 'running' or port not in self._jobs or port in self._blocked:
             return None
         job = self._jobs[port]
         identity = job.root_identity()
@@ -101,6 +116,9 @@ class QualificationCohort:
             raise RuntimeError('running qualification cohort required')
         result = {}
         for port, job in self._jobs.items():
+            if port in self._blocked:
+                result[port] = False
+                continue
             identity = job.root_identity()
             if identity is None:
                 raise RuntimeError('owned emulator root is no longer running')
@@ -120,6 +138,86 @@ class QualificationCohort:
                                                     self.discover_owned_listener(port) == identity)
         return result
 
+    def instance_status(self):
+        """Read root exit status without adopting a new process or auto-restarting."""
+        result = {}
+        for plan in self.plans:
+            port = plan.port
+            if port in self._blocked:
+                result[port] = ('cleanup-unconfirmed', None)
+            elif port not in self._jobs:
+                result[port] = ('stopped', None)
+            else:
+                code = self._jobs[port].root_exit_code()
+                result[port] = ('running', None) if code is None else ('exited', code)
+        return result
+
+    def wait_ready(self, port, *, timeout=30):
+        """Require live owned listener AND connected peer; never send PINE commands."""
+        if not math.isfinite(timeout) or not 0 < timeout <= 300:
+            raise ValueError('readiness timeout must be in (0, 300]')
+        if self.state != 'running' or port not in self._jobs or port in self._blocked:
+            raise RuntimeError('active owned instance required')
+        job = self._jobs[port]
+        deadline = self._clock() + timeout
+        while True:
+            identity = job.root_identity()
+            if identity is None:
+                raise RuntimeError('emulator exited or its identity is unavailable')
+            if self.discover_owned_listener(port) == identity:
+                try:
+                    remaining = deadline - self._clock()
+                    if remaining <= 0:
+                        raise TimeoutError('owned emulator listener/peer readiness unconfirmed')
+                    # Native TCP connections use the remaining deadline; injected test
+                    # transports retain their existing single-argument contract.
+                    connection = (self._connect(str(port), timeout=min(2, remaining))
+                                  if self._connect is connect_tcp else self._connect(str(port)))
+                    with connection as active_connection:
+                        observed, classification = self.classify_peer(active_connection)
+                        if observed is not None and classification != 'owned':
+                            raise RuntimeError('TCP endpoint belongs to a different process')
+                        if (classification == 'owned' and observed == identity and
+                                self.discover_owned_listener(port) == identity and
+                                self._clock() <= deadline):
+                            return identity
+                except OSError:
+                    pass
+            remaining = deadline - self._clock()
+            if remaining <= 0:
+                raise TimeoutError('owned emulator listener/peer readiness unconfirmed')
+            self._sleep(min(.1, remaining))
+
+    def stop_instance(self, port, *, session_detached=False):
+        """Caller must detach any relay; preserve profile lease for explicit relaunch."""
+        if self.state != 'running' or not any(p.port == port for p in self.plans):
+            raise RuntimeError('known running cohort required')
+        if session_detached is not True:
+            raise RuntimeError('explicit session detachment confirmation required')
+        if port not in self._jobs:
+            return
+        self._blocked.add(port)
+        try:
+            self._jobs[port].close()
+        except Exception as exc:
+            raise CleanupUnconfirmed(f'port {port}: {exc}') from exc
+        del self._jobs[port]
+        self._blocked.remove(port)
+
+    def restart_instance(self, port, *, session_detached=False):
+        """Replace exactly one job after verified disposal, retaining all leases.
+
+        No automatic guest reattachment. Caller must reverify the new generation.
+        A failed launch leaves the instance stopped; explicit retry is permitted.
+        """
+        self.stop_instance(port, session_detached=session_detached)
+        plan = next(p for p in self.plans if p.port == port)
+        if self._plan(allocated=True) != self.plans:
+            raise RuntimeError('launch plan changed before relaunch')
+        self._check_profile(plan.profile)
+        self._jobs[port] = self._start_job(plan)
+        return self._jobs[port].pid
+
     def close(self):
         """Try all jobs before releasing any lock; retry uncertain cleanup."""
         if self.state == 'closed':
@@ -133,6 +231,7 @@ class QualificationCohort:
                 errors.append(f'port {port}: {exc}')
             else:
                 del self._jobs[port]
+                self._blocked.discard(port)
         if self._jobs:
             self.state = 'uncertain'
             raise CleanupUnconfirmed('; '.join(errors))
@@ -165,7 +264,7 @@ class QualificationCohort:
                     local[0] != '127.0.0.1' or
                     type(remote[1]) is not int):
                 return None, 'unverified'
-            job = self._jobs.get(remote[1])
+            job = self._jobs.get(remote[1]) if remote[1] not in self._blocked else None
             observed = self._observe(connection)
             if observed is None:
                 return None, 'unverified'
@@ -184,7 +283,8 @@ class QualificationCohort:
         if identity is None or self.state != 'running':
             return False
         # Ownership is checked against immutable creation-time handles only.
-        return any(job.root_identity() == identity for job in self._jobs.values())
+        return any(port not in self._blocked and job.root_identity() == identity
+                   for port, job in self._jobs.items())
 
 
 class CohortWindowsBackend:
