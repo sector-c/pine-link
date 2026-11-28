@@ -10,7 +10,7 @@ import stat
 import os
 import re
 from .windows_paths import scan_tree
-from .windows_profiles import validate_ini
+from .windows_profiles import validate_ini, validate_arcade
 
 
 @dataclass(frozen=True)
@@ -91,6 +91,12 @@ def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
                 validate_ini(root, root/rel)
         argv = (str(exe), '-batch', '-datapath', str(root), '-nofullscreen', '--', str(game))
         plans.append(LaunchPlan(argv, root, port))
+    for plan in plans:
+        game = Path(plan.argv[-1])
+        if any(other.profile in game.parents for other in plans if other is not plan):
+            raise ValueError('game path overlaps another writable cabinet profile')
+        if game.suffix.lower() == '.acgame':
+            validate_arcade(plan.profile, game)
     return tuple(plans)
 
 
