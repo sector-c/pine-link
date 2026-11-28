@@ -1,6 +1,6 @@
 # Network multiplayer roadmap
 
-Status: deferred, not implemented functionality. Local v0.3.2 relay remains the baseline. Prioritize reliable same-machine multiplayer and broader game compatibility before resuming network development. LAN is the intended supported network mode after qualification; direct internet use is experimental and optional, not a release gate. No commitment to a network release number or schedule.
+Status: deferred network transport; INI configuration and PiNE.LAN interface foundation implemented. Local v0.3.2 relay remains the baseline. Prioritize reliable same-machine multiplayer and broader game compatibility before resuming network development. LAN is the intended supported network mode after qualification; direct internet use is experimental and optional, not a release gate. No commitment to a network release number or schedule.
 
 ## Architecture
 
@@ -14,7 +14,8 @@ One PiNE.LINK process and one local PCSX2 per player. Host is virtual node 0, jo
 - [ ] Authenticate peers and encrypt transport with standard TLS and independently verified peer identity (e.g. certificate pinning exchanged out of band); use supported Python versions, no custom cryptography. Bind only explicitly selected interfaces, default loopback. No unauthenticated exposed listener.
 - [ ] Validate packet length, checksum, sequence, session/role, local VM identity and signatures before publishing to locally configured addresses. No remote PINE proxy.
 - [ ] Require both native-ready preflights before node assignment. On disconnect, invalid data, identity change, shutdown or timeout stop writes, join workers, locally restore attempted node patch even if peer is unreachable; fail closed if restoration unconfirmed. No automatic mid-session reconnect.
-- [ ] Add host/join CLI, documentation and firewall guidance. Proposed syntax only: python pine_link.py --host --bind LAN_IP --port 7777 --pine 28011 ; python pine_link.py --join HOST_IP:7777 --pine 28011. Pairing options TBD.
+- [x] Add editable pine_link.ini, strict configuration loader, and reserved PiNE.LAN host/join CLI; configuration inspection works without connections. LAN launch intentionally refuses until a secure transport exists.
+- [ ] Implement host/join runtime, pairing and firewall guidance. CLI: python pine_link.py --lan --host --bind LAN_IP --port 7777 --pine 28011 ; python pine_link.py --lan --join HOST_IP --port 7777 --pine 28011. Authentication options TBD.
 - [ ] Run existing tests plus synthetic two-peer tests (fragmented frames, malformed/oversized messages, wrong protocol/profile, wrong identity, failed authentication, replay/ordering, stalled peer, queue limits, timeout, write failure and local rollback). Test both endpoints on loopback, then two physical LAN computers using stock PCSX2 and TCII USA, TC3 USA and TC3 Japan. Record readiness, linked combat, continues, transitions and cleanup. No release claim before actual results.
 
 ## N2 — Optional internet experiments (deferred, not a release requirement)

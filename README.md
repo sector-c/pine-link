@@ -21,6 +21,12 @@ For the included NTSC-U and experimental NTSC-J Time Crisis 3 profiles, navigate
 
 For experimental Time Crisis II (USA), start both games, enter Arcade, wait for the bridge to establish nodes 0 and 1 (readiness 3), select LINK on both, and select Story Mode on the first. The LINK menu should identify left (Keith) and right (Robert).
 
+## Configuration file
+
+Edit `pine_link.ini` beside `pine_link.py` to save local PINE endpoints, protocol directory and discovery interval. Run `python pine_link.py` as before; explicit CLI options override INI values. Use `--config PATH` for alternate installations, `--check-config` to print effective settings without connecting, and `--local` to override a saved LAN mode. Relative INI paths resolve against the INI directory; explicit CLI paths keep their normal working-directory meaning. Missing implicit INI uses built-in defaults; an explicitly missing file or invalid configuration is an error.
+
+**PiNE.LAN is a configuration/interface foundation only.** Its reserved INI section defines role, bind address (loopback by default), peer address, port and future auto-connect. The planned commands `--lan --host` and `--lan --join HOST --port 7777` now parse, but attempting LAN mode exits with a clear error before opening either PINE or network sockets. `--check-config` works in both modes. No automatic networking or discovery is implemented. Never forward PINE ports.
+
 ## Persistent PINE transport (v0.3.2)
 
 The client keeps one synchronized connection per emulator instead of opening a new TCP socket for every IPC request. This addresses suspected Windows ephemeral-port exhaustion observed as WinError 10048 in v0.3.1. A transport error invalidates the socket; the next explicit request may reconnect, but failed writes are never automatically replayed. Connections close on orderly exit after session cleanup. PCSX2 serves one PINE client at a time, so close other PINE tools (including camera tools) before running the bridge. After an unconfirmed restoration, restart both emulators before retrying. Windows live validation is pending.
@@ -31,6 +37,9 @@ The client keeps one synchronized connection per emulator instead of opening a n
 
 ```text
 pine_link.py                    discovery and session supervision
+pine_link.ini                   editable defaults
+pine_config.py                  INI loading and CLI overrides
+pine_lan/                       PiNE.LAN configuration/interface foundation (no transport)
 pine_go.py                      PiNE_GO: local PINE transport and identity queries
 pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup
