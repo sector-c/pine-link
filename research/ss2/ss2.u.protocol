@@ -1,0 +1,41 @@
+{
+  "id": "ss2.u",
+  "title": "Silent Scope 2: Dark Silhouette (USA)",
+  "research_status": "blocked-missing-original-executable",
+  "runtime_enabled": false,
+  "target_identity": {
+    "serial": "SLUS-20243",
+    "crc": "6689682D",
+    "version": "1.00",
+    "verification": "Public references only; verify SYSTEM.CNF and PCSX2 executable CRC from original retail image."
+  },
+  "nodes": 2,
+  "engine": null,
+  "signatures": null,
+  "memory": null,
+  "packet": null,
+  "node_assignment": null,
+  "timing": null,
+  "notes": {
+    "scope": "Research descriptor only; intentionally not a valid runtime schema. Do not copy into protocols/ until all fields and engine semantics are independently established.",
+    "sources": [
+      "https://psxdatacenter.com/psx2/games2/SLUS-20243.html",
+      "https://redump.info/discs?dumper=ACiD&order=desc",
+      "https://forums.pcsx2.net/Thread-60-fps-codes?page=36",
+      "https://www.gamespot.com/reviews/silent-scope-2-dark-silhouette-review/1900-2813727/"
+    ],
+    "required_artifacts": [
+      "Original USA retail SLUS_202.43 ELF and SYSTEM.CNF",
+      "Disc file listing and original communication IRX modules (including embedded modules if present)"
+    ],
+    "research_plan": [
+      "Hash original inputs and independently confirm executable CRC and version.",
+      "Inventory IOP modules and identify communication library imports and EE/IOP RPC boundaries.",
+      "Follow static cross-references from link initialization and diagnostics to native discovery, transmit and receive routines.",
+      "Recover record or message framing, length, byte order, integrity checks, queue ownership, synchronization, role assignment and disconnect lifecycle.",
+      "Compare actual contract with ee-ring-relay-v1 and ee-rpc-relay; design a new engine only if required.",
+      "Qualify original-code anchors and read-only native observations before any writable profile; validate discovery, both directions, cooperative and competitive play, teardown and restoration."
+    ],
+    "limitations": "No original SS2 binary was available. No disassembly, module matching, address recovery, protocol inference or live testing has been performed. No Namco values are reused."
+  }
+}
