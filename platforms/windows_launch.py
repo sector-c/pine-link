@@ -66,7 +66,7 @@ def _cobra_data_root(root, game):
     if game.suffix.casefold() != '.acgame':
         return None, None
     manifest = validate_arcade(root, game)
-    if manifest.get('game', 'gameid', fallback='') != 'NM00021':
+    if manifest.get('game', 'gameid', fallback='').upper() != 'NM00021':
         return None, None
     data = _local_path(root/'PCSX2x6', directory=True)
     if (root/'inis'/'PCSX2.ini').exists():
