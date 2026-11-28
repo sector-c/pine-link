@@ -31,6 +31,21 @@ def check_private_profile(path):
         raise ValueError('profile root does not have the expected protected private DACL')
 
 
+class CabinetProcess:
+    """Generation-bound view of one existing owned job, not a PID attach API."""
+    def __init__(self, cohort, port, job, identity):
+        self._cohort, self.port, self._job = cohort, port, job
+        self.identity, self.pid = identity, identity.pid
+        self._disposed_code = None
+
+    def poll(self):
+        if self._disposed_code is not None:
+            return self._disposed_code
+        if self._cohort._jobs.get(self.port) is not self._job:
+            raise RuntimeError('cabinet job generation no longer current')
+        return self._job.root_exit_code()
+
+
 class QualificationCohort:
     """Explicit owner of profile locks and launched jobs, with no attach API."""
     def __init__(self, executable, profiles_and_games, *, preflight=prepare_launches,
@@ -187,6 +202,55 @@ class QualificationCohort:
             if remaining <= 0:
                 raise TimeoutError('owned emulator listener/peer readiness unconfirmed')
             self._sleep(min(.1, remaining))
+
+    def cabinet_process(self, port):
+        """Capture the original live job generation for explicit admission."""
+        if self.state != 'running' or port in self._blocked or port not in self._jobs:
+            raise RuntimeError('active owned cabinet required')
+        job = self._jobs[port]
+        identity = job.root_identity()
+        if identity is None or job.root_exit_code() is not None:
+            raise RuntimeError('live owned cabinet generation required')
+        return CabinetProcess(self, port, job, identity)
+
+    def validates_cabinet(self, endpoint, process):
+        return (type(process) is CabinetProcess and process._cohort is self and
+                str(process.port) == endpoint and self.state == 'running' and
+                process.port not in self._blocked and
+                self._jobs.get(process.port) is process._job and
+                process._job.root_identity() == process.identity and
+                process.poll() is None)
+
+    def dispose_pair(self, processes, *, timeout):
+        """Dispose exactly the captured pair, retaining persistent profile locks.
+
+        Called by the owner after stopping relay work. Try both jobs even when
+        one fails. A stale handle must never terminate a replacement job.
+        """
+        pair = tuple(processes)
+        if (self.state != 'running' or len(pair) != 2 or
+                any(type(p) is not CabinetProcess or p._cohort is not self for p in pair) or
+                len({p.port for p in pair}) != 2 or
+                any(p._disposed_code is None and self._jobs.get(p.port) is not p._job for p in pair)):
+            raise ValueError('current owned cabinet pair required')
+        errors = []
+        for p in pair:
+            if p._disposed_code is not None:
+                continue
+            self._blocked.add(p.port)
+            try:
+                code = p._job.close(timeout=timeout, capture_exit=True)
+                if type(code) is not int:
+                    raise RuntimeError('owned cabinet exit code unavailable')
+            except Exception as exc:
+                errors.append(f'port {p.port}: {exc}')
+            else:
+                p._disposed_code = code
+                del self._jobs[p.port]
+                self._blocked.remove(p.port)
+        if errors:
+            raise CleanupUnconfirmed('; '.join(errors))
+        return [p._disposed_code for p in pair]
 
     def stop_instance(self, port, *, session_detached=False):
         """Caller must detach any relay; preserve profile lease for explicit relaunch."""
