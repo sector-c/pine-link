@@ -148,12 +148,14 @@ The experimental library now requires the previously restored native Lady role b
 
 Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). The supervisor reserves the Namco NMxxxxx arcade serial namespace before retail profile lookup, fingerprints the loaded CBRLOAD, rejects unknown/mixed revisions, and orders matching arcade endpoints by native PCB ID. It automatically selects `system2x6-observe-v1` for `cobra.ex` or `cobra.jp`, with no guest writes. `--list-protocols` lists the built-in arcade profiles separately; `--arcade-probe` now auto-identifies EX/JP even with one endpoint. The EX experimental relay is automatically selected **only by explicit library opt-in**: `from arcade_discovery import open_experimental_relay; relay = open_experimental_relay(a, b)`. The factory preflights and returns an engine in PCB1/PCB2 order; it does not write or advance frames. Caller supplies a qualified paused frame driver, existing role initialization and disposable paired checkpoints to `relay.exchange_bounded(advance)`. JP relay remains unsupported. 50 local tests, both original live fingerprints, mixed revision rejection, reversed EX pair selection and 16 live opt-in exchanges verified. No general standalone arcade frame driver or real-time CLI yet. [Report](reports/cobra-arcade-discovery.md).
 
+## Acknowledgements
+
+- [GovanifY](https://github.com/GovanifY/pine) — Creation of the PINE protocol.
+- [PCSX2](https://github.com/PCSX2/pcsx2) — PlayStation 2 emulation.
+- [PCSX2x6](https://github.com/PS2Homebrew-arcade/pcsx2x6) — Namco System 246/256 emulation.
+
 ## Credits
 
-- **[GovanifY](https://github.com/GovanifY/pine)** — Creator of PINE (Protocol for Instrumentation of Emulators).
-- **[PCSX2 Development Team](https://github.com/PCSX2/pcsx2)** — PlayStation 2 emulation and PINE integration.
-- **[PS2Homebrew-arcade](https://github.com/PS2Homebrew-arcade/pcsx2x6)** — PCSX2x6 and Namco System 246/256 emulation.
-- **Sony Computer Entertainment** — PlayStation 2 platform and i.LINK implementation.
 - **Genos** Logo typeface designed by Robert Leuschke; © 2011 The Genos Project Authors (OFL 1.1).
 
 ## Disclaimer
