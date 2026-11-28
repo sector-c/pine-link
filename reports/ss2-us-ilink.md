@@ -17,3 +17,7 @@ The final dedicated engine and schema-3 profile were loaded in a scratch harness
 ## Runtime implementation and remaining qualification
 
 Schema 3 and a dedicated SS2 engine are isolated on research/ss2-us-ilink. Existing Time Crisis schemas remain unchanged. The engine uses a single bounded polling loop, exact identity and ten signatures, two stable snapshots, both checksums, distinct endpoints, queue bounds, native disconnected state, and count-last writes. On shutdown it stops publishing and waits for native drain without clearing guest data. Any uncertain post-publication fault latches supervisor shutdown; restart VMs. No packet data or game images committed. PINE cannot offer atomic compare-and-write or coherent snapshots; a game reset or native receiver race is still possible. This is experimental. Future gates: sustained independent control/damage verification, transitions, repeatable cold boot, clean disconnect, Windows. Scratch relay gameplay and packaged engine qualification are distinct.
+
+## Focused regression tests
+
+Six SS2-specific tests passed locally using the exact committed engine and profile and a scratch subset of the registry and PINE helpers: revision/map rejection, checksum and padding, ring wrap/count-last, busy/invalid/duplicate/native-connected and identity rejection, duplicate endpoints, and uncertain transport failure. Full repository regression suite and packaged CLI cold boot have not been run in this environment.
