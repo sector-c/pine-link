@@ -796,3 +796,36 @@ event has yet been shown consumed by GT3, and no original-game PFIS
 frames or two-player racing were exchanged. Native memory was
 reclaimed by emulator disposal, **not** safe hot-free in a running
 guest. See [verified worker-start evidence](../../reports/gt3-stock-late-worker-pfim-28070-28075.md).
+
+
+## Original GT3 PFWE event callback delivery now live-qualified (2026-11-28)
+
+The disposable dual stock PCSX2 2.9.129 EE-recompiler GT3 USA v1.10
+test **28076/28077** reused the newly qualified first-real-PFIM
+callback-worker startup, with its verified 32 KiB native-heap resident
+allocation per guest. On each original-game instance, the guest
+worker reported valid magic \`0x504C4E4B\`, ready 1, guest EE
+thread ID 21 and advancing heartbeat.
+
+The same **single owner of each PINE connection** published controlled
+PFWE STATUS \`0xFFFFFFFF\` (76-byte virtual two-GUID topology) and
+PFWE MESSAGE \`0xFFFFFFFC\` (12-byte peer control) into the resident
+native-owned mailbox. The host wrote event state **last** and never
+cleared it. **Both original GT3 EE workers consumed both event
+types**, clearing their own event state. Immediately afterward the
+game's **original native network state** at \`0x004AB238\`
+showed \`node_count=2\` and at \`0x004AB23C\` \`node_mask=0x3\`
+on BOTH consoles, not merely a host test marker.
+
+The bounded PFWE run finished without a callback timeout and all
+disposable processes were terminated. The native arenas were not
+hot-freed inside a running PCSX2 guest. See the
+[actual original-game PFWE evidence](../../reports/gt3-stock-two-console-pfwe-28076-28077.md).
+
+This completes a significant **real-game PFWE injection/consumption
+and topology notification** gate. The events were host-generated for
+research, not yet sourced from actual peer PFIS data or hardware.
+There is still no demonstrated **real original-game 124-byte PFIS send
+plus 992-byte reply between peers**, linked synchronized racing,
+safe in-game reentry/free or qualified general JIT invalidation.
+GT3 must remain experimental.
