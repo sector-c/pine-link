@@ -13,6 +13,7 @@ import threading
 import time
 
 from pine_go import Pine, discover
+from platforms import get_backend
 from arcade_profiles import is_arcade
 from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
 from .node import NodeToken, lifecycle, process_identity
@@ -109,10 +110,17 @@ class _Session:
 
 
 class HubManager:
-    def __init__(self, endpoints=(), *, client_factory=Pine, probe=discover,
+    def __init__(self, endpoints=(), *, client_factory=None, probe=discover,
                  interval=.5, event_limit=256, retry_initial=0.0, retry_max=8.0,
-                 clock=time.monotonic, resolver=resolve_endpoint, registry_provider=None,
-                 slot_ids=None, identity_provider=process_identity, protocol_grace=5.0):
+                 clock=time.monotonic, resolver=None, registry_provider=None,
+                 slot_ids=None, identity_provider=None, protocol_grace=5.0, backend=None):
+        backend = get_backend() if backend is None else backend
+        if client_factory is None:
+            client_factory = lambda endpoint: Pine(endpoint, backend=backend)
+        if resolver is None:
+            resolver = backend.resolve_endpoint
+        if identity_provider is None:
+            identity_provider = backend.process_identity
         if not math.isfinite(interval) or interval <= 0:
             raise ValueError('positive finite discovery interval required')
         if type(event_limit) is not int or event_limit <= 0:

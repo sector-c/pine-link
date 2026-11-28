@@ -11,6 +11,7 @@ import time
 
 from engines.ee_rpc_relay import NODES
 from pine_go import Pine
+from platforms import get_backend
 from research.gt3.managed_install import ManagedGt3Installation
 from research.gt3.observe_stock import EXPECTED_IDENTITY
 
@@ -22,7 +23,7 @@ def wait_socket(runtime, process, timeout=60):
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError('PCSX2 exited before PINE became available')
-        sockets = [p for p in runtime.rglob('pcsx2.sock*') if p.is_socket()]
+        sockets = get_backend().private_sockets(runtime, recursive=True)
         if len(sockets) == 1:
             return sockets[0]
         if len(sockets) > 1:
@@ -41,7 +42,8 @@ def main(argv=None):
     parser.add_argument('--disposable', action='store_true', required=True,
                         help='confirm all profiles are disposable and may be forcibly terminated')
     args = parser.parse_args(argv)
-    if not sys.platform.startswith('linux'):
+    backend = get_backend()
+    if not backend.capabilities.managed_launch:
         parser.error('GT3 managed testing currently supports Linux only')
     exe, iso = args.pcsx2.resolve(), args.iso.resolve()
     profiles = tuple(p.resolve() for p in args.profiles)
@@ -70,10 +72,8 @@ def main(argv=None):
                 for i, path in enumerate(profiles):
                     runtime = Path(temp) / str(i)
                     runtime.mkdir(mode=0o700)
-                    env = dict(os.environ, TMPDIR=str(runtime), XDG_RUNTIME_DIR=str(runtime))
-                    process = subprocess.Popen([str(exe), '-batch', '-datapath', str(path),
-                                                '-fastboot', '-nofullscreen', '--', str(iso)], env=env,
-                                               start_new_session=True)
+                    process = backend.launch([str(exe), '-batch', '-datapath', str(path),
+                                                '-fastboot', '-nofullscreen', '--', str(iso)], runtime)
                     processes.append(process)
                     endpoint = wait_socket(runtime, process)
                     peers.append(Pine(str(endpoint)))

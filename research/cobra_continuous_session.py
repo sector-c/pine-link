@@ -152,7 +152,9 @@ def main(argv=None):
             parser.error('two local PINE endpoints required')
         endpoints = (args.pcb1, args.pcb2)
     clients = []
-    old_umask = os.umask(0o077)
+    from platforms import get_backend
+    backend = get_backend()
+    old_umask = backend.private_umask()
     try:
         args.evidence.mkdir(mode=0o700)
         for endpoint in endpoints:
@@ -175,7 +177,7 @@ def main(argv=None):
     finally:
         for p in clients:
             p.close()
-        os.umask(old_umask)
+        backend.restore_umask(old_umask)
 
 
 if __name__ == '__main__':
