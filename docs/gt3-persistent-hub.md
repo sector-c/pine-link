@@ -52,3 +52,7 @@ Independent staged nodes transfer pinned leases into a fresh native cohort. The 
 ## PH-05 retained fresh host transition
 
 Three live disposable GT3 VMs changed a still-pristine resident host from 2 to 3 to 2 to 3 members with no reinstall or process restart. Native-used reattachment is deliberately rejected; the live paused settings probe retained completed guest PFIM lanes and old topology despite empty host queues. The research-only transition API is not yet a public hub membership operation. See [PH-05 evidence](persistent-hub-ph05.md).
+
+## PH-05 native-used control-only transition
+
+Three real owned GT3 VMs demonstrated native acknowledged 2 -> 3 -> 2 membership after initial native driver activation. The original two processes, pinned connections, request history and worker state were retained. The native status GUID/count/mask blocks acknowledged both changes, and the survivors returned to i.LINK settings with continuing PFIM traffic. This remains a research API at a pre-PFIS operator-confirmed boundary; public lease resizing, post-race migration and transport-loss reattachment are unqualified. See [PH-05 evidence](persistent-hub-ph05.md).

@@ -188,7 +188,13 @@ class FreshResidentCohort:
             for n in self.nodes:
                 n._check(paused=False)
             self.supervisor.check()
-            return self.host.poll()
+            transition = getattr(self, '_lobby_transition', None)
+            if transition is not None and not transition.acknowledged:
+                transition.pre_poll(self)
+            result = self.host.poll()
+            if transition is not None and not transition.acknowledged:
+                transition.check(self)
+            return result
         except BaseException:
             self.state = 'faulted'
             self.dispose()
