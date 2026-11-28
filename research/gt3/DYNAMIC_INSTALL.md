@@ -340,3 +340,20 @@ The legacy modified-core launcher now validates the exact parsed PINE
 (serial, CRC, version) tuple and running VM status; it no longer accepts
 arbitrary reply byte streams containing those identifiers as substrings.
 This does not extend launcher support to stock unmodified games.
+
+
+### Per-console mailbox allocation generation guard
+
+The experimental MailboxHost accepts optional nonzero 32-bit
+session_tokens, one per distinct console. When supplied, it verifies
+mailbox proof +0x18 matches the expected token on every preflight and
+before publication. Mismatches fault the entire relay and prevent retries.
+The original legacy modified-core relay does not require tokens.
+
+This prepares a contract for a **future guest-side native installer** to
+write fresh tokens after allocating/clearing separate owned arenas.
+The host currently does not invent, publish or overwrite a token, and
+the guest proof alone cannot authenticate native heap ownership.
+Do not claim a dynamic native allocation merely because the marker and
+token can be read back. Read/write atomicity and a verified guest teardown
+controller remain unresolved.
