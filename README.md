@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./logo-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="./logo.svg">
-    <img alt="PiNE.LINK" src="./logo.svg" width="400">
+    <img alt="PiNE.LINK" src="./logo-gray.svg" width="400">
   </picture>
 </p>
 
