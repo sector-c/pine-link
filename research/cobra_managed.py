@@ -19,6 +19,7 @@ import time
 
 from pine_go import Pine
 from platforms import get_backend
+from platforms.process import stop_owned_processes
 from research.cobra_continuous_session import Startup
 from research.cobra_continuous_ex_jp_candidate import run
 
@@ -43,22 +44,7 @@ class OwnedPair:
 
     def dispose(self):
         self.stop.set()
-        # Try every handle even if another fails. Never target arbitrary PIDs.
-        errors = []
-        for p in self.processes:
-            try:
-                if p.poll() is None: p.terminate()
-            except OSError as exc: errors.append(str(exc))
-        for p in self.processes:
-            try:
-                if p.poll() is None:
-                    try: p.wait(timeout=self.timeout)
-                    except subprocess.TimeoutExpired:
-                        p.kill(); p.wait(timeout=self.timeout)
-            except (OSError, subprocess.SubprocessError) as exc: errors.append(str(exc))
-        if any(p.poll() is None for p in self.processes):
-            raise RuntimeError('owned emulator still alive: ' + '; '.join(errors))
-        return [p.returncode for p in self.processes]
+        return stop_owned_processes(self.processes, timeout=self.timeout)
 
 
 def socket_key(path):

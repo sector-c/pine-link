@@ -11,21 +11,14 @@ import threading
 
 from protocol_registry import scan
 from platforms import get_backend
+from platforms.process import stop_owned_processes
 from research.gt3.hook_transaction import IDENTITY
 from .gt3_staging import Gt3Staging
 from .manager import HubManager
 
 
 def stop_process(process):
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
-    if process.poll() is None:
-        raise RuntimeError('owned process still running')
+    stop_owned_processes((process,))
 
 
 class Launcher:
