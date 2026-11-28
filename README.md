@@ -148,3 +148,7 @@ Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). 
 ### Cobra offline cabinet preparation (development)
 
 EX/JP preparation and startup diagnostics are under qualification, not automatic multiplayer. With both emulators stopped, use `python pine_link.py --cobra-prepare --help` to inspect or create a separate SRAM copy using your verified local CBRLOAD ELF. See [clean-boot findings and limitations](docs/COBRA_CLEAN_BOOT_2026-11-27.md). Both revisions still have an unresolved native Lady transport initialization issue; no writable automatic Cobra protocol is registered.
+
+### Cobra release-review checkpoint (unreleased)
+
+The offline `--cobra-prepare-pair` command prepares independent cabinet SRAM copies and a manifest. A separate guest mailbox research prototype demonstrated continuous linked attract on JP and EX, but JP cooperative selection and production transport qualification remain open. Normal arcade discovery remains read-only. See the [release review checkpoint](docs/COBRA_RELEASE_REVIEW_2026-11-27.md) and [research scope](research/cobra_mailbox/README.md).
