@@ -15,6 +15,9 @@ import tempfile
 
 ARENA_MIN = 0x8000
 RAM_END = 0x02000000
+# Conservative lower bound for US 1.10: native heap begins at 0x004b2c10.
+# This is only a boundary check; it never proves native allocator ownership.
+NATIVE_HEAP_BASE_ALIGNED = 0x004B2C40
 
 
 @dataclass(frozen=True)
@@ -24,7 +27,7 @@ class Arena:
 
     def __post_init__(self):
         if (type(self.base) is not int or type(self.size) is not int
-                or self.base < 0x100000 or self.base % 64
+                or self.base < NATIVE_HEAP_BASE_ALIGNED or self.base % 64
                 or self.size < ARENA_MIN or self.size % 64
                 or self.base + self.size > RAM_END):
             raise ValueError('expected a 64-byte-aligned EE arena of at least 0x8000 bytes')
