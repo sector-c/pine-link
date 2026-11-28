@@ -7,22 +7,28 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from platforms.windows_persistent_profiles import initialize, run_group, recover_after_reboot
+from platforms.windows_persistent_profiles import (initialize, register_existing, run_group,
+                                                    recover_after_reboot)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    init = sub.add_parser('init', help='copy inactive templates once; never overwrite')
+    init = sub.add_parser('init', help='optional: copy inactive templates once; never overwrite')
+    register = sub.add_parser('register', help='reuse existing independent profiles without copying')
     run = sub.add_parser('run', help='launch existing cabinets and retain all data')
     recover = sub.add_parser('recover', help='clear an uncertain-run marker after full reboot')
-    for command in (init, run, recover):
+    for command in (init, register, run, recover):
         command.add_argument('--parent', type=Path, required=True)
         command.add_argument('--name', required=True)
     init.add_argument('--emulator', type=Path, required=True)
     init.add_argument('--cabinet', nargs=2, action='append', required=True,
                       metavar=('TEMPLATE', 'GAME'))
     init.add_argument('--confirm-inactive-templates', action='store_true')
+    register.add_argument('--emulator', type=Path, required=True)
+    register.add_argument('--cabinet', nargs=2, action='append', required=True,
+                          metavar=('PROFILE', 'GAME'))
+    register.add_argument('--confirm-inactive-profiles', action='store_true')
     run.add_argument('--timeout', type=float, default=30)
     run.add_argument('--fixed-ports', action='store_true',
                      help='reuse configured slots instead of reserving fresh ports')
@@ -36,9 +42,13 @@ def main(argv=None):
             path = initialize(args.parent, args.name, args.emulator, args.cabinet,
                               confirmed=args.confirm_inactive_templates)
             print(f'Persistent group created: {path}')
+        elif args.command == 'register':
+            path = register_existing(args.parent, args.name, args.emulator, args.cabinet,
+                                     confirmed=args.confirm_inactive_profiles)
+            print(f'Existing cabinet group registered without copying: {path}')
         elif args.command == 'run':
             run_group(args.parent, args.name, timeout=args.timeout,
-                      automatic_ports=not args.fixed_ports)
+                      automatic_ports=False if args.fixed_ports else None)
         else:
             removed = recover_after_reboot(args.parent, args.name,
                                            confirmed_reboot=args.confirm_rebooted_and_inactive)
