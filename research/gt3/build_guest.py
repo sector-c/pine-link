@@ -56,14 +56,15 @@ def load_segment(raw, arena):
     return entry, raw[fo:fo+filesz]
 
 
-def build(arena, output, clang='clang', linker='ld.lld', guest=None):
+def build(arena, output, clang='clang', linker='ld.lld', guest=None, cooperative_stop=False):
     guest = Path(guest) if guest is not None else Path(__file__).resolve().parent / 'guest'
     output = Path(output)
     with tempfile.TemporaryDirectory(prefix='gt3-guest-') as tmp:
         obj, elf = Path(tmp) / 'native.o', Path(tmp) / 'native.elf'
         subprocess.run([clang, '-target', 'mipsel-none-elf', '-march=mips3', '-mabi=32',
                         '-mno-abicalls', '-fno-pic', f'-DMAILBOX_HI={arena.mailbox >> 16:#x}',
-                        f'-DMAILBOX_LO={arena.mailbox & 0xffff:#x}', '-c',
+                        f'-DMAILBOX_LO={arena.mailbox & 0xffff:#x}',
+                        f'-DGT3_COOPERATIVE_STOP={int(cooperative_stop)}', '-c',
                         str(guest / 'native_adapter.S'), '-o', str(obj)], check=True)
         subprocess.run([linker, '-m', 'elf32ltsmip', f'--defsym=GUEST_BASE={arena.base:#x}',
                         '-T', str(guest / 'native.ld'), str(obj), '-o', str(elf)], check=True)
@@ -74,6 +75,7 @@ def build(arena, output, clang='clang', linker='ld.lld', guest=None):
             'code_base': hex(arena.base), 'code_bytes': len(code), 'entry': hex(entry),
             'code_sha256': hashlib.sha256(code).hexdigest(), 'mailbox': hex(arena.mailbox),
             'worker_stack': hex(arena.stack), 'worker_stack_bytes': 0x4000,
+            'cooperative_stop': bool(cooperative_stop),
             'qualification': 'offline build only; no guest installation'}
 
 
@@ -84,9 +86,12 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--clang', default='clang')
     parser.add_argument('--linker', default='ld.lld')
+    parser.add_argument('--cooperative-stop', action='store_true',
+                        help='build EXPERIMENTAL draining worker; not safe to uninstall without guest thread reaper')
     args = parser.parse_args()
     print(json.dumps(build(Arena(args.base, args.size), args.output,
-                           args.clang, args.linker), indent=2))
+                           args.clang, args.linker,
+                           cooperative_stop=args.cooperative_stop), indent=2))
 
 
 if __name__ == '__main__':
