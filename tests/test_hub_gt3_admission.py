@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 from hub.gt3_admission import Gt3Admission
 from hub.manager import HubManager
+from tests.hub_synthetic_backend import SyntheticHubBackend
 from hub.node import ProcessIdentity
 from protocol_registry import scan
 from research.gt3.hook_transaction import IDENTITY
@@ -49,7 +50,7 @@ class AdmissionTests(unittest.TestCase):
         def factory(name):
             self.clients[name] = Client(name)
             return self.clients[name]
-        self.hub = HubManager(self.names, client_factory=factory,
+        self.hub = HubManager(self.names, client_factory=factory, backend=SyntheticHubBackend(),
                               registry_provider=lambda: scan(ROOT / 'protocols'),
                               identity_provider=self.identities.get)
         self.addCleanup(self.hub.close)
