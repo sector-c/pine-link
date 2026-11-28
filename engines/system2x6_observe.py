@@ -1,4 +1,5 @@
 """Explicit, read-only System 2x6 research engine. Not a multiplayer relay."""
+from dataclasses import dataclass
 import argparse
 import hashlib
 import json
@@ -14,7 +15,36 @@ KSEG0 = 0x80000000
 SIGNATURES = ((0x1004dc, 0x0c0974c4), (0x100588, 0x0c09761c),
               (0x25d310, 0x3c0100c7), (0x25d490, 0x27bdffb0),
               (0x25d5d4, 0x0c096960), (0x25dc0c, 0x0c0968f0),
-              (0x25df60, 0x27bde940), (0x25e2f4, 0xa42241a4))
+              (0x25df60, 0x27bde940), (0x25e2f4, 0xa42241a4),
+              (0x551570, 0x00003155), (0x1d1e80, 0x92020005),
+              (0x1d1e84, 0xa222004e), (0x1d1e90, 0x14620007))
+
+# Independently read from the archived CBR1 EE slot-3 image.
+JP_SIGNATURES = ((0x1004dc, 0x0c097524), (0x100588, 0x0c09767c),
+                 (0x25d490, 0x3c0100c7), (0x25d610, 0x27bdffb0),
+                 (0x25d754, 0x0c0969c0), (0x25dd8c, 0x0c096950),
+                 (0x25e0e0, 0x27bde940), (0x25e474, 0xa42243a4),
+                 (0x551770, 0x0000314a), (0x1d1fc0, 0x92020005),
+                 (0x1d1fc4, 0xa222004e), (0x1d1fd0, 0x14620007))
+
+
+@dataclass(frozen=True)
+class CobraProfile:
+    revision: str
+    header: bytes
+    data_delta: int
+    signatures: tuple
+
+    def offset(self, ex_offset):
+        # Only use with the individually compared transport/data fields below
+        # and in the experimental frame relay. Not a general code relocation.
+        return ex_offset + self.data_delta
+
+
+PROFILES = {
+    'CBR2': CobraProfile('CBR2', b'U1', 0, SIGNATURES),
+    'CBR1': CobraProfile('CBR1', b'J1', 0x200, JP_SIGNATURES),
+}
 
 
 def ee_address(offset, size=4):
@@ -25,19 +55,29 @@ def ee_address(offset, size=4):
 
 
 class ArcadeObserver:
-    def check(self, p):
+    def detect(self, p):
         identity, status = p.info()
         if len(identity) != 3 or identity[0].lower() != 'nm00021' or status not in (0, 1):
             raise RuntimeError('not a recognized running/paused Cobra endpoint')
-        for offset, word in SIGNATURES:
-            if p.read(ee_address(offset)) != word:
-                raise RuntimeError('EX loaded-code signature mismatch')
+        matches = [profile for profile in PROFILES.values()
+                   if all(p.read(ee_address(a)) == w for a, w in profile.signatures[:2])]
+        if len(matches) != 1:
+            raise RuntimeError('unknown or ambiguous Cobra executable revision')
+        profile = matches[0]
+        if any(p.read(ee_address(a)) != w for a, w in profile.signatures):
+            raise RuntimeError('Cobra loaded-code signature mismatch')
+        return profile, identity, status
+
+    def check(self, p):
+        _, identity, status = self.detect(p)
         return identity, status
 
     def sample(self, p):
-        before = self.check(p)
+        before = self.detect(p)
+        profile, identity, status = before
+        # Physical offsets are selected by loaded code, never language.
         def block(offset, size):
-            result = p.block(ee_address(offset, size), size)
+            result = p.block(ee_address(profile.offset(offset), size), size)
             if len(result) != size:
                 raise RuntimeError('short EE read')
             return result
@@ -51,9 +91,9 @@ class ArcadeObserver:
         peer_port = words(0xc741a4, 1)[0] & 0xffff
         buffers = {name: hashlib.sha256(block(offset, 0x800)).hexdigest()
                    for name, offset in (('tx', 0xc741c0), ('rx', 0xc749c0), ('rx_alt', 0xc75200))}
-        if self.check(p) != before:
+        if self.detect(p) != before:
             raise RuntimeError('endpoint identity or VM status changed during sample')
-        return dict(identity=before[0], status=before[1], selector=selector,
+        return dict(identity=identity, status=status, revision=profile.revision, selector=selector,
                     local_port=local_port, peer_port=peer_port, flags=flags[-1],
                     transport_words=list(flags[:-1]), tx_source=source, rx_destination=dest,
                     tx_length_field=tx_len, rx_length_field=rx_len,
@@ -65,13 +105,14 @@ class ArcadeObserver:
             raise ValueError('one or two distinct endpoints required')
         if not math.isfinite(seconds) or not 0 < seconds <= 60 or not math.isfinite(interval) or not .05 <= interval <= 5:
             raise ValueError('invalid observation timing')
-        initial = [self.check(p)[0] for p in clients]
+        initial = [(profile.revision, identity) for profile, identity, _ in
+                   (self.detect(p) for p in clients)]
         if any(i != initial[0] for i in initial):
-            raise RuntimeError('endpoint metadata mismatch')
+            raise RuntimeError('endpoint revision or metadata mismatch')
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             rows = [self.sample(p) for p in clients]
-            if any(r['identity'] != i for r, i in zip(rows, initial)):
+            if any((r['revision'], r['identity']) != i for r, i in zip(rows, initial)):
                 raise RuntimeError('endpoint metadata changed')
             emit(json.dumps(dict(engine=ENGINE, samples=rows)))
             time.sleep(min(interval, max(0, deadline-time.monotonic())))
