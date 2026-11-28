@@ -15,7 +15,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
 ## Supported Games
 
-| Name | ID (Serial, Ver. No., Metadata, etc.) |
+| Name | ID |
 | :--- | :--- |
 | Time Crisis 3 | **SLUS-20645** |
 
