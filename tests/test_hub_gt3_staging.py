@@ -141,6 +141,31 @@ class StagingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.staging.observe_menu(sid, [row(), row()])
 
+    def test_continuous_menu_monitor_lifecycle(self):
+        from tests.test_gt3_menu import row
+        from tests.test_gt3_phase import sample
+        now = [0.]
+        self.staging.menu_provider = Mock(return_value=row())
+        self.staging.menu_clock = lambda: now[0]
+        a, b, _ = self.names
+        self.stage(a, b)
+        sid = self.staging.connect((a, b))
+        self.assertIsNone(self.staging.menu_snapshot(sid).observation)
+        self.hub.tick()
+        driver = self.staging.active[1]
+        driver.cohort.poll.return_value = sample(control=1, ready=True, linked=True)[0]
+        self.hub.tick()
+        observed = self.staging.menu_snapshot(sid)
+        self.assertTrue(observed.observation.menu.all_arcade and observed.membership_locked)
+        self.assertIsNone(self.staging.menu_snapshot(sid+1).observation)
+        now[0] += 2
+        self.assertIsNone(self.staging.menu_snapshot(sid).observation)
+        self.staging.menu_provider.return_value = row('ar/connect')
+        self.hub.tick()
+        self.assertEqual(self.staging.menu_snapshot(sid).observation.menu.phase, 'role-settings')
+        self.staging.end_cohort()
+        self.assertIsNone(self.staging.menu_snapshot(sid).observation)
+
     def test_launcher_command_routing(self):
         launcher=Launcher(self.hub,self.staging,'exe','iso',(),())
         with patch.object(launcher,'launch') as launch:

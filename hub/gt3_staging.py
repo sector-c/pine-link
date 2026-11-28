@@ -1,6 +1,7 @@
 """Owner-thread staging and fresh-cohort handoff. No running-guest reattachment."""
 from .gt3_admission import Gt3Admission
 from .gt3_phase import PhaseTracker, observe_native
+from .gt3_monitor import MenuMonitor, MenuSnapshot
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 
@@ -36,12 +37,15 @@ class StageDriver:
 
 
 class CohortDriver:
-    def __init__(self, nodes, factory):
+    def __init__(self, nodes, factory, *, menu_provider=None, menu_clock=None):
         self.nodes = tuple(nodes)
         self.cohort = factory(self.nodes)
         self.state = 'reserved'
         self.status = None
         self.phase_tracker = PhaseTracker()
+        kwargs = {} if menu_clock is None else {"clock": menu_clock}
+        self.menu_monitor = (MenuMonitor(self.phase_tracker, menu_provider, **kwargs)
+                             if menu_provider is not None else None)
 
     def poll(self, clients):
         if tuple(n.peer for n in self.nodes) != tuple(clients):
@@ -51,9 +55,13 @@ class CohortDriver:
             self.state = 'resident'
         else:
             self.status = self.cohort.poll()
+        if self.menu_monitor is not None:
+            self.menu_monitor.poll(clients, self.status)
         return True
 
     def close(self, clients):
+        if self.menu_monitor is not None:
+            self.menu_monitor.invalidate("cohort ending")
         self.cohort.dispose()
         if self.cohort.state != 'closed' or any(n.process.poll() is None for n in self.nodes):
             raise RuntimeError('cohort disposal unconfirmed')
@@ -62,12 +70,14 @@ class CohortDriver:
 
 class Gt3Staging:
     """Explicit per-slot staging leases with one fresh fixed native cohort."""
-    def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort, **kwargs):
+    def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort,
+                 menu_provider=None, menu_clock=None, **kwargs):
         self.admission = Gt3Admission(hub, **kwargs)
         self.hub = hub
         self.owned = self.admission.owned
         self.identity_provider = self.admission.identity_provider
         self.node_factory, self.cohort_factory = node_factory, cohort_factory
+        self.menu_provider, self.menu_clock = menu_provider, menu_clock
         self.stages = {}
         self.active = None
 
@@ -107,7 +117,8 @@ class Gt3Staging:
         sources = tuple(self.stages[n] for n in names)
         for _, d in sources:
             d.node.verify_staged()
-        driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory)
+        driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory,
+                              menu_provider=self.menu_provider, menu_clock=self.menu_clock)
         sid = self.hub.transfer_sessions(sources, driver)
         for n, (_, old) in zip(names, sources):
             old.state = 'transferred'
@@ -130,6 +141,20 @@ class Gt3Staging:
                 or not all(self.hub.lease_current(sid, s.token) for s in leased)):
             raise ValueError('current resident lease required')
         return observe_native(driver.phase_tracker, driver.status, rows)
+
+    def menu_snapshot(self, session):
+        """Return only current lease-scoped monitor evidence, never admission."""
+        self.reap()
+        if self.active is None or self.active[0] != session:
+            return MenuSnapshot(None, None, 'no current cohort')
+        sid, driver = self.active
+        leased = tuple(s for s in self.hub.snapshot() if s.session == sid)
+        if (driver.state != 'resident' or len(leased) != len(driver.nodes)
+                or not all(self.hub.lease_current(sid, s.token) for s in leased)):
+            return MenuSnapshot(None, None, 'lease unavailable')
+        if driver.menu_monitor is None:
+            return MenuSnapshot(None, None, 'monitor not configured')
+        return driver.menu_monitor.snapshot(driver.status)
 
     def end_cohort(self):
         """Dispose only the active cohort; retain independently staged nodes."""
