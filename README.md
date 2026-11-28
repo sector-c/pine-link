@@ -120,3 +120,6 @@ Reports are included in `reports/`. The package includes no ISO, BIOS, emulator 
 ## Experimental Cobra EX frame relay
 
 `engines/system2x6_frame_relay.py` is an explicit research library, not a selectable gameplay protocol. It demonstrated original cabinet recognition (both menus LINK ON 2), including timeout and reconnection, with caller-owned paused frame stepping and substituted transport completion flags. Actual linked gameplay and uninterrupted flight of packets remain unqualified. No automatic attachment; on any failure restore/restart both disposable VMs. [Runtime evidence and limits](reports/cobra-ex-link-runtime.md).
+
+### Cobra EX cooperative gameplay milestone (EXP-LINK-003)
+Cold-boot experimental paused relay reaches native two-player selection, Normal mode, tutorial and asymmetric Story 1 combat. 3901 guarded exchanges; Cobra-only targeted input produces score500/0. Local role-bit restoration and bounded transition stepping were used; these changes are private test-harness evidence, not integrated into the published library yet. No real-time or full-stage qualification. [Report](reports/cobra-ex-cooperative-gameplay.md).
