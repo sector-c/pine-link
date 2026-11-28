@@ -265,15 +265,16 @@ native_worker:
     ori $13,$13,0x4e4b
     sw $13,0xb00($12)
     addiu $13,$0,1
-    sw $13,0xb04($12)
 #if GT3_COOPERATIVE_STOP
     /* +b0c stop request (host), +b10 phase (guest), +b14 thread ID.
      * Phases 1 running, 2 draining, 3 ExitThread attempted, 4 failure.
-     * Phase 3 is NOT a thread-termination or memory-free acknowledgement. */
+     * Phase 3 is NOT a thread-termination or memory-free acknowledgement.
+     * Initialize stop+phase BEFORE publishing ready, avoiding a lost stop. */
     sw $0,0xb0c($12)
     sw $13,0xb10($12)
     sync
 #endif
+    sw $13,0xb04($12)
 94:
 #if GT3_COOPERATIVE_STOP
     load_mailbox $12
