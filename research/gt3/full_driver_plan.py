@@ -11,6 +11,8 @@ from pathlib import Path
 
 from research.gt3.hook_audit import AuditRejected, _jal, _original_word
 from research.gt3.reloc_hooks import guest_symbols, proposed_rpc_hooks
+from research.gt3.late_worker_plan import audited_late_entry
+from research.gt3.paused_pfim_bridge import PFIM_REAL_SITES
 
 INTEGRATION = {
     'native callback ignore hi': (0x0026e4f4, 0x3c060027),
@@ -19,7 +21,9 @@ INTEGRATION = {
 }
 
 
-def integration_plan(elf, stock_plan):
+def integration_plan(elf, stock_plan, *, worker_entry='original-bind'):
+    if worker_entry not in ('original-bind','late-pfim'):
+        raise AuditRejected('unsupported GT3 worker entry strategy')
     report = proposed_rpc_hooks(elf, stock_plan)
     syms = guest_symbols(elf)
     cb, bind = syms['native_ignore'], syms['native_bind']
@@ -34,6 +38,13 @@ def integration_plan(elf, stock_plan):
         'start native callback worker after binding': _jal(bind, 0x00102ac8),
     }
     hooks = [dict(x, reason=x['symbol']) for x in report['scoped_rpc_hooks']]
+    if worker_entry == 'late-pfim':
+        base = int(report['guest_base'],16)
+        late = audited_late_entry(elf,base=base,mailbox=base+0x1000)
+        for row in hooks:
+            addr=int(row['address'],16)
+            if addr in PFIM_REAL_SITES:
+                row['proposed'] = f'0x{_jal(late,addr):08x}'
     for name, (addr, old) in INTEGRATION.items():
         rows = [x for x in stock_plan['changes'] if x.get('reason') == name]
         if len(rows) != 1 or (_original_word(rows[0],'address'),
@@ -48,7 +59,7 @@ def integration_plan(elf, stock_plan):
     if len(hooks) != 14 or len({h['address'] for h in hooks}) != 14:
         raise AuditRejected('expected exactly fourteen original EE integration words')
     return {'scope':'OFFLINE GT3 USA 1.10 experimental, no writes or hot free',
-            'guest_base':report['guest_base'],
+            'guest_base':report['guest_base'], 'worker_entry':worker_entry,
             'guest_symbols':report['guest_symbols'],
             'hooks':hooks,
             'callrpc_count':7,
