@@ -228,3 +228,38 @@ jobs:
                       built.append(data)
                   assert built[0]==built[1]
           PY
+          # Original-game eight-argument ABI trace: preserve original SIF
+          # transport while auditing the exact 11 traced landing functions.
+          python - <<'PY'
+          import json, subprocess, tempfile
+          from pathlib import Path
+          from research.gt3.sif_trace import trace_manifest
+          plan=json.loads(Path('research/gt3/native-patch-plan.json').read_text())
+          src=(Path('research/gt3/guest/native_adapter.S').read_text()+'\n'+
+               Path('research/gt3/guest/rpc_trace.inc.S').read_text())
+          with tempfile.TemporaryDirectory(prefix='gt3-sif-trace-') as tmp:
+              combined=Path(tmp)/'combined.S'
+              combined.write_text(src)
+              for base in (0x01801000,0x01d205c0):
+                  mailbox=base+0x1000
+                  built=[]
+                  for i in (1,2):
+                      o=Path(tmp)/f'{base:x}-{i}.o'
+                      e=Path(tmp)/f'{base:x}-{i}.elf'
+                      subprocess.run(['clang','-target','mipsel-none-elf',
+                          '-march=mips3','-mabi=32','-mno-abicalls','-fno-pic',
+                          '-DGT3_COOPERATIVE_STOP=1',
+                          f'-DMAILBOX_HI={mailbox>>16:#x}',
+                          f'-DMAILBOX_LO={mailbox&0xffff:#x}',
+                          '-c',str(combined),'-o',str(o)],check=True)
+                      subprocess.run(['ld.lld','-m','elf32ltsmip',
+                          f'--defsym=GUEST_BASE={base:#x}',
+                          '-T','research/gt3/guest/native.ld',
+                          str(o),'-o',str(e)],check=True)
+                      data=e.read_bytes()
+                      m=trace_manifest(data,plan)
+                      assert m['original_rpc_sites']==11
+                      assert m['safe_for_production'] is False
+                      built.append(data)
+                  assert built[0]==built[1]
+          PY
