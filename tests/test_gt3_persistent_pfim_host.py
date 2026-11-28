@@ -88,6 +88,14 @@ class ResidentHostTests(unittest.TestCase):
         self.b.retire()
         with self.assertRaises(ResidentFault):self.host.poll()
 
+    def test_untraced_control_payload_rejected_without_publication(self):
+        self.a.publish(1, payload=(0, 0))
+        with self.assertRaisesRegex(ResidentFault,'unqualified real PFIM control payload'):
+            self.host.poll()
+        self.assertEqual(self.host.state,State.FAULTED)
+        self.assertFalse(self.a.writes)
+        self.assertFalse(self.b.writes)
+
     def test_unknown_selector_rejected(self):
         self.a.publish(1,0xc0000000,())
         with self.assertRaisesRegex(ResidentFault,'unqualified'):
