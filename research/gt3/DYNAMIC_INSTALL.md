@@ -357,3 +357,35 @@ the guest proof alone cannot authenticate native heap ownership.
 Do not claim a dynamic native allocation merely because the marker and
 token can be read back. Read/write atomicity and a verified guest teardown
 controller remain unresolved.
+
+
+## Controlled stock GT3 native allocation milestone
+
+The reconstruction reached a live proof after the earlier offline checkpoints.
+See [the detailed experiment record](../../reports/gt3-stock-native-alloc-live.md)
+and the opt-in source in `live_native_alloc.py`.
+
+On user-supplied original USA 1.10 media in stock PCSX2 2.9.129,
+the EE guest called its own `memalign(64, 32768)` and returned the
+64-byte-aligned pointer `0x0098EF00`. The allocator header was marked
+allocated. A seven-instruction marker routine placed in that **owned block**
+executed and returned a PLA2 marker. The guest then invoked the original
+native free routine; the allocation markers cleared. The single temporary
+hook and 1 KiB staging area were restored and read-verified. The complete
+sequence passed in independent disposable EE-interpreter profiles and a
+recompiler-enabled profile. The one-shot runner requires an exact approved
+guest bootstrap SHA-256 and explicit `--allow-disposable-writes`.
+
+This proves a stock-game native allocation, returnable guest-code execution
+and native release are **feasible**. It does not prove simultaneous
+multi-console allocation, ongoing adapter code execution, safe ownership
+of the **temporary unallocated staging buffer**, instruction-cache
+coherence for previously JIT-compiled code, native RPC interception or
+worker thread teardown. No full adapter was installed, no native i.LINK
+race was observed, and the game image and BIOS were never committed.
+
+Next qualification gate: move the temporary bootstrap into an exclusively
+owned lifecycle context, then install the relocatable adapter under safe
+synchronization and verify guest thread creation, dormant-state checking,
+deletion, callback drain, restored hooks and native memory release. A
+recompiler-enabled one-shot marker success does not eliminate those gates.
