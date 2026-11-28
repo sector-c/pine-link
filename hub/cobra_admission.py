@@ -82,15 +82,18 @@ class _LeasedPine(Pine):
 class _CobraDriver(ManagedDriver):
     """Only this driver may enter the hub's dedicated Cobra lease path."""
     def __init__(self, members, evidence, seconds, startup_timeout, identity_provider,
-                 *, startup=Startup, relay=None):
+                 *, startup=Startup, relay=None, pair_factory=OwnedPair):
         self.members = tuple(members)
         self.identity_provider = identity_provider
         self.startup_factory = startup
         self.raw_clients = self.wrapped = None
         self.lease_error = ''
         kwargs = {} if relay is None else {'relay': relay}
-        super().__init__(OwnedPair(n.process for n in members), evidence,
-                         seconds, startup_timeout, **kwargs)
+        processes = tuple(n.process for n in self.members)
+        pair = pair_factory(processes)
+        if len(pair.processes) != 2 or any(a is not b for a, b in zip(pair.processes, processes)):
+            raise ValueError('owned pair factory changed cabinet handles')
+        super().__init__(pair, evidence, seconds, startup_timeout, **kwargs)
 
     def bind(self, names, clients, tokens, selected):
         if self.raw_clients is not None or self.worker is not None:
@@ -157,9 +160,11 @@ class CobraAdmission:
     authorize/arm are explicit. advance is called after hub.tick(). A selection
     generation change invalidates an armed pair. No retry after a lease attempt.
     """
-    def __init__(self, hub, *, identity_provider=process_identity, startup=Startup, relay=None):
+    def __init__(self, hub, *, identity_provider=process_identity, startup=Startup, relay=None,
+                 pair_factory=OwnedPair, process_validator=None):
         self.hub, self.identity_provider = hub, identity_provider
         self.startup, self.relay = startup, relay
+        self.pair_factory, self.process_validator = pair_factory, process_validator
         self.owned = {}
         self.armed = None
         self.session = None
@@ -173,7 +178,9 @@ class CobraAdmission:
         slots = {s.endpoint: s for s in self.hub.snapshot()}
         if self.hub.closed or name not in slots or slots[name].session or slots[name].quarantined:
             raise ValueError('unavailable hub slot')
-        if not all(callable(getattr(process, n, None)) for n in ('poll','terminate','wait','kill')):
+        valid = (all(callable(getattr(process, n, None)) for n in ('poll','terminate','wait','kill'))
+                 if self.process_validator is None else self.process_validator(name, process) is True)
+        if not valid:
             raise ValueError('owned process handle required')
         if name in self.owned and self.owned[name].process.poll() is None:
             raise ValueError('slot already has a live owned process')
@@ -266,7 +273,7 @@ class CobraAdmission:
         try:
             evidence.mkdir(mode=0o700)
             driver = _CobraDriver(nodes, evidence, seconds, timeout, self.identity_provider,
-                                  startup=self.startup, relay=self.relay)
+                                  startup=self.startup, relay=self.relay, pair_factory=self.pair_factory)
             self.session = self.hub.start_cobra_session(tuple(n.endpoint for n in nodes),
                                                         driver, expected_tokens=tokens)
             self.driver = driver
