@@ -3,7 +3,7 @@ import hashlib
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
-from pine_client import W
+from pine_go import W
 from engines.node_binding import NodeSession
 
 

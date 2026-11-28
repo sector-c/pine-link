@@ -6,7 +6,7 @@ import signal
 import threading
 import time
 from pathlib import Path
-from pine_client import Pine, discover
+from pine_go import Pine, discover
 import os
 from protocol_registry import scan
 from engines.ee_ring_relay import RingRelay

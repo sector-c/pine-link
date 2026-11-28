@@ -27,9 +27,12 @@ The client keeps one synchronized connection per emulator instead of opening a n
 
 ## Architecture
 
+**PiNE_GO** is the local emulator access library (`pine_go.py`): persistent PINE IPC, memory reads/writes and identity queries. Existing scripts importing the old `pine_client` public API continue to work through a compatibility shim. This is a component rename, not a new transport or a change to PCSX2's PINE protocol.
+
 ```text
 pine_link.py                    discovery and session supervision
-pine_client.py                  PINE transport and identity queries
+pine_go.py                      PiNE_GO: local PINE transport and identity queries
+pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup
 virtual_nodes.py                session-local virtual bus allocation
 engines/

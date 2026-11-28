@@ -4,7 +4,7 @@ import struct
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from pine_client import Pine, W, receive
+from pine_go import Pine, W, receive
 
 
 class Server:
