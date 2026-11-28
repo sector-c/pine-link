@@ -40,7 +40,7 @@ def _present(path):
     return True
 
 
-def _record(root, profile, game):
+def _record(profile, game):
     if profile in game.parents:
         return {'profile': profile.name, 'game': game.relative_to(profile).as_posix(),
                 'private': True}
@@ -68,7 +68,7 @@ def initialize(parent, name, executable, templates_and_games, *, confirmed=False
         check_profile(root)
     plans = prepare_launches(exe, pairs, automatic_ports=True)
     manifest = {'schema': 1, 'emulator': str(exe),
-                'cabinets': [_record(group.root, plan.profile, Path(plan.argv[-1]))
+                'cabinets': [_record(plan.profile, Path(plan.argv[-1]))
                              for plan in plans]}
     _exclusive_json(group.root/_MANIFEST, manifest)
     return group.root
@@ -193,3 +193,27 @@ def run_group(parent, name, *, timeout=30, automatic_ports=True,
             if cohort.state != 'closed':
                 raise RuntimeError('cohort disposal unconfirmed')
             group.finish(cleanup_confirmed=True)
+
+
+def recover_after_reboot(parent, name, *, confirmed_reboot=False, lock=lock_profile,
+                         check_profile=check_private_profile):
+    """Explicit operator recovery, not an automated proof of a reboot.
+
+    A full Windows restart (not sleep/hibernate) and no subsequently launched
+    emulator using this group must be confirmed by the operator. Never removes
+    cabinet data, and never clears a marker while the group lease is held.
+    """
+    if confirmed_reboot is not True:
+        raise ValueError('confirm a full Windows restart since the failed run and no active emulator using this group')
+    root = local_directory(child_path(local_directory(parent), name))
+    check_profile(root)
+    lease = lock(root/_LOCK)
+    try:
+        if not _present(root/_DIRTY):
+            return False
+        checked_relative(root, _MANIFEST).stat()
+        marker = checked_relative(root, _DIRTY)
+        marker.unlink()
+        return True
+    finally:
+        lease.close()
