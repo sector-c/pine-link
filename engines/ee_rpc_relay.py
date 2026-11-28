@@ -77,13 +77,16 @@ class RpcBus:
     Timeout, overflow and callback limits are host safety policies, not retail
     hardware timing guarantees. No fabricated frame is used to fill a gap.
     """
-    def __init__(self, guids, timeout=3.0, clock=time.monotonic):
+    def __init__(self, guids, timeout=3.0, clock=time.monotonic, *, control_policy=None):
         guids = tuple(guids)
         if not 2 <= len(guids) <= NODES or any(type(g) is not bytes or len(g) != 8 or not any(g) for g in guids) or len(set(guids)) != len(guids):
             raise ValueError('2..8 distinct nonzero eight-byte GUIDs required')
         if not 0 < timeout <= 60:
             raise ValueError('invalid bounded RPC timeout')
         self.guids, self.timeout, self.clock = guids, timeout, clock
+        if control_policy is not None and not callable(getattr(control_policy, 'forward', None)):
+            raise ValueError('invalid optional control forwarding policy')
+        self.control_policy = control_policy
         self.peers = []
         self.closed = False
         self.generation = 0
@@ -167,9 +170,14 @@ class RpcBus:
         p.outstanding.add(request_id)
         if service == PFIM:
             if kind == 0:
-                for j, dst in enumerate(self.peers):
-                    # EE wrapper already inserts its own local control message.
-                    if j != i: self._event(j, MESSAGE, struct.pack('<I', dst.slots.index(i)) + payload)
+                # Research-only opt-in: default is still transparent remote
+                # delivery. The PFIM completion is independent of forwarding.
+                forward = (self.control_policy is None or
+                           self.control_policy.forward(self.generation, i, payload))
+                if forward:
+                    for j, dst in enumerate(self.peers):
+                        # EE wrapper already inserts its own local control message.
+                        if j != i: self._event(j, MESSAGE, struct.pack('<I', dst.slots.index(i)) + payload)
             elif kind == 1: self._reset(i)
             elif kind == 3:
                 if p.init_pending:

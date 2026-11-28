@@ -1,6 +1,7 @@
 """Host half of the experimental guest mailbox ABI. Never installs game hooks."""
 import struct
 from collections import deque
+from dataclasses import dataclass
 from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY
 BASE=0x00110000
 SLOT=(BASE,BASE+0x500)
@@ -8,27 +9,92 @@ EVENT=BASE+0xa00
 PROOF=BASE+0xb00
 MAGIC=0x504c4e4b
 
+@dataclass(frozen=True)
+class MailboxLayout:
+    """Addresses for a single, already-owned EE mailbox allocation."""
+    base: int = BASE
+
+    def __post_init__(self):
+        if type(self.base) is not int or self.base < 0x100000 or self.base % 64 or self.base + 0xb40 > 0x02000000:
+            raise ValueError('invalid EE mailbox base')
+
+    @property
+    def slots(self):
+        return (self.base, self.base + 0x500)
+
+    @property
+    def event(self):
+        return self.base + 0xa00
+
+    @property
+    def proof(self):
+        return self.base + 0xb00
+
+
 def words(raw):
     return struct.unpack('<'+'I'*(len(raw)//4),raw)
 
 class MailboxHost:
-    """Single writer; fixed mailbox offsets in an explicitly owned harness.
+    """Single writer; fixed offsets relative to each explicitly owned mailbox.
     Publish payload and result, then reply ID. Guest exclusively owns state.
     Guest timeout/poison and stale snapshots abort instead of replaying writes.
     """
-    def __init__(self, peers, bus=None, coalesce_keys=False):
+    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None, control_guard=None):
         self.peers=tuple(peers)
         if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
+        self.layouts = tuple(layouts) if layouts is not None else (MailboxLayout(),) * len(self.peers)
+        if len(self.layouts) != len(self.peers) or any(not isinstance(x, MailboxLayout) for x in self.layouts):
+            raise ValueError('one mailbox layout per endpoint required')
+        if len({id(p) for p in self.peers}) != len(self.peers):
+            raise ValueError('duplicate endpoint object')
+        # Optional future dynamic adapter generation guard: the native guest
+        # installer must first write a new nonzero per-VM token into proof+0x18.
+        # This is an accidental stale-session check, NOT native ownership proof.
+        if session_tokens is None:
+            self._token_by_peer_id={}
+        else:
+            tokens=tuple(session_tokens)
+            if (len(tokens)!=len(self.peers) or
+                    any(type(t) is not int or not 0<t<=0xffffffff for t in tokens)):
+                raise ValueError('one nonzero u32 session token per endpoint required')
+            self._token_by_peer_id={id(p):t for p,t in zip(self.peers,tokens)}
         self.bus=bus or RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.peers))))
         self.active={}; self.last={}; self.events=[deque() for _ in self.peers]
         self.completed=0; self.submitted=0; self.callbacks=0
         self.coalesce_keys=coalesce_keys; self.coalesced=0
-    def verify(self,p):
-        if p.read(PROOF)!=MAGIC: raise RuntimeError('harness magic missing')
+        self.faulted=False
+        self.control_guard=control_guard
+        self.callback_generation=self.bus.generation
+        self.stale_callbacks_discarded=0
+    def verify(self,p,layout):
+        if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
+        expected=self._token_by_peer_id.get(id(p))
+        if expected is not None and p.read(layout.proof+0x18)!=expected:
+            raise RuntimeError('GT3 mailbox allocation generation mismatch')
+    def can_publish_callback(self, p, layout):
+        """Legacy resident worker is already active; subclasses may defer."""
+        return True
     def step(self):
-        for i,p in enumerate(self.peers):
-            self.verify(p)
-            for lane,addr in enumerate(SLOT):
+        if self.faulted:
+            raise RuntimeError('GT3 host session faulted; restart all disposable VMs')
+        try:
+            return self._step()
+        except (OSError, EOFError, RuntimeError, ValueError, struct.error):
+            # A PINE write or submit may already have happened. No replay,
+            # reattachment, or speculative recovery after a partial failure.
+            self.faulted=True
+            self.bus.close()
+            raise
+
+    def _step(self):
+        # Validate every console and both lanes before admitting ANY request.
+        # This prevents a malformed second console from partially advancing
+        # the first console's host-side bus state in the same poll.
+        for p,layout in zip(self.peers,self.layouts):
+            self.verify(p,layout)
+        candidates=[]
+        for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
+            for lane,addr in enumerate(layout.slots):
                 header=words(p.block(addr,28)); state,rid,sel,n,reply_n,_,reply_id=header
                 key=(i,lane)
                 if state not in (0,1): raise RuntimeError('guest poisoned mailbox')
@@ -41,13 +107,39 @@ class MailboxHost:
                 if not valid: raise RuntimeError('invalid request lengths')
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
-                self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
-                self.active[key]=rid;self.last[key]=rid;self.submitted+=1
+                candidates.append((i,lane,p,addr,rid,sel,data,header))
+        # Evaluate any optional echo-storm gate for ALL candidate PFIM
+        # requests before submitting work for either peer to RpcBus.
+        # The guard may raise, faulting the entire host; it never drops,
+        # coalesces, or fabricates a guest request.
+        if self.control_guard is not None:
+            for i,lane,p,addr,rid,sel,data,header in candidates:
+                if lane == 0:
+                    self.control_guard.observe(i,rid,sel,bytes(data))
+        for i,lane,p,addr,rid,sel,data,header in candidates:
+            # The guest can run concurrently with the host. This last check
+            # narrows, but does NOT eliminate, the no-CAS PINE sampling race.
+            if words(p.block(addr,28))!=header:
+                raise RuntimeError('guest request changed during preflight')
+            self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
+            key=(i,lane)
+            self.active[key]=rid;self.last[key]=rid;self.submitted+=1
         self.bus.tick()
-        for i,p in enumerate(self.peers):
+        # RpcBus clears its own pending callbacks on reset. The host has a
+        # second, unsent queue per guest, which must also discard callbacks
+        # belonging to the previous topology generation. Already published
+        # events remain guest-owned; never clear their state from the host.
+        if self.bus.generation != self.callback_generation:
+            if self.bus.generation < self.callback_generation:
+                raise RuntimeError('RPC topology generation regressed')
+            for q in self.events:
+                self.stale_callbacks_discarded += len(q)
+                q.clear()
+            self.callback_generation=self.bus.generation
+        for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
             for c in self.bus.completions(i):
-                lane=c.request_id&1; rid=c.request_id>>1; addr=SLOT[lane];key=(i,lane)
-                self.verify(p)
+                lane=c.request_id&1; rid=c.request_id>>1; addr=layout.slots[lane];key=(i,lane)
+                self.verify(p,layout)
                 if self.active.get(key)!=rid or words(p.block(addr,8))!=(1,rid): raise RuntimeError('completion lost ownership')
                 if len(c.payload)!=(REPLY if lane else 0): raise RuntimeError('bad completion length')
                 if c.payload: p.write_block(addr+160,c.payload)
@@ -66,9 +158,10 @@ class MailboxHost:
                         continue
                 self.events[i].append(event)
                 if len(self.events[i])>4096:raise RuntimeError('callback queue exceeded safety limit')
-            if self.events[i] and p.read(EVENT)==0:
+            self.verify(p,layout)
+            if self.events[i] and self.can_publish_callback(p,layout) and p.read(layout.event)==0:
                 e=self.events[i].popleft()
                 if len(e.payload)>76: raise RuntimeError('oversized callback')
-                p.write_block(EVENT+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
-                if p.read(EVENT)!=0: raise RuntimeError('callback mailbox changed')
-                p.write_block(EVENT,struct.pack('<I',1));self.callbacks+=1
+                p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
+                if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
+                p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1

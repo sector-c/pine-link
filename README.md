@@ -104,6 +104,8 @@ GT3 US Racing Pack revision PBPX-95503 / 8AA991B0 / 1.10 has demonstrated two- a
 
 Three competing consoles completed 8,069 observed RPC requests and reached race sequence 969. Four consoles (three competing, one Broadcast) reached course and vehicle selection; the retry was stopped by two confirmed out-of-memory kills under the 4 GiB test limit. No four-console race, completed race, collision synchronization, hot join, Windows or LAN qualification is claimed. Six racers is the documented native maximum; six total consoles is the conservative target, with eight internal transport slots. See [live PoC findings](reports/gt3-us-110-poc.md), [test summaries](reports/gt3-us-110-poc-results.json), [static research](reports/gt3-us-110-static.md) and [verification results](reports/gt3-us-110-verification.json).
 
+The unmodified-image dynamic-install research is included for explicit, disposable testing only. Original-game PFIM control, callback worker startup, PFWE consumption and two-node topology are documented; genuine PFIS frame exchange and a linked race remain unverified. The GT3 profile remains outside the active registry. See the [integration and qualification checklist](docs/gt3-integration-gates.md) and [dynamic-install history](research/gt3/DYNAMIC_INSTALL.md).
+
 ## Safety and limitations
 
 - Only install trusted profiles whose memory locations and patches you have verified against the exact original executable. Structural validation is not proof that a profile is correct or benign.
