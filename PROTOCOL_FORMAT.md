@@ -6,12 +6,12 @@ Use `.protocol` as the file extension and UTF-8 JSON as the encoding. Files are 
 
 | Field | Purpose |
 |---|---|
-| `schema_version` | Format revision; `1` (legacy) or `2` (current). |
+| `schema_version` | Engine-specific format revision: schemas 1–2 for the legacy ring relay, 3 for SS2, 4 for managed GT3. |
 | `id` | Unique stable lowercase protocol identifier. |
 | `title` | Human-readable game and region. |
 | `revision` | Exact PINE serial, eight-digit hexadecimal CRC, executable version. |
-| `engine` | Registered implementation; currently `ee-ring-relay-v1`. |
-| `nodes` | Required number of consoles; currently exactly 2. |
+| `engine` | Trusted registered implementation; schema-specific validation applies. |
+| `nodes` | Maximum active session capacity for the selected profile (exactly 2 for fixed pairs; 2–8 for managed GT3). Not the hub discovery-slot count. |
 | `signatures` | Original 32-bit instruction addresses and words used to verify the executable. |
 | `memory` | Physical EE RAM addresses required by the engine. |
 | `packet` | Record size, group size, ring capacity, sequence field and checksum. |
@@ -20,6 +20,12 @@ Use `.protocol` as the file extension and UTF-8 JSON as the encoding. Files are 
 | `notes` | Source, scope, commands (human-readable procedure), evidence and limitations. |
 
 All addresses and instruction words are hexadecimal strings with `0x` prefix. Memory ranges must be aligned and contained in the 32 MiB physical EE RAM range; signature, patch, buffer and scalar ranges cannot overlap. Packet lengths must be word-aligned and fit safe IPC batch bounds. All numeric timings must be finite and positive. Invalid JSON, unknown fields and duplicate keys are rejected.
+
+## Persistent hub capability declarations
+
+PH-08 introduces an optional `capabilities` object across schemas 1–4. If supplied, it must match the trusted engine capability catalogue and profile-specific maximum exactly, including types and fields: `min_nodes`, `max_nodes`, `attachment`, `lifecycle`, `membership`, `independent_staging`. The registry derives the same capabilities when omitted. It does not allow profiles to grant arbitrary writes, bypass admission, widen engine capacity, or enable unqualified membership transitions. Existing profiles remain valid.
+
+The persistent hub can discover up to eight shared configured logical endpoints regardless of `nodes`. Fixed-pair profiles use exactly two eligible endpoints from those slots; GT3 has a variable active size within the configured limit. The current selected-protocol aggregate lease budget includes temporary staging. See [adaptive hub architecture](docs/adaptive-hub-architecture.md). The retail ring-relay fields and binding description below apply to schemas 1–2; schemas 3 and 4 have their own contracts described later.
 
 ## Engine contract: `ee-ring-relay-v1`
 

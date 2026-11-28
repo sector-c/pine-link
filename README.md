@@ -13,6 +13,10 @@ PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2
 
 Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
+## Persistent hub design direction (experimental)
+
+The target is one adaptive eight-port virtual i.LINK hub. All eight configured logical slots are available for discovery; the detected and validated protocol determines the active multiplayer capacity and attachment policy. Fixed-pair games use two eligible endpoints, GT3 permits 2–8 transport nodes within qualified membership boundaries, and surplus endpoints remain visible without joining the active session. One selected game and one active multiplayer cohort are the current scope; multiple simultaneous sessions are deferred. See the [architecture decision](docs/adaptive-hub-architecture.md) and [PH-08 migration status](docs/persistent-hub-ph08.md). The legacy two-console quick start below remains supported; the persistent migration is not complete.
+
 ## Supported Games
 
 | Name | ID |

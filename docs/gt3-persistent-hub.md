@@ -4,6 +4,8 @@ Current experimental managed launch supports 2–8 fixed local nodes. This is no
 
 ## Target behavior
 
+This GT3-specific roadmap is part of the broader [adaptive eight-port hub architecture](adaptive-hub-architecture.md). The discovery directory remains universal; GT3's capacity and lifecycle are one trusted engine policy, not the default for all games. PH-08 migrates other engines without changing this native qualification history.
+
 Keep one local hub process running with eight logical slots. Discover only configured local endpoints, validate revision and stable VM identity, and show offline, detected, pending, ready, active or faulted states. Keep process ownership separate from discovery. Establish a new topology generation in a native lobby; permit admission/removal there after validation. During a race, hold membership stable unless a separately qualified native reset path exists. Queue newcomers for the next lobby. Departures must never leave an outstanding RPC waiting forever or reuse a stale completion for a different node.
 
 ## Required implementation and tests

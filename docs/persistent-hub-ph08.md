@@ -2,6 +2,10 @@
 
 Priority: medium. Based on the PH-07 development handoff fbfe0036d5ddfc084e98862ff6a4eccf1b8d0f8e. Recovery quarantine, managed ownership checks and the post-PFIS membership lock are unchanged.
 
+## Architecture direction
+
+Follow the [adaptive eight-port hub decision](adaptive-hub-architecture.md): eight shared discovery slots, protocol-driven session capacity, no fixed slot-number requirement for pairs, and no interference from surplus or incompatible detected endpoints. Retain one selected protocol and one active multiplayer cohort for now. Multiple simultaneous pairs or games are deferred, not a migration requirement. The aggregate lease budget remains deliberate at this stage and includes managed staging leases.
+
 ## Initial contract
 
 - A trusted engine contract defines bounded owner-thread poll and cleanup-confirming close. The hub already uses that shape; the new SessionDriver typing and validation make it explicit.
@@ -9,7 +13,7 @@ Priority: medium. Based on the PH-07 development handoff fbfe0036d5ddfc084e98862
 - Existing profile schemas 1–4 remain valid without modifications. An optional capabilities object is checked exactly, including types, against the engine catalogue and profile capacity before the original strict profile parser runs. It cannot widen capabilities or cause imports. Legacy automatic pair attachment remains confined to the existing supervisor; it does not mean automatic persistent-hub admission.
 - GT3 managed admission and Cobra explicit admission consult the common session size contract; existing native gates remain unchanged. The two-console supervisor still refuses automatic GT3 attachment.
 
-| Engine | Nodes | Attachment | Membership |
+| Engine | Active multiplayer nodes | Attachment | Membership |
 | --- | --- | --- | --- |
 | ee-ring-relay-v1 (TC2/TC3) | 2 | legacy automatic pair | fixed |
 | ee-ss2-ring-relay-v1 | 2 | legacy automatic pair | fixed |
