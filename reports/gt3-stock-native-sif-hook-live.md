@@ -49,3 +49,61 @@ This is a real step beyond synthetic RPC entry-point tests, but major open gates
 - Bring up two simultaneously running original-game i.LINK consoles and complete menu synchronization/races.
 
 Original GT3 ISO, BIOS, screenshots, private experiment scripts and compiled binaries were not committed. This research does not change the production protocol registry.
+
+## Independent EE recompiler verification (second stock GT3 VM)
+
+A separate disposable stock GT3 USA v1.10 instance used **EnableEE=true**
+(normal EE recompiler), compatibility patches disabled and local PINE
+slot **28033**. It was independent of the interpreter session above. The
+game's native allocator returned **0x0092B540**, with a valid 32 KiB
+allocated Rep header. The relocatable original-SIF pass-through adapter
+was loaded into this native-owned block. The temporary original malloc
+instruction and all temporary 1 KiB staging bytes were restored and
+verified **before** Arcade Mode and i.LINK Battle navigation.
+
+Under Paused VM status, all eleven original RPC JAL instructions were
+verified, then eleven scoped pass-through JALs installed/read-verified.
+After resuming, the counters were initially zero. Navigating original
+GT3 into i.LINK Battle produced the **same four real original-game calls**
+as the interpreter trial:
+
+| Original GT3 call site | Native function | Interpreter calls | Recompiler calls |
+|---|---|---:|---:|
+| 0x0026E8F0 | sceSifCallRpc | 1 | 1 |
+| 0x0026EBF0 | sceSifCallRpc | 1 | 1 |
+| 0x0026E8AC | sceSifCheckStatRpc | 1 | 1 |
+| 0x0026EBB4 | sceSifCheckStatRpc | 1 | 1 |
+
+All seven other audited call sites remained at zero over the sampled
+five-second observation. In the recompiler trial, native SIF client
+pointers were **0x000C27AC** at cdCtrl.serve (0x004AB1CC) and
+**0x000C2808** at cdData.serve (0x004AB1F4). Both original PFIM and
+PFIS clients therefore appeared **bound**. Binding is not proof of
+actual frame exchange, correct IOP functionality or a linked session.
+
+The VM was paused again, **all 11/11 original instructions were restored**
+and read-verified. After resuming, PINE reported the original identity and
+Running status, and all original JALs still matched on second readback.
+**No same-session free** was attempted: the native-owned observer remained
+allocated until the disposable VM was terminated. A correct RAM readback
+does **not** prove JIT code-cache invalidation for previously compiled
+instructions.
+
+## New paused transaction preflight and limitations
+
+The research-only module research/gt3/paused_sif_transaction.py now
+codifies the exact eleven-site preflight: it checks VM identity/paused
+status, the native 32 KiB allocated Rep header, exact loaded adapter
+machine code, zero counters and all eleven original call words. After a
+partial PINE write it latches FAULTED, attempts best-effort restoration
+*only while still paused*, forbids retry, and does not resume the game
+automatically. Normal teardown requires 11/11 installed words under
+pause and verifies the original words after restoration. It never
+authorizes hot free, claims EE cache coherency, installs a real relay,
+or substitutes for a native-owned bootstrap.
+
+Offline simulated negative tests cover wrong revision, running VM,
+wrong original words, stale counters, incorrect loaded code, invalid
+native header, partial write, duplicate installation, and mismatched
+restoration. The live two-VM trials used the private experiment harness
+rather than this new standardized wrapper; its new tests are offline.
