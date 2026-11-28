@@ -75,4 +75,4 @@ class QualificationTests(unittest.TestCase):
         if sys.platform == 'win32':
             self.assertFalse(backend.capabilities.managed_launch)
             self.assertFalse(backend.capabilities.peer_identity)
-            self.assertFalse(backend.capabilities.profile_locking)
+            self.assertTrue(backend.capabilities.profile_locking)

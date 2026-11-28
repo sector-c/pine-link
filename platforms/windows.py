@@ -1,11 +1,12 @@
 import sys
 from .base import Capabilities, UnsupportedPlatformError
 from .transport import Target, connect_tcp
+from . import windows_native
 
 class WindowsBackend:
-    capabilities = Capabilities()
+    capabilities = Capabilities(process_identity=True, profile_locking=True)
     def process_identity(self, pid):
-        return None  # no verified identity available
+        return windows_native.process_identity(pid)
     def reset_key(self):
         if not sys.stdin.isatty():
             return False
@@ -38,6 +39,12 @@ class WindowsBackend:
         raise UnsupportedPlatformError('Verified managed emulator operation unavailable on this backend')
 
     socket_key = verify_peer = private_sockets = clear_sockets = runtime_slot = _unavailable
-    launch = lock_profile = unlock_profile = _unavailable
+    launch = _unavailable
+
+    def lock_profile(self, path):
+        return windows_native.lock_profile(path)
+
+    def unlock_profile(self, handle):
+        handle.close()
 
     private_umask = restore_umask = _unavailable

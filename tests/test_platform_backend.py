@@ -7,11 +7,11 @@ from hub.node import process_identity
 class BackendTests(unittest.TestCase):
     def test_selection(self):
         self.assertTrue(get_backend('linux').capabilities.process_identity)
-        self.assertFalse(get_backend('win32').capabilities.process_identity)
+        self.assertTrue(get_backend('win32').capabilities.process_identity)
         with self.assertRaises(UnsupportedPlatformError):
             get_backend('unknown')
     def test_windows_unverified(self):
-        self.assertIsNone(get_backend('win32').process_identity(1))
+        self.assertIsNone(get_backend('win32').process_identity(0))
     def test_delegation(self):
         with patch('hub.node.get_backend') as backend:
             self.assertIs(process_identity(123), backend.return_value.process_identity.return_value)
@@ -23,8 +23,7 @@ class BackendTests(unittest.TestCase):
         self.assertIsNone(backend.peer_pid(None))
         for name, args in [('connect', ('/tmp/pcsx2.sock',)),
                            ('resolve_endpoint', ('unix-dir:/tmp',)),
-                           ('verify_peer', (None, 1)), ('launch', ([], None)),
-                           ('lock_profile', ('unused',))]:
+                           ('verify_peer', (None, 1)), ('launch', ([], None))]:
             with self.subTest(name=name), self.assertRaises(UnsupportedPlatformError):
                 getattr(backend, name)(*args)
 
