@@ -18,3 +18,7 @@ The current launcher stops all owned emulators on a peer failure because no safe
 ## PH-01 foundation
 
 The opt-in discovery and session-lease core is implemented; see [PH-01 implementation and limits](persistent-hub-ph01.md). This does not change the fixed-membership GT3 managed launcher.
+
+## PH-02 discovery
+
+Eight configurable local slots, bounded directory discovery, retry backoff and exact metadata matching are implemented. See [PH-02](persistent-hub-ph02.md). Stable process identities, automatic admission and native topology changes remain separate gates.

@@ -23,3 +23,5 @@ Numeric endpoints are localhost TCP only. Linux PCSX2 typically exposes Unix soc
 Seven focused local Python 3.13.5 tests passed against the new hub files and the exact existing PINE client blob. This includes a real localhost TCP metadata stub: offline, detected GT3 identity, then offline again in the same hub. Other tests cover repeated arrivals, exclusive session leases, independent discovery, failed cleanup quarantine, shutdown and invalid configurations. Direct module smoke tests with zero connected endpoints and SIGTERM exited 0. These are not live PCSX2 tests, integrated-main regression or proof of dynamic GT3 membership.
 
 PH-02 will add configurable endpoint slots, platform socket discovery and backoff. PH-03 and later phases own stable process identity, protocol matching, admission and native topology changes. Existing engines are intentionally not migrated in PH-01.
+
+**PH-02 update:** The old two-default description above is historical. The opt-in hub now uses eight configured defaults, directory-based Unix socket discovery, backoff and metadata matching. See [PH-02](persistent-hub-ph02.md).
