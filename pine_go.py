@@ -59,6 +59,46 @@ class Pine:
         result=self.call(b''.join(P(i) for i in range(a,a+n,4)))
         if len(result)!=n:raise RuntimeError('Unexpected block length')
         return result
+    @staticmethod
+    def _check_word_address(address):
+        if type(address) is not int or not 0 <= address <= 0xfffffffc or address % 4:
+            raise ValueError('unaligned or invalid PINE word address')
+
+    def words(self, addresses):
+        """Read explicit word addresses in order; not an atomic snapshot."""
+        addresses = tuple(addresses)
+        if len(addresses) > 1024:
+            raise ValueError('too many PINE word addresses')
+        for address in addresses:
+            self._check_word_address(address)
+        result = []
+        for off in range(0, len(addresses), 128):
+            batch = addresses[off:off + 128]
+            raw = self.call(b''.join(P(a) for a in batch))
+            if len(raw) != 4 * len(batch):
+                self.close()
+                raise RuntimeError('Unexpected batched word response length')
+            result.extend(struct.unpack('<' + 'I' * len(batch), raw))
+        return tuple(result)
+
+    def write_words(self, entries):
+        """Write ordered word batches; validate all input before any write.
+
+        Partial application is possible. Never replay a failed batch. The
+        caller must own the guest memory and contain any uncertain session.
+        """
+        entries = tuple((a, v) for a, v in entries)
+        if len(entries) > 1024:
+            raise ValueError('too many PINE word writes')
+        for address, value in entries:
+            self._check_word_address(address)
+            if type(value) is not int or not 0 <= value <= 0xffffffff:
+                raise ValueError('invalid PINE word value')
+        for off in range(0, len(entries), 100):
+            if self.call(b''.join(W(a, v) for a, v in entries[off:off + 100])):
+                self.close()
+                raise RuntimeError('Unexpected batched write response')
+
     def info(self):return parse_info(self.call(b'\x0c\x0d\x0e\x0f'))
     def identity(self):return self.info()[0]
     def status(self):return self.info()[1]

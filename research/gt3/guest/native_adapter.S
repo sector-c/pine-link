@@ -13,8 +13,29 @@
 #ifndef MAILBOX_HI
 #define MAILBOX_HI 0x0011
 #endif
+/* Optional experimental stop contract. Disabled for the original PoC build. */
+#ifndef GT3_COOPERATIVE_STOP
+#define GT3_COOPERATIVE_STOP 0
+#endif
+#ifndef MAILBOX_LO
+#define MAILBOX_LO 0
+#endif
+/* Keep legacy aligned builds byte-identical. Other allocations need both
+ * halves of the mailbox address, independent of the code load address. */
+.macro load_mailbox reg
+    lui \reg, MAILBOX_HI
+#if MAILBOX_LO != 0
+    ori \reg, \reg, MAILBOX_LO
+#endif
+.endm
 rpc_call:
-    lui $12, MAILBOX_HI
+    load_mailbox $12
+#if GT3_COOPERATIVE_STOP
+    /* Reject new guest RPC calls after shutdown is requested. */
+    lw $13,0xb0c($12)
+    bne $13,$0,rpc_invalid
+    nop
+#endif
     lui $13, 0x004a
     ori $13,$13,0xb1a8
     beq $4,$13,1f
@@ -53,8 +74,37 @@ rpc_call:
     beq $13,$0,rpc_invalid
     nop
     lw $13,0($12)
+#if GT3_COOPERATIVE_STOP
+    /* Real stock GT3 sends PFIM 0x40000000 asynchronously and can abandon
+     * the completion without another sceSifCheckStatRpc. An already
+     * successful, host-published PFIM control reply has NO guest receive
+     * buffer to preserve: retire it on the next PFIM call, not PFIS.
+     * Never reclaim a pending / poisoned / failed / mismatched reply. */
+    beq $13,$0,51f
+    nop
+    lui $14,0x004a
+    ori $14,$14,0xb1a8
+    bne $4,$14,rpc_invalid
+    nop
+    addiu $14,$0,1
+    bne $13,$14,rpc_invalid
+    nop
+    sync
+    lw $13,4($12)
+    lw $14,24($12)
+    bne $13,$14,rpc_invalid
+    nop
+    lw $13,20($12)
+    bne $13,$0,rpc_poison
+    nop
+    sync
+    sw $0,0($12)
+    sync
+51:
+#else
     bne $13,$0,rpc_invalid
     nop
+#endif
     lw $13,4($12)
     addiu $13,$13,1
     bltz $13,rpc_poison
@@ -76,7 +126,16 @@ rpc_call:
     addiu $8,$8,-1
     bne $8,$0,4b
     addiu $14,$14,1
-5:  sync
+5:
+#if GT3_COOPERATIVE_STOP
+    /* A stop can arrive while the payload is being copied. Do not publish
+     * that request if stop was already visible at this second gate. */
+    load_mailbox $14
+    lw $13,0xb0c($14)
+    bne $13,$0,rpc_invalid
+    nop
+#endif
+    sync
     addiu $13,$0,1
     sw $13,0($12)
     sync
@@ -125,7 +184,7 @@ rpc_ok:
 /* CheckStatRpc adapter: busy=1, finished=0; copy reply before clearing state.
  * Error is retained in result word; next rpc_call refuses poisoned slot. */
 rpc_check:
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lui $13,0x004a
     ori $13,$13,0xb1a8
     beq $4,$13,7f
@@ -187,7 +246,7 @@ rpc_finish:
  * guest worker, outside original driver locks. Host publishes one event at a
  * time at 0x00110a00. Guest invokes callback(selector, payload, length). */
 callback_pump:
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     addiu $12,$12,0xa00
     lw $13,0($12)
     addiu $14,$0,1
@@ -223,32 +282,70 @@ native_bind:
     sd $31,16($29)
     jal 0x0026e530
     nop
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lw $13,0xb04($12)
     bne $13,$0,93f
     nop
+#if GT3_COOPERATIVE_STOP
+    /* Claim STARTING before invoking GT3's CreateThread/StartThread helper.
+     * Prevents sequential repeated bind calls during startup; concurrent EE
+     * callers still need a real guest-side serialization boundary. */
+    addiu $13,$0,2
+    sw $13,0xb04($12)
+    sync
+#endif
     la $4,native_worker
     move $5,$0
     addiu $6,$0,16
-    lui $7,MAILBOX_HI
+    load_mailbox $7
     addiu $7,$7,0x2000
     jal 0x00269c30
     addiu $8,$0,0x4000
+#if GT3_COOPERATIVE_STOP
+    /* GT3 helper returns CreateThread/StartThread ID; record it for a
+     * future non-worker reaper. This is NOT evidence the worker has exited. */
+    load_mailbox $12
+    sw $2,0xb14($12)
+    sync
+    bgtz $2,93f
+    nop
+    /* An invalid thread ID cannot qualify a running worker. Leave the
+     * mailbox poisoned instead of implicitly trying to start another. */
+    addiu $13,$0,4
+    sw $13,0xb04($12)
+    sync
+#endif
 93: ld $31,16($29)
     jr $31
     addiu $29,$29,32
 native_worker:
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lui $13,0x504c
     ori $13,$13,0x4e4b
     sw $13,0xb00($12)
     addiu $13,$0,1
+#if GT3_COOPERATIVE_STOP
+    /* +b0c stop request (host), +b10 phase (guest), +b14 thread ID.
+     * Phases 1 running, 2 draining, 3 ExitThread attempted, 4 failure.
+     * Phase 3 is NOT a thread-termination or memory-free acknowledgement.
+     * Initialize stop+phase BEFORE publishing ready, avoiding a lost stop. */
+    sw $0,0xb0c($12)
+    sw $13,0xb10($12)
+    sync
+#endif
     sw $13,0xb04($12)
-94: lui $4,0x0026
+94:
+#if GT3_COOPERATIVE_STOP
+    load_mailbox $12
+    lw $13,0xb0c($12)
+    bne $13,$0,95f
+    nop
+#endif
+    lui $4,0x0026
     ori $4,$4,0xe5c0
     jal callback_pump
     nop
-    lui $12,MAILBOX_HI
+    load_mailbox $12
     lw $13,0xb08($12)
     addiu $13,$13,1
     sw $13,0xb08($12)
@@ -256,3 +353,65 @@ native_worker:
     nop
     b 94b
     nop
+#if GT3_COOPERATIVE_STOP
+95: /* On shutdown request, stop initiating new RPC work, but execute
+     * an already-published PFWE event before exiting. Otherwise a pending
+     * event would keep its state word set forever and deadlock shutdown.
+     * Host MUST stop publishing new events before requesting shutdown. */
+    addiu $13,$0,2
+    sw $13,0xb10($12)
+    lw $13,0xa00($12)
+    beq $13,$0,98f
+    nop
+    lui $4,0x0026
+    ori $4,$4,0xe5c0
+    jal callback_pump
+    nop
+    b 94b
+    nop
+98: lw $13,0($12)
+    beq $13,$0,99f
+    nop
+    /* During controlled shutdown, a completed successful PFIM control
+     * request may never be polled by retail. Host must stop publishing new
+     * requests before signalling stop. Never discard PFIS receive bytes. */
+    addiu $14,$0,1
+    bne $13,$14,96f
+    nop
+    sync
+    lw $13,4($12)
+    lw $14,24($12)
+    bne $13,$14,96f
+    nop
+    lw $13,20($12)
+    bne $13,$0,96f
+    nop
+    sync
+    sw $0,0($12)
+    sync
+99: lw $13,0x500($12)
+    bne $13,$0,96f
+    nop
+    lw $13,0xa00($12)
+    bne $13,$0,96f
+    nop
+    /* ExitThread (original-core syscall veneer 0x00285a90) leaves a
+     * dormant, undeleted thread. A separate guest controller must verify
+     * nonrunning status, call DeleteThread, restore hooks, and only then
+     * free the arena. Host/PINE alone cannot prove any of those steps. */
+    addiu $13,$0,3
+    sw $13,0xb10($12)
+    sync
+    jal 0x00285a90
+    nop
+    load_mailbox $12
+    addiu $13,$0,4
+    sw $13,0xb10($12)
+    sync
+97: b 97b
+    nop
+96: jal 0x00269ba0
+    nop
+    b 94b
+    nop
+#endif
