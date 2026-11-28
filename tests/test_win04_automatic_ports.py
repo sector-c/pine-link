@@ -90,3 +90,22 @@ class AutomaticCohortTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'unverified'):
                 adapter.connect('28011')
         connection.close.assert_called_once_with()
+
+
+class WindowsAdmissionTests(unittest.TestCase):
+    def test_default_windows_backend_refuses_managed_session(self):
+        from hub.manager import HubManager
+        from platforms.windows import WindowsBackend
+        from tests.test_win03_hub_ownership import Client
+        backend = WindowsBackend()
+        client = Client('28011')
+        hub = HubManager(('28011',), backend=backend, client_factory=lambda _: client,
+                         probe=Client.probe, identity_provider=lambda _: None)
+        self.addCleanup(hub.close)
+        hub.tick()
+        self.assertIsNotNone(hub.snapshot()[0].info)
+        driver = Mock()
+        with self.assertRaisesRegex(RuntimeError, 'observation-only'):
+            hub.start_session(('28011',), driver)
+        self.assertFalse(client.pinned)
+        driver.poll.assert_not_called()
