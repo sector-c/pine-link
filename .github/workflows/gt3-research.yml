@@ -70,3 +70,18 @@ jobs:
           assert exit_thread_jal not in nop
           assert exit_thread_jal in stop
           PY
+          # No emulator writes: compute 11 scoped call targets from the actual
+          # guest ELF symbol tables at both allocated addresses and both modes.
+          python research/gt3/reloc_hooks.py /tmp/gt3-a1.elf > /tmp/gt3-hooks-a.json
+          python research/gt3/reloc_hooks.py /tmp/gt3-b.elf > /tmp/gt3-hooks-b.json
+          python research/gt3/reloc_hooks.py /tmp/gt3-stop-a1.elf > /tmp/gt3-hooks-stop-a.json
+          python research/gt3/reloc_hooks.py /tmp/gt3-stop-b1.elf > /tmp/gt3-hooks-stop-b.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for filename in ('/tmp/gt3-hooks-a.json', '/tmp/gt3-hooks-b.json',
+                           '/tmp/gt3-hooks-stop-a.json', '/tmp/gt3-hooks-stop-b.json'):
+              report = json.loads(Path(filename).read_text())
+              assert len(report['scoped_rpc_hooks']) == 11
+              assert report['safe_to_install'] is False
+          PY
