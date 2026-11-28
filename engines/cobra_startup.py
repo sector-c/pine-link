@@ -76,7 +76,7 @@ def probe_native_pair(clients, profile):
         header = p.block(ee_address(TX + delta), 8)
         if len(header) != 8 or header[:2] != profile.packet_header or header[4] != mode:
             return StartupReadiness(profile.id, 'waiting-native-source',
-                                    f'PCB{role+1}: native U1 header not ready')
+                                    f'PCB{role+1}: native revision-specific header not ready')
         if p.block(ee_address(RX + delta), 4) != b'\x00'*4:
             return StartupReadiness(profile.id, 'waiting-receive',
                                     f'PCB{role+1}: unconsumed game-layer RX')
@@ -111,6 +111,6 @@ class CobraStartupMonitor:
         deltas = tuple((now - was) & 0xffff for was, now in zip(old, result.counters))
         if all(0 < d < 2048 for d in deltas):
             return StartupReadiness(self.profile.id, 'native-source-active',
-                                    'Both original U1 producers progressing; relay not qualified', result.counters)
+                                    'Both original revision-specific producers progressing; relay not qualified', result.counters)
         return StartupReadiness(self.profile.id, 'waiting-native-progress',
                                 f'Original native counters not both progressing: {deltas}', result.counters)
