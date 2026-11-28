@@ -7,6 +7,7 @@ class WindowsBackend:
     # The managed hub must not admit writable sessions from an unqualified
     # TCP transport. Legacy explicitly configured PINE clients are unchanged.
     observation_only = True
+    full_process_evidence = True
     capabilities = Capabilities(process_identity=True, profile_locking=True)
     def process_identity(self, pid):
         return windows_native.process_identity(pid)
@@ -34,7 +35,11 @@ class WindowsBackend:
         return connect_tcp(endpoint)
 
     def peer_pid(self, connection):
-        return None
+        return None  # legacy PID-only interface is intentionally unverified
+
+    def peer_process_evidence(self, connection):
+        from .windows_peer import observe_peer
+        return observe_peer(connection), False
 
     def resolve_endpoint(self, slot):
         if slot.isdecimal():

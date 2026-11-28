@@ -347,6 +347,9 @@ class HubManager:
                             result = identify_protocol(entry.client, info, registry,
                                                        enabled=self._arbiter is not None)
                             epoch, process, owned = self._transport_identity(entry)
+                            if (getattr(self._backend, 'requires_owned_evidence', False) is True
+                                    and (epoch is None or process is None or not owned)):
+                                raise RuntimeError('owned transport evidence lost during identification')
                             if callable(getattr(entry.client, 'connection_snapshot', None)) and epoch is None:
                                 raise RuntimeError('transport lost during identification')
                             if process is not None and any(

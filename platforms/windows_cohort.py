@@ -301,6 +301,7 @@ class CohortWindowsBackend:
         self._base = WindowsBackend()
         self._cohort = cohort
         self._strict_discovery = strict_discovery
+        self.requires_owned_evidence = strict_discovery
         self.capabilities = self._base.capabilities
 
     def resolve_endpoint(self, slot):

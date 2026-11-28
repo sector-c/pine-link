@@ -3,8 +3,6 @@ import argparse
 import configparser
 import math
 from pathlib import Path
-import signal
-import os
 import sys
 import threading
 import time
@@ -12,11 +10,16 @@ import time
 from protocol_registry import scan
 from .config import DEFAULT_CONFIG, read_settings
 from .manager import HubManager
+from .console import ShutdownController, WindowsKeys
 
 
 from platforms import get_backend
 
+_windows_keys = WindowsKeys()
+
 def reset_key():
+    if sys.platform == 'win32':
+        return 'r' in _windows_keys.poll()
     return get_backend().reset_key()
 
 
@@ -49,26 +52,26 @@ def main(argv=None):
     except (ValueError, OSError, configparser.Error) as exc:
         parser.error(str(exc))
     shutdown = threading.Event()
-    previous = {}
     try:
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            previous[sig] = signal.signal(sig, lambda *_: shutdown.set())
-        print('PiNE.LINK persistent hub (PH-04B; discovery only)', flush=True)
-        for node in hub.snapshot():
-            print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
-        if sys.stdin.isatty():
-            print('Reset protocol: press R' + get_backend().reset_hint(), flush=True)
-        def report(events):
-            for event in events:
-                print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)
-            if not hub.closed and reset_key():
-                hub.request_protocol_reset()
-        deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
-        return hub.run(shutdown, deadline, report)
+        with ShutdownController(shutdown):
+            try:
+                print('PiNE.LINK persistent hub (PH-04B; discovery only)', flush=True)
+                for node in hub.snapshot():
+                    print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
+                if sys.stdin.isatty():
+                    print('Reset protocol: press R' + get_backend().reset_hint(), flush=True)
+                def report(events):
+                    for event in events:
+                        print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)
+                    if not hub.closed and reset_key():
+                        hub.request_protocol_reset()
+                deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
+                return hub.run(shutdown, deadline, report)
+            finally:
+                hub.close()
     finally:
+        # Also cover handler installation failure.
         hub.close()
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
 
 
 if __name__ == '__main__':

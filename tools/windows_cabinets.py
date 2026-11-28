@@ -32,6 +32,8 @@ def main(argv=None):
                           metavar=('PROFILE', 'GAME'))
     register.add_argument('--confirm-inactive-profiles', action='store_true')
     run.add_argument('--timeout', type=float, default=30)
+    run.add_argument('--hub', action='store_true',
+                     help='keep read-only discovery hub alive across explicit cabinet restarts')
     run.add_argument('--fixed-ports', action='store_true',
                      help='reuse configured slots instead of reserving fresh ports')
     recover.add_argument('--confirm-rebooted-and-inactive', action='store_true',
@@ -49,8 +51,16 @@ def main(argv=None):
                                      confirmed=args.confirm_inactive_profiles)
             print(f'Existing cabinet group registered without copying: {path}')
         elif args.command == 'run':
-            run_group(args.parent, args.name, timeout=args.timeout,
-                      automatic_ports=False if args.fixed_ports else None)
+            options = dict(timeout=args.timeout,
+                           automatic_ports=False if args.fixed_ports else None)
+            if args.hub:
+                import threading
+                from hub.console import ShutdownController
+                shutdown = threading.Event()
+                with ShutdownController(shutdown):
+                    run_group(args.parent, args.name, observe_hub=True, shutdown=shutdown, **options)
+            else:
+                run_group(args.parent, args.name, **options)
         else:
             removed = recover_after_reboot(args.parent, args.name,
                                            confirmed_reboot=args.confirm_rebooted_and_inactive)

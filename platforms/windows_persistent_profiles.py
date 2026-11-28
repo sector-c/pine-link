@@ -216,12 +216,15 @@ class PersistentGroup:
 
 def run_group(parent, name, *, timeout=30, automatic_ports=None,
               group_factory=PersistentGroup, cohort_factory=QualificationCohort,
-              clock=time.monotonic, sleep=time.sleep, notify=print):
+              clock=time.monotonic, sleep=time.sleep, notify=print,
+              observe_hub=False, shutdown=None):
     """Start, wait for ownership, then keep cabinets alive until interrupted.
 
-    Returns only after confirmed disposal. Does not attach a relay; no further
-    PINE polling after startup, so this does not compete with other clients.
+    Returns only after confirmed disposal. Does not attach a relay. Default mode
+    does not poll PINE after startup; observe_hub exclusively owns PINE polling.
     """
+    if observe_hub and shutdown is None:
+        raise ValueError('persistent hub requires an owner shutdown event')
     if not 0 < timeout <= 300:
         raise ValueError('timeout must be in (0, 300] seconds')
     with group_factory(parent, name) as group:
@@ -232,18 +235,28 @@ def run_group(parent, name, *, timeout=30, automatic_ports=None,
         cohort = cohort_factory(group.executable, group.pairs,
                                 automatic_ports=automatic_ports,
                                 instance_env=group.environments)
+        if shutdown is not None and shutdown.is_set():
+            return
         group.begin()
         try:
             cohort.start()
             deadline = clock()+timeout
             for plan in cohort.plans:
+                if shutdown is not None and shutdown.is_set():
+                    return
                 remaining = deadline-clock()
                 if remaining <= 0:
                     raise TimeoutError('cohort readiness deadline expired')
                 cohort.wait_ready(plan.port, timeout=remaining)
                 notify(f'{plan.profile.name}: PINE {plan.port}')
+            if shutdown is not None and shutdown.is_set():
+                return
+            if observe_hub:
+                from hub.windows_observer import run_owned_hub
+                run_owned_hub(cohort, shutdown, notify=notify)
+                return
             notify('Owned cabinets ready. No relay attached. Ctrl+C stops the group.')
-            while True:
+            while shutdown is None or not shutdown.is_set():
                 status = cohort.instance_status()
                 if (set(status) != {plan.port for plan in cohort.plans} or
                         any(state != 'running' for state, _ in status.values())):

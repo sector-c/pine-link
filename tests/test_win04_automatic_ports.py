@@ -99,6 +99,7 @@ class WindowsAdmissionTests(unittest.TestCase):
         from tests.test_win03_hub_ownership import Client
         backend = WindowsBackend()
         client = Client('28011')
+        client.connection_process_snapshot = lambda: (client.epoch, None, False)
         hub = HubManager(('28011',), backend=backend, client_factory=lambda _: client,
                          probe=Client.probe, identity_provider=lambda _: None)
         self.addCleanup(hub.close)
