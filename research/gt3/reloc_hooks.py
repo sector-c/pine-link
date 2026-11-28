@@ -14,7 +14,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from research.gt3.build_guest import Arena, load_segment
-from research.gt3.hook_audit import AuditRejected, _jal, _original_word
+from research.gt3.hook_audit import AuditRejected, RPC_TARGETS, _jal, _original_word
 
 REQUIRED = ('rpc_call', 'rpc_check', 'callback_pump', 'native_ignore', 'native_bind', 'native_worker')
 
@@ -81,7 +81,11 @@ def proposed_rpc_hooks(raw, plan):
         original = _original_word(row, 'original')
         if not 0x0026E800 <= where < 0x0026ED00:
             raise AuditRejected('RPC hook outside native GT3 driver')
+        if original != _jal(RPC_TARGETS[row['reason']], where):
+            raise AuditRejected('original RPC call target does not match GT3 1.10')
         replacement = _jal(symbols[row['reason']], where)
+        if replacement == original:
+            raise AuditRejected('hook would not redirect the native RPC call')
         hooks.append({'address': f'0x{where:08x}',
                       'original': f'0x{original:08x}',
                       'proposed': f'0x{replacement:08x}',
