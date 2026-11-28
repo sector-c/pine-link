@@ -79,6 +79,20 @@ def load(path):
     if isinstance(d,dict) and d.get('schema_version') == 3:
         from engines.ee_ss2_ring_relay import load_profile
         return load_profile(path,d)
+    if isinstance(d, dict) and d.get('schema_version') == 4:
+        keys(d, 'schema_version id title revision engine nodes activation', 'managed protocol')
+        require(type(d['schema_version']) is int and d['engine'] == 'gt3-managed-v1'
+                and d['id'] == 'polyphony.gt3.usa.1.10'
+                and d['activation'] == 'explicit-managed-only', 'unsupported managed protocol')
+        integer(d['nodes'], 2, 2, 'nodes')
+        rev = d['revision']; keys(rev, 'serial crc version', 'revision')
+        require(rev == {'serial': 'PBPX-95503', 'crc': '8AA991B0', 'version': '1.10'},
+                'unsupported managed revision')
+        title = string(d['title'], r'[^\x00-\x1f\x7f]{1,160}', 'title')
+        empty = MappingProxyType({})
+        return Protocol(path, d['id'], title, ('pbpx-95503','8aa991b0','1.10'),
+                        d['engine'], 2, (), empty, empty, empty, empty,
+                        MappingProxyType({'activation': d['activation']}))
     keys(d, 'schema_version id title revision engine nodes signatures memory packet node_assignment timing notes', 'protocol')
     schema = integer(d['schema_version'], 1, 2, 'schema_version')
     pid = string(d['id'], r'[a-z0-9][a-z0-9._-]{0,127}', 'id')

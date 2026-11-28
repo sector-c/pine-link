@@ -1,5 +1,7 @@
 # GT3 experimental native adapter
 
+**Current main status:** provisional managed-only Linux community support. See [the current tester guide](../../docs/gt3-experimental-testing.md) and [managed live race report](../../reports/gt3-managed-race-start-live.md). The historical checkpoints below describe earlier research restrictions; the separate schema-4 profile in the active registry is now explicitly managed-only, never automatic writable attachment.
+
 Proof of concept for US Racing Pack PBPX-95503 / 8AA991B0 / 1.10 only. Read [live evidence](../../reports/gt3-us-110-poc.md) first. This directory is deliberately outside the active protocol registry. The normal PiNE.LINK command does not launch this engine.
 
 Files: original assembly `guest/native_adapter.S`, linker script `guest/native.ld`, `native-patch-plan.json` (17 checked changes and original/core hashes), `gt3.u.110.protocol` (read-only original anchors), `mailbox_host.py` and `native_live.py`. Shared RPC state machine in `../../engines/ee_rpc_relay.py`.

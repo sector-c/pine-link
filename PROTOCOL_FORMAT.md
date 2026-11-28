@@ -1,4 +1,4 @@
-# PiNE.LINK protocol file format — schemas 1 and 2
+# PiNE.LINK protocol file format — schemas 1–4
 
 Use `.protocol` as the file extension and UTF-8 JSON as the encoding. Files are declarative, not Python modules. The runtime registry is populated from their contents and uses the exact tuple `(serial, crc, version)` (case-insensitive) as a lookup key. The filename is for maintainers only.
 
@@ -66,3 +66,7 @@ The registered `system2x6-observe-v1` entry is **not** a valid writable `.protoc
 ## Experimental schema 3: SS2 USA
 
 Schema 3 is independently validated by `engines/ee_ss2_ring_relay.py` and restricted to the pinned SS2 identity, memory map and ten original instruction signatures. It describes `ee-ss2-ring-relay-v1`, not a generic socket emulator. The packet contains two 492-byte records carrying 120 and 66 meaningful little-endian u32 words, respectively; each has a three-word header (counter, fragment index, wrapping sum32). The first payload starts with a 16-bit size marker 0x2CC. The native RX ring has 16 entries, next-write index and count; the consumer scans backward from the index. Node assignment is `{"type":"native-link-id"}`, configured manually in the game. The native transport connection flag must remain zero. After validation and stable double-sampling the bridge publishes into an empty ring, updates index, then count last. A failed attempted publication latches supervisor shutdown. Other schemas retain their original validation. This is an experimental local-only engine; PINE races and native socket behavior are not eliminated.
+
+## Experimental schema 4: GT3 USA 1.10
+
+Schema 4 is a strictly pinned, metadata-only managed profile. It accepts only `polyphony.gt3.usa.1.10`, revision PBPX-95503 / 8AA991B0 / 1.10, `gt3-managed-v1`, exactly two nodes and `activation: explicit-managed-only`. It contains no caller-supplied write locations or executable commands. It appears in `--list-protocols` and normal discovery reports the explicit managed launch requirement without writing. The managed CLI checks the bundled registry entry and invokes the existing independently guarded managed installer; it never attaches to an arbitrary pre-existing process. See [tester guide](docs/gt3-experimental-testing.md). Schemas 1–3 retain their existing behavior.

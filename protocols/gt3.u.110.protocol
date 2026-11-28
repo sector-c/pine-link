@@ -1,0 +1,9 @@
+{
+  "schema_version": 4,
+  "id": "polyphony.gt3.usa.1.10",
+  "title": "Gran Turismo 3: A-Spec (USA v1.10, experimental)",
+  "revision": {"serial": "PBPX-95503", "crc": "8AA991B0", "version": "1.10"},
+  "engine": "gt3-managed-v1",
+  "nodes": 2,
+  "activation": "explicit-managed-only"
+}

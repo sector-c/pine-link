@@ -2,7 +2,7 @@ name: GT3 research verification
 
 on:
   push:
-    branches: [research/gt3-dynamic-install]
+    branches: [main, research/gt3-dynamic-install, research/gt3-selector-scope]
   pull_request:
     paths:
       - 'research/gt3/**'

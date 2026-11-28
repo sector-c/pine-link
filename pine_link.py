@@ -24,6 +24,8 @@ def select_protocol(a,b,registry):
     if is_arcade(a) or is_arcade(b): return None,'Arcade requires fingerprint discovery; no retail writes'
     if a[0] != b[0]: return None,'Game/revision mismatch; no writes'
     if a[0] not in registry.entries: return None,'No valid matching protocol; no writes'
+    if registry.entries[a[0]].engine == 'gt3-managed-v1':
+        return None,'GT3 experimental: use --gt3-managed; no automatic writes'
     if a[1]!=0 or b[1]!=0: return None,'Waiting for running VMs'
     return registry.entries[a[0]],'Compatible pair detected'
 
@@ -89,6 +91,9 @@ def main(argv=None):
     # Explicit research mode, never auto-selected from a writable .protocol.
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
+    if argv[:1] == ['--gt3-managed']:
+        from research.gt3.managed_cli import main as gt3_cli
+        return gt3_cli(argv[1:])
     args=parse_args(argv)
     if args.check_config:
         print(describe(args))

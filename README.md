@@ -21,6 +21,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Time Crisis 3 | **SLUS-20645** |
 | Silent Scope 2: Dark Silhouette | **SLUS-20243** |
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
+| Gran Turismo 3: A-Spec (USA 1.10, experimental, managed Linux only) | **PBPX-95503** |
 
 ## Quick start
 
@@ -68,6 +69,7 @@ engines/
   node_binding.py               verified EE identity binding and rollback
   ee_ring_relay.py              reusable two-node EE ring relay
 protocols/
+  gt3.u.110.protocol US Racing Pack PBPX-95503 (explicit managed experimental)
   ss2.u.protocol    US retail SLUS-20243 (experimental)
   tc2.u.protocol    US retail SLUS-20219 (experimental)
   tc3.u.protocol    US retail SLUS-20645
@@ -98,11 +100,11 @@ The exact original retail revision SLUS-20243 / 6689682D / 1.00 uses the dedicat
 
 Set complementary native Link IDs and matching modes. Optional read-only preflight: `python tools/ss2_preflight.py 28011 28012 --samples 20` (use actual Unix socket paths on Linux). Stop other PINE clients before preflight. Stop PiNE.LINK before either VM resets or loads a save state; restart both after an interrupted match or uncertain publication. See [tester guide](docs/ss2-experimental-testing.md), [release qualification](docs/ss2-release-candidate.md) and [research report](reports/ss2-us-ilink.md).
 
-## Gran Turismo 3: A-Spec (successful experimental proof of concept)
+## Gran Turismo 3: A-Spec (USA 1.10, provisional experimental support)
 
-GT3 US Racing Pack revision PBPX-95503 / 8AA991B0 / 1.10 has demonstrated two- and three-console linked driving and a two-racer session with a third console in native Broadcast mode, using stock PCSX2 2.9.129 on Linux and a locally modified GT3 core. The new game-layer transport is `engines/ee_rpc_relay.py`; the original-code EE adapter and explicit local host launcher are under [research/gt3](research/gt3/README.md). This is not ordinary automatic attachment to an unmodified ISO. The `gt3.u.110.protocol` research profile stays outside the active registry. The existing CLI and release version are unchanged.
+GT3 US Racing Pack revision PBPX-95503 / 8AA991B0 / 1.10 is available for community testing with two local stock Linux PCSX2 instances and the original, unmodified ISO. The schema-4 `gt3.u.110.protocol` is listed by the registry but requires explicit `--gt3-managed` launch; ordinary discovery never automatically attaches GT3. The managed launcher owns both disposable emulator processes. It requires Python, clang/lld, two separately configured disposable profiles, and manual emulator pause/resume. See [GT3 community testing](docs/gt3-experimental-testing.md).
 
-Three competing consoles completed 8,069 observed RPC requests and reached race sequence 969. Four consoles (three competing, one Broadcast) reached course and vehicle selection; the retry was stopped by two confirmed out-of-memory kills under the 4 GiB test limit. No four-console race, completed race, collision synchronization, hot join, Windows or LAN qualification is claimed. Six racers is the documented native maximum; six total consoles is the conservative target, with eight internal transport slots. See [live PoC findings](reports/gt3-us-110-poc.md), [test summaries](reports/gt3-us-110-poc-results.json), [static research](reports/gt3-us-110-static.md) and [verification results](reports/gt3-us-110-verification.json).
+Verified research evidence: independent Compete/Compete driving and repeat race entry with the earlier harness; actual managed installer Compete/Broadcast driving and subsequent two-driver starting grid, with 3,747 PFIS completions and no failed/future/cancelled replies at retained checkpoints. See [managed live race report](reports/gt3-managed-race-start-live.md) and [earlier two-driver proof](reports/gt3-stock-compete-compete-live.md). The new public CLI wrapper is offline-tested, not yet live-qualified; the underlying installer/host were live-tested. Full-race results, sustained independent two-driver motion through the managed path, collision synchronization, graceful shutdown, Windows, LAN and larger managed configurations remain unqualified. Historical modified-core three-driver and spectator evidence is retained separately in [the PoC report](reports/gt3-us-110-poc.md). The v0.3.2 version is unchanged.
 
 ## Safety and limitations
 
