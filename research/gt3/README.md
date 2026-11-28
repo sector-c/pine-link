@@ -49,3 +49,55 @@ python research/gt3/native_live.py --elf /tmp/native_adapter.elf --seconds 180 /
 This standalone packaged launcher is adapted from the live test script; it has not itself undergone live qualification. It checks the guest identity, heap, worker magic, adapter bytes and patched words, and limits writes to the reserved mailbox. Do not run with Python -O; do not attach to unrelated games. Up to six local endpoints can be supplied, but only configurations in the live report are qualified. Start all consoles before entering i.LINK; choose Compete or Broadcast in the original menus. `--experimental-coalesce-keys` enables the four-console retry's pending duplicate key optimization, off by default. Stop all disposable VMs at the end of a bounded run; no hot restoration, disconnect recovery or save-state handling is promised. Do not expose PINE sockets remotely.
 
 No proprietary game binaries, emulator or BIOS are included.
+
+
+## Live native allocation proof (separate, disposable stock-PCSX2 experiment)
+
+A **new reconstruction** has now executed through original GT3's own
+\`memalign(64,32768)\`, run a tiny marker routine *from the allocated block*,
+called the original native allocator free routine, and restored the original
+single hook and temporary buffer. It was run on stock PCSX2 2.9.129 in
+separate EE-interpreter profiles and in a standard EE-recompiler profile.
+Read [the evidence and important limitations](../../reports/gt3-stock-native-alloc-live.md).
+
+The exact old 4 KiB allocator bootstrap script is still missing. This new
+experiment uses an **unowned, inactive 1 KiB driver frame buffer** as temporary
+stage0 storage; it is not a production-safe, hot-uninstallable integration.
+Do not run it on an existing save or online session. No BIOS, ISO, adapter
+binary or emulator executable is distributed.
+
+Build the independent one-shot research bootstrap offline:
+
+\`\`\`sh
+clang -target mipsel-none-elf -march=mips3 -mabi=32 -mno-abicalls -fno-pic \
+  -c research/gt3/guest/native_alloc_probe.S -o /tmp/gt3-alloc-probe.o
+ld.lld -m elf32ltsmip -T research/gt3/guest/native_alloc_probe.ld \
+  /tmp/gt3-alloc-probe.o -o /tmp/gt3-alloc-probe.elf
+\`\`\`
+
+For a **disposable** fresh stock GT3 USA v1.10 VM in PCSX2 Linux with
+compatibility patches disabled and local Unix-domain PINE enabled, use
+the read-only preflight before invoking a live-write experiment. The
+probe must attach during an early boot window when native \`malloc\` is
+still being called. You must explicitly accept the temporary guest writes:
+
+\`\`\`sh
+python -m research.gt3.live_hook_probe --seconds 60 /private/runtime/pcsx2.sock
+python -m research.gt3.live_native_alloc \
+  --socket /private/runtime/pcsx2.sock \
+  --elf /tmp/gt3-alloc-probe.elf \
+  --iso /private/original-gt3-usa-v1.10.iso \
+  --allow-disposable-writes
+\`\`\`
+
+The preflight and the live-write experiment are separate operations.
+The runner verifies original-code signatures, native heap metadata,
+the empty/stable temporary buffer and a single original instruction
+before patching it; it restricts the write region and verifies restoration.
+The experiment may fail if the game has passed the malloc call window.
+If PINE or a cleanup readback fails, **terminate the disposable VM**
+rather than trying to reconnect or continuing gameplay.
+
+This tests the native 32 KiB heap allocation/execution/free contract,
+**not** the full GT3 RPC adapter, worker shutdown, reversible i.LINK
+integration or JIT coherency for already-compiled code.
