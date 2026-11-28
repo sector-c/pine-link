@@ -117,6 +117,10 @@ Reports are included in `reports/`. The package includes no ISO, BIOS, emulator 
 
 `system2x6-observe-v1` is the automatically selected read-only arcade research engine, not a playable protocol. It translates checked physical offsets into 128 MiB KSEG0 aliases, verifies eight original-code anchors for each built-in Cobra EX or JP profile, and samples communication flags, lengths and staging-buffer hashes. It never writes or relays packets. Retail 32 MiB validation is unchanged. Both revisions have live identification and observation evidence (EXP-LINK-005). Use `python pine_link.py --arcade-probe /private/profile/run/pcsx2.sock --seconds 5` (or two distinct local sockets). See [static Cobra networking report](reports/cobra-ex-link-static.md).
 
+### Cobra automatic-startup readiness (development)
+
+The standard supervisor now performs read-only EX/JP native startup preflight after exact executable and complementary cabinet-role discovery. It checks the original transport state, game-layer buffers, U1 source and progress of both native packet counters, logging COBRA STARTUP states without sending writes. This uses the stock PCSX2X6 PINE interface and requires no research script or save state for inspection, but it does **not** yet automate cabinet configuration or start multiplayer. The existing experimental Cobra EX relay still requires a paused-frame driver; there is no qualified continuous live relay or fresh-boot LINK handshake. See [EXP-LINK-006 evidence, blockers and tests](reports/cobra-automatic-startup-readiness.md).
+
 ## Experimental Cobra EX frame relay
 
 `engines/system2x6_frame_relay.py` is an explicit research library, not a selectable gameplay protocol. It demonstrated original cabinet recognition (both menus LINK ON 2), including timeout and reconnection, with caller-owned paused frame stepping and substituted transport completion flags. Experimental linked EX gameplay has since been demonstrated; uninterrupted real-time operation remains unqualified. No automatic writable attachment; on any failure restore/restart both disposable VMs. [Runtime evidence and limits](reports/cobra-ex-link-runtime.md).
