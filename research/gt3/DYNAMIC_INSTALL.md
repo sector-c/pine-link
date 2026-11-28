@@ -389,3 +389,45 @@ owned lifecycle context, then install the relocatable adapter under safe
 synchronization and verify guest thread creation, dormant-state checking,
 deletion, callback drain, restored hooks and native memory release. A
 recompiler-enabled one-shot marker success does not eliminate those gates.
+
+
+## Full relocated adapter + worker deletion: controlled live result
+
+The earlier next step is now **completed as an isolated stock-PCSX2 proof**.
+See [the new detailed evidence](../../reports/gt3-stock-native-adapter-lifecycle-live.md)
+and the guest source fragments `guest/adapter_lifecycle_stage.S` and
+`guest/adapter_lifecycle_probe.inc.S`.
+
+Under PCSX2 Linux 2.9.129, original GT3 USA 1.10 and private BIOS, both a
+normal EE-recompiler profile and a separate EE-interpreter profile passed:
+a native `memalign(64,32768)` allocation; actual relocatable adapter
+`rpc_call`/`rpc_check`/`callback_pump` execution from allocated code;
+synthetic PFIM request/completion, PFWE callback and PFIS 124-byte
+request/992-byte reply; the real adapter worker started on its owned 16 KiB
+stack; host stop requested with no pending requests; EE kernel observed
+THS_DORMANT; a separate guest thread deleted worker ID 13 and observed
+status zero afterward; the original *temporary bootstrap* malloc hook was
+restored and read-verified **before native free**; the guest captured actual
+allocator free-list coalescing during native free, and the unowned temporary
+1 KiB staging code was restored/read-verified afterward.
+
+The **exact release check matters**: after freeing an allocation GT3 can
+immediately reuse/coalesce its allocator headers. Re-reading the old Rep
+header from PINE after the original malloc resumes cannot prove failure or
+success. The new bootstrap records its predecessor's chain and free-list
+words **on the guest before and after calling free**, and host validates
+this before declaring the release.
+
+Remaining critical blockers are different from the initial roadmap:
+normal i.LINK menu lifecycle ownership and setup; removal of the
+**unowned temporary staging region**; full reversible installation and cache
+synchronization of **11 game RPC call sites** (none were patched in this
+proof); PFWE integration with native callbacks; unexpected
+disconnect/reset and repeated activation without emulator restart;
+two simultaneous real competing consoles exchanging native game messages;
+and complete races. The new proof uses controlled synthetic host replies
+and cannot establish those larger claims.
+
+No proprietary ISO, BIOS, modified CORE.GT3, guest ELF, or emulator binary
+has been committed. The normal game image and production protocol registry
+remain unchanged.
