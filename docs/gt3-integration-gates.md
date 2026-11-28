@@ -17,7 +17,7 @@ The seven supplied split 7z volumes joined successfully and contained a 3,878,64
 | ILINK.IRX | 141493 | d4e054ecfc8c5ea0b6647f2674455ec0592b65456a3b70d25baef4db084d5cd4 |
 | PDI1394.IRX | 13945 | 72036438c02856ee2d3a6d01fbc4149b9be2fc3a52abb435717792193c421f3f |
 
-CORE.GT3 matches the original hash in native-patch-plan.json. This was a partial read, not full archive CRC validation or a whole-ISO SHA-256 check. The PCSX2 dependency archive contains libraries, not a runnable emulator; no usable PCSX2 executable or PS2 BIOS was found in the available runtime. No game assets, ISO or BIOS are committed.
+CORE.GT3 matches the original hash in native-patch-plan.json. Subsequent full ISO extraction and SHA-256 verification matched the expected hash 0946bb943a766d0afe057fbff5aa96132b16a797f3e3edc985a3b6d2f3afee0e. A working PCSX2 2.9.129 and BIOS were recovered from the nested TC3 source archive. No game assets, ISO or BIOS are committed.
 
 ## Shared PINE integration
 
@@ -25,7 +25,7 @@ FullResidentHost and the research mailbox adapter need ordered words() and write
 
 ## Remaining acceptance gates before activation
 
-- [ ] Live two-VM stock Linux PCSX2 test using the existing late-worker/full14 experiment, with opt-in session-key coalescing and the host resident before resume.
+- [x] Live two-VM stock Linux PCSX2 research test using late-worker/full14 with opt-in session-key coalescing and the host resident before resume. Private reconstructed harness; not production installer qualification.
 - [ ] Independently confirm both guests have reached i.LINK settings, selected Compete and reached course selection; do not count menu input alone.
 - [ ] Log genuine per-peer 124-byte PFIS requests, 992-byte replies and original guest retirement; distinguish future/failure markers from actual frames. Capture advancing game sequence and evidence of peer vehicle movement.
 - [ ] Complete a race, compare results and verify sustained cross-peer state and collision behavior.
@@ -33,4 +33,4 @@ FullResidentHost and the research mailbox adapter need ordered words() and write
 - [ ] Verify complete merged branch regression and GT3 guest-build CI. Test ordinary menu reentry, then Windows and larger configurations.
 - [ ] Only then review a supported protocol profile and automatic CLI activation. Keep unrelated protocols intact.
 
-The [research reports](../research/gt3/DYNAMIC_INSTALL.md) contain the positive and negative live evidence. The 28084/28085 no-echo attempt never reached i.LINK and cannot validate the forwarding hypothesis. A real game run remains blocked in this session.
+The [research reports](../research/gt3/DYNAMIC_INSTALL.md) contain the positive and negative live evidence. The 28084/28085 no-echo attempt never reached i.LINK and cannot validate the forwarding hypothesis. The [28101/28102 live test](../reports/gt3-integration-live-28101-28102.md) reached course and vehicle selection on console ID 1 while the other waited. Both workers were active, both recognized two nodes, and 1,151 redundant controls were coalesced at the last snapshot; no PFIS or linked race was observed. Later callback traffic rose again. The remaining race and lifecycle gates are still open.
