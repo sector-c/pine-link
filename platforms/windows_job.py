@@ -3,6 +3,7 @@
 Assign a fresh child to a private kill-on-close job at creation time.
 No existing process is adopted. The caller owns the returned handle.
 """
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -65,6 +66,51 @@ def _api():
     return c, w, k, ExtendedLimits, Accounting, StartupEx, ProcessInfo
 
 
+def environment_block(overrides, *, inherited=None):
+    """Merge case-insensitive Windows environment names without mutating the parent."""
+    values = {}
+    for source in (os.environ if inherited is None else inherited, overrides):
+        for key, value in source.items():
+            if (not isinstance(key, str) or not key or '=' in key or '\0' in key or
+                    not isinstance(value, str) or '\0' in value):
+                raise ValueError('invalid Windows environment entry')
+            values[key.upper()] = value
+    return '\0'.join(f'{key}={values[key]}' for key in sorted(values)) + '\0\0'
+
+
+def _request_window_close(job):
+    """Best effort WM_CLOSE, limited to visible top-level windows of the live root."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    identity = job.root_identity()
+    if identity is None:
+        return False
+    u = c.WinDLL('user32', use_last_error=True)
+    callback_type = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    u.EnumWindows.argtypes = [callback_type, w.LPARAM]
+    u.EnumWindows.restype = w.BOOL
+    u.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
+    u.GetWindowThreadProcessId.restype = w.DWORD
+    u.IsWindowVisible.argtypes = [w.HWND]
+    u.IsWindowVisible.restype = w.BOOL
+    u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    u.PostMessageW.restype = w.BOOL
+    requested = False
+
+    @callback_type
+    def visit(hwnd, _):
+        nonlocal requested
+        pid = w.DWORD()
+        if (job.root_identity() == identity and u.IsWindowVisible(hwnd) and
+                u.GetWindowThreadProcessId(hwnd, c.byref(pid)) and pid.value == identity.pid and
+                job.root_identity() == identity):
+            requested = bool(u.PostMessageW(hwnd, 0x0010, 0, 0)) or requested
+        return True
+
+    u.EnumWindows(visit, 0)
+    return requested
+
+
 class OwnedJob:
     def __init__(self, api, job, process, pid):
         self._api, self._job, self._process, self.pid = api, job, process, pid
@@ -98,11 +144,22 @@ class OwnedJob:
             raise c.WinError(c.get_last_error())
         return code.value
 
-    def close(self, timeout=10):
-        """Terminate the private tree, verify zero active processes, then release."""
+    def close(self, timeout=10, *, grace=2):
+        """Request graceful root close, then terminate only the private job."""
+        if not math.isfinite(timeout) or timeout < 0 or not math.isfinite(grace) or grace < 0:
+            raise ValueError('finite nonnegative cleanup timeouts required')
         if self._job is None:
             return
         c, _, k, *_ = self._api
+        if grace and self.active_count():
+            try:
+                requested = _request_window_close(self)
+            except OSError:
+                requested = False
+            if requested:
+                graceful_deadline = time.monotonic() + grace
+                while self.active_count() and time.monotonic() < graceful_deadline:
+                    time.sleep(min(.01, max(0, graceful_deadline - time.monotonic())))
         if self.active_count() and not k.TerminateJobObject(self._job, 1):
             raise c.WinError(c.get_last_error())
         deadline = time.monotonic() + timeout
@@ -119,13 +176,14 @@ class OwnedJob:
         self._job = None
 
 
-def launch_owned_job(command, *, cwd):
+def launch_owned_job(command, *, cwd, env=None):
     """Launch explicit argv in an existing working directory; no shell or attach."""
     command = [os.fspath(item) for item in command]
     if not command or not Path(command[0]).is_absolute() or not Path(command[0]).is_file():
         raise ValueError('absolute executable file required')
     if not Path(cwd).is_absolute() or not Path(cwd).is_dir():
         raise ValueError('absolute existing working directory required')
+    block = None if env is None else environment_block(env)
     api = _api()
     c, w, k, Limits, _, StartupEx, ProcessInfo = api
     job = k.CreateJobObjectW(None, None)
@@ -156,7 +214,9 @@ def launch_owned_job(command, *, cwd):
         startup = StartupEx(); startup.startup.cb = c.sizeof(startup)
         startup.attributes = c.cast(attributes, w.LPVOID)
         args = c.create_unicode_buffer(subprocess.list2cmdline(command))
-        if not k.CreateProcessW(command[0], args, None, None, False, 0x00080000, None,
+        environment = None if block is None else c.create_unicode_buffer(block)
+        flags = 0x00080000 | (0x00000400 if environment is not None else 0)
+        if not k.CreateProcessW(command[0], args, None, None, False, flags, environment,
                                 os.fspath(cwd), c.byref(startup), c.byref(info)):
             raise c.WinError(c.get_last_error())
         result = OwnedJob(api, job, info.process, info.pid)

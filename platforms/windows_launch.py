@@ -34,11 +34,29 @@ def _local_path(path, *, directory=False):
     return path.resolve(strict=True)
 
 
+def identify_emulator(path):
+    """Resolve an explicit executable or a single recognized executable in a local install.
+
+    Do not search PATH, recurse, guess between variants, or launch probes.
+    Names are discovery hints, not binary fingerprints or trust evidence.
+    """
+    path = Path(path)
+    if path.is_dir():
+        directory = _local_path(path, directory=True)
+        pattern = re.compile(r'pcsx2(?:x6)?(?:[-_](?:qt|qtx64|x64|avx2|sse4|sse4[._]1))*\.exe', re.I)
+        candidates = sorted(p for p in directory.iterdir() if pattern.fullmatch(p.name))
+        if len(candidates) != 1:
+            raise ValueError('installation must contain exactly one recognized emulator executable')
+        path = candidates[0]
+    executable = _local_path(path)
+    if executable.suffix.lower() != '.exe':
+        raise ValueError('Windows emulator executable required')
+    return executable
+
+
 def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
     """Preflight an explicit two-to-eight cabinet cohort; no side effects."""
-    exe = _local_path(executable)
-    if exe.suffix.lower() != '.exe':
-        raise ValueError('Windows emulator executable required')
+    exe = identify_emulator(executable)
     if (exe.parent/'portable.txt').exists() or (exe.parent/'portable.txt').is_symlink():
         raise ValueError('portable marker conflicts with explicit data paths')
     pairs = tuple(profiles_and_games)

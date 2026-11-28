@@ -1,0 +1,28 @@
+# WIN-05 Windows emulator supervision (candidate)
+
+This extends the existing observation-only qualification cohort. WindowsBackend.launch,
+managed launch capabilities and writable relay admission remain disabled pending native
+Windows and live emulator qualification. No GitHub Actions workflow is added.
+
+- Explicit executable or unambiguous recognized executable in a supplied local installation.
+  Directory discovery is name-based, not binary identification. An explicit executable is
+  trusted by the operator. Existing PCSX2/PCSX2X6 argument preflight is preserved.
+- Native Unicode argv and optional per-profile Unicode environment overrides. Child
+  environment inherits the parent plus case-insensitive overrides; it is not a sandbox.
+- Creation-time private kill-on-close Job Object, original process handle retained.
+  Best-effort WM_CLOSE to visible root windows followed by bounded private-job termination
+  and zero-active-member confirmation. No arbitrary process termination.
+- wait_ready(port) requires original root generation, loopback listener and established
+  peer evidence. It does not send PINE commands or establish guest readiness. A socket
+  connection attempt can extend the polling deadline by the transport timeout.
+- instance_status() reports root exit; stop_instance/restart_instance require explicit
+  session detachment confirmation. They retain profile locks, fail closed on uncertain
+  cleanup, and never restart another cabinet. Restart requires fresh peer verification.
+  Lifecycle calls must be serialized by the caller. No automatic relay reattachment.
+- Kill-on-close covers supervisor process death under normal OS handle disposal, but
+  post-crash lock-release ordering and orphan recovery are not yet qualified. Do not
+  reuse a profile after supervisor crash until its previous tree is confirmed gone.
+
+Test: python -m unittest tests.test_win05_supervision tests.test_windows_job
+tests.test_windows_cohort tests.test_windows_launch (one command on one line).
+Native tests and current-main regression have not yet been run for this branch.
