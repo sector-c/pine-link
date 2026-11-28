@@ -11,11 +11,13 @@
 ## Launch
 
 ```sh
-python pine_link.py --gt3-managed --pcsx2 /path/to/pcsx2 \
-  --iso /path/to/owned-GT3-USA-1.10.iso \
-  --profiles /path/to/disposable-profile-A /path/to/disposable-profile-B \
+python pine_link.py --gt3-managed --pcsx2 ./emulators/pcsx2/AppRun \
+  --iso ./games/GT3-USA-1.10.iso \
+  --profiles ./profiles/gt3-a ./profiles/gt3-b \
   --disposable
 ```
+
+Run from the repository root for these example relative paths, substituting your actual executable, owned ISO and separately prepared disposable profiles. Explicit relative CLI paths resolve from the working directory, not the script directory. Absolute paths remain valid, including media on a separate drive. Keep the relative layout intact when moving the installation. The ordinary INI path rules and Cabinet Manager schema-2 portability are described in the [README](../README.md#portable-installation-paths) and [Cabinet Manager portability guide](cabinet-manager-portability.md); this does not imply that GT3 uses Cabinet Manager or supports Windows managed launch.
 
 Use the executable and data-directory roots accepted by your PCSX2 installation. The wrapper accepts 2–8 distinct profile paths and launches every process using private local runtime/socket directories. Wait until all games have initialized at the title screen or Arcade menu, before entering i.LINK Battle. Pause all using PCSX2's emulator pause control (not the game's pause menu); press Enter in the launcher only after all are paused. If validation refuses, let the launcher close all processes, and retry from fresh boots. Never resume during installation. When the launcher reports installation successful, resume all VMs. Enter Arcade > i.LINK Battle on every node.
 
@@ -26,6 +28,6 @@ Select Compete on all intended racing consoles before confirming any choice. GT3
 - PCSX2 version, OS, exact PINE identity, CPU/GPU, profile configuration and terminal log (do not include BIOS, ISO, personal paths or saves).
 - Whether both native console IDs appear, Compete/Compete selection works, race starts, independent controller input moves each driver, both views show the same positions/laps, and results agree after a full finish.
 - Test a second race, return to Arcade, reenter i.LINK, then test launcher shutdown and a fresh launch. Report hangs, divergence, crashes, forced termination and any failed/future/cancelled frame replies.
-- The new public CLI wrapper is provisional and has not undergone live end-to-end qualification; the underlying committed installer and host have previously reached real Compete/Broadcast driving and a subsequent Compete/Compete grid. The earlier private harness demonstrated two-driver movement. Full-race results, collision synchronization, graceful shutdown, Windows, LAN and more than two managed consoles are not yet qualified.
+- Main's direct managed launcher is provisional. The separate [P0 research branch](https://github.com/sector-c/pine-link/tree/research/gt3-p0-connection-reliability) has live two-console evidence through the persistent `--gt3-hub` launcher with the explicit `--experimental-first-pfim-topology` flag. Three candidate cold launches reached native settings first try; both driver/spectator and independently controlled two-driver gameplay were observed. Trial 3 required repeated role-confirmation inputs, so it is not a strict acceptance pass. The flag is not available on main and is disabled by default on the candidate. [Issue #15](https://github.com/sector-c/pine-link/issues/15) remains open. Full-race results, collision synchronization, live adverse timeout/reset recovery, Windows, LAN and larger racing cohorts are not yet qualified.
 
 See [managed race-start evidence](../reports/gt3-managed-race-start-live.md), [installer evidence](../reports/gt3-managed-installer-live-28112-28113.md) and [earlier Compete/Compete evidence](../reports/gt3-stock-compete-compete-live.md). Do not distribute modified game binaries.
