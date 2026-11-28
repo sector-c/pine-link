@@ -608,3 +608,48 @@ have both been demonstrated in a controlled experiment, while
 invalidation, real multi-console PFIS/PFWE and production installation
 remain open**. No routine in this research is authorized for general
 save games or unattended network sessions.
+
+
+## Stock EE recompiler: no borrowed bootstrap + first real PFIM controls
+
+An additional disposable stock GT3 EE-recompiler test combined the
+**paused native-heap metadata reservation** with the **actual two-site
+real PFIM hook bridge**, while keeping the other nine i.LINK driver sites
+original-SIF pass-through. This avoided the former borrowed/unowned
+1 KiB executable staging buffer entirely. The host reserved an aligned
+32 KiB block at `0x004CED80` and loaded/verified the real 1,600-byte
+relocatable guest. All eleven JALs were installed under Pause, followed
+by normal GT3 Arcade Mode → I.LINK Battle controller navigation.
+
+This **did execute real native-owned PFIM interception without a borrowed
+staging buffer**: original guest request ID 1 (selector 0, 8 bytes,
+payload 0x240/0) and request ID 2 (NOWAIT selector 0x40000000,
+no payload) were both acknowledged. The native heap was reserved by
+host-side paused *Rep metadata mutation*, **not** by the game's own
+memalign function. It remains a narrowly invasive disposable experiment,
+not a qualified automatic allocator.
+
+The trial also exposed a critical unsolved host-lifetime failure. Its
+bounded test responder ended, and the guest issued **synchronous
+request ID 3** afterward. Without a responder the guest timed out and
+poisoned PFIM slot state 4. The host refused to reset the guest-owned
+state, and the disposable VM was terminated without same-session JAL
+restoration or native memory free. A second disposable attempt reached
+the installed state but did not navigate to a qualifying PFIM call before
+its bound; it too was terminated without a hot-free claim.
+
+See [the exact positive and negative evidence](../../reports/gt3-stock-no-staging-pfim-28045-28046.md).
+
+`real_pfim_control_host.py` has been tightened accordingly: its bounded
+`run()` result now explicitly reports `guest_producer_quiesced: false`,
+`safe_to_detach_host: false` and requires disposable VM termination
+if the responder stops. Its CLI returns nonzero rather than reporting a
+cleanly detached session. A new synthetic test asserts this behavior.
+
+**The remaining live integration gate is a producer-quiescence and host
+continuity protocol**, not merely a longer polling timeout. Only after
+the real game cannot issue another call, all RPC/callback slots are idle,
+in-flight return addresses and EE JIT execution are qualified, the
+worker is deleted and original hooks restored, may native-owned arena
+free be attempted within a running VM. Real PFIS/PFWE two-console
+traffic and completed race sessions remain unverified.
