@@ -8,6 +8,7 @@ from .windows_launch import prepare_launches
 from .windows_job import launch_owned_job
 from .windows_native import lock_profile
 from .windows_peer import observe_peer
+from .windows_ports import discover_listener
 from .transport import connect_tcp
 from .windows_profile import inspect_dacl, _native, _user_sid
 
@@ -59,6 +60,16 @@ class QualificationCohort:
         except BaseException:
             self.close()
             raise
+
+    def discover_owned_listener(self, port, *, discover=discover_listener):
+        """Check an explicitly launched root against its configured listener."""
+        if self.state != 'running' or port not in self._jobs:
+            return None
+        job = self._jobs[port]
+        identity = job.root_identity()
+        if identity is None or discover(port, expected=identity) != identity:
+            return None
+        return identity if job.root_identity() == identity else None
 
     def observe_ownership(self):
         """Check local TCP peer against owned root identity; no PINE commands."""
