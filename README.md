@@ -152,3 +152,7 @@ EX/JP preparation and startup diagnostics are under qualification, not automatic
 ### Cobra release-review checkpoint (unreleased)
 
 The offline `--cobra-prepare-pair` command prepares independent cabinet SRAM copies and a manifest. A separate guest mailbox research prototype demonstrated continuous linked attract on JP and EX, but JP cooperative selection and production transport qualification remain open. Normal arcade discovery remains read-only. See the [release review checkpoint](docs/COBRA_RELEASE_REVIEW_2026-11-27.md) and [research scope](research/cobra_mailbox/README.md).
+
+### Cobra JP cooperative combat milestone (unreleased)
+
+The strict original-scheduler paused research relay has now demonstrated actual JP-to-JP Story 1 Area 1 cooperative combat: 1600 accepted exchanges, 3200 native receipts, independent scores 900/500. This is not continuous real-time or automatic multiplayer support. See the [JP cooperative combat report](docs/COBRA_JP_COOPERATIVE_COMBAT_2026-11-28.md) and [contributor preview](docs/COBRA_CONTRIBUTOR_PREVIEW.md). The explicit optional X11 research helper (`python -m research.cobra_frame_session --help`) is not selected by normal discovery and has not been live-qualified end-to-end.
