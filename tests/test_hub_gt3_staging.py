@@ -121,6 +121,26 @@ class StagingTests(unittest.TestCase):
         self.assertTrue(self.hub.snapshot()[1].quarantined)
         with self.assertRaises(ValueError):self.staging.connect((a,b))
 
+    def test_menu_observation_current_cohort_only(self):
+        from tests.test_gt3_menu import row
+        from tests.test_gt3_phase import sample
+        a, b, _ = self.names
+        self.stage(a, b)
+        sid = self.staging.connect((a, b))
+        with self.assertRaises(ValueError):
+            self.staging.observe_menu(sid, [row(), row()])
+        self.hub.tick()
+        driver = self.staging.active[1]
+        driver.status = sample(frames=5, control=1, ready=True, linked=True, seq=5)[0]
+        observed = self.staging.observe_menu(sid, [row(seq=5), row(seq=5)])
+        self.assertTrue(observed.menu.all_arcade and observed.transport.frame_history)
+        self.assertTrue(observed.membership_locked)
+        with self.assertRaises(ValueError):
+            self.staging.observe_menu(sid + 1, [row(), row()])
+        self.staging.end_cohort()
+        with self.assertRaises(ValueError):
+            self.staging.observe_menu(sid, [row(), row()])
+
     def test_launcher_command_routing(self):
         launcher=Launcher(self.hub,self.staging,'exe','iso',(),())
         with patch.object(launcher,'launch') as launch:

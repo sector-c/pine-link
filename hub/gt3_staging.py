@@ -1,5 +1,6 @@
 """Owner-thread staging and fresh-cohort handoff. No running-guest reattachment."""
 from .gt3_admission import Gt3Admission
+from .gt3_phase import PhaseTracker, observe_native
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 
@@ -40,6 +41,7 @@ class CohortDriver:
         self.cohort = factory(self.nodes)
         self.state = 'reserved'
         self.status = None
+        self.phase_tracker = PhaseTracker()
 
     def poll(self, clients):
         if tuple(n.peer for n in self.nodes) != tuple(clients):
@@ -112,6 +114,22 @@ class Gt3Staging:
             del self.stages[n]
         self.active = (sid, driver)
         return sid
+
+    def observe_menu(self, session, rows):
+        """Classify caller-supplied current samples for the active cohort only.
+
+        Trusted owner-thread diagnostic API. No sampling, caching, or admission.
+        Caller must preserve peer order and collect rows with current host status.
+        """
+        self.reap()
+        if self.active is None or self.active[0] != session:
+            raise ValueError('current active cohort required')
+        sid, driver = self.active
+        leased = tuple(s for s in self.hub.snapshot() if s.session == sid)
+        if (driver.state != 'resident' or len(leased) != len(driver.nodes)
+                or not all(self.hub.lease_current(sid, s.token) for s in leased)):
+            raise ValueError('current resident lease required')
+        return observe_native(driver.phase_tracker, driver.status, rows)
 
     def end_cohort(self):
         """Dispose only the active cohort; retain independently staged nodes."""
