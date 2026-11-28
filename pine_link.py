@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """PiNE.LINK v0.3.2: runtime-discovered protocol profiles and two-console supervisor."""
 import signal
+import struct
 import sys
 import threading
 import time
 from pine_go import Pine, discover
 from protocol_registry import scan
+from arcade_profiles import PROFILES as ARCADE_PROFILES, is_arcade
+from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
 from engines.system2x6_observe import ArcadeObserver, ENGINE as ARCADE_ENGINE, cli as arcade_cli
 
@@ -17,6 +20,7 @@ ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver}
 
 def select_protocol(a,b,registry):
     if a is None or b is None: return None,'Waiting for both endpoints'
+    if is_arcade(a) or is_arcade(b): return None,'Arcade requires fingerprint discovery; no retail writes'
     if a[0] != b[0]: return None,'Game/revision mismatch; no writes'
     if a[0] not in registry.entries: return None,'No valid matching protocol; no writes'
     if a[1]!=0 or b[1]!=0: return None,'Waiting for running VMs'
@@ -34,7 +38,31 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
             for k,v in registry.entries.items(): print('  ',v.title,*k,v.path.name,flush=True)
             for issue in registry.issues: print('PROTOCOL REJECTED:',issue,flush=True)
             last_registry=summary
-        ia,ib=discover(a),discover(b); profile,status=select_protocol(ia,ib,registry)
+        ia,ib=discover(a),discover(b)
+        arcade=select_arcade_pair(a,b,ia,ib)
+        if arcade is not None:
+            key=('arcade',ia,ib,arcade)
+            if key!=last:
+                print('DISCOVERY',a.endpoint,ia,b.endpoint,ib,arcade.message,flush=True)
+                if arcade.profile:
+                    print('Selected arcade profile:',arcade.profile.id,
+                          'engine:',arcade.engine,'memory: 128 MiB KSEG0',flush=True)
+                    print('PCB 1:',(a,b)[arcade.order[0]].endpoint,
+                          'PCB 2:',(a,b)[arcade.order[1]].endpoint,flush=True)
+                    print('Experimental relay:',arcade.profile.relay_engine or 'unqualified',
+                          '(no automatic writes)',flush=True)
+                last=key;waiting=False
+            if arcade.profile:
+                try:
+                    rows=observe_pair(a,b,arcade,ENGINES[arcade.engine])
+                    if not waiting:
+                        print('ARCADE OBSERVATION ACTIVE:',tuple(row['revision'] for row in rows),flush=True)
+                        waiting=True
+                except (OSError,EOFError,RuntimeError,ValueError,struct.error) as exc:
+                    print('ARCADE OBSERVATION STOPPED:',exc,flush=True);last=None;waiting=False
+            shutdown.wait(interval)
+            continue
+        profile,status=select_protocol(ia,ib,registry)
         key=(ia,ib,profile,status)
         if key!=last:
             print('DISCOVERY',a.endpoint,ia,b.endpoint,ib,status,flush=True);last=key;waiting=False
@@ -66,6 +94,9 @@ def main(argv=None):
         for identity,profile in registry.entries.items(): print(profile.title,*identity,profile.engine,profile.path.name)
         for issue in registry.issues: print('REJECTED:',issue)
         print(f'{len(registry.entries)} valid protocol(s)')
+        for profile in ARCADE_PROFILES:
+            print('ARCADE (read-only):',profile.id,profile.title,profile.observer_engine,
+                  'experimental relay:',profile.relay_engine or 'unqualified')
         return int(bool(registry.issues))
     if args.mode == 'lan':
         try:

@@ -6,38 +6,33 @@ import math
 import struct
 import time
 
+from arcade_profiles import EX, PROFILES, EE_SIZE, KSEG0, ee_address, identify
+
 ENGINE = 'system2x6-observe-v1'
-EE_SIZE = 0x08000000
-KSEG0 = 0x80000000
-# EX CBRLOAD SHA256 61876aaebfd02ad8793ac9b887ee01432d91e8f47c896d5e50e8678fa8f34e89.
-# Original instruction anchors; not a full executable hash or live qualification.
-SIGNATURES = ((0x1004dc, 0x0c0974c4), (0x100588, 0x0c09761c),
-              (0x25d310, 0x3c0100c7), (0x25d490, 0x27bdffb0),
-              (0x25d5d4, 0x0c096960), (0x25dc0c, 0x0c0968f0),
-              (0x25df60, 0x27bde940), (0x25e2f4, 0xa42241a4))
 
-
-def ee_address(offset, size=4):
-    if (type(offset) is not int or type(size) is not int or offset < 0 or
-            size <= 0 or offset % 4 or size % 4 or offset + size > EE_SIZE):
-        raise ValueError('aligned physical System 2x6 EE range required')
-    return KSEG0 + offset
+# Keep legacy imports and the default EX observer compatible with FrameRelay.
+SIGNATURES = EX.signatures
 
 
 class ArcadeObserver:
+    def __init__(self, profile=EX):
+        if profile not in PROFILES:
+            raise ValueError('unsupported built-in arcade profile')
+        self.profile = profile
+
     def check(self, p):
         identity, status = p.info()
-        if len(identity) != 3 or identity[0].lower() != 'nm00021' or status not in (0, 1):
+        if len(identity) != 3 or identity[0].lower() != self.profile.serial or status not in (0, 1):
             raise RuntimeError('not a recognized running/paused Cobra endpoint')
-        for offset, word in SIGNATURES:
+        for offset, word in self.profile.signatures:
             if p.read(ee_address(offset)) != word:
-                raise RuntimeError('EX loaded-code signature mismatch')
+                raise RuntimeError(self.profile.id + ' loaded-code signature mismatch')
         return identity, status
 
     def sample(self, p):
         before = self.check(p)
         def block(offset, size):
-            result = p.block(ee_address(offset, size), size)
+            result = p.block(ee_address(offset + self.profile.data_delta, size), size)
             if len(result) != size:
                 raise RuntimeError('short EE read')
             return result
@@ -53,7 +48,7 @@ class ArcadeObserver:
                    for name, offset in (('tx', 0xc741c0), ('rx', 0xc749c0), ('rx_alt', 0xc75200))}
         if self.check(p) != before:
             raise RuntimeError('endpoint identity or VM status changed during sample')
-        return dict(identity=before[0], status=before[1], selector=selector,
+        return dict(identity=before[0], status=before[1], revision=self.profile.id, selector=selector,
                     local_port=local_port, peer_port=peer_port, flags=flags[-1],
                     transport_words=list(flags[:-1]), tx_source=source, rx_destination=dest,
                     tx_length_field=tx_len, rx_length_field=rx_len,
@@ -85,8 +80,13 @@ def cli(argv, client_factory, engine_factory=ArcadeObserver):
     args = parser.parse_args(argv)
     clients = [client_factory(e) for e in args.endpoints]
     try:
-        engine_factory().run(clients, args.seconds, args.interval)
-    except (OSError, EOFError, RuntimeError, ValueError, KeyboardInterrupt) as exc:
+        if not 1 <= len(clients) <= 2:
+            raise ValueError('one or two distinct endpoints required')
+        profiles = [identify(p) for p in clients]
+        if any(profile != profiles[0] for profile in profiles):
+            raise RuntimeError('arcade executable revision mismatch')
+        engine_factory(profiles[0]).run(clients, args.seconds, args.interval)
+    except (OSError, EOFError, RuntimeError, ValueError, struct.error, KeyboardInterrupt) as exc:
         print('ARCADE OBSERVATION STOPPED:', exc)
         return 1
     finally:
