@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest tests.test_platform_backend tests.test_platform_qualification tests.test_windows_native tests.test_windows_peer tests.test_windows_profile tests.test_windows_job tests.test_owned_process_cleanup tests.test_persistent_pine -v
+      - run: python -m unittest tests.test_platform_backend tests.test_platform_qualification tests.test_windows_native tests.test_windows_peer tests.test_windows_profile tests.test_windows_job tests.test_windows_launch tests.test_owned_process_cleanup tests.test_persistent_pine -v
       - run: python pine_link.py --list-protocols
       - run: python pine_link.py --hub --check-config
       - run: python -m unittest discover -v
