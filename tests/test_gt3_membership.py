@@ -125,6 +125,69 @@ class MembershipTests(unittest.TestCase):
         self.assertIn('changed', self.decision((self.a,self.b)).reason)
         self.assertIn('distinct', self.decision((self.a,self.a)).reason)
 
+    def simulate_native_resize(self):
+        def rebind(cohort, target, *, operator_confirmed):
+            self.assertTrue(operator_confirmed)
+            old = tuple(self.driver.nodes)
+            for node in old:
+                if node not in target:
+                    node.dispose()
+            for node in target:
+                node.state = 'bound'
+            cohort.nodes = tuple(target)
+            gen = len(target)
+            state = sample(count=gen, generation=gen, control=2, ready=True, linked=True)[0]
+            cohort.host.status.return_value = state
+            cohort.poll.return_value = state
+            cohort.state = 'resident'
+            return Mock(acknowledged=True)
+        self.staging.native_rebind = Mock(side_effect=rebind)
+
+    def test_authorized_live_lease_resize_two_three_two(self):
+        self.ready()
+        self.simulate_native_resize()
+        original_tokens = tuple(s.token for s in self.hub.snapshot()[:2])
+        stage_sid = self.staging.stages[self.c][0]
+        transition = self.staging.resize((self.a,self.b,self.c), operator_confirmed=True)
+        self.assertTrue(transition.acknowledged)
+        self.assertNotIn(stage_sid, self.hub._sessions)
+        self.assertNotIn(self.c, self.staging.stages)
+        self.assertEqual([s.session for s in self.hub.snapshot()], [self.sid]*3)
+        self.assertEqual(tuple(s.token for s in self.hub.snapshot()[:2]), original_tokens)
+        self.assertTrue(all(self.procs[n].poll() is None for n in self.names))
+        # A changed topology invalidates all old menu observations.
+        self.assertIsNone(self.staging.menu_snapshot(self.sid).observation)
+        self.staging.menu_provider.return_value = row(info=(IDENTITY,1),
+                                                       watches=(0,1,0,3,7))
+        self.tick(); self.tick()
+        self.assertTrue(self.decision((self.a,self.b)).eligible)
+        self.staging.resize((self.a,self.b), operator_confirmed=True)
+        self.assertEqual([s.session for s in self.hub.snapshot()], [self.sid,self.sid,0])
+        self.assertIsNotNone(self.procs[self.c].poll())
+        self.assertIsNone(self.procs[self.a].poll())
+        self.assertIsNone(self.procs[self.b].poll())
+        self.hub.tick()
+        self.assertFalse(self.hub.closed or self.hub.cleanup_failed)
+        self.assertEqual(len(self.driver.nodes),2)
+        self.assertEqual(self.staging.native_rebind.call_count,2)
+
+    def test_resize_failure_disposes_all_owned_processes(self):
+        self.ready()
+        self.staging.native_rebind = Mock(side_effect=RuntimeError('unconfirmed native swap'))
+        with self.assertRaisesRegex(RuntimeError,'unconfirmed native swap'):
+            self.staging.resize((self.a,self.b,self.c), operator_confirmed=True)
+        self.assertTrue(all(p.poll() is not None for p in self.procs.values()))
+        self.assertFalse(self.hub.closed)
+
+    def test_lease_commit_failure_disposes_after_native_swap(self):
+        self.ready(); self.simulate_native_resize()
+        from unittest.mock import patch
+        with patch.object(self.hub,'commit_cohort_resize',side_effect=RuntimeError('lease commit failed')):
+            with self.assertRaisesRegex(RuntimeError,'lease commit failed'):
+                self.staging.resize((self.a,self.b,self.c), operator_confirmed=True)
+        self.assertTrue(all(p.poll() is not None for p in self.procs.values()))
+        self.assertFalse(self.hub.closed)
+
     def test_cleanup_uncertainty_denied(self):
         self.ready()
         self.hub._session_cleanup_uncertain=True

@@ -481,6 +481,91 @@ class HubManager:
         self._emit('sessions_transferred', session=sid, detail=','.join(map(str, ids)))
         return sid
 
+    def commit_cohort_resize(self, sid, driver, endpoints, staged_sources,
+                             *, expected_tokens, retired_processes):
+        """Trusted owner-thread transfer AFTER verified native resident transition.
+
+        Retired guest processes must already be gone. The caller assumes all
+        cleanup duties for transferred staged nodes. This is not a native
+        topology operation and MUST NOT run without a completed resident swap.
+        """
+        self._require_open()
+        if self._reset_requested.is_set() or self._session_cleanup_uncertain or self.cleanup_failed:
+            raise RuntimeError('reset or uncertain cleanup prevents membership transfer')
+        session = self._sessions.get(sid)
+        if session is None or session.driver is not driver:
+            raise RuntimeError('active cohort lease changed')
+        names = tuple(normalize_endpoint(e) for e in endpoints)
+        old = session.endpoints
+        added = set(names) - set(old)
+        retired = set(old) - set(names)
+        sources = tuple(staged_sources)
+        if (len(names) < 2 or len(names) > 8 or len(set(names)) != len(names)
+                or names == old or not set(names).intersection(old)
+                or len(sources) != len(added) or set(retired_processes) != retired):
+            raise ValueError('invalid owned membership transfer')
+        selected = self._arbiter.selected if self._arbiter is not None else None
+        if (selected is None or self._arbiter.blocked or len(names) > selected.nodes
+                or selected.engine != 'gt3-managed-v1'):
+            raise RuntimeError('selected managed GT3 profile required')
+        if any(self._endpoints[n].choice != selected for n in names):
+            raise RuntimeError('transferred node protocol differs')
+        if tuple(expected_tokens[:len(old)]) != session.tokens:
+            raise RuntimeError('stale cohort authorization tokens')
+        old_tokens = dict(zip(old, session.tokens))
+        for name in set(old) - retired:
+            if not self.lease_current(sid, old_tokens[name]):
+                raise RuntimeError('retained resident generation changed')
+        for name in retired:
+            process = retired_processes[name]
+            token = old_tokens[name]
+            if (token.process is None or getattr(process, 'pid', None) != token.process.pid
+                    or process.poll() is None):
+                raise RuntimeError('retired owned emulator still alive or mismatched')
+        source_map = {}
+        for source_sid, source_driver in sources:
+            source = self._sessions.get(source_sid)
+            if (source_sid == sid or source is None or source.driver is not source_driver
+                    or len(source.endpoints) != 1 or len(source.tokens) != 1):
+                raise RuntimeError('staged source lease changed')
+            name = source.endpoints[0]
+            if name not in added or name in source_map or not self.lease_current(source_sid, source.tokens[0]):
+                raise RuntimeError('staged source generation changed')
+            source_map[name] = source
+        if set(source_map) != added:
+            raise RuntimeError('missing staged source')
+        tokens = tuple(old_tokens[n] if n in old_tokens else source_map[n].tokens[0] for n in names)
+        if (tuple(expected_tokens[len(old):]) != tuple(source_map[n].tokens[0] for n in names if n in added)
+                or any(t.connection_epoch is None for t in tokens)):
+            raise RuntimeError('stale added authorization tokens')
+        # No PINE memory writes. Retired processes were confirmed dead above.
+        # Failure to close/unpin blocks future sessions and must trigger caller
+        # disposal of every remaining instrumented guest.
+        for name in retired:
+            entry, token = self._endpoints[name], old_tokens[name]
+            try:
+                entry.client.close()
+                entry.client.unpin_connection(token.connection_epoch)
+            except Exception as exc:
+                entry.quarantined = True
+                self._session_cleanup_uncertain = self.cleanup_failed = True
+                self._emit('endpoint_close_failed', name, session=sid, detail=str(exc))
+                raise RuntimeError('retired endpoint release unconfirmed') from exc
+            entry.session = 0
+            entry.info = None
+            entry.process = entry.connection_epoch = None
+            entry.target = None
+            entry.protocol_id = entry.engine = ''
+            entry.choice = None
+            entry.match = 'not-checked'
+        for source_sid, _ in sources:
+            del self._sessions[source_sid]
+        self._sessions[sid] = _Session(names, driver, tokens)
+        for name in added:
+            self._endpoints[name].session = sid
+        self._emit('cohort_membership_transferred', session=sid, detail=','.join(names))
+        return tokens
+
     def lease_current(self, sid, token):
         session = self._sessions.get(sid)
         if session is None or token not in session.tokens:

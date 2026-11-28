@@ -5,6 +5,7 @@ from .gt3_monitor import MenuMonitor, MenuSnapshot
 from .gt3_membership import MembershipPolicy
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
+from research.gt3.lobby_transition import rebind_lobby
 
 
 class StageDriver:
@@ -72,7 +73,7 @@ class CohortDriver:
 class Gt3Staging:
     """Explicit per-slot staging leases with one fresh fixed native cohort."""
     def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort,
-                 menu_provider=None, menu_clock=None, **kwargs):
+                 menu_provider=None, menu_clock=None, native_rebind=rebind_lobby, **kwargs):
         self.admission = Gt3Admission(hub, **kwargs)
         self.hub = hub
         self.owned = self.admission.owned
@@ -82,6 +83,7 @@ class Gt3Staging:
         self.stages = {}
         self.active = None
         self.membership_policy = MembershipPolicy(self)
+        self.native_rebind = native_rebind
 
     def authorize(self, *args, **kwargs):
         return self.admission.authorize(*args, **kwargs)
@@ -161,6 +163,48 @@ class Gt3Staging:
     def check_membership(self, endpoints, *, operator_confirmed=False):
         """Explicit read-only preflight, never an admission/resize operation."""
         return self.membership_policy.check(endpoints, operator_confirmed=operator_confirmed)
+
+    def resize(self, endpoints, *, operator_confirmed=False):
+        """Experimental paused pre-PFIS native resize with one-owner leases.
+
+        A failed native or lease transfer disposes every owned active/staged
+        process. This must not be invoked after frame traffic or lost IPC.
+        """
+        decision = self.check_membership(endpoints, operator_confirmed=operator_confirmed)
+        if not decision.eligible:
+            raise ValueError('GT3 resize rejected: ' + decision.reason)
+        sid, driver = self.active
+        old = self.hub._sessions[sid].endpoints
+        old_nodes = dict(zip(old, driver.nodes))
+        additions = tuple(n for n in decision.desired if n not in old)
+        sources = tuple(self.stages[n] for n in additions)
+        nodes = tuple(old_nodes[n] if n in old_nodes else self.stages[n][1].node
+                      for n in decision.desired)
+        retired = {n: old_nodes[n].process for n in old if n not in decision.desired}
+        try:
+            # Rebind independently checks the native pause, guest mailbox,
+            # control history, status block and all fresh staged additions.
+            transition = self.native_rebind(driver.cohort, nodes, operator_confirmed=True)
+            if tuple(driver.cohort.nodes) != nodes:
+                raise RuntimeError('native host did not adopt target members')
+            self.hub.commit_cohort_resize(sid, driver, decision.desired, sources,
+                                          expected_tokens=decision.tokens,
+                                          retired_processes=retired)
+            driver.nodes = nodes
+            driver.status = driver.cohort.host.status()
+            driver.phase_tracker = PhaseTracker()
+            if driver.menu_monitor is not None:
+                driver.menu_monitor.tracker = driver.phase_tracker
+                driver.menu_monitor.invalidate('native topology replaced')
+            for name, (_, stage) in zip(additions, sources):
+                stage.state = 'transferred'
+                del self.stages[name]
+            return transition
+        except BaseException:
+            # Never continue an uncertain native host or leave a fresh staged
+            # guest alive after a partially committed membership operation.
+            self.stop()
+            raise
 
     def end_cohort(self):
         """Dispose only the active cohort; retain independently staged nodes."""

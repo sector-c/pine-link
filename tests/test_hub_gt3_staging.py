@@ -176,4 +176,9 @@ class StagingTests(unittest.TestCase):
         with patch.object(self.staging, 'check_membership', return_value=Mock(eligible=False, reason='not ready')) as check:
             launcher.command('check 1 2 3')
             check.assert_called_once_with(self.names, operator_confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'CONFIRM'):
+            launcher.command('resize 1 2 3')
+        with patch.object(self.staging, 'resize', return_value=Mock()) as resize:
+            launcher.command('resize 1 2 3 CONFIRM')
+            resize.assert_called_once_with(self.names, operator_confirmed=True)
         self.assertFalse(launcher.command('quit'))

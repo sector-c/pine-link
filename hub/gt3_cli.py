@@ -89,8 +89,19 @@ class Launcher:
             for p in self.processes.values():
                 stop_process(p)
             return True
+        if op == 'resize':
+            if len(values) < 3 or values[-1] != 'confirm':
+                raise ValueError('resize requires 2..8 slot numbers followed by CONFIRM')
+            indices = tuple(int(v)-1 for v in values[:-1])
+            if (len(set(indices)) != len(indices) or
+                    any(not 0 <= i < len(self.slots) for i in indices)):
+                raise ValueError('invalid or duplicate resize slot')
+            transition = self.staging.resize(tuple(self.slots[i] for i in indices),
+                                             operator_confirmed=True)
+            print('NATIVE RESIZE PENDING ACK', transition, flush=True)
+            return True
         if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., end, stop N, stop all, reset, status, quit')
+            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., resize N N... CONFIRM, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
@@ -149,7 +160,7 @@ def main(argv=None):
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():
