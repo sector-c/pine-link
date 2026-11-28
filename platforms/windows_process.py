@@ -19,7 +19,11 @@ class WindowsProcessWatch:
         self._handle = handle
         self._api = api
         self.identity = identity
-        self.owned = False  # Observing any PID cannot grant ownership.
+
+    @property
+    def owned(self):
+        # Never writable: observing an arbitrary PID cannot confer ownership.
+        return False
 
     @property
     def generation(self):
