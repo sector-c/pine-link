@@ -3,6 +3,17 @@ import argparse, json, socket, struct, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from research.gt3 import mailbox_host as m
+from pine_go import parse_info
+
+GT3_IDENTITY=('pbpx-95503','8aa991b0','1.10')
+
+def check_gt3_identity(reply):
+    """Parse exactly three PINE strings plus one status word, no substring matching."""
+    identity,status=parse_info(reply)
+    if identity!=GT3_IDENTITY or status!=0:
+        raise RuntimeError('unsupported GT3 revision or stopped VM')
+    return identity
+
 LAYOUT=m.MailboxLayout(0x4d0000)
 # Use the built original-code ELF as the authority for the adapter bytes.
 class Pine:
@@ -33,8 +44,7 @@ class Pine:
         if a%4 or len(b)%4 or not LAYOUT.base<=a<=a+len(b)<=LAYOUT.base+0xb00:raise ValueError('outside reserved host mailbox')
         if self.call(b''.join(struct.pack('<BII',6,a+i,v) for i,v in zip(range(0,len(b),4),m.words(b)))):raise RuntimeError('unexpected write reply')
     def verify_native(self):
-        r=self.call(b'\x0c\x0d\x0e\x0f')
-        if b'PBPX-95503' not in r or b'8aa991b0' not in r or b'1.10' not in r or r[-4:]!=b'\0'*4:raise RuntimeError('wrong guest')
+        check_gt3_identity(self.call(b'\x0c\x0d\x0e\x0f'))
         if self.read(0x3531c8)!=0x4e0000:raise RuntimeError('heap not reserved')
     def close(self):self.s.close()
 
