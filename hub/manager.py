@@ -435,7 +435,12 @@ class HubManager:
                 raise ValueError('selected protocol capacity exceeded')
         if getattr(self._backend, 'observation_only', False) is True:
             raise RuntimeError('qualification backend is observation-only')
+        if getattr(self._backend, 'cobra_qualification_only', False) is True and not cobra:
+            raise RuntimeError('Cobra qualification backend refuses generic admission')
         tokens = tuple(self._endpoints[name].token() for name in names)
+        if (getattr(self._backend, 'cobra_qualification_only', False) is True and
+                any(not token.process_owned for token in tokens)):
+            raise RuntimeError('Cobra qualification requires owned process generations')
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
         if any(t.process_owned and not is_process_owned(self._backend, t.process) for t in tokens):
