@@ -1,4 +1,4 @@
-"""Explicit process-owned Cobra sessions, stock Linux PCSX2X6 only.
+"""Explicit process-owned Cobra sessions; standalone launching currently Linux-only.
 
 The worker is the sole PINE user while leased. No automatic admission or hot
 recovery; even a normal stop disposes both owned VMs before releasing a lease.
@@ -29,11 +29,12 @@ class Stopped(RuntimeError):
 
 
 class OwnedPair:
-    def __init__(self, processes, timeout=15):
+    def __init__(self, processes, timeout=15, *, disposer=stop_owned_processes):
         self.processes = tuple(processes)
         if len(self.processes) != 2 or len({p.pid for p in self.processes}) != 2:
             raise ValueError('two distinct owned process handles required')
         self.timeout = timeout
+        self._disposer = disposer
         self.stop = threading.Event()
 
     def check(self):
@@ -44,7 +45,12 @@ class OwnedPair:
 
     def dispose(self):
         self.stop.set()
-        return stop_owned_processes(self.processes, timeout=self.timeout)
+        # Platform supervisors can supply a confirmed group-disposal operation.
+        # Never signal arbitrary PIDs or accept an unconfirmed process exit.
+        codes = self._disposer(self.processes, timeout=self.timeout)
+        if len(codes) != len(self.processes) or any(p.poll() is None for p in self.processes):
+            raise RuntimeError('owned cabinet disposal unconfirmed')
+        return codes
 
 
 def socket_key(path):
