@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ''):
     sys.path.insert(0, str(ROOT))
-from engines.ee_ss2_ring_relay import SS2RingRelay, valid_group
+from engines.ee_ss2_ring_relay import SS2RingRelay, valid_group, message_key
 from pine_go import Pine
 from protocol_registry import load
 
@@ -45,7 +45,7 @@ def inspect_pair(a, b, profile, samples=10, interval=.1, sleep=time.sleep):
                 row['valid'] += 1
                 seen.add(struct.unpack_from('<I', first)[0])
                 # Exclude unused padding; native counter can remain zero at menus.
-                digests.add(hashlib.sha256(first[:768]).digest())
+                digests.add(hashlib.sha256(message_key(first)).digest())
             engine.guard(p)
         if i + 1 < samples:
             sleep(interval)

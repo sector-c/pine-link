@@ -74,6 +74,11 @@ def valid_group(data):
             and t==(sum(struct.unpack_from('<66I',data,504)) & 0xFFFFFFFF))
 
 
+def message_key(data):
+    """Identity of a validated group, excluding unused final-fragment padding."""
+    return data[:768]
+
+
 class SS2SessionUncertain(RuntimeError):
     """Do not reattach automatically after an attempted publication fails."""
 
@@ -105,15 +110,23 @@ class SS2RingRelay:
             self.guard(p)
             if self.state(p)[1]: return False
         tx=self.m['transmit_buffer']
-        first=[p.block(tx,984) for p in (a,b)]
+        def stable(p):
+            data=p.block(tx,984)
+            return data if valid_group(data) and data==p.block(tx,984) else None
+        first=[stable(p) for p in (a,b)]
         time.sleep(self.t['activity_sample_seconds'])
-        second=[p.block(tx,984) for p in (a,b)]
-        return all(valid_group(x) and valid_group(y) and x!=y for x,y in zip(first,second))
+        second=[stable(p) for p in (a,b)]
+        for p in (a,b):
+            self.guard(p)
+            if self.state(p)[1]: return False
+        return all(x is not None and y is not None and message_key(x)!=message_key(y)
+                   for x,y in zip(first,second))
 
     def publish(self,src,dst,last,stop,deadline):
         tx=self.m['transmit_buffer']; data=src.block(tx,984)
-        if data==last: return 'duplicate',last
-        if not valid_group(data) or data!=src.block(tx,984): return 'invalid',last
+        if not valid_group(data): return 'invalid',last
+        if last is not None and message_key(data)==message_key(last): return 'duplicate',last
+        if data!=src.block(tx,984): return 'invalid',last
         state=self.state(dst); idx,count,_=state
         if count: return 'busy',last
         self.guard(src,False); self.guard(dst,False); self.state(src)

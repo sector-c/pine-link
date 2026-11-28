@@ -28,3 +28,7 @@ Use matching selections on both screens. Record the actual selected mode and bot
 A published group count is not proof of peer consumption or score synchronization. Report each result as pass, fail, or not tested. A divergent mode selection is a failed qualification attempt; do not continue as if it were a shared match.
 
 For a report, include OS/PCSX2 version, game identity, profile/commit, PINE endpoints (redact private paths if desired), chosen roles/mode, both screenshots or observed values, preflight summary, CLI session counters and exit status. Do not distribute BIOS, disc images or raw game assets. The read-only tool does not record packet contents.
+
+## Interruption and restart
+
+Do not stop and restart PiNE.LINK in the middle of a match and assume that the two consoles remain synchronized. The games can continue advancing while the relay is absent. A resumed Forest Duel experiment showed differing round/timer state and did not establish matching results. Restart both emulators and reverify native Link IDs for a fresh match. Live testing with an intentionally suspended emulator verified a nonzero exit and no automatic reattachment; a separate fresh boot subsequently attached and drained normally. Seamless reconnection is not supported or qualified.
