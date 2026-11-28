@@ -10,6 +10,7 @@ from pathlib import Path
 from arcade_discovery import select_arcade_pair
 from arcade_profiles import EX, JP
 from pine_go import Pine
+from platforms import get_backend
 from research.cobra_continuous_session import Startup
 from research.cobra_managed import ManagedDriver, OwnedPair, socket_key
 from .arbitration import ProtocolChoice
@@ -33,19 +34,43 @@ class AdmissionState:
     detail: str = ''
 
 
+def _transport_matches(client, token, backend):
+    """Check the pinned epoch and the backend's required ownership evidence.
+
+    TCP observations alone must never qualify as an owned Cobra lease.
+    Linux retains the existing private-socket peer and generation checks.
+    """
+    if token.process is None or token.connection_epoch is None:
+        return False
+    if getattr(backend, 'observation_only', False) is True:
+        return False
+    if getattr(backend, 'full_process_evidence', False) is True:
+        return (getattr(token, 'process_owned', False) is True and
+                client.connection_process_snapshot() ==
+                (token.connection_epoch, token.process, True))
+    return client.connection_snapshot() == (token.connection_epoch, token.process.pid)
+
+
+def _client_backend(client):
+    backend = getattr(client, '_backend', None)
+    return get_backend() if backend is None else backend
+
+
 class _LeasedPine(Pine):
     """Existing PINE codec on an already pinned, process-owned connection."""
     def __init__(self, client, pair, token):
-        super().__init__(client.endpoint)
+        backend = _client_backend(client)
+        super().__init__(client.endpoint, backend=backend)
         self.client, self.pair, self.token = client, pair, token
-        self.key = socket_key(self.endpoint)
+        self.full_evidence = getattr(backend, 'full_process_evidence', False) is True
+        self.key = None if self.full_evidence else socket_key(self.endpoint)
         self.armed = False
 
     def check(self):
         self.pair.check()
-        if socket_key(self.endpoint) != self.key:
+        if not self.full_evidence and socket_key(self.endpoint) != self.key:
             raise RuntimeError('leased Cobra socket replaced')
-        if (self.client.connection_snapshot() != (self.token.connection_epoch, self.token.process.pid) or
+        if (not _transport_matches(self.client, self.token, self._backend) or
                 not self.client.connection_is_pinned(self.token.connection_epoch)):
             raise RuntimeError('leased Cobra transport lost')
 
@@ -76,7 +101,7 @@ class _CobraDriver(ManagedDriver):
         for n, client, token in zip(self.members, clients, tokens):
             if (n.process.poll() is not None or token.process != n.identity or
                     self.identity_provider(n.process.pid) != n.identity or
-                    client.connection_snapshot() != (token.connection_epoch, n.process.pid)):
+                    not _transport_matches(client, token, _client_backend(client))):
                 raise RuntimeError('owned Cobra process or connection changed')
         wrapped = tuple(_LeasedPine(c, self.pair, t) for c, t in zip(clients, tokens))
         info = tuple(c.info() for c in wrapped)
