@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./img/logo-gray.svg">
-    <source media="(prefers-color-scheme: light)" srcset="./img/logo-gray.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="./img/logo-white.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./img/logo-black.svg">
     <img alt="PiNE.LINK" src="./img/logo-gray.svg" width="400">
   </picture>
 </p>
