@@ -2,6 +2,7 @@
 from .gt3_admission import Gt3Admission
 from .gt3_phase import PhaseTracker, observe_native
 from .gt3_monitor import MenuMonitor, MenuSnapshot
+from .gt3_membership import MembershipPolicy
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 
@@ -80,6 +81,7 @@ class Gt3Staging:
         self.menu_provider, self.menu_clock = menu_provider, menu_clock
         self.stages = {}
         self.active = None
+        self.membership_policy = MembershipPolicy(self)
 
     def authorize(self, *args, **kwargs):
         return self.admission.authorize(*args, **kwargs)
@@ -155,6 +157,10 @@ class Gt3Staging:
         if driver.menu_monitor is None:
             return MenuSnapshot(None, None, 'monitor not configured')
         return driver.menu_monitor.snapshot(driver.status)
+
+    def check_membership(self, endpoints, *, operator_confirmed=False):
+        """Explicit read-only preflight, never an admission/resize operation."""
+        return self.membership_policy.check(endpoints, operator_confirmed=operator_confirmed)
 
     def end_cohort(self):
         """Dispose only the active cohort; retain independently staged nodes."""

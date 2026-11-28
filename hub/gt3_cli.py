@@ -89,13 +89,17 @@ class Launcher:
             for p in self.processes.values():
                 stop_process(p)
             return True
-        if op not in ('launch', 'stage', 'connect', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, connect N N..., end, stop N, stop all, reset, status, quit')
+        if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
+            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
         if op == 'connect':
             self.staging.connect(self.slots[i] for i in indices)
+        elif op == 'check':
+            decision = self.staging.check_membership(
+                tuple(self.slots[i] for i in indices), operator_confirmed=True)
+            print('MEMBERSHIP PREFLIGHT', decision, 'NO TOPOLOGY CHANGE', flush=True)
         elif len(indices) != 1:
             raise ValueError('one slot required')
         else:
@@ -145,7 +149,7 @@ def main(argv=None):
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():

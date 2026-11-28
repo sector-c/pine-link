@@ -57,6 +57,13 @@ class MonitorTests(unittest.TestCase):
         self.assertIsNone(self.poll().observation)
         self.assertIn('freshness budget', self.monitor.snapshot(self.status).reason)
 
+    def test_stability_resets_when_samples_were_missing(self):
+        self.poll()
+        self.now += .3
+        self.assertEqual(self.poll().stable_samples, 2)
+        self.now += 1.5
+        self.assertEqual(self.poll().stable_samples, 1)
+
     def test_frame_history_survives_menu_return(self):
         self.status = sample(frames=5, control=1, ready=True, linked=True, seq=5)[0]
         self.provider.return_value = row('', layout=0, seq=5)

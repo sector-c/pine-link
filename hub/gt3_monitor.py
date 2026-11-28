@@ -16,6 +16,7 @@ class MenuSnapshot:
     observation: object
     sampled_at: float | None
     reason: str
+    stable_samples: int = 0
 
     @property
     def membership_locked(self):
@@ -32,6 +33,7 @@ class MenuMonitor:
         self._next = -math.inf
         self._generation = None
         self._latest = MenuSnapshot(None, None, 'awaiting sample')
+        self._stable_arcade = 0
 
     @staticmethod
     def _key(status):
@@ -44,10 +46,12 @@ class MenuMonitor:
             pass
         return None
 
-    def invalidate(self, reason):
+    def invalidate(self, reason, *, reset_generation=True):
         self._latest = MenuSnapshot(None, None, reason)
-        self._generation = None
-        self._next = -math.inf
+        self._stable_arcade = 0
+        if reset_generation:
+            self._generation = None
+            self._next = -math.inf
 
     def poll(self, clients, status):
         now = self.clock()
@@ -61,18 +65,22 @@ class MenuMonitor:
         if now < self._next:
             return self.snapshot(status)
         self._next = now + self.interval
+        if (self._latest.sampled_at is not None and
+                not 0 <= now - self._latest.sampled_at <= self.max_age):
+            self._stable_arcade = 0
         try:
             rows = tuple(self.provider(client) for client in clients)
             observed = observe_native(self.tracker, status, rows)
             finished = self.clock()
             if not 0 <= finished - now <= self.max_age:
-                self._latest = MenuSnapshot(None, None, 'sampling exceeded freshness budget')
+                self.invalidate('sampling exceeded freshness budget', reset_generation=False)
             elif observed.menu.phase == 'unknown':
-                self._latest = MenuSnapshot(None, None, 'invalid menu evidence')
+                self.invalidate('invalid menu evidence', reset_generation=False)
             else:
-                self._latest = MenuSnapshot(observed, now, 'sampled')
+                self._stable_arcade = (self._stable_arcade + 1 if observed.menu.all_arcade else 0)
+                self._latest = MenuSnapshot(observed, now, 'sampled', self._stable_arcade)
         except Exception as exc:
-            self._latest = MenuSnapshot(None, None, 'sampling failed: ' + type(exc).__name__)
+            self.invalidate('sampling failed: ' + type(exc).__name__, reset_generation=False)
         return self.snapshot(status)
 
     def snapshot(self, status):

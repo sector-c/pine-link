@@ -1,0 +1,135 @@
+"""PH-06 explicit, read-only membership admission policy in a mocked hub."""
+import unittest
+from unittest.mock import Mock
+
+from hub.gt3_membership import MembershipPolicy
+import tests.test_hub_gt3_staging as staging_tests
+from tests.test_gt3_menu import row
+from tests.test_gt3_phase import sample
+from research.gt3.hook_transaction import IDENTITY
+
+
+class MembershipTests(unittest.TestCase):
+    stage = staging_tests.StagingTests.stage
+    def setUp(self):
+        staging_tests.StagingTests.setUp(self)
+        self.now = [0.]
+        self.staging.menu_provider = Mock(return_value=row(info=(IDENTITY, 1)))
+        self.staging.menu_clock = lambda: self.now[0]
+        self.a, self.b, self.c = self.names
+        self.stage(self.a, self.b)
+        self.sid = self.staging.connect((self.a, self.b))
+        self.hub.tick()
+        self.driver = self.staging.active[1]
+        self.driver.cohort.poll.return_value = sample(control=2, ready=True, linked=True)[0]
+        self.probe = Mock(return_value=object())
+        self.staging.membership_policy = MembershipPolicy(self.staging, native_preflight=self.probe)
+        self.hub.tick()
+
+    def tick(self, status=None, page=None):
+        if status is not None:
+            self.driver.cohort.poll.return_value = status
+        if page is not None:
+            self.staging.menu_provider.return_value = page
+        self.now[0] += .3
+        self.hub.tick()
+
+    def decision(self, target=None, confirmed=True):
+        return self.staging.check_membership(target or (self.a,self.b,self.c),
+                                             operator_confirmed=confirmed)
+
+    def ready(self):
+        self.staging.stage(self.c)
+        self.hub.tick()
+        self.tick()
+
+    def test_authorized_control_only_three_node_candidate(self):
+        self.ready()
+        d = self.decision()
+        self.assertTrue(d.eligible, d.reason)
+        self.assertEqual(d.session, self.sid)
+        self.assertEqual(d.desired, self.names)
+        self.assertEqual(len(d.tokens), 3)
+        self.assertTrue(d.membership_locked)
+        self.probe.assert_called_once_with(self.driver.cohort)
+        self.assertEqual(tuple(s.session for s in self.hub.snapshot())[:2], (self.sid,self.sid))
+        self.assertEqual(self.staging.stages[self.c][1].state, 'staged')
+        self.assertFalse(any(p.poll() is not None for p in self.procs.values()))
+
+    def test_operator_and_arcade_stability_required(self):
+        self.ready()
+        self.assertIn('operator', self.decision(confirmed=False).reason)
+        self.tick(page=row('ar/connect',info=(IDENTITY,1)))
+        self.assertIn('Arcade', self.decision().reason)
+        self.tick(page=row(info=(IDENTITY,1)))
+        self.assertIn('repeated', self.decision().reason)
+        self.tick()
+        self.assertTrue(self.decision().eligible)
+
+    def test_expiration_and_failure_clear_authorization(self):
+        self.ready()
+        self.assertTrue(self.decision().eligible)
+        self.now[0] += 2
+        self.assertIn('fresh', self.decision().reason)
+        self.tick(page=row(info=(IDENTITY,1),consistent=False))
+        self.assertFalse(self.decision().eligible)
+        self.tick(page=row(info=(IDENTITY,1)))
+        self.assertFalse(self.decision().eligible)
+        self.tick()
+        self.assertTrue(self.decision().eligible)
+
+    def test_postrace_arcade_still_denied(self):
+        self.ready()
+        race = sample(frames=5,control=2,ready=True,linked=True,seq=5)[0]
+        self.tick(status=race, page=row(info=(IDENTITY,1), seq=5))
+        self.tick()
+        self.assertIn('post-PFIS', self.decision().reason)
+        self.assertFalse(self.decision().eligible)
+
+    def test_unconfirmed_native_drain_denied(self):
+        self.ready()
+        self.probe.side_effect = RuntimeError('native PFIM not retired')
+        self.assertIn('drain', self.decision().reason)
+        self.probe.side_effect = None
+        self.probe.return_value = None
+        self.assertIn('drain', self.decision().reason)
+        self.probe.return_value = object()
+        self.assertTrue(self.decision().eligible)
+
+    def test_uncertain_acknowledgement_denied(self):
+        self.ready()
+        self.driver.cohort._lobby_transition = Mock(acknowledged=False)
+        self.assertIn('acknowledgement', self.decision().reason)
+        self.driver.cohort._lobby_transition.acknowledged=True
+        self.assertTrue(self.decision().eligible)
+
+    def test_stale_transport_and_reset_denied(self):
+        self.ready()
+        self.clients[self.c].epoch += 1
+        self.assertIn('lease', self.decision().reason)
+        self.clients[self.c].epoch -= 1
+        self.hub.request_protocol_reset()
+        self.assertIn('reset', self.decision().reason)
+
+    def test_wrong_pause_and_role_denied(self):
+        self.ready()
+        self.clients[self.a].metadata=(IDENTITY,0)
+        self.assertIn('pause', self.decision().reason)
+        self.clients[self.a].metadata=(IDENTITY,1)
+        self.assertTrue(self.decision().eligible)
+
+    def test_missing_staged_target_and_invalid_group(self):
+        self.tick()
+        self.assertIn('staged', self.decision().reason)
+        self.ready()
+        self.assertIn('changed', self.decision((self.a,self.b)).reason)
+        self.assertIn('distinct', self.decision((self.a,self.a)).reason)
+
+    def test_cleanup_uncertainty_denied(self):
+        self.ready()
+        self.hub._session_cleanup_uncertain=True
+        self.assertIn('uncertainty', self.decision().reason)
+
+
+if __name__ == '__main__':
+    unittest.main()
