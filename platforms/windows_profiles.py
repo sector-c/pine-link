@@ -15,8 +15,9 @@ from .windows_paths import (checked_relative, identity, local_directory,
                             overlap, relative_parts, scan_tree)
 from .windows_profile import create_private_directory
 
-_VOLATILE = {'logs', 'cache', 'caches', 'temp', 'tmp',
-             '.pinelink-qualification.lock'}
+_VOLATILE = {'logs', 'cache', 'caches', 'temp', 'tmp', 'appdata', 'localappdata',
+             '.pinelink-qualification.lock', '.pinelink-group.lock',
+             '.pinelink-group.json', '.pinelink-run-pending'}
 _PRIVATE_ENV = {'TEMP': 'temp', 'TMP': 'temp', 'APPDATA': 'appdata',
                 'LOCALAPPDATA': 'localappdata'}
 
@@ -85,10 +86,20 @@ def _copy_file(source, destination, expected):
             raise RuntimeError(f'template file changed during copy: {source}')
 
 
-def _copy_tree(source, destination):
+def _copy_tree(source, destination, *, seed_files=None):
     entries = scan_tree(source)
+    selected = None
+    if seed_files is not None:
+        requested = {Path('inis/PCSX2.ini'), *(Path(*relative_parts(p)) for p in seed_files)}
+        available = {rel for rel, directory, _ in entries if not directory}
+        if not requested <= available:
+            raise ValueError('every seed must name an existing independent template file')
+        if any(p.parts[0].casefold() in _VOLATILE for p in requested):
+            raise ValueError('runtime and PiNE.LINK metadata cannot be seed files')
+        selected = requested | {parent for p in requested for parent in p.parents}
+
     for rel, directory, info in sorted(entries, key=lambda e: len(e[0].parts)):
-        if rel.parts[0].casefold() in _VOLATILE:
+        if rel.parts[0].casefold() in _VOLATILE or (selected is not None and rel not in selected):
             continue
         target = destination / rel
         if directory:
@@ -139,13 +150,15 @@ class GeneratedProfiles:
         self._used = False
         self._discarded = False
 
-    def provision(self, templates_and_games):
+    def provision(self, templates_and_games, *, seed_files=None):
         if self._used or self._discarded:
             raise RuntimeError('fresh generated profile group required')
         self._used = True
         pairs = tuple(templates_and_games)
         if not 2 <= len(pairs) <= 8:
             raise ValueError('two to eight templates and games required')
+        if seed_files is not None:
+            seed_files = tuple(seed_files)
         sources = []
         for template, game in pairs:
             source = local_directory(template)
@@ -160,13 +173,15 @@ class GeneratedProfiles:
                 raise ValueError('game file required')
             if game.suffix.casefold() not in {'.iso', '.chd', '.acgame'}:
                 raise ValueError('ISO, CHD or arcade manifest required')
+            if seed_files is not None and (game.suffix.casefold() == '.acgame' or source in game.parents):
+                raise ValueError('selective provisioning requires an external retail ISO or CHD')
             if game.suffix.casefold() == '.acgame':
                 validate_arcade(source, game)
             sources.append((source, game))
         generated = []
         for index, (source, game) in enumerate(sources):
             root = self._create(self.root, f'cabinet-{index+1}')
-            _copy_tree(source, root)
+            _copy_tree(source, root, seed_files=seed_files)
             _configure(root, 28011+index)
             if source in game.parents:
                 game = root/game.relative_to(source)
