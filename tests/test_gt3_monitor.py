@@ -113,3 +113,20 @@ class MonitorTests(unittest.TestCase):
         x = self.poll()
         self.assertTrue(x.observation.menu.all_arcade and x.observation.transport.frame_history)
         self.assertTrue(x.membership_locked)
+
+    def test_race_return_diagnostics_never_unlock(self):
+        self.status = sample(frames=5, control=1, ready=True, linked=True, seq=5)[0]
+        self.provider.return_value = row('', layout=0, seq=5)
+        self.assertEqual(self.poll().race.state, 'frame-history-unresolved')
+        self.now += .3
+        self.provider.return_value = row('ar/select_course', seq=5)
+        self.assertEqual(self.poll().race.state, 'menu-return-candidate')
+        self.assertEqual(self.poll().race.return_samples, 1)
+        self.now += .3
+        result = self.poll()
+        self.assertEqual(result.race.state, 'menu-return-unverified')
+        self.assertFalse(result.race.completed)
+        self.assertTrue(result.membership_locked)
+        self.now += 1.5
+        self.assertIsNone(self.monitor.snapshot(self.status).race)
+        self.assertEqual(self.poll().race.return_samples, 1)

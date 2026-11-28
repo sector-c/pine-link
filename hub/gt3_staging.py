@@ -4,20 +4,28 @@ from .gt3_phase import PhaseTracker, observe_native
 from .gt3_monitor import MenuMonitor, MenuSnapshot
 from .gt3_membership import MembershipPolicy
 from .gt3_auto import QueuedMembership
+from .gt3_autostage import AutoStaging, FreshStageGate
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
 from research.gt3.lobby_transition import rebind_lobby
 
 
 class StageDriver:
-    def __init__(self, owner, factory, identity_provider):
+    def __init__(self, owner, factory, identity_provider, *, gate=None):
         self.owner, self.factory = owner, factory
         self.identity_provider = identity_provider
         self.node = None
+        self.gate = gate
         self.state = 'reserved'
 
     def poll(self, clients):
         if self.node is None:
+            if self.gate is not None:
+                if (self.owner.process.poll() is not None or
+                        self.identity_provider(self.owner.process.pid) != self.owner.identity):
+                    raise RuntimeError('automatic staging owner changed')
+                if not self.gate.ready(clients[0]):
+                    return True
             self.node = self.factory(clients[0], self.owner.process,
                                      explicitly_disposable=True,
                                      identity_provider=self.identity_provider)
@@ -86,6 +94,7 @@ class Gt3Staging:
         self.membership_policy = MembershipPolicy(self)
         self.native_rebind = native_rebind
         self.queued = QueuedMembership(self, clock=menu_clock) if menu_clock is not None else QueuedMembership(self)
+        self.autostaging = AutoStaging(self, **({} if menu_clock is None else {'clock': menu_clock}))
 
     def authorize(self, *args, **kwargs):
         return self.admission.authorize(*args, **kwargs)
@@ -98,14 +107,18 @@ class Gt3Staging:
         if self.active is not None and not self._live(self.active[0]):
             self.active = None
 
-    def stage(self, endpoint):
+    def stage(self, endpoint, *, automatic=False):
         self.reap()
         name = normalize_endpoint(endpoint)
         owner = self.owned.get(name)
         s = next((s for s in self.hub.snapshot() if s.endpoint == name), None)
         if self.admission._selected() is None or owner is None or s is None or self.admission._status(owner, s) != 'ready-for-preflight':
             raise ValueError('authorized, identified, paused GT3 node required')
-        driver = StageDriver(owner, self.node_factory, self.identity_provider)
+        if automatic and self.menu_provider is None:
+            raise ValueError('native menu observation provider required')
+        gate = (FreshStageGate(self.menu_provider, **({} if self.menu_clock is None else {'clock': self.menu_clock}))
+                if automatic else None)
+        driver = StageDriver(owner, self.node_factory, self.identity_provider, gate=gate)
         sid = self.hub.start_session((name,), driver, expected_tokens=(s.token,))
         self.stages[name] = (sid, driver)
         return sid
@@ -236,6 +249,7 @@ class Gt3Staging:
         self.reap()
 
     def stop(self, endpoint=None):
+        self.autostaging.cancel(endpoint)
         self.queued.abandon('staging stopped')
         self.reap()
         if endpoint is None:
