@@ -56,3 +56,7 @@ Three live disposable GT3 VMs changed a still-pristine resident host from 2 to 3
 ## PH-05 native-used control-only transition
 
 Three real owned GT3 VMs demonstrated native acknowledged 2 -> 3 -> 2 membership after initial native driver activation. The original two processes, pinned connections, request history and worker state were retained. The native status GUID/count/mask blocks acknowledged both changes, and the survivors returned to i.LINK settings with continuing PFIM traffic. This remains a research API at a pre-PFIS operator-confirmed boundary; public lease resizing, post-race migration and transport-loss reattachment are unqualified. See [PH-05 evidence](persistent-hub-ph05.md).
+
+## PH-06 initial native phase evidence
+
+Read-only phase tracking distinguishes pre-link candidates, control exchange, frame exchange and unresolved frame history. Existing live traces were replayed; every observation remains membership-locked. Automatic lobby recognition and public lease resizing are still open. See [PH-06](persistent-hub-ph06.md).
