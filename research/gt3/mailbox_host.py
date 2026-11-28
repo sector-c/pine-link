@@ -64,6 +64,8 @@ class MailboxHost:
         self.coalesce_keys=coalesce_keys; self.coalesced=0
         self.faulted=False
         self.control_guard=control_guard
+        self.callback_generation=self.bus.generation
+        self.stale_callbacks_discarded=0
     def verify(self,p,layout):
         if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
         expected=self._token_by_peer_id.get(id(p))
@@ -120,6 +122,17 @@ class MailboxHost:
             key=(i,lane)
             self.active[key]=rid;self.last[key]=rid;self.submitted+=1
         self.bus.tick()
+        # RpcBus clears its own pending callbacks on reset. The host has a
+        # second, unsent queue per guest, which must also discard callbacks
+        # belonging to the previous topology generation. Already published
+        # events remain guest-owned; never clear their state from the host.
+        if self.bus.generation != self.callback_generation:
+            if self.bus.generation < self.callback_generation:
+                raise RuntimeError('RPC topology generation regressed')
+            for q in self.events:
+                self.stale_callbacks_discarded += len(q)
+                q.clear()
+            self.callback_generation=self.bus.generation
         for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
             for c in self.bus.completions(i):
                 lane=c.request_id&1; rid=c.request_id>>1; addr=layout.slots[lane];key=(i,lane)
