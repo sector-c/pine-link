@@ -91,3 +91,11 @@ class ManagedTests(unittest.TestCase):
             hub.snapshot.side_effect=[[SimpleNamespace(session=9)], [SimpleNamespace(session=0)]]
             drive(driver,clients,hub=hub)
             hub.start_session.assert_called_once_with(['a','b'],driver);hub.close.assert_called_once()
+
+    def test_client_close_failure_still_disposes_both(self):
+        with tempfile.TemporaryDirectory() as d:
+            pair=OwnedPair([Proc(1),Proc(2)]);clients=[Mock(),Mock()]
+            clients[0].close.side_effect=OSError('close failed')
+            driver=ManagedDriver(pair,d,1,1)
+            with self.assertRaisesRegex(RuntimeError,'PINE close failed'):driver.close(clients)
+            self.assertEqual(driver.exit_codes,[0,0]);clients[1].close.assert_called_once()
