@@ -52,6 +52,18 @@ class LateWorkerTests(unittest.TestCase):
         self.assertTrue(self.host.ready[id(self.io1)])
         self.assertEqual(self.host.heartbeats[id(self.io1)],123)
 
+    def test_callbacks_wait_for_both_workers_but_rpc_can_continue(self):
+        self.assertFalse(self.host.can_publish_callback(self.io1,self.a))
+        for pine,layout,io in ((self.p1,self.a,self.io1),(self.p2,self.b,self.io2)):
+            pine.words_[layout.proof]=MAGIC
+            pine.words_[layout.proof+4]=1
+            pine.words_[layout.proof+8]=10
+            self.host.verify(io,layout)
+            self.assertEqual(self.host.can_publish_callback(io,layout),
+                             all(self.host.ready.values()))
+        self.assertTrue(self.host.can_publish_callback(self.io1,self.a))
+        self.assertTrue(self.host.can_publish_callback(self.io2,self.b))
+
     def test_worker_disappearance_does_not_revert_to_prebind(self):
         self.p1.words_[self.a.proof]=MAGIC
         self.host.verify(self.io1,self.a)
