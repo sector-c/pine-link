@@ -113,3 +113,17 @@ jobs:
               assert legacy.count(_jal(old_syms['callback_pump'], old_syms['native_worker'])) == 1
               assert len(stop) < 1024  # code reservation remains 4 KiB
           PY
+          # Reproduce the old modified-core PoC separately. Its mailbox is
+          # 0x004D0000, NOT base + 0x1000 like a native-owned dynamic arena.
+          python research/gt3/build_guest.py --legacy-modified-core --base 0x004c0000 --size 0x8000 --output /tmp/gt3-legacy.elf > /tmp/gt3-legacy.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from research.gt3.build_guest import LEGACY_CODE_SHA256
+          result = json.loads(Path('/tmp/gt3-legacy.json').read_text())
+          assert result['code_sha256'] == LEGACY_CODE_SHA256
+          assert result['legacy_modified_core'] is True
+          assert result['mailbox'] == '0x4d0000'
+          assert result['worker_stack'] == '0x4d2000'
+          assert result['cooperative_stop'] is False
+          PY
