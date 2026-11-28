@@ -198,6 +198,7 @@ jobs:
           from pathlib import Path
           import json, subprocess, tempfile
           from research.gt3.sif_passthrough import manifest
+          from research.gt3.sif_passthrough_plan import manifest as audited_transaction_plan
           plan=json.loads(Path('research/gt3/native-patch-plan.json').read_text())
           code=(Path('research/gt3/guest/native_adapter.S').read_text()+'\n'+
                 Path('research/gt3/guest/rpc_passthrough.inc.S').read_text())
@@ -225,6 +226,9 @@ jobs:
                       assert report['driver_sites_verified']==11
                       assert report['original_sif_preserved'] is True
                       assert report['safe_for_production'] is False
+                      tx = audited_transaction_plan(data,plan)
+                      assert tx['site_count']==11 and tx['observed_live_site_count']==0
+                      assert tx['safe_to_install'] is False and tx['jit_coherency_proven'] is False
                       built.append(data)
                   assert built[0]==built[1]
           PY
