@@ -45,7 +45,8 @@ class _LeasedPine(Pine):
         self.pair.check()
         if socket_key(self.endpoint) != self.key:
             raise RuntimeError('leased Cobra socket replaced')
-        if self.client.connection_snapshot() != (self.token.connection_epoch, self.token.process.pid):
+        if (self.client.connection_snapshot() != (self.token.connection_epoch, self.token.process.pid) or
+                not self.client.connection_is_pinned(self.token.connection_epoch)):
             raise RuntimeError('leased Cobra transport lost')
 
     def call(self, command):

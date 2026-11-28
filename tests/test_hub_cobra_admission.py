@@ -1,5 +1,8 @@
 """Cobra admission through the real PH-04B hub; no emulator required."""
 import socket
+import subprocess
+import sys
+import time
 import struct
 import tempfile
 import threading
@@ -11,6 +14,7 @@ from arcade_profiles import EX, JP, ee_address
 from hub.cobra_admission import CobraAdmission
 from hub.manager import HubManager
 from hub.node import ProcessIdentity
+from pine_go import Pine
 from tests.test_cobra_managed import Proc
 
 META = ('nm00021', '00000000', '')
@@ -53,6 +57,9 @@ class Client:
 
     def connection_snapshot(self):
         return (self.epoch, self.process.pid) if self.connected else None
+
+    def connection_is_pinned(self, epoch):
+        return self.connected and self.epoch == self.pinned == epoch
 
     def pin_connection(self, epoch):
         assert self.connected and epoch == self.epoch and self.pinned is None
@@ -248,3 +255,118 @@ class CobraAdmissionTests(unittest.TestCase):
         self.assertTrue(self.admission.driver.failure)
         self.assertIsNone(self.other.process.poll())
         self.a.fail_close = False
+
+
+# Read-only synthetic PINE service, one real process/socket per cabinet.
+# The child fails if anything other than metadata/read32 reaches the socket.
+_STUB = """
+import socket, struct, sys
+from arcade_profiles import EX, JP, ee_address
+from pine_go import receive
+path, revision, role = sys.argv[1:]
+profile = {'cobra.ex': EX, 'cobra.jp': JP}[revision]
+memory = {ee_address(a): w for a, w in profile.signatures}
+memory[ee_address(profile.selector)] = int(role)
+with socket.socket(socket.AF_UNIX) as listener:
+    listener.bind(path)
+    listener.listen(1)
+    conn, _ = listener.accept()
+    with conn:
+        while True:
+            try:
+                size = struct.unpack('<I', receive(conn, 4))[0]
+            except EOFError:
+                break
+            raw = receive(conn, size - 4)
+            if raw == bytes((12, 13, 14, 15)):
+                fields = [b'nm00021\\0', b'00000000\\0', b'\\0']
+                payload = b''.join(struct.pack('<I', len(s)) + s for s in fields) + struct.pack('<I', 0)
+            elif len(raw) == 5 and raw[0] == 2:
+                payload = struct.pack('<I', memory.get(struct.unpack_from('<I', raw, 1)[0], 0))
+            else:
+                raise AssertionError('unexpected command')
+            conn.sendall(struct.pack('<I', len(payload) + 5) + b'\\0' + payload)
+"""
+
+
+@unittest.skipUnless(sys.platform.startswith('linux') and hasattr(socket, 'SO_PEERCRED')
+                     and Path('/proc/self/stat').exists(), 'Linux process credentials required')
+class RealCobraTransportTests(unittest.TestCase):
+    def test_owned_processes_pinned_and_disposed_for_both_revisions(self):
+        for profile in (EX, JP):
+            with self.subTest(revision=profile.id), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                paths = [str(base / ('pcsx2.sock.' + str(i))) for i in range(2)]
+                processes, clients = [], {}
+                hub = None
+                finished = threading.Event()
+                def startup_factory(wrapped, profile):
+                    startup = Mock()
+                    startup.map.profile = profile
+                    def initialize(timeout, health, before_write):
+                        health()
+                        self.assertEqual(startup.order, (1, 0))
+                        startup.clients = tuple(wrapped[i] for i in startup.order)
+                        self.assertEqual([p.read(ee_address(profile.selector))
+                                          for p in startup.clients], [0, 1])
+                        before_write()
+                        return {'revision': profile.id,
+                                'cabinet_endpoints': [p.endpoint for p in startup.clients]}
+                    startup.initialize.side_effect = initialize
+                    return startup
+                def relay(wrapped, *args, **kwargs):
+                    for p in wrapped:
+                        self.assertTrue(p.armed)
+                        self.assertTrue(p.client.connection_is_pinned(p.token.connection_epoch))
+                        self.assertEqual(p.info(), (META, 0))
+                    finished.set()
+                try:
+                    for i, path in enumerate(paths):
+                        processes.append(subprocess.Popen(
+                            [sys.executable, '-S', '-c', _STUB, path, profile.id, str(1-i)],
+                            cwd=Path(__file__).resolve().parents[1],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                    deadline = time.monotonic() + 5
+                    while not all(Path(p).is_socket() for p in paths):
+                        if any(p.poll() is not None for p in processes) or time.monotonic() >= deadline:
+                            self.fail('synthetic cabinet socket startup failed')
+                        time.sleep(.01)
+                    def factory(path):
+                        clients[path] = Pine(path)
+                        return clients[path]
+                    hub = HubManager(paths, client_factory=factory,
+                                     registry_provider=lambda: None, protocol_grace=0)
+                    while True:
+                        hub.tick()
+                        nodes = hub.snapshot()
+                        if all(n.process is not None for n in nodes):
+                            break
+                        if time.monotonic() >= deadline:
+                            self.fail('synthetic cabinet discovery failed')
+                        time.sleep(.01)
+                    self.assertEqual([n.process.pid for n in nodes], [p.pid for p in processes])
+                    self.assertEqual(hub.protocol_snapshot().selected.id, profile.id)
+                    admission = CobraAdmission(hub, startup=startup_factory, relay=relay)
+                    for path, process in zip(paths, processes):
+                        admission.authorize(path, process, explicitly_disposable=True)
+                    admission.arm(paths, evidence=base/'evidence', seconds=1, startup_timeout=1)
+                    sid = admission.advance()
+                    self.assertIsNotNone(sid)
+                    hub.tick()
+                    self.assertTrue(finished.wait(2))
+                    admission.driver.worker.join(2)
+                    self.assertFalse(admission.driver.worker.is_alive())
+                    hub.tick(); admission.advance()
+                    self.assertFalse(admission.driver.failure)
+                    self.assertEqual(admission.driver.state, 'finished')
+                    self.assertTrue(all(p.poll() is not None for p in processes))
+                    self.assertTrue(all(c.connection_snapshot() is None for c in clients.values()))
+                    self.assertFalse(hub.cleanup_failed)
+                    self.assertFalse(hub.closed)
+                finally:
+                    if hub is not None:
+                        hub.close()
+                    for p in processes:
+                        if p.poll() is None:
+                            p.kill()
+                        p.wait(timeout=5)

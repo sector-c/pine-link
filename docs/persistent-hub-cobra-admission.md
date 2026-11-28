@@ -64,8 +64,18 @@ worker files, adds the packet-header field to the existing fingerprint
 profiles, and leaves GT3, the existing paused arcade observer/relay and
 ordinary retail discovery unchanged. New synthetic tests use actual
 HubManager leases and simulated process/transport/relay objects; the
-existing continuous startup tests are also ported. No new real emulator
-or full current-main regression result is claimed here.
+existing continuous startup tests are also ported. A separate Linux test
+runs two real child processes per revision serving read-only Unix PINE
+metadata and fingerprint responses, exercises kernel peer credentials and
+pinned leases, then confirms disposal. Native initialization and gameplay
+are mocked for this transport test.
+
+On 2026-11-28 the complete uploaded integration-branch snapshot at
+3fc52fc (with the follow-up changes in this PR) passed all 482 offline
+unittest cases under Linux/Python 3.13.5. Two inherited SS2 registry-count
+assertions were updated for the fifth retail protocol (GT3). This is a
+complete integration-branch regression, not latest main or live emulator
+qualification.
 
 The public `--hub` discovery command remains read-only by default. There
 is no generic automatic writable admission, automatic spawning from
