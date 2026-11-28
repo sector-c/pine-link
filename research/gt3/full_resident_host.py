@@ -18,6 +18,7 @@ import hashlib
 import struct
 
 from research.gt3.build_guest import Arena, load_segment
+from research.gt3.control_echo_guard import ControlEchoGuard
 from research.gt3.full_driver_plan import integration_plan
 from research.gt3.paused_pfim_bridge import verified_pfim_entry
 from research.gt3.hook_transaction import IDENTITY
@@ -101,7 +102,8 @@ class _Arena:
 class FullResidentHost:
     """Two-to-eight original GT3 emulator peers; never auto-installs hooks."""
     def __init__(self, pine_peers, guest_elfs, stock_plan, *, bus=None,
-                 explicitly_disposable=False, worker_entry='original-bind'):
+                 explicitly_disposable=False, worker_entry='original-bind',
+                 detect_control_echo_storm=False):
         if explicitly_disposable is not True:
             raise ValueError('disposable original GT3 research permission required')
         if worker_entry not in ('original-bind','late-pfim'):
@@ -132,9 +134,12 @@ class FullResidentHost:
             self.items.append(_Arena(pine, MemoryPeer(pine), arena,
                                      raw, code, hooks))
         self.items = tuple(self.items)
+        self.control_guard = (ControlEchoGuard()
+                              if detect_control_echo_storm is True else None)
         self.host = _LateWorkerHost(tuple(x.io for x in self.items), bus=bus,
                                     layouts=tuple(MailboxLayout(x.arena.mailbox)
-                                                  for x in self.items))
+                                                  for x in self.items),
+                                    control_guard=self.control_guard)
         self.stage = Stage.NEW
         self.polls = 0
 
