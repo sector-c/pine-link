@@ -107,3 +107,33 @@ wrong original words, stale counters, incorrect loaded code, invalid
 native header, partial write, duplicate installation, and mismatched
 restoration. The live two-VM trials used the private experiment harness
 rather than this new standardized wrapper; its new tests are offline.
+
+
+## Third disposable recompiler probe: observed activity after restoration
+
+A third separate original ISO/PCSX2 EE-recompiler instance, PINE slot
+**28034**, repeated the same native 32 KiB ownership, 11-site installation
+and real Arcade → i.LINK Battle entry. The four previously observed sites
+each incremented once; while the game remained on the i.LINK path, an
+additional controller input preceded a second increment at each site.
+The eleven counters before restoration were:
+
+    [2, 0, 0, 0, 0, 2, 0, 2, 0, 2, 0]
+
+While VM status was Paused, the host restored **all 11/11 exact original
+SIF JAL words**, verified the original startup instruction, resumed, then
+verified both Running game identity and the eleven original RAM words.
+Three additional Circle/back inputs over roughly six seconds did **not**
+change the native-owned counter array. The game still reported Running,
+the original instructions remained in RAM, and the disposable VM was
+terminated without attempting same-session native free.
+
+**This is a negative counter observation, not an execution-cache proof.**
+We did not independently confirm that the game traversed those four SIF
+call sites *again* after restoration. The original i.LINK menu had not
+completed binding/connection and the game UI was not visibly navigating
+to a connected session. Therefore the unchanged counters cannot establish
+that the PCSX2 recompiler had invalidated previously compiled hooks.
+A later controlled game-call path or explicitly supported guest
+instruction-cache invalidation is required before freeing the adapter in
+a running recompiler VM.
