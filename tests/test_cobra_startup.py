@@ -57,6 +57,8 @@ class StartupTests(unittest.TestCase):
         a,b=prepared('a',EX,0),prepared('b',EX,1)
         with self.assertRaises(ValueError):probe_native_pair((a,b),object())
         with self.assertRaises(ValueError):probe_native_pair((a,a),EX)
+        self.assertRaises(ValueError, probe_native_pair, (prepared('28011',EX,0),
+                                                           prepared('028011',EX,1)), EX)
 
     def test_changed_signature_rejected(self):
         a,b=prepared('a',EX,0),prepared('b',EX,1)
