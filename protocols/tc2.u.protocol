@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "id": "namco.tc2.usa.1.00",
+  "title": "Time Crisis II (USA)",
+  "revision": {
+    "serial": "SLUS-20219",
+    "crc": "D5D560FF",
+    "version": "1.00"
+  },
+  "engine": "ee-ring-relay-v1",
+  "nodes": 2,
+  "signatures": [
+    {
+      "address": "0x00214E10",
+      "word": "0xAF82D7D8"
+    },
+    {
+      "address": "0x00214D20",
+      "word": "0xAF82D7DC"
+    },
+    {
+      "address": "0x002152F0",
+      "word": "0xAF82D824"
+    },
+    {
+      "address": "0x001AED88",
+      "word": "0xAE020000"
+    },
+    {
+      "address": "0x0021548C",
+      "word": "0xA0470000"
+    }
+  ],
+  "memory": {
+    "transmit_buffer": "0x01A18E40",
+    "receive_ring": "0x01A1A940",
+    "producer_index": "0x00481A48",
+    "consumer_index": "0x00481A4C",
+    "queued_count": "0x00481A50",
+    "readiness_state": "0x019C8BF8",
+    "published_node": "0x00481A94"
+  },
+  "packet": {
+    "record_bytes": 492,
+    "records_per_group": 3,
+    "ring_entries": 64,
+    "sequence_offset": 1,
+    "sequence_values": [
+      0,
+      1,
+      2
+    ],
+    "checksum": {
+      "algorithm": "sum8",
+      "seed": 1,
+      "start": 2,
+      "end_exclusive": 491,
+      "offset": 491
+    }
+  },
+  "node_assignment": {
+    "strategy": "sequential",
+    "first_node": 0,
+    "binding": {
+      "type": "ee-instruction-patch-v1",
+      "unpatched_id": 0,
+      "address": "0x002AB454",
+      "original": "0x3042003F",
+      "replacements": {
+        "1": "0x24020001"
+      }
+    }
+  },
+  "timing": {
+    "activity_sample_seconds": 0.12,
+    "node_publish_timeout_seconds": 3,
+    "idle_poll_seconds": 0.001,
+    "relay_delay_seconds": 0.004,
+    "signature_check_seconds": 1
+  },
+  "notes": {
+    "scope": "Experimental US TCII game-layer relay; static and two-console LINK discovery verified. Not hardware emulation.",
+    "source": "SLUS-20219 v1.00 CRC D5D560FF; ELF SHA256 4083da84f2b5f02fde91771a1f5a5cef676ca4c2da663581049b4f33cd53f899. See reports/tc2-us-ilink.md.",
+    "commands": [
+      "Verify both identities and original instruction signatures before attachment.",
+      "Require changing checksum-valid groups from both consoles.",
+      "Replace secondary node getter instruction temporarily; wait for the game to publish node 1.",
+      "Wait for empty destination queue; read consumer index and source group; recheck queue and identities.",
+      "Write records in ring order, then producer index, then queued count in one PINE batch.",
+      "Stop both directions before restoring the secondary instruction; fail closed if restoration cannot be verified."
+    ],
+    "evidence": "492-byte records, 3 records/group, 64-entry ring and sum8 recovered from retail EE code and live packets. Stock PCSX2 2.9.129 Linux two-console 35-second relay: readiness 1 to 3 on both, nodes 0/1, left Keith/right Robert LINK menus, 3389 groups published. Original getter restored and both native IDs returned to 0.",
+    "limitations": "Experimental; sustained combat, synchronization, continues and area/stage transitions remain unqualified. TC3 timing inherited and smoke-tested only. Windows live and physical hardware comparisons pending. No mixed game/revision sessions. Existing PINE snapshot/write races remain."
+  }
+}

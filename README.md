@@ -19,6 +19,8 @@ The first command validates installed profiles without connecting to any emulato
 
 For the included NTSC-U and experimental NTSC-J Time Crisis 3 profiles, navigate both games to Arcade mode and wait for LINK to become available. Select LINK on both, then select Story Mode on the first console. No lightgun or controller configuration is performed by PiNE.LINK.
 
+For experimental Time Crisis II (USA), start both games, enter Arcade, wait for the bridge to establish nodes 0 and 1 (readiness 3), select LINK on both, and select Story Mode on the first. The LINK menu should identify left (Keith) and right (Robert).
+
 ## Persistent PINE transport (v0.3.2)
 
 The client keeps one synchronized connection per emulator instead of opening a new TCP socket for every IPC request. This addresses suspected Windows ephemeral-port exhaustion observed as WinError 10048 in v0.3.1. A transport error invalidates the socket; the next explicit request may reconnect, but failed writes are never automatically replayed. Connections close on orderly exit after session cleanup. PCSX2 serves one PINE client at a time, so close other PINE tools (including camera tools) before running the bridge. After an unconfirmed restoration, restart both emulators before retrying. Windows live validation is pending.
@@ -34,6 +36,7 @@ engines/
   node_binding.py               verified EE identity binding and rollback
   ee_ring_relay.py              reusable two-node EE ring relay
 protocols/
+  tc2.u.protocol    US retail SLUS-20219 (experimental)
   tc3.u.protocol    US retail SLUS-20645
   tc3.j.protocol    Japanese retail SLPS-25290 (experimental)
 reports/                        evidence and test logs
@@ -52,13 +55,17 @@ Node allocation is independent of the game. Schema 2 profiles specify a sequenti
 
 The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relocated EE memory map and byte-identical IOP modules. The experimental profile reuses the US relay engine. Static analysis, live native packet checks, reversible node binding and a 35-second two-console LINK discovery/relay test passed (3487 published groups, both reached readiness 3 and LINK became selectable). Japanese linked combat and transitions remain unqualified. The GunCon2 bundle SLPS-25289 is provisionally expected equivalent but not automatically admitted until its CRC and binary signatures are verified. Both endpoints must match the same exact profile; no cross-region compatibility is claimed. See [comparison evidence](reports/tc3-japan-comparison.md).
 
+## Time Crisis II US support
+
+The original US Time Crisis II revision (SLUS-20219 / D5D560FF / 1.00) uses the same record framing, ring capacity and node-binding mechanism as TC3 but at distinct EE addresses. `tc2.u.protocol` uses the unchanged relay engine. A 35-second stock PCSX2 Linux two-console test reached readiness 3 on both, entered LINK with left/right roles and published 3389 groups; restoration was verified. Sustained combat, transitions and Windows validation remain pending. See [TCII research evidence](reports/tc2-us-ilink.md).
+
 ## Safety and limitations
 
 - Only install trusted profiles whose memory locations and patches you have verified against the exact original executable. Structural validation is not proof that a profile is correct or benign.
 - The bridge verifies signatures, waits for changing checksum-valid data, assigns a temporary secondary-node instruction patch and verifies publication of the expected node. It relays both directions; the destination's queue count is written last.
 - On orderly termination both relay workers are joined before patch restoration. If restoration cannot be verified, the supervisor stops and instructs the user to restart affected VMs. An emulator crash, forced process kill, reset or game change can prevent restoration. Do not switch games, load save states or reset an emulator during an attached session; stop the bridge first. If uncertain, restart both emulators.
 - PINE does not provide atomic compare-and-write or a coherent guest-frame snapshot. A game change between validation and writing remains a race; duplicate or partially sampled records remain possible. The supported engine requires two distinct endpoints. Do not point both endpoints at the same VM.
-- v0.1 was tested in cooperative combat and an assisted area transition (see historical report). v0.2 was validated with automated regression tests and live read-only discovery against two stock PCSX2 instances; it has not undergone a new linked gameplay run. v0.3 passed the 41-test regression suite and a bounded live identity-only test (nodes 0/1 published and both original instructions restored), not a new linked gameplay test. Windows transport, stage-to-stage transition and a full campaign remain unqualified. The synthetic test profile is a test fixture, not support for a different game title.
+- v0.1 was tested in cooperative combat and an assisted area transition (see historical report). v0.2 was validated with automated regression tests and live read-only discovery against two stock PCSX2 instances; it has not undergone a new linked gameplay run. v0.3 passed the 41-test regression suite and a bounded live identity-only test (nodes 0/1 published and both original instructions restored), not a new linked gameplay test. Windows transport, stage-to-stage transition and a full campaign remain unqualified. The synthetic test profile is a test fixture, not evidence of support for additional titles.
 
 ## Potential future work (optional research diagnostics)
 

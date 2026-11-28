@@ -57,4 +57,4 @@ Schema 1 (`primary_id`, `secondary_id`, `secondary_patch`) remains supported and
 4. Place the new `.protocol` in the configured directory, and run `python pine_link.py --list-protocols`. The registry will also pick it up automatically the next time it scans while idle.
 5. Test invalid and mismatched revisions, packet validation, ring wrapping, restoration, actual peer discovery and sustained gameplay including transitions. Keep the evidence and known limitations current.
 
-See the bundled `tc3.u.protocol` for the complete example. The experimental tc3.j.protocol is a second regional profile for the same game; it does not introduce a second engine. Generic discovery is not the same as generic game support.
+See the bundled `tc3.u.protocol` for the complete example. The experimental tc3.j.protocol is a second regional profile for TC3. The experimental tc2.u.protocol supports a distinct game, Time Crisis II, using the same engine with independently recovered memory mappings. Neither introduces a second engine. Generic discovery is not the same as generic game support.
