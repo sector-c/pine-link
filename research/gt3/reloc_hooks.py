@@ -19,7 +19,10 @@ from research.gt3.hook_audit import AuditRejected, RPC_TARGETS, _jal, _original_
 REQUIRED = ('rpc_call', 'rpc_check', 'callback_pump', 'native_ignore', 'native_bind', 'native_worker')
 
 
-def guest_symbols(raw):
+def guest_symbols(raw, required=REQUIRED):
+    required = tuple(required)
+    if not required or len(required) != len(set(required)):
+        raise AuditRejected('invalid required guest symbol set')
     if len(raw) < 52 or raw[:6] != b'\x7fELF\x01\x01':
         raise AuditRejected('expected little-endian ELF32')
     if struct.unpack_from('<HH', raw, 16) != (2, 8):
@@ -49,13 +52,13 @@ def guest_symbols(raw):
             if end == -1:
                 raise AuditRejected('unterminated ELF symbol name')
             name = names[name_offset:end].decode('utf-8')
-            if name not in REQUIRED:
+            if name not in required:
                 continue
             if name in found or section_index == 0:
                 raise AuditRejected(f'duplicate or undefined guest symbol {name}')
             found[name] = value
-    if set(found) != set(REQUIRED):
-        raise AuditRejected(f'missing guest symbols {sorted(set(REQUIRED)-set(found))}')
+    if set(found) != set(required):
+        raise AuditRejected(f'missing guest symbols {sorted(set(required)-set(found))}')
     return found
 
 
