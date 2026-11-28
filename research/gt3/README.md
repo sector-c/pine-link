@@ -249,3 +249,29 @@ PFIS/PFWE traffic, worker startup, safe EE JIT instruction transitions,
 menu quiescence and same-session native release or a justified
 lifetime-resident memory policy are validated. No game image, BIOS or
 emulator binary was committed.
+
+
+## Live native PFWE delivery and two-node GT3 topology
+
+With the original game running in **two stock EE-recompiler PCSX2
+processes**, the tested \`native_pfim_late_entry\` now starts the
+native callback worker on the first genuine PFIM control. The
+guest's own PFWE callback pump consumed host-published STATUS
+(\`0xFFFFFFFF\`, 76 bytes) and MESSAGE (\`0xFFFFFFFC\`, 12 bytes)
+on **both** consoles, clearing the event state itself. In the
+original game network state, each console reported **two nodes**
+and **mask \`0x3\`**. No modified game ISO was required.
+See [the bounded PFWE live report](../../reports/gt3-stock-two-console-pfwe-28076-28077.md).
+
+This is **real callback execution and topology handling**, but the
+events were supplied for a controlled experiment. It is not yet
+normal i.LINK networking or racing. The original game PFIS frame
+transport (124-byte sends, 992-byte replies) and a full peer relay
+still need live verification.
+
+\`disposable_supervisor.py\` enforces a per-process-lifetime memory
+policy for research sessions: all instrumented PCSX2 processes
+must have exited before detaching the host, and the 32 KiB guest
+code allocation is **never hot-freed** based on PINE readback alone.
+This sidesteps an unproven runtime free, rather than claiming to
+have solved JIT return-address quiescence.
