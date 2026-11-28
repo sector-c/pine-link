@@ -205,3 +205,47 @@ real two-console PFIS/PFWE operation, reliable original i.LINK callback
 integration, JIT-cache coherency for hook replacement/restoration, and
 same-session hook/worker cleanup plus native free. The normal PiNE.LINK
 protocol registry still excludes this game.
+
+
+## Two simultaneous stock GT3 peers: resident PFIM controls
+
+The latest disposable original-GT3 research reached **two simultaneously
+running stock PCSX2 2.9.129 EE-recompiler consoles**. Both independently
+entered Arcade Mode → I.LINK Battle with the same guest EE arena address
+in separate emulator address spaces. The native host-managed heap
+reservation avoided the old temporary borrowed executable staging
+buffer. The new single-writer \`persistent_pfim_host.py\` remained attached
+while each original game generated **six genuine PFIM controls** with
+request IDs 1..6, and all **12 replies** were published successfully.
+Neither guest's PFIM mailbox was poisoned; the host never cleared
+guest-owned slot state. An earlier fixed-duration host had timed out
+before the guest's next PFIM call, so this corrects a real responder
+lifetime failure. Read the [two-console PFIM evidence](../../reports/gt3-stock-two-console-resident-pfim-28060-28061.md).
+
+**This is not two-player multiplayer**. Only two original-game PFIM
+CallRpc sites use the adapter; nine other driver sites still preserve
+original SIF, so no real PFIS frame exchange or PFWE callback network
+transport is connected. Native memory is reclaimed by terminating the
+two disposable VMs, not by a safe hot-free routine. Never stop the
+resident host while either hooked guest can still issue requests.
+
+A separate research-only \`full_driver_plan.py\` now derives all **14**
+required original EE instruction changes for a future complete
+driver: seven CallRpc, four CheckStatRpc, two PFWE callback-address
+words and one original driver-bind JAL. \`full_resident_host.py\` uses
+the existing \`RpcBus\` and mailbox code to model the full PFIM/PFIS/PFWE
+host with strict early-worker and fail-closed behavior, **but no
+full original-game PFIS/PFWE live test has passed**.
+
+Two additional disposable live pairs tested the extra callback and
+binding hooks. Both failed to reach I.LINK Battle in their bounded
+software-rendered intro/menu windows; the native worker's ready and
+heartbeat markers remained zero. This means worker entry is
+**unexercised, not established**. Read the
+[worker-entry negative trials](../../reports/gt3-stock-worker-entry-28062-28065.md).
+
+GT3 remains excluded from the production protocol registry until real
+PFIS/PFWE traffic, worker startup, safe EE JIT instruction transitions,
+menu quiescence and same-session native release or a justified
+lifetime-resident memory policy are validated. No game image, BIOS or
+emulator binary was committed.
