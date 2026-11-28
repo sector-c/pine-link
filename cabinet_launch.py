@@ -8,9 +8,10 @@ from pathlib import Path, PureWindowsPath
 import sys
 import threading
 import time
+import uuid
 
 from cabinet_preflight import inspect, parse
-from cabinet_prepare import checked, stamp, create_dir
+from cabinet_prepare import checked, stamp, create_dir, digest, config, encoded, set_value
 from cobra_sram import load_table, inspect as inspect_sram
 
 
@@ -29,27 +30,80 @@ def local_component(value):
     return value
 
 
-def launch_plans(group, cbrload):
+def read_metadata(group):
+    return json.loads(checked(group/'pine_session.json').read_text(encoding='utf-8'))
+
+
+def resolve_reference(base, reference):
+    # Only the read-only CHD locator can traverse outside the group.
+    # The normalized target is checked separately before opening.
+    if not isinstance(reference, str) or not reference or '\x00' in reference:
+        raise ValueError('invalid media reference')
+    raw = Path(reference)
+    if raw.anchor and not raw.is_absolute():
+        raise ValueError('ambiguous media reference')
+    if os.name != 'nt' and PureWindowsPath(reference).drive:
+        raise ValueError('foreign drive path; supply --media on this computer')
+    candidate = raw if raw.is_absolute() else base/raw
+    return Path(os.path.abspath(candidate))
+
+
+def verify_media(group, metadata, override=None):
+    if metadata.get('schema') != 2:
+        if override is not None:
+            raise ValueError('legacy group has no media digest; prepare a new group to use --media')
+        return None
+    record = metadata['media']
+    reference = resolve_reference(group, record['reference']) if override is None else None
+    try:
+        path = checked(override if override is not None else reference)
+    except FileNotFoundError as exc:
+        raise ValueError('shared CHD not found; supply --media with its new path') from exc
+    if group in path.parents or path.suffix.casefold() != '.chd':
+        raise ValueError('expected external CHD outside prepared group')
+    before = stamp(path)
+    with path.open('rb') as src:
+        if src.read(8) != b'MComprHD':
+            raise ValueError('CHD header mismatch')
+        src.seek(0)
+        if digest(src).hex() != record['sha256']:
+            raise ValueError('CHD SHA-256 differs from prepared media')
+    if stamp(path) != before:
+        raise RuntimeError('CHD changed during verification')
+    return path, before, record['sha256']
+
+
+def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=None):
     group = checked(group, True)
     if not group.name.startswith('pine_'):
         raise ValueError('prepared pine_ group required')
-    metadata = json.loads(checked(group/'pine_session.json').read_text(encoding='utf-8'))
+    metadata = read_metadata(group)
     revision = metadata.get('revision')
     rows = metadata.get('cabinets')
-    if metadata.get('schema') != 1 or revision not in ('jp', 'ex') or not isinstance(rows, list) or len(rows) != 2:
+    if metadata.get('schema') not in (1, 2) or revision not in ('jp', 'ex') or not isinstance(rows, list) or len(rows) != 2:
         raise ValueError('unsupported preparation metadata')
+    schema = metadata['schema']
+    if schema == 2:
+        verified = verified or verify_media(group, metadata, media_override)
+        selected, selected_stamp, media_hash = verified
+        if (checked(selected) != selected or stamp(selected) != selected_stamp or
+                media_hash != metadata['media']['sha256'] or selected != checked(media_override if media_override is not None else resolve_reference(group, metadata['media']['reference']))):
+            raise ValueError('verified media binding changed')
+    elif media_override is not None or bound is not None:
+        raise ValueError('legacy group has no media digest; prepare a new group to use --media')
     table = load_table(checked(cbrload).read_bytes(), revision)
     plans, media, identities = [], [], set()
     for pcb, row in enumerate(rows, 1):
         root = checked(group/f'pine_cabinet_pcb{pcb}', True)
-        if row['pcb'] != pcb or Path(row['directory']) != root:
+        relative_root = Path(f'pine_cabinet_pcb{pcb}')
+        if row['pcb'] != pcb or Path(row['directory']) != (relative_root if schema == 2 else root):
             raise ValueError('cabinet metadata does not match prepared path')
         name = f'pine_NM00021_pcb{pcb}.acgame'
         manifest = checked(root/name)
-        if Path(row['manifest']) != manifest:
+        if Path(row['manifest']) != (relative_root/name if schema == 2 else manifest):
             raise ValueError('manifest metadata mismatch')
         exe = checked(root/local_component(Path(row['argv'][0]).name))
-        if exe.suffix.casefold() != '.exe' or Path(row['argv'][0]) != exe:
+        if exe.suffix.casefold() != '.exe' or Path(row['argv'][0]) != (relative_root/exe.name if schema == 2 else exe):
             raise ValueError('prepared executable metadata mismatch')
         marker = checked(root/'portable.ini', allow_empty=True)
         if marker.stat().st_size or (root/'portable.txt').exists() or (root/'portable.txt').is_symlink():
@@ -104,10 +158,27 @@ def launch_plans(group, cbrload):
         settings_dir = Path(state['folders']['GameSettings'])
         if settings_dir.exists() and any(settings_dir.rglob('*.ini')):
             raise ValueError('per-game settings overrides require separate qualification')
-        chd = checked(state['assets']['chd'])
         raw_media = game.get('data', 'mediasrc')
-        if not Path(raw_media).is_absolute() or chd != Path(row['chd']) or group in chd.parents:
-            raise ValueError('expected original external CHD')
+        if schema == 2:
+            # Compare the template's stored locator, even if the old drive is gone.
+            if resolve_reference(root/'pine_game', raw_media) != resolve_reference(group, metadata['media']['reference']):
+                raise ValueError('expected original external CHD locator')
+            chd = selected
+            if bound is not None:
+                target = checked(bound[pcb-1])
+                if target.parent != root or not target.name.startswith('pine_launch_') or target.suffix != '.acgame':
+                    raise ValueError('invalid generated launch manifest')
+                replacement = config(game_text)
+                set_value(replacement, 'data', 'mediasrc', chd.as_posix())
+                if target.read_bytes() != encoded(replacement):
+                    raise ValueError('generated launch manifest changed')
+                manifest = target
+            elif media_override is None and checked(state['assets']['chd']) != chd:
+                raise ValueError('expected original external CHD')
+        else:
+            chd = checked(state['assets']['chd'])
+            if not Path(raw_media).is_absolute() or chd != Path(row['chd']) or group in chd.parents:
+                raise ValueError('expected original external CHD')
         with chd.open('rb') as src:
             if chd.suffix.casefold() != '.chd' or src.read(8) != b'MComprHD':
                 raise ValueError('CHD header mismatch')
@@ -118,7 +189,27 @@ def launch_plans(group, cbrload):
     return revision, tuple(plans)
 
 
-def run_windows(group, cbrload, evidence, timeout, seconds, relay):
+def bind_manifests(plans, media):
+    """New files only: keep original generated manifests and saved state intact."""
+    token = uuid.uuid4().hex
+    targets = []
+    for plan in plans:
+        source = checked(plan.argv[-1])
+        cfg = config(source.read_text(encoding='utf-8-sig'))
+        set_value(cfg, 'data', 'mediasrc', media.as_posix())
+        target = plan.profile/f'pine_launch_{token}.acgame'
+        payload = encoded(cfg)
+        with target.open('xb') as out:
+            out.write(payload)
+            out.flush()
+            os.fsync(out.fileno())
+        if target.read_bytes() != payload:
+            raise RuntimeError('generated launch manifest verification failed')
+        targets.append(target)
+    return tuple(targets)
+
+
+def run_windows(group, cbrload, evidence, timeout, seconds, relay, media_override=None):
     if sys.platform != 'win32':
         raise ValueError('native portable qualification requires Windows')
     from platforms.windows_cohort import QualificationCohort, check_private_profile
@@ -141,10 +232,18 @@ def run_windows(group, cbrload, evidence, timeout, seconds, relay):
     try:
         if pending.exists() or pending.is_symlink():
             raise RuntimeError('previous run not confirmed disposed; do not relaunch this group')
-        revision, plans = launch_plans(group, cbrload)
+        metadata = read_metadata(group)
+        verified = verify_media(group, metadata, media_override)
+        revision, plans = launch_plans(group, cbrload, media_override=media_override, verified=verified)
+        bound = None
+        if verified is not None:
+            for plan in plans:
+                check_private_profile(plan.profile)
+            bound = bind_manifests(plans, verified[0])
+            revision, plans = launch_plans(group, cbrload, media_override=media_override, verified=verified, bound=bound)
         expected = JP if revision == 'jp' else EX
         def preflight(_executable, _pairs):
-            current_revision, current = launch_plans(group, cbrload)
+            current_revision, current = launch_plans(group, cbrload, media_override=media_override, verified=verified, bound=bound)
             if current_revision != revision or current != plans:
                 raise RuntimeError('portable launch plan changed')
             for plan in current:
@@ -205,7 +304,8 @@ def run_windows(group, cbrload, evidence, timeout, seconds, relay):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--group', type=Path, required=True)
+    p.add_argument('--group', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
+    p.add_argument('--media', type=Path, help='explicit relocated CHD; must match prepared SHA-256')
     p.add_argument('--cbrload', type=Path, required=True)
     p.add_argument('--evidence', type=Path, required=True)
     p.add_argument('--startup-timeout', type=int, default=130)
@@ -217,7 +317,7 @@ def main(argv=None):
     if args.relay != args.confirm_experimental_relay or not 1 <= args.startup_timeout <= 300 or not 1 <= args.seconds <= 1800:
         p.error('invalid bounds or missing explicit relay confirmation')
     try:
-        run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay)
+        run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay, args.media)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, RuntimeError, configparser.Error, KeyError, TypeError) as exc:

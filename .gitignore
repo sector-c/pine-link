@@ -2,3 +2,9 @@ __pycache__/
 *.py[cod]
 .venv/
 logs/
+
+# Default Cabinet Manager output and qualification evidence (local game data).
+/pine_cabinets*/
+/pine_readiness*/
+/pine_relay*/
+/pine_evidence*/

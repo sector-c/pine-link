@@ -79,7 +79,7 @@ class TestCabinetPrepare(unittest.TestCase):
             self.assertEqual(cfg.get('USB1','Type'), 'guncon2')
             self.assertEqual(cfg.get('Folders','MemoryCards'), 'memcards')
             game = configparser.ConfigParser(); game.read(root/f'pine_NM00021_pcb{i}.acgame')
-            self.assertEqual(Path(game.get('data','mediasrc')), self.chd)
+            self.assertEqual((root/'pine_game'/game.get('data','mediasrc')).resolve(), self.chd)
             self.assertEqual((root/'bios'/'arcade.nvm').read_bytes(), b'nvm fixture')
             self.assertFalse(any(root.rglob('*.chd')))
         self.assertFalse(os.path.samefile(self.output/'pine_cabinet_pcb1/memcards/pine_dongle_pcb1.ps2', self.output/'pine_cabinet_pcb2/memcards/pine_dongle_pcb2.ps2'))
@@ -100,7 +100,7 @@ class TestCabinetPrepare(unittest.TestCase):
         report = self.prepared()
         revision, plans = self.launch_plan()
         self.assertEqual(revision, 'jp')
-        self.assertEqual([list(p.argv) for p in plans], [r['argv'] for r in report['cabinets']])
+        self.assertEqual([list(p.argv) for p in plans], [[str(self.output/r['argv'][0]), *r['argv'][1:-1], str(self.output/r['argv'][-1])] for r in report['cabinets']])
         self.assertEqual([p.port for p in plans], [28011, 28012])
         self.assertTrue(all(p.data_root == p.profile for p in plans))
         self.assertNotEqual(plans[0].argv[0], plans[1].argv[0])
@@ -131,7 +131,7 @@ class TestCabinetPrepare(unittest.TestCase):
         manifest = root/'pine_NM00021_pcb1.acgame'
         other = self.game/'other.chd'
         other.write_bytes(b'MComprHDother')
-        manifest.write_text(manifest.read_text().replace(self.chd.as_posix(), other.as_posix()))
+        manifest.write_text(manifest.read_text().replace(cp.media_reference(self.chd, root/'pine_game'), other.as_posix()))
         with self.assertRaisesRegex(ValueError, 'external CHD'):
             self.launch_plan()
 
@@ -208,6 +208,58 @@ class TestCabinetPrepare(unittest.TestCase):
             self.mock_windows(close_fails=True, relay=False)
         self.assertTrue((self.output/'pine_run_pending.json').exists())
         self.assertNotIn('relay', self.events)
+
+    def test_move_whole_library_and_group(self):
+        self.prepared()
+        moved = self.root/'moved'; moved.mkdir()
+        new_group = moved/self.output.name
+        self.output.rename(new_group)
+        self.game.rename(moved/self.game.name)
+        with patch.object(cl, 'load_table', return_value=self.table):
+            revision, plans = cl.launch_plans(new_group, self.elf)
+            verified = cl.verify_media(new_group, cl.read_metadata(new_group))
+            bound = cl.bind_manifests(plans, verified[0])
+            _, active = cl.launch_plans(new_group, self.elf, verified=verified, bound=bound)
+        self.assertEqual(revision, 'jp')
+        self.assertEqual(verified[0], moved/'library'/self.chd.name)
+        self.assertTrue(all(p.profile.parent == new_group for p in active))
+        self.assertTrue(all(Path(p.argv[-1]).name.startswith('pine_launch_') for p in active))
+
+    def test_explicit_relocated_media_and_wrong_digest(self):
+        self.prepared()
+        moved = self.root/'new_library'; moved.mkdir()
+        replacement = moved/self.chd.name
+        self.chd.rename(replacement)
+        with patch.object(cl, 'load_table', return_value=self.table):
+            with self.assertRaisesRegex(ValueError, 'supply --media'):
+                cl.launch_plans(self.output, self.elf)
+            _, plans = cl.launch_plans(self.output, self.elf, media_override=replacement)
+            bound = cl.bind_manifests(plans, replacement)
+            _, active = cl.launch_plans(self.output, self.elf, media_override=replacement, bound=bound)
+            self.assertEqual([Path(p.argv[-1]) for p in active], list(bound))
+            wrong = moved/'wrong.chd'; wrong.write_bytes(b'MComprHDwrong')
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                cl.launch_plans(self.output, self.elf, media_override=wrong)
+            bound[0].write_text('changed')
+            with self.assertRaisesRegex(ValueError, 'manifest changed'):
+                cl.launch_plans(self.output, self.elf, media_override=replacement, bound=bound)
+
+    def test_legacy_group_supported_without_rebind(self):
+        report = self.prepared()
+        report['schema'] = 1; del report['media']
+        for row in report['cabinets']:
+            for field in ('directory', 'manifest'):
+                row[field] = str(self.output/row[field])
+            row['argv'][0] = str(self.output/row['argv'][0]); row['argv'][-1] = row['manifest']
+            row['chd'] = str(self.chd)
+            path = Path(row['manifest'])
+            cfg = cp.config(path.read_text())
+            cp.set_value(cfg, 'data', 'mediasrc', str(self.chd))
+            path.write_bytes(cp.encoded(cfg))
+        (self.output/'pine_session.json').write_text(json.dumps(report))
+        self.assertEqual(self.launch_plan()[0], 'jp')
+        with self.assertRaisesRegex(ValueError, 'legacy group'):
+            cl.launch_plans(self.output, self.elf, media_override=self.chd)
 
     def test_source_drift_aborts_before_writes(self):
         report, files, sources = self.plan()
