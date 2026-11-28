@@ -109,3 +109,30 @@ class PhaseTracker:
             return self._result('control-only', 'native control exchange; screen unknown', generation)
         self._previous = None
         return self._result('unknown', 'native topology or readiness not established', generation)
+
+
+@dataclass(frozen=True)
+class NativePhaseObservation:
+    transport: PhaseObservation
+    menu: object
+
+    @property
+    def membership_locked(self):
+        return True
+
+
+def observe_native(tracker, status, rows):
+    """Combine supplied per-peer menu samples with the existing transport tracker.
+
+    The menu label is diagnostic, even when transport evidence is unknown.
+    No phase, including a post-race Arcade candidate, permits membership changes.
+    """
+    from .gt3_menu import classify_menus, MenuEvidence
+    menu, watches = classify_menus(rows)
+    try:
+        count = len(status['traffic']['peers'])
+        if count != len(watches) or status['stage'] != 'active':
+            raise ValueError('cohort mismatch')
+    except (KeyError, TypeError, ValueError):
+        menu, watches = MenuEvidence('unknown', ()), ()
+    return NativePhaseObservation(tracker.observe(status, watches), menu)

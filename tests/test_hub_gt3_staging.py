@@ -121,6 +121,51 @@ class StagingTests(unittest.TestCase):
         self.assertTrue(self.hub.snapshot()[1].quarantined)
         with self.assertRaises(ValueError):self.staging.connect((a,b))
 
+    def test_menu_observation_current_cohort_only(self):
+        from tests.test_gt3_menu import row
+        from tests.test_gt3_phase import sample
+        a, b, _ = self.names
+        self.stage(a, b)
+        sid = self.staging.connect((a, b))
+        with self.assertRaises(ValueError):
+            self.staging.observe_menu(sid, [row(), row()])
+        self.hub.tick()
+        driver = self.staging.active[1]
+        driver.status = sample(frames=5, control=1, ready=True, linked=True, seq=5)[0]
+        observed = self.staging.observe_menu(sid, [row(seq=5), row(seq=5)])
+        self.assertTrue(observed.menu.all_arcade and observed.transport.frame_history)
+        self.assertTrue(observed.membership_locked)
+        with self.assertRaises(ValueError):
+            self.staging.observe_menu(sid + 1, [row(), row()])
+        self.staging.end_cohort()
+        with self.assertRaises(ValueError):
+            self.staging.observe_menu(sid, [row(), row()])
+
+    def test_continuous_menu_monitor_lifecycle(self):
+        from tests.test_gt3_menu import row
+        from tests.test_gt3_phase import sample
+        now = [0.]
+        self.staging.menu_provider = Mock(return_value=row())
+        self.staging.menu_clock = lambda: now[0]
+        a, b, _ = self.names
+        self.stage(a, b)
+        sid = self.staging.connect((a, b))
+        self.assertIsNone(self.staging.menu_snapshot(sid).observation)
+        self.hub.tick()
+        driver = self.staging.active[1]
+        driver.cohort.poll.return_value = sample(control=1, ready=True, linked=True)[0]
+        self.hub.tick()
+        observed = self.staging.menu_snapshot(sid)
+        self.assertTrue(observed.observation.menu.all_arcade and observed.membership_locked)
+        self.assertIsNone(self.staging.menu_snapshot(sid+1).observation)
+        now[0] += 2
+        self.assertIsNone(self.staging.menu_snapshot(sid).observation)
+        self.staging.menu_provider.return_value = row('ar/connect')
+        self.hub.tick()
+        self.assertEqual(self.staging.menu_snapshot(sid).observation.menu.phase, 'role-settings')
+        self.staging.end_cohort()
+        self.assertIsNone(self.staging.menu_snapshot(sid).observation)
+
     def test_launcher_command_routing(self):
         launcher=Launcher(self.hub,self.staging,'exe','iso',(),())
         with patch.object(launcher,'launch') as launch:
@@ -128,4 +173,12 @@ class StagingTests(unittest.TestCase):
         with patch.object(self.staging,'stage') as stage:
             launcher.command('stage 2');stage.assert_called_once_with(self.names[1])
         with self.assertRaises(ValueError):launcher.command('connect 1 1')
+        with patch.object(self.staging, 'check_membership', return_value=Mock(eligible=False, reason='not ready')) as check:
+            launcher.command('check 1 2 3')
+            check.assert_called_once_with(self.names, operator_confirmed=True)
+        with self.assertRaisesRegex(ValueError, 'CONFIRM'):
+            launcher.command('resize 1 2 3')
+        with patch.object(self.staging, 'resize', return_value=Mock()) as resize:
+            launcher.command('resize 1 2 3 CONFIRM')
+            resize.assert_called_once_with(self.names, operator_confirmed=True)
         self.assertFalse(launcher.command('quit'))

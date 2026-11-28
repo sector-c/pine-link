@@ -1,7 +1,11 @@
 """Owner-thread staging and fresh-cohort handoff. No running-guest reattachment."""
 from .gt3_admission import Gt3Admission
+from .gt3_phase import PhaseTracker, observe_native
+from .gt3_monitor import MenuMonitor, MenuSnapshot
+from .gt3_membership import MembershipPolicy
 from .discovery import normalize_endpoint
 from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
+from research.gt3.lobby_transition import rebind_lobby
 
 
 class StageDriver:
@@ -35,11 +39,15 @@ class StageDriver:
 
 
 class CohortDriver:
-    def __init__(self, nodes, factory):
+    def __init__(self, nodes, factory, *, menu_provider=None, menu_clock=None):
         self.nodes = tuple(nodes)
         self.cohort = factory(self.nodes)
         self.state = 'reserved'
         self.status = None
+        self.phase_tracker = PhaseTracker()
+        kwargs = {} if menu_clock is None else {"clock": menu_clock}
+        self.menu_monitor = (MenuMonitor(self.phase_tracker, menu_provider, **kwargs)
+                             if menu_provider is not None else None)
 
     def poll(self, clients):
         if tuple(n.peer for n in self.nodes) != tuple(clients):
@@ -49,9 +57,13 @@ class CohortDriver:
             self.state = 'resident'
         else:
             self.status = self.cohort.poll()
+        if self.menu_monitor is not None:
+            self.menu_monitor.poll(clients, self.status)
         return True
 
     def close(self, clients):
+        if self.menu_monitor is not None:
+            self.menu_monitor.invalidate("cohort ending")
         self.cohort.dispose()
         if self.cohort.state != 'closed' or any(n.process.poll() is None for n in self.nodes):
             raise RuntimeError('cohort disposal unconfirmed')
@@ -60,14 +72,18 @@ class CohortDriver:
 
 class Gt3Staging:
     """Explicit per-slot staging leases with one fresh fixed native cohort."""
-    def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort, **kwargs):
+    def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort,
+                 menu_provider=None, menu_clock=None, native_rebind=rebind_lobby, **kwargs):
         self.admission = Gt3Admission(hub, **kwargs)
         self.hub = hub
         self.owned = self.admission.owned
         self.identity_provider = self.admission.identity_provider
         self.node_factory, self.cohort_factory = node_factory, cohort_factory
+        self.menu_provider, self.menu_clock = menu_provider, menu_clock
         self.stages = {}
         self.active = None
+        self.membership_policy = MembershipPolicy(self)
+        self.native_rebind = native_rebind
 
     def authorize(self, *args, **kwargs):
         return self.admission.authorize(*args, **kwargs)
@@ -105,13 +121,90 @@ class Gt3Staging:
         sources = tuple(self.stages[n] for n in names)
         for _, d in sources:
             d.node.verify_staged()
-        driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory)
+        driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory,
+                              menu_provider=self.menu_provider, menu_clock=self.menu_clock)
         sid = self.hub.transfer_sessions(sources, driver)
         for n, (_, old) in zip(names, sources):
             old.state = 'transferred'
             del self.stages[n]
         self.active = (sid, driver)
         return sid
+
+    def observe_menu(self, session, rows):
+        """Classify caller-supplied current samples for the active cohort only.
+
+        Trusted owner-thread diagnostic API. No sampling, caching, or admission.
+        Caller must preserve peer order and collect rows with current host status.
+        """
+        self.reap()
+        if self.active is None or self.active[0] != session:
+            raise ValueError('current active cohort required')
+        sid, driver = self.active
+        leased = tuple(s for s in self.hub.snapshot() if s.session == sid)
+        if (driver.state != 'resident' or len(leased) != len(driver.nodes)
+                or not all(self.hub.lease_current(sid, s.token) for s in leased)):
+            raise ValueError('current resident lease required')
+        return observe_native(driver.phase_tracker, driver.status, rows)
+
+    def menu_snapshot(self, session):
+        """Return only current lease-scoped monitor evidence, never admission."""
+        self.reap()
+        if self.active is None or self.active[0] != session:
+            return MenuSnapshot(None, None, 'no current cohort')
+        sid, driver = self.active
+        leased = tuple(s for s in self.hub.snapshot() if s.session == sid)
+        if (driver.state != 'resident' or len(leased) != len(driver.nodes)
+                or not all(self.hub.lease_current(sid, s.token) for s in leased)):
+            return MenuSnapshot(None, None, 'lease unavailable')
+        if driver.menu_monitor is None:
+            return MenuSnapshot(None, None, 'monitor not configured')
+        return driver.menu_monitor.snapshot(driver.status)
+
+    def check_membership(self, endpoints, *, operator_confirmed=False):
+        """Explicit read-only preflight, never an admission/resize operation."""
+        return self.membership_policy.check(endpoints, operator_confirmed=operator_confirmed)
+
+    def resize(self, endpoints, *, operator_confirmed=False):
+        """Experimental paused pre-PFIS native resize with one-owner leases.
+
+        A failed native or lease transfer disposes every owned active/staged
+        process. This must not be invoked after frame traffic or lost IPC.
+        """
+        decision = self.check_membership(endpoints, operator_confirmed=operator_confirmed)
+        if not decision.eligible:
+            raise ValueError('GT3 resize rejected: ' + decision.reason)
+        sid, driver = self.active
+        old = self.hub._sessions[sid].endpoints
+        old_nodes = dict(zip(old, driver.nodes))
+        additions = tuple(n for n in decision.desired if n not in old)
+        sources = tuple(self.stages[n] for n in additions)
+        nodes = tuple(old_nodes[n] if n in old_nodes else self.stages[n][1].node
+                      for n in decision.desired)
+        retired = {n: old_nodes[n].process for n in old if n not in decision.desired}
+        try:
+            # Rebind independently checks the native pause, guest mailbox,
+            # control history, status block and all fresh staged additions.
+            transition = self.native_rebind(driver.cohort, nodes, operator_confirmed=True)
+            if tuple(driver.cohort.nodes) != nodes:
+                raise RuntimeError('native host did not adopt target members')
+            self.hub.commit_cohort_resize(sid, driver, decision.desired, sources,
+                                          expected_tokens=decision.tokens,
+                                          retired_processes=retired)
+            driver.nodes = nodes
+            driver.status = driver.cohort.host.status()
+            driver.phase_tracker = PhaseTracker()
+            if driver.menu_monitor is not None:
+                driver.menu_monitor.tracker = driver.phase_tracker
+                driver.menu_monitor.invalidate('native topology replaced')
+            for name, (_, stage) in zip(additions, sources):
+                stage.state = 'transferred'
+                del self.stages[name]
+            return transition
+        except BaseException:
+            # Never continue an uncertain native host or leave a fresh staged
+            # guest alive after a partially committed membership operation.
+            self.stop()
+            raise
 
     def end_cohort(self):
         """Dispose only the active cohort; retain independently staged nodes."""

@@ -13,6 +13,7 @@ from protocol_registry import scan
 from platforms import get_backend
 from platforms.process import stop_owned_processes
 from research.gt3.hook_transaction import IDENTITY
+from research.gt3.menu_observe import sample_menu
 from .gt3_staging import Gt3Staging
 from .manager import HubManager
 
@@ -65,6 +66,7 @@ class Launcher:
                 print(i+1, s.lifecycle, stage[1].state if stage else '', flush=True)
             if self.staging.active:
                 print('COHORT', self.staging.active[1].state, self.staging.active[1].status, flush=True)
+                print('MENU', self.staging.menu_snapshot(self.staging.active[0]), flush=True)
             return True
         if op == 'reset' and not values:
             self.hub.reset_protocol()
@@ -78,13 +80,28 @@ class Launcher:
             for p in self.processes.values():
                 stop_process(p)
             return True
-        if op not in ('launch', 'stage', 'connect', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, connect N N..., end, stop N, stop all, reset, status, quit')
+        if op == 'resize':
+            if len(values) < 3 or values[-1] != 'confirm':
+                raise ValueError('resize requires 2..8 slot numbers followed by CONFIRM')
+            indices = tuple(int(v)-1 for v in values[:-1])
+            if (len(set(indices)) != len(indices) or
+                    any(not 0 <= i < len(self.slots) for i in indices)):
+                raise ValueError('invalid or duplicate resize slot')
+            transition = self.staging.resize(tuple(self.slots[i] for i in indices),
+                                             operator_confirmed=True)
+            print('NATIVE RESIZE PENDING ACK', transition, flush=True)
+            return True
+        if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
+            raise ValueError('commands: launch N, stage N, connect N N..., check N N..., resize N N... CONFIRM, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
         if op == 'connect':
             self.staging.connect(self.slots[i] for i in indices)
+        elif op == 'check':
+            decision = self.staging.check_membership(
+                tuple(self.slots[i] for i in indices), operator_confirmed=True)
+            print('MEMBERSHIP PREFLIGHT', decision, 'NO TOPOLOGY CHANGE', flush=True)
         elif len(indices) != 1:
             raise ValueError('one slot required')
         else:
@@ -133,9 +150,9 @@ def main(argv=None):
                 p.mkdir(mode=0o700)
             hub = HubManager(tuple(backend.runtime_slot(p) for p in runtimes),
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
-            staging = Gt3Staging(hub)
+            staging = Gt3Staging(hub, menu_provider=sample_menu)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():

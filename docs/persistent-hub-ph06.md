@@ -83,3 +83,66 @@ Reference source inspected (blob IDs for reproducibility):
 - [PageManager lifecycle](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/framework/T211_page_manager.cpp), 2c4f08119210c09a59e48421584b8f8a1e05b1f3
 
 Reproduce with a private extracted original file: python tools/verify_gt3_menu_labels.py /path/to/CORE.GT3. Three new offline tests passed (literal inventory, prefix collision, wrong file rejection); reconstructed checkout 418/418 passed. No new emulator run, runtime field acquisition or full integrated main CI in this checkpoint. No third-party source, game media or firmware committed. Next qualification requires independently observed active page lifetime and per-peer screen-correlated live evidence, including mixed screens, repeated entry/exit, failed page starts and teardown. Keep every membership decision locked until that qualification.
+
+## PH-06.01B continuation — live linked role confirmation and cancellation
+
+2026-11-28. Fresh two-console test with stock Linux PCSX2 2.9.129, original GT3 USA 1.10 (PBPX-95503, CRC 8AA991B0), copied disposable profiles and the existing managed installer in the reconstructed checkout. Both processes (16326 and 16336) were paused for the existing installer, then resumed. The candidate menu observation remained read-only; normal X11 controller input drove all navigation. No direct game-state changes were used to manufacture menu transitions. The test did not exercise the public persistent launcher.
+
+| Observed checkpoint | Console 2 | Console 1 | Native sequence |
+| --- | --- | --- | --- |
+| Initial Arcade | ar/top | ar/top | 0/0 |
+| i.LINK initialization | ar/top, decided | ar/top, decided | 0/0 |
+| Mixed active menus | ar/top, not decided | ar/connect | 0/0 |
+| Battle Settings | ar/connect | ar/connect | 0/0 |
+| Confirmed mixed roles | ar/wait_other | ar/select_course | 0/0 |
+| Class selection | ar/wait_other | ar/select_class | 0/0 |
+| Car selection | ar/wait_other | ar/select_car | 0/0 |
+| Race | no active page | no active page | advancing |
+| Course selection after race exit | ar/wait_other | ar/select_course | 2042/2042 |
+| Cancellation to Arcade | ar/top, not decided | ar/top, not decided | 2042/2042 |
+
+After initial entry attempts, separate controller input allowed the resident host to keep polling while keys were held. Both linked settings screens advanced; the native driver/spectator screens confirmed Compete/Broadcast. The test selected Super Speedway and Altezza RS200, reached the native race HUD and spectator camera, and observed advancing sequences. Simultaneous normal Start input on both consoles ended race activity; the driving console's Triangle input from course selection returned both to Arcade. Both workers remained ready; the original processes and host were retained throughout. The initial attempt to cancel at car selection did not advance, and direct cancellation from the role settings screen was not separately qualified. This is an intentional race exit, not a completed race/results test.
+
+Important observations: ar/top can persist during i.LINK initialization with decided=1, and owner references can persist even after the active layout and page name are cleared. During post-race return, a brief sample lacked an active page even while the course screen appeared; later samples matched both course/waiting screens. Both stable returned Arcade samples had exited=0, decided=0, nonzero layout, native count/mask 2/3 and sequence 2042. Neither zero sequence nor an owner reference alone is a valid lobby requirement. These are sequential sampled observations, not atomic screenshots. The candidate still needs an independently validated lifetime/identity guard before automatic membership authorization; native drain, acknowledgements and post-PFIS migration are separate gates.
+
+Cleanup confirmed all guest processes exited, host detached only after disposal, no native hot free, VM exits -9, X servers 0. No reported host exception. The test log did not collect complete RPC completion/error totals. No new code or regression suite was run in this checkpoint; no automatic membership change was enabled. Evidence is retained outside Git in PH06-linked-retry/ (test.log, pair-mixed-active.png, pair-settings.png, pair-confirmed.png, pair-class.png, pair-car.png, pair-race.png, pair-postrace-course.png, pair-return-arcade.png). Log SHA-256: 575534cf83529553b1b724be1fd8e76047532c01ff7eed810b6803b35c65b184.
+
+Live menu identification, mixed-console role confirmation, linked course/class/car selection and race-exit-to-Arcade correlation are now demonstrated for this restricted original-revision test. PH-06.01 implementation integration and PH-05 closure still require a fail-closed production classifier and end-to-end persistent hub membership transition; post-race native topology migration has not been demonstrated.
+
+## PH-06.01B integration — native menu diagnostics
+
+hub/gt3_menu.py classifies the supplied observation records from the verified original USA 1.10 revision. Individual peer states and aggregate mixed/unknown/Arcade-candidate labels are independent of transport history. A pending decision on ar/top or an exited page is a transition, not an active Arcade page. A retained owner with empty page and null layout is no-active-page, not proof of a race. Role settings and the observed selection pages remain distinct even with a decided flag. Unknown pages or inconsistent metadata fail closed. No-active-page cannot distinguish grid, racing, title or results alone. Neither a nonzero reference nor a matching revision independently verifies object lifetime.
+
+The existing PhaseTracker gains observe_native(), combining supplied menu and watch records with current host status. Gt3Staging.observe_menu(session, rows) is an owner-thread diagnostic API limited to a current resident cohort with valid leases. The caller supplies contemporaneous records in cohort order; freshness and object lifetime are not proven by the API. Frame history is preserved across cancellation. Every result remains membership-locked, including unanimous Arcade candidates. No new memory sampling, guest modification, lease resizing, automatic admission, or public CLI command was introduced. The diagnostic integration does not replace the PH-05 native drain and acknowledgement gates.
+
+Replayed the original linked retry log (SHA-256 575534cf83529553b1b724be1fd8e76047532c01ff7eed810b6803b35c65b184): 286 two-peer records (OBS and CAPTURE), including 15 named capture records with the final return capture repeated. Aggregate counts: 33 Arcade-candidate, 41 role-settings, 37 transition, 85 mixed, 90 no-active-page. All remained locked. Initial and returned Arcade, mixed waiting/course/class/car, race menu teardown and the pending decision on ar/top matched the recorded labels. This is replay rather than a new emulator session; the records do not contain complete host status, so combined transport/lease checks were tested separately with simulated inputs. Seven new tests passed; reconstructed checkout 425/425 passed, not complete main CI. The existing evidence demonstrates diagnostic classification, not automatic authorization. Next: qualify an independently validated live sampling path and end-to-end persistent membership transition.
+
+## PH-06.01C — Explicit membership authorization preflight (2026-11-28)
+
+Added hub/gt3_membership.py: an owner-thread, **non-writing** policy gate using the resident cohort's pinned session and exact selected GT3 revision. The persistent GT3 launcher now accepts `check N N...`, which prints a preflight decision and **never performs the resize**. No implicit authorizations or post-race exceptions. A successful decision is time-local evidence, not a reusable capability or atomic transition.
+
+All these conditions are required:
+
+- Explicit operator confirmation, open hub, no reset pending, no quarantine/uncertain cleanup and exact selected original GT3 USA 1.10.
+- Target has 2–8 distinct configured slots, changes the cohort and retains an existing member. Additions must already be independently owned, staged, pinned, paused, source-lease validated and fresh.
+- Every existing peer has a matching token, process identity, pinned connection and **currently paused** emulator. Host/lease peer ordering must match.
+- No previous unacknowledged native RESET/STATUS transition.
+- At least two **distinct, uninterrupted, recent, paused-VM** all-Arcade menu samples from the active cohort. Mixed screens, pending decisions, stale samples, sampling failures and topology changes reset stability. The transport tracker must remain valid.
+- No PFIS/frame history, including after a return to Arcade. Post-race membership migration is not qualified.
+- The existing read-only native control-only drain preflight (`_check_used`) must succeed, including worker readiness, native status block, retired PFIM history, idle queues and exact installed topology. A missing proof fails closed.
+
+The preflight result includes the current session, proposed peer ordering, node tokens and protocol/topology generation so a future atomic native/lease transition can revalidate them. It always reports `membership_locked=True`; `eligible=True` does not update the native host or hub session, and cannot authorize writes automatically. Callers must not treat the result as a long-lived ticket.
+
+The policy's positive 2-to-3 case and negative cases were tested with mock process/client/host evidence; the actual native preflight remains independently covered by its existing compiled-guest unit tests and previous native live evidence. Ten new membership tests and two new monitor continuity/pause tests passed. Full reconstructed checkout: 448/448 tests passed. This was not full integrated main CI and not a new three-console live resize. No live topology change was attempted in this work. PH-05 closure still requires a separate atomic lease-transfer/native-commit mechanism, real 2→3→2 operation through the persistent launcher and positive acknowledgement on every surviving peer. Until then the current `connect` command remains fresh-cohort-only and `check` is diagnostic only.
+
+## PH-06.01D — Experimental owner-thread native resize transaction
+
+The PH-06 membership preflight is now consumed by `Gt3Staging.resize(..., operator_confirmed=True)` in the explicit disposable Linux managed launcher. The UI command is `resize N N... CONFIRM`. This **is an actual native rebind request**, distinct from `check N N...`, which remains read-only. There is no background automatic admission.
+
+Before a resize, all selected current consoles must be paused at verified Arcade menu pages and the target's new consoles must be independently staged and paused. The existing policy requires two fresh paused samples, exact revision/process/lease tokens, no frame history, no unresolved native acknowledgement and a passing native control-only drain. The original `rebind_lobby` independently rechecks the actual guest adapter and native status, rebuilds the native RpcBus and queues genuine RESET/STATUS callbacks. The host object and surviving guest adapters remain resident; retired instrumented VMs are terminated before lease release. `HubManager.commit_cohort_resize` then atomically reassigns pinned staged leases into the same running session ID, closes/unpins retired endpoints and leaves the long-lived hub process alive. It checks current tokens, the selected managed GT3 protocol, process exit and the staged source ownership again.
+
+A native transition remains *pending* until every guest acknowledges the fresh STATUS/GUID/count/mask and worker heartbeat. Operator must resume the surviving consoles; if acknowledgement fails or the lease transfer becomes uncertain, the owned active/staged group is disposed. This does not authorize automatic VM pause, arbitrary transport loss recovery, native hot-free, post-PFIS reentry or mid-race hot-plug.
+
+Simulated end-to-end lease tests exercise a 2 → 3 → 2 transition preserving surviving tokens and removing the retired node. Separate tests force native rebind failure and failure after native swap but before lease commit: owned VMs are disposed, not left in inconsistent ownership. Three additional tests plus a launcher confirmation command regression passed; reconstructed checkout 451/451 tests passed, including compiled native adapter tests. This is **not** proof that the newly integrated hub resize works in a three-PCSX2 live session. The earlier three-VM live native acknowledgement used the research host directly and did not exercise the new hub lease transaction. PH-05 remains open for the genuine live 2 → 3 → 2 run, repeatability, and verified survivor callbacks after an acknowledged transition.
+
+The `resize` command is experimental and destructive in a failure scenario: only use disposable processes owned by this launcher. Run `check` first to inspect exact reasons for rejection. A successful check is not a durable authorization: `resize` reruns every gate before native mutation. Observe the acknowledgement status before continuing.
