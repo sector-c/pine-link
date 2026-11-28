@@ -55,3 +55,21 @@ Fresh stock Linux PCSX2 cold boot after the forced failure, running ordinary CLI
 Recovered all remaining arcade and GT3/virtual-node regression files and required host-model dependencies from GitHub; exact Git blob SHA-1 verified against baseline 4aa10b170b51d3227d5ba194330a0aacd57fcfdc. All 159 tests from every committed test module passed locally on Linux, including persistent IPC, configuration, existing Time Crisis profiles, arcade discovery/relay, GT3 host model, node binding and SS2. All four retail profiles loaded; zero rejected. No algorithm changes. Git clone and archive download remain unavailable in the test environment, so reconstruction and blob comparison were used. GitHub Actions results and real Windows gameplay remain unconfirmed.
 
 Live ordinary CLI run against the previously booted Linux pair: 6116/6105 groups, 19/13 invalid snapshots, normal stop on SIGTERM. Both title screens showed linked availability. Headless controller attempts did not reliably advance both menus, so no new gameplay result. Post-stop read-only preflight: 20/19 valid stable samples, 0/1 unstable, zero invalid, distinct meaningful messages 20/19, states (4,0,0)/(8,0,0). Full software regression gate is complete; release decision and remaining gameplay gates are in docs/ss2-release-candidate.md.
+
+## Follow-up: uninterrupted linked Story countdown and continue
+
+Stock Linux PCSX2 2.9.129, existing two independent emulator instances, ordinary RC1 CLI and all four retail profiles. No relay interruption from title screen through the following observations. Set Player2 in B's native System Settings (default was Player1), selected Linked Play and verified matching Story selections and distinct characters, then confirmed both using separate controller inputs sent concurrently. Both entered the same Tower Bridge opening mission with reciprocal sniper partner markers. No executable patches, game-state assistance or forced progression. Sequential screenshot pairs (not frame-synchronized) show:
+
+| Checkpoint | A countdown | B countdown |
+|---|---:|---:|
+| Opening | 50.00 | 50.00 |
+| Active play | 40.00 | 39.68 |
+| Mid-mission | 23.68 | 23.37 |
+| Near timeout | 9.75 | 9.48 |
+| Continue (09 displayed on both) | 0.00 | 0.00 |
+| After both Start inputs | 48.55 | 48.20 |
+| Later play | 32.20 | 31.96 |
+
+Both displayed total time 50.00 at timeout, continued with one credit remaining and later showed total elapsed 67.79 / 68.03 seconds. Score stayed zero and three lives remained on both. A separate B directional and X input attempt did not produce a verified successful hit. The headless controller configuration has only limited bindings; full aiming/shooting was not qualified. Both consoles received independent Start inputs, so this is matching continue progression, not evidence of automatic peer-driven continue propagation. Sequential captures and independently advancing local clocks prevent a frame-lock or latency claim. Observed displayed countdown differences were at most 0.35 s. No stage completion, damage or score synchronization established.
+
+The bounded uninterrupted CLI published 6884/6883 groups A->B/B->A and rejected 7/2 invalid snapshots. Normal stop. Independent read-only post-stop preflight: 10/10 stable valid changing messages per console, no unstable/invalid samples, final index/count/native-connected states (10,0,0)/(0,0,0), original signatures checked. Runtime unchanged. This improves the Story continuity and matching continue checkpoint evidence; experimental release classification remains unchanged. No game assets committed.

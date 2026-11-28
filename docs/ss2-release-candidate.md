@@ -42,3 +42,7 @@ Earlier mode mismatch and post-interruption timing divergence remain recorded in
 ## Release decision
 
 **GO for controlled Linux experimental testing; NO-GO for stable multiplayer release.** Do not advertise full competitive or campaign support. Before promoting to stable, run an uninterrupted same-mode competitive match with independent inputs and agreeing scores, a full cooperative mission and transition, and a real Windows run if Windows support is to be claimed.
+
+### Additional live Story continuity evidence
+
+A follow-up uninterrupted stock Linux CLI session demonstrated matching Story mission start, full 50-second countdown to timeout, matching continue prompt, and resumed gameplay after separate Start inputs on both consoles. Sequential captures showed up to 0.35 s displayed countdown difference across approximately 68 seconds of game time. 13,767 groups published, nine invalid snapshots rejected, both receive queues drained. Scores remained zero; no confirmed hits, shared damage, successful mission completion or synchronized stage transition. This qualifies observed matching countdown/continue progression only, not frame lock or peer-driven continue. See the [research report](../reports/ss2-us-ilink.md).
