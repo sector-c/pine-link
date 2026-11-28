@@ -68,3 +68,27 @@ class QualificationCliTests(unittest.TestCase):
         self.assertTrue(report['pass'])
         self.assertEqual([p['port'] for p in report['plans']], [28111, 28112])
         self.factory.assert_called_once_with('emulator.exe', (), automatic_ports=True)
+
+    def test_restart_exercise_requires_launch(self):
+        report = self.call(exercise_restart=True)
+        self.assertFalse(report['pass'])
+        self.factory.assert_not_called()
+
+    def test_restart_only_first_generation(self):
+        self.cohort.wait_ready.side_effect = ['first-old', 'second', 'first-new', 'second']
+        self.cohort.owns_process.return_value = False
+        report = self.call(launch=True, confirmed=True, platform='win32', exercise_restart=True)
+        self.assertTrue(report['pass'])
+        self.assertTrue(report['restart_verified'])
+        self.assertEqual(report['restart_port'], 28011)
+        self.assertFalse(report['relay_authorized'])
+        self.cohort.restart_instance.assert_called_once_with(28011, session_detached=True)
+        self.cohort.close.assert_called_once_with()
+
+    def test_restart_rejects_survivor_generation_change(self):
+        self.cohort.wait_ready.side_effect = ['first-old', 'second', 'first-new', 'second-new']
+        self.cohort.owns_process.return_value = False
+        report = self.call(launch=True, confirmed=True, platform='win32', exercise_restart=True)
+        self.assertFalse(report['pass'])
+        self.assertIn('identity invariant', report['error'])
+        self.cohort.close.assert_called_once_with()

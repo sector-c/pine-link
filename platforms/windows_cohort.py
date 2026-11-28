@@ -231,6 +231,7 @@ class QualificationCohort:
                 errors.append(f'port {port}: {exc}')
             else:
                 del self._jobs[port]
+                self._blocked.discard(port)
         if self._jobs:
             self.state = 'uncertain'
             raise CleanupUnconfirmed('; '.join(errors))

@@ -88,6 +88,24 @@ class SupervisionTests(unittest.TestCase):
         self.assertTrue(self.cohort.owns_process(self.ids[1]))
         self.cohort.restart_instance(28011, session_detached=True)
 
+    def test_failed_relaunch_leaves_profile_locked_and_retryable(self):
+        self.launch.side_effect = [OSError('cannot start'), self.jobs[2]]
+        with self.assertRaises(OSError):
+            self.cohort.restart_instance(28011, session_detached=True)
+        self.assertEqual(self.cohort.instance_status()[28011], ('stopped', None))
+        self.assertFalse(self.cohort.owns_process(self.ids[0]))
+        self.jobs[1].close.assert_not_called()
+        self.locks[0].close.assert_not_called()
+        self.assertEqual(self.cohort.restart_instance(28011, session_detached=True), 12)
+
+    def test_configuration_drift_after_stop_blocks_relaunch(self):
+        self.cohort._preflight.return_value = self.plans[::-1]
+        with self.assertRaisesRegex(RuntimeError, 'plan changed'):
+            self.cohort.restart_instance(28011, session_detached=True)
+        self.assertEqual(self.launch.call_count, 2)
+        self.assertEqual(self.cohort.instance_status()[28011], ('stopped', None))
+        self.locks[0].close.assert_not_called()
+
     def test_crash_and_readiness(self):
         self.cohort.discover_owned_listener = Mock(return_value=self.ids[0])
         self.assertEqual(self.cohort.wait_ready(28011), self.ids[0])
