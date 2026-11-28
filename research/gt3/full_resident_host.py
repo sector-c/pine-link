@@ -19,6 +19,7 @@ import struct
 
 from research.gt3.build_guest import Arena, load_segment
 from research.gt3.full_driver_plan import integration_plan
+from research.gt3.paused_pfim_bridge import verified_pfim_entry
 from research.gt3.hook_transaction import IDENTITY
 from research.gt3.mailbox_host import MailboxHost, MailboxLayout, MAGIC
 
@@ -117,6 +118,10 @@ class FullResidentHost:
             base = int(manifest['guest_base'], 16)
             arena = Arena(base, 0x8000)
             _, code = load_segment(raw, arena)
+            # A valid ELF header and symbol table alone do not authorize
+            # execution. Confirm the actual cooperative-stop PFIM machine
+            # prologue and guest-owned completed-NOWAIT retirement.
+            verified_pfim_entry(raw, code, base=base, mailbox=arena.mailbox)
             hooks = tuple((int(h['address'],16), int(h['original'],16),
                            int(h['proposed'],16)) for h in manifest['hooks'])
             if len(hooks) != 14 or len({h[0] for h in hooks}) != 14:
