@@ -39,7 +39,7 @@ class MailboxHost:
     Publish payload and result, then reply ID. Guest exclusively owns state.
     Guest timeout/poison and stale snapshots abort instead of replaying writes.
     """
-    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None):
+    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None, control_guard=None):
         self.peers=tuple(peers)
         if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
         self.layouts = tuple(layouts) if layouts is not None else (MailboxLayout(),) * len(self.peers)
@@ -63,6 +63,7 @@ class MailboxHost:
         self.completed=0; self.submitted=0; self.callbacks=0
         self.coalesce_keys=coalesce_keys; self.coalesced=0
         self.faulted=False
+        self.control_guard=control_guard
     def verify(self,p,layout):
         if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
         expected=self._token_by_peer_id.get(id(p))
@@ -102,6 +103,14 @@ class MailboxHost:
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
                 candidates.append((i,lane,p,addr,rid,sel,data,header))
+        # Evaluate any optional echo-storm gate for ALL candidate PFIM
+        # requests before submitting work for either peer to RpcBus.
+        # The guard may raise, faulting the entire host; it never drops,
+        # coalesces, or fabricates a guest request.
+        if self.control_guard is not None:
+            for i,lane,p,addr,rid,sel,data,header in candidates:
+                if lane == 0:
+                    self.control_guard.observe(i,rid,sel,bytes(data))
         for i,lane,p,addr,rid,sel,data,header in candidates:
             # The guest can run concurrently with the host. This last check
             # narrows, but does NOT eliminate, the no-CAS PINE sampling race.
