@@ -698,3 +698,61 @@ The next release-blocking engineering need is a guest execution
 quiescence barrier tied to i.LINK activation/deactivation, then native
 thread reaping and **guest-owned** allocation release. PINE readback
 cannot replace that barrier.
+
+
+## Latest milestone: two real GT3 consoles, resident PFIM and full protocol research (2026-11-28)
+
+Two independently running **stock PCSX2 2.9.129 EE-recompiler GT3
+USA v1.10** consoles (28060/28061) were both equipped under pause with
+private 32 KiB **host-reserved GT3 native-heap** arenas, relocated real
+PFIM \`rpc_call\` at the two observed game-native CallRpc sites and
+nine original-SIF-preserving driver pass-through landings. An attached
+two-peer \`ResidentPfimHost\` was started *before* either VM resumed.
+Both original games reached **Arcade Mode → I.LINK Battle**. Each generated
+six original-game PFIM requests, alternating synchronous selector zero
+(8 bytes \`0x240, 0\`) and NOWAIT selector \`0x40000000\` (0 bytes).
+The resident host delivered **six replies per console, twelve total**,
+without a poisoned slot, restart, unexpected writer or altered hook.
+Both VMs were disposed when the bounded research run ended; no live
+hot-free or production installation was attempted. See
+[two-console live PFIM evidence](../../reports/gt3-stock-two-console-resident-pfim-28060-28061.md).
+
+This is **NOT a completed linked multiplayer session**. PFIM control
+requests were acknowledged independently, without original-game PFIS
+124-byte frame transfers or PFWE callback delivery across peers. The
+new \`persistent_pfim_host.py\` is deliberately limited to the exact
+two real observed PFIM request shapes, enforces monotonic IDs and
+cross-peer preflight, and refuses detach while instrumented guests
+may still execute. It does not authorize native free.
+
+For the full protocol, \`full_driver_plan.py\` now derives the
+**14 original EE hook words** from actual relocated guest ELF symbols:
+seven native-driver CallRpc sites, four CheckStatRpc sites, two PFWE
+physical callback address-construction words and one driver
+\`native_bind\` JAL. \`full_resident_host.py\` is a separate opt-in
+**offline/synthetic research host** using \`RpcBus\`, PFIM/PFIS slot
+semantics, PFWE event queues, deferred worker proof and fault latching.
+It checks linked guest machine bytes and stock original hook words.
+No real-game full-protocol PFIS/PFWE exchange, original-game worker
+startup or multiplayer handshake has been demonstrated through it,
+and it never allocates, writes hooks, resumes VMs or frees memory.
+
+Independent disposable pairs 28062/28063 and 28064/28065 installed
+the three additional original PFWE/worker integration words alongside
+the PFIM baseline. Both pairs remained running with the host attached,
+but long software-rendered intro/menu transitions prevented them
+from reaching the original I.LINK Battle driver in the bounded windows.
+No worker magic/readiness/heartbeat or PFIM traffic was observed in
+these runs. This is **unexercised worker entry**, not a passed
+callback-worker lifecycle or a demonstrated kernel crash. See
+[negative worker-entry evidence](../../reports/gt3-stock-worker-entry-28062-28065.md).
+
+**Remaining release blockers:** normal-original-game PFIS frame
+exchange and PFWE event delivery on two simultaneous VMs; observed
+native worker binding and termination; JIT coherent, reversible
+14-site hooking with in-flight guest quiescence; safe same-session
+native arena release or a deliberately lifetime-resident allocation;
+validated menu reentry/disconnect recovery and a real linked race.
+The host-side heap metadata split is experimental, *not* a native
+\`memalign\` invocation or production-safe allocator. No GT3
+production protocol is enabled.
