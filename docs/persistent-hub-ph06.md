@@ -83,3 +83,28 @@ Reference source inspected (blob IDs for reproducibility):
 - [PageManager lifecycle](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/framework/T211_page_manager.cpp), 2c4f08119210c09a59e48421584b8f8a1e05b1f3
 
 Reproduce with a private extracted original file: python tools/verify_gt3_menu_labels.py /path/to/CORE.GT3. Three new offline tests passed (literal inventory, prefix collision, wrong file rejection); reconstructed checkout 418/418 passed. No new emulator run, runtime field acquisition or full integrated main CI in this checkpoint. No third-party source, game media or firmware committed. Next qualification requires independently observed active page lifetime and per-peer screen-correlated live evidence, including mixed screens, repeated entry/exit, failed page starts and teardown. Keep every membership decision locked until that qualification.
+
+## PH-06.01B continuation — live linked role confirmation and cancellation
+
+2026-11-28. Fresh two-console test with stock Linux PCSX2 2.9.129, original GT3 USA 1.10 (PBPX-95503, CRC 8AA991B0), copied disposable profiles and the existing managed installer in the reconstructed checkout. Both processes (16326 and 16336) were paused for the existing installer, then resumed. The candidate menu observation remained read-only; normal X11 controller input drove all navigation. No direct game-state changes were used to manufacture menu transitions. The test did not exercise the public persistent launcher.
+
+| Observed checkpoint | Console 2 | Console 1 | Native sequence |
+| --- | --- | --- | --- |
+| Initial Arcade | ar/top | ar/top | 0/0 |
+| i.LINK initialization | ar/top, decided | ar/top, decided | 0/0 |
+| Mixed active menus | ar/top, not decided | ar/connect | 0/0 |
+| Battle Settings | ar/connect | ar/connect | 0/0 |
+| Confirmed mixed roles | ar/wait_other | ar/select_course | 0/0 |
+| Class selection | ar/wait_other | ar/select_class | 0/0 |
+| Car selection | ar/wait_other | ar/select_car | 0/0 |
+| Race | no active page | no active page | advancing |
+| Course selection after race exit | ar/wait_other | ar/select_course | 2042/2042 |
+| Cancellation to Arcade | ar/top, not decided | ar/top, not decided | 2042/2042 |
+
+After initial entry attempts, separate controller input allowed the resident host to keep polling while keys were held. Both linked settings screens advanced; the native driver/spectator screens confirmed Compete/Broadcast. The test selected Super Speedway and Altezza RS200, reached the native race HUD and spectator camera, and observed advancing sequences. Simultaneous normal Start input on both consoles ended race activity; the driving console's Triangle input from course selection returned both to Arcade. Both workers remained ready; the original processes and host were retained throughout. The initial attempt to cancel at car selection did not advance, and direct cancellation from the role settings screen was not separately qualified. This is an intentional race exit, not a completed race/results test.
+
+Important observations: ar/top can persist during i.LINK initialization with decided=1, and owner references can persist even after the active layout and page name are cleared. During post-race return, a brief sample lacked an active page even while the course screen appeared; later samples matched both course/waiting screens. Both stable returned Arcade samples had exited=0, decided=0, nonzero layout, native count/mask 2/3 and sequence 2042. Neither zero sequence nor an owner reference alone is a valid lobby requirement. These are sequential sampled observations, not atomic screenshots. The candidate still needs an independently validated lifetime/identity guard before automatic membership authorization; native drain, acknowledgements and post-PFIS migration are separate gates.
+
+Cleanup confirmed all guest processes exited, host detached only after disposal, no native hot free, VM exits -9, X servers 0. No reported host exception. The test log did not collect complete RPC completion/error totals. No new code or regression suite was run in this checkpoint; no automatic membership change was enabled. Evidence is retained outside Git in PH06-linked-retry/ (test.log, pair-mixed-active.png, pair-settings.png, pair-confirmed.png, pair-class.png, pair-car.png, pair-race.png, pair-postrace-course.png, pair-return-arcade.png). Log SHA-256: 575534cf83529553b1b724be1fd8e76047532c01ff7eed810b6803b35c65b184.
+
+Live menu identification, mixed-console role confirmation, linked course/class/car selection and race-exit-to-Arcade correlation are now demonstrated for this restricted original-revision test. PH-06.01 implementation integration and PH-05 closure still require a fail-closed production classifier and end-to-end persistent hub membership transition; post-race native topology migration has not been demonstrated.
