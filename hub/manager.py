@@ -372,7 +372,7 @@ class HubManager:
             if old_process != entry.process or old_owned != entry.process_owned:
                 self._emit('process_identity_changed', name, detail=(f'pid={entry.process.pid} start={entry.process.start_ticks}'
                                    if entry.process is not None else 'unavailable') +
-                           (' owned' if entry.process_owned else ' observed'))
+                           (' owned' if entry.process_owned else ''))
             entry.info = info
             if info is None and (old_info is not None or previous is not None):
                 self._emit('endpoint_offline', name)
