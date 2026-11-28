@@ -1,0 +1,13 @@
+# Native PINE frame control (experimental review)
+
+This branch isolates the X11 replacement from the cooperative gameplay reference. No production protocol or default discovery changes. The original FrameRelay and game files remain unchanged. The optional host backend uses only the standard Python library and the existing local PINE client; no X11, keyboard injection or python-xlib. It still advances paused emulators one video frame at a time.
+
+Stock PCSX2X6 0.2.22 has no frame-step PINE opcode. The separately licensed [emulator source patch](pcsx2x6-0.2.22-frame-control.patch) proposes a private optional capability/request/poll extension. The patch and new emulator header are GPL-3.0-or-later, with original PCSX2/PCSX2X6 copyright and licensing retained; PiNE.LINK host code remains under its repository license. Apply the patch to the matching emulator source using git apply --check followed by git apply, then build with the normal platform toolchain and PINE_ENABLE_FRAME_CONTROL defined in C++ compilation. Without the define, the extension is disabled. Both local disposable VMs require the same compatible build. Do not expose PINE to a network.
+
+The request is queued asynchronously on the CPU thread using the existing FrameAdvance(1). The completion is published after the normal pause path and Cpu->Execute returns. Tickets and state epochs reject stale or cancelled work. Disconnect may leave one already-started frame executing; no replay or automatic recovery. No UI actions, reset, state load, other controllers or setting changes during the session. Use `python -m research.cobra_pine_frame_session --help` from the PiNE.LINK root. Both capability checks and strict relay preflight precede publication. Inputs require independently prepared, already paused cabinets. Private traces are not for public sharing.
+
+## Validation
+- Patch applies exactly to a copy of supplied PCSX2X6 source; full emulator configure attempted, blocked by missing SDL3 3.2.6 development CMake package. No patched emulator build or live experiment.
+- Standalone C++ request state header compiled with warnings as errors; four deterministic lifecycle scenarios and 1000 cancel/complete races passed. This does not prove emulator-thread integration.
+- Ten new Python tests and full local strict feature suite 200/200 passed; exact host, test and patch blob hashes checked against this branch. Latest main was not reconciled or tested.
+- Native backend is not real-time or a release candidate. Next gate: build and test on real emulator, replay privately preserved JP/EX combat, qualify lifecycle and input without GUI step events, then measure/optimize continuous gameplay. Windows untested. No merge.
