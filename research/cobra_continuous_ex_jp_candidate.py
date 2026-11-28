@@ -1,0 +1,95 @@
+"""Disposable stock EX/JP continuous relay experiment. Not safe for production.
+Requires explicit initialized roles and verified original scheduler and inactive transport.
+PINE batches are not transactions; no guest-side ownership lock is provided.
+"""
+import struct,hashlib,time,json
+from arcade_profiles import JP,ee_address as A
+from engines.cobra_packet import encode,decode,check_receipt
+from engines.system2x6_frame_relay import commands
+from research.cobra_live_profile import LiveMap
+
+def make_runner(profile):
+ m=LiveMap(profile)
+ return m
+
+def run(clients,root,seconds=12,*,profile=JP,cold=False):
+ m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
+
+ initial=[guard(p,i) for i,p in enumerate(clients)]
+ if initial[0]!=initial[1]:raise RuntimeError('pair identity mismatch')
+ mirrors=[p.read(A(m.mirror)) for p in clients]
+ if mirrors not in ([0,0],[0,1]):raise RuntimeError('role mirror not initialized')
+ bases=[0x200 if cold else 0x600,(0x200 if cold else 0x600)+(0x100 if mirrors[1] else 0)]
+ def base(s,i):return bases[i] | (s['state']&0x400 if cold else 0)
+ linked=[False,False]
+ pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=[];reasons={};last_sample=start
+ with (root/'relay.jsonl').open('w') as f:
+  def emit(kind,**kw):f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
+  def reject(i,reason):
+   k=f'{i+1}:{reason}';reasons[k]=reasons.get(k,0)+1
+  def key(s):return (s['counter'],s['tx_header'],s['length'],s['tx_cursor'])
+  def clear(s):return s['rx_header']&65535==0
+  def valid(s,i):return stable(s,i) and s['mode'] in ((2,3) if cold else (3,)) and s['state'] in ((base(s,i),base(s,i)|1,base(s,i)|2) if cold else (base(s,i),base(s,i)|2))
+  try:
+   while time.monotonic()-start<seconds:
+    now=time.monotonic();gap=now-last_tick;max_gap=max(max_gap,gap);last_tick=now
+    if gap>.02:gaps.append(gap)
+    obs=[state(p) for p in clients]
+    for i,p in enumerate(clients):
+     s=obs[i]
+     if not stable(s,i):continue
+     label=str((s['mode'],s['state']));states[i][label]=states[i].get(label,0)+1
+     if not valid(s,i):
+      if mirrors[i] and s['mode'] in (2,3) and (s['state'] & ~3)==(bases[i]&~0x100) and published[i]==0:continue
+      raise RuntimeError(f'PCB{i+1} lost combat readiness: {s}')
+     if s['mode']==3 and s['good']==32:linked[i]=True
+     if all(linked) and s['mode']!=3:raise RuntimeError(f'PCB{i+1} link fell back to mode {s["mode"]}')
+     if pending[i] is None:continue
+     prev,src=pending[i];delta=(s['counter']-prev['counter'])&65535;wire=int.from_bytes(src[2:4],'big')
+     if not clear(s):
+      if time.monotonic()-prev['published_at']>2.0:raise RuntimeError(f'pending header timeout: {obs}; previous {prev}')
+      continue
+     if not delta and not (mirrors[i] and s['counter']==(wire+1)&65535):continue
+     handshake = cold and prev['mode']==2 and s['mode']==2 and s['rx_cursor']==RX+7 and s['good']==prev['good']+1 and 1<=s['good']<32
+     dispatched = s['mode']==3 and s['rx_cursor']==RX+len(src)-2 and (prev['mode']==3 or cold and s['good']==32)
+     if s['state']==base(s,i) and (handshake or dispatched) and s['command']==0:
+      check_receipt(prev,s,src,profile.packet_header)
+      if state(p)!=s:continue
+      last_confirmed[i]=last_src[i];accepted[i]+=1;emit('receipt',phase='handshake' if handshake else 'dispatch',pcb=i+1,advance=delta,counter=s['counter'],source_counter=wire,ack=s['ack'],expected=s['expected'],cursor=s['rx_cursor']-RX,mode=s['mode'],state=s['state'],good=s['good']);pending[i]=None
+     elif s['state']==base(s,i)|2 and s['rx_cursor']==RX and s['command']==0 and delta and state(p)==s:
+      last_confirmed[i]=None;expired[i]+=1;emit('expired',pcb=i+1,advance=delta,counter=s['counter'],source_counter=wire,ack=s['ack'],expected=s['expected'],state=s['state'],good=s['good']);pending[i]=None
+     elif time.monotonic()-prev['published_at']>2.0:raise RuntimeError(f'PCB{i+1} uncertain pending receipt: {s}')
+    for i,p in enumerate(clients):
+     s=obs[i]
+     if not valid(s,i):continue
+     x=inspect(p,i,initial=s)
+     if x is not None and valid(x[0],i):cached[i]=x
+    for i,p in enumerate(clients):
+     if pending[i] is not None or cached[1-i] is None:continue
+     s=state(p)
+     if not valid(s,i) or not clear(s) or s['counter']==last_dest[i]:continue
+     if not (s['rx_cursor']==RX or s['state']==base(s,i)):continue
+     peer,src=cached[1-i];src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
+     if src[6] not in (s['expected'],(s['expected']-1)&255):reject(i,'sequence');continue
+     repeated=src_key==last_src[i]
+     if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'repeat_limit');continue
+     live_peer=state(clients[1-i]);skew=((s['counter']-peer['counter']+32768)&65535)-32768
+     if not valid(live_peer,1-i) or key(live_peer)!=key(peer):reject(i,'source_changed');continue
+     limit=120 if cold and i==1 and accepted[i]==0 and s['mode']==2 else 30
+     if abs(skew)>limit:reject(i,'skew');continue
+     data=decode(encode(src,profile.packet_header),profile.packet_header);n=(len(data)+3)&~3
+     tail=p.block(A(RX+n-4),4);data+=tail[len(data)-(n-4):]
+     if state(p)!=s:continue
+     repeats[i]=repeats[i]+1 if repeated else 0;last_confirmed[i]=None;pending[i]=(dict(s,published_at=time.monotonic()),src);last_src[i]=src_key;last_dest[i]=s['counter'];published[i]+=1
+     p.call(commands(RX+4,data[4:])+commands(RX,data[:4]))
+     emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
+    if time.monotonic()-last_sample>.1:
+     emit('sample',counters=[s['counter'] for s in obs],expected=[s['expected'] for s in obs],states_now=[s['state'] for s in obs],modes=[s['mode'] for s in obs],good=[s['good'] for s in obs],cursors=[s['rx_cursor']-RX for s in obs],pending=[p is not None for p in pending],reasons=dict(reasons));last_sample=time.monotonic()
+    if time.monotonic()-last_check>.5:
+     if [guard(p,i) for i,p in enumerate(clients)]!=initial:raise RuntimeError('identity changed')
+     last_check=time.monotonic();f.flush()
+    time.sleep(.0005)
+   emit('summary',accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=gaps)
+  except BaseException as e:
+   emit('stop',error=str(e),accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=gaps);raise
+  finally:print('continuous result',accepted,published,expired,states,'max_gap',max_gap,flush=True)
