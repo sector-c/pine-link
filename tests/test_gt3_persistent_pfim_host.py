@@ -79,6 +79,25 @@ class ResidentHostTests(unittest.TestCase):
         self.assertEqual([e['request_id'] for e in self.host.events
                           if e['peer']==0],[1,2,3])
 
+    def test_state_last_publication_window_is_not_lost_request(self):
+        self.a.mem[self.a.mb+4]=1
+        self.a.mem[self.a.mb+8]=0
+        self.a.mem[self.a.mb+12]=8
+        self.a.mem[self.a.mb+32]=0x240
+        self.a.mem[self.a.mb+36]=0
+        self.assertEqual(self.host.poll(),0)
+        self.assertEqual(self.host.state,State.RUNNING)
+        self.assertFalse(self.a.writes)
+        self.a.mem[self.a.mb]=1
+        self.assertEqual(self.host.poll(),1)
+        self.assertEqual(self.a.mem[self.a.mb+24],1)
+
+    def test_idle_request_id_skip_still_faults(self):
+        self.a.mem[self.a.mb+4]=2
+        with self.assertRaisesRegex(ResidentFault,'skipped'):
+            self.host.poll()
+        self.assertFalse(self.a.writes)
+
     def test_poison_second_guest_blocks_first(self):
         self.a.publish(1);self.b.poison()
         with self.assertRaisesRegex(ResidentFault,'poisoned'):
