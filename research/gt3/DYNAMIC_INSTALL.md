@@ -829,3 +829,7 @@ There is still no demonstrated **real original-game 124-byte PFIS send
 plus 992-byte reply between peers**, linked synchronized racing,
 safe in-game reentry/free or qualified general JIT invalidation.
 GT3 must remain experimental.
+
+## Live stock GT3 Compete/Compete qualification (2026-11-28)
+
+Two original USA v1.10 games on stock PCSX2 2.9.129 reached Super Speedway with two independent drivers, both reporting PLAY/PLAY and no Broadcast node. The previous single-driver/spectator result was caused by role selection in the shared countdown: choose Compete on **both** consoles before confirming either. The live trace corroborates the native state announcements and separate car controls. At the retained checkpoint 5,046 genuine PFIS replies were published with zero failure, future or cancelled replies. See [the experiment and repeatable menu procedure](../../reports/gt3-stock-compete-compete-live.md). This qualifies a research gameplay path, not a complete race, public installer, hot release or reconnect. The production registry remains disabled.
