@@ -25,6 +25,8 @@ def main(argv=None):
     init.add_argument('--cabinet', nargs=2, action='append', required=True,
                       metavar=('TEMPLATE', 'GAME'))
     init.add_argument('--confirm-inactive-templates', action='store_true')
+    init.add_argument('--seed-file', action='append', metavar='RELATIVE_FILE',
+                      help='retail only: copy only PCSX2.ini and these explicit files per cabinet')
     register.add_argument('--emulator', type=Path, required=True)
     register.add_argument('--cabinet', nargs=2, action='append', required=True,
                           metavar=('PROFILE', 'GAME'))
@@ -40,7 +42,7 @@ def main(argv=None):
             raise RuntimeError('persistent native launch requires Windows')
         if args.command == 'init':
             path = initialize(args.parent, args.name, args.emulator, args.cabinet,
-                              confirmed=args.confirm_inactive_templates)
+                              confirmed=args.confirm_inactive_templates, seed_files=args.seed_file)
             print(f'Persistent group created: {path}')
         elif args.command == 'register':
             path = register_existing(args.parent, args.name, args.emulator, args.cabinet,
