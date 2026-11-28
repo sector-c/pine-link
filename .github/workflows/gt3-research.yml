@@ -106,7 +106,8 @@ jobs:
               startup_word = 0xAD8D0B04  # sw $13, 0xb04($12)
               pump_jal = _jal(symbols['callback_pump'], symbols['native_worker'])
               assert legacy.count(stop_word) == 0
-              assert stop.count(stop_word) >= 2  # check before and after RPC copy
+              assert stop.count(stop_word) >= 1  # check before RPC copy
+              assert stop.count(0x8DCD0B0C) >= 1  # second check via mailbox-base register $14
               assert stop.count(startup_word) >= 2  # bind claim and worker ready
               assert stop.count(pump_jal) == 2  # normal and pending-event drain
               assert legacy.count(_jal(old_syms['callback_pump'], old_syms['native_worker'])) == 1
