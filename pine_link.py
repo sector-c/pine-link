@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """PiNE.LINK v0.3.2: runtime-discovered protocol profiles and two-console supervisor."""
 import signal
+import sys
 import threading
 import time
 from pine_go import Pine, discover
 from protocol_registry import scan
 from engines.ee_ring_relay import RingRelay
+from engines.system2x6_observe import ArcadeObserver, ENGINE as ARCADE_ENGINE, cli as arcade_cli
 
 from pine_config import parse_args, describe, DEFAULT_PROTOCOLS
 from pine_lan import require_transport
 # Engine types, not game IDs. No arbitrary Python import from a profile or guest.
-ENGINES = {'ee-ring-relay-v1': RingRelay}
+ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver}
 
 
 def select_protocol(a,b,registry):
@@ -51,6 +53,10 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # Explicit research mode, never auto-selected from a writable .protocol.
+    if argv[:1] == ['--arcade-probe']:
+        return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
     args=parse_args(argv)
     if args.check_config:
         print(describe(args))

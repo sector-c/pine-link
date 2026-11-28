@@ -112,3 +112,7 @@ python -m unittest discover -v
 ```
 
 Reports are included in `reports/`. The package includes no ISO, BIOS, emulator binaries, proprietary packet dumps or game assets.
+
+## System 2x6 research engine (read-only)
+
+`system2x6-observe-v1` is an explicitly selected research engine, not a playable protocol. It translates checked physical offsets into 128 MiB KSEG0 aliases, checks Cobra EX original-code anchors, and samples communication flags, lengths and three staging-buffer SHA-256s using one or two local PINE endpoints. It never writes, attaches a node, relays packets or loads arbitrary profiles. No change to retail 32 MiB validation or automatic protocol discovery. No live arcade qualification yet. Use `python pine_link.py --arcade-probe /private/profile/run/pcsx2.sock --seconds 5` (or two distinct local sockets). See [static Cobra networking report](reports/cobra-ex-link-static.md).

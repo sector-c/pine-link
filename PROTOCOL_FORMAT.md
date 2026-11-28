@@ -58,3 +58,7 @@ Schema 1 (`primary_id`, `secondary_id`, `secondary_patch`) remains supported and
 5. Test invalid and mismatched revisions, packet validation, ring wrapping, restoration, actual peer discovery and sustained gameplay including transitions. Keep the evidence and known limitations current.
 
 See the bundled `tc3.u.protocol` for the complete example. The experimental tc3.j.protocol is a second regional profile for TC3. The experimental tc2.u.protocol supports a distinct game, Time Crisis II, using the same engine with independently recovered memory mappings. Neither introduces a second engine. Generic discovery is not the same as generic game support.
+
+## Separate System 2x6 observation engine
+
+The registered `system2x6-observe-v1` entry is **not** a valid `.protocol` engine. Invoke it explicitly with `--arcade-probe` and one or two local endpoints. It has a fixed source-backed EX research map, 128 MiB checked physical EE offsets and KSEG0 conversion. The existing schema 1/2 registry and 32 MiB memory limit remain unchanged. Future writable arcade profiles require an independently qualified queue/transport contract, identity strategy and schema revision; never use a retail ring profile with widened addresses.
