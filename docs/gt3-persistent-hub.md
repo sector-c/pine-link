@@ -30,3 +30,7 @@ Node generations, logical slot identity, Linux peer-process evidence and generat
 ## PH-04 virtual topology foundation
 
 The generation-scoped dynamic bus model is implemented and tested using the unchanged fixed GT3 RPC engine. Host-level transition notices invalidate pending and undrained work. Native topology resets and callback publication remain unqualified; the live launcher is still fixed-membership. See [PH-04](persistent-hub-ph04.md).
+
+## PH-04A automatic protocol arbitration
+
+The hub automatically selects and retains one registered protocol, rejects incompatible leases, and supports a cleanup-gated manual reset and timed empty-lock release. See [PH-04A](persistent-hub-ph04a.md). Native adapter admission and dynamic guest reset remain PH-05/06 work.

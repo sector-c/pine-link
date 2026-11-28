@@ -8,11 +8,13 @@ or game writes are provided here. All methods run on the hub owner thread.
 from collections import deque
 from dataclasses import dataclass
 import math
+import threading
 import time
 
 from pine_go import Pine, discover
 from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
 from .node import NodeToken, lifecycle, process_identity
+from .arbitration import ProtocolArbiter, ProtocolChoice
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class EndpointState:
     slot: int = 0
     connection_epoch: int | None = None
     process: object = None
+    protocol_relation: str = 'unselected'
 
     @property
     def token(self):
@@ -83,6 +86,8 @@ class _Endpoint:
     slot: int = 0
     connection_epoch: int | None = None
     process: object = None
+    choice: ProtocolChoice | None = None
+    protocol_relation: str = 'unselected'
 
     def token(self):
         return NodeToken(self.slot, self.generation, self.connection_epoch, self.process)
@@ -99,7 +104,7 @@ class HubManager:
     def __init__(self, endpoints=(), *, client_factory=Pine, probe=discover,
                  interval=.5, event_limit=256, retry_initial=0.0, retry_max=8.0,
                  clock=time.monotonic, resolver=resolve_endpoint, registry_provider=None,
-                 slot_ids=None, identity_provider=process_identity):
+                 slot_ids=None, identity_provider=process_identity, protocol_grace=5.0):
         if not math.isfinite(interval) or interval <= 0:
             raise ValueError('positive finite discovery interval required')
         if type(event_limit) is not int or event_limit <= 0:
@@ -127,6 +132,9 @@ class HubManager:
         self._retry_max = retry_max
         self._registry_provider = registry_provider
         self._registry_issues = ()
+        self._arbiter = ProtocolArbiter(protocol_grace) if registry_provider is not None else None
+        self._reset_requested = threading.Event()
+        self._session_cleanup_uncertain = False
         self.interval = interval
         self.closed = False
         self.cleanup_failed = False
@@ -154,8 +162,67 @@ class HubManager:
     def snapshot(self):
         return tuple(EndpointState(name, e.info, e.generation, e.session, e.quarantined,
                                    e.address, e.protocol_id, e.engine, e.match, e.retry_at,
-                                   e.discovery_issue, e.slot, e.connection_epoch, e.process)
+                                   e.discovery_issue, e.slot, e.connection_epoch, e.process, e.protocol_relation)
                      for name, e in self._endpoints.items())
+
+    def protocol_snapshot(self):
+        return self._arbiter.snapshot() if self._arbiter is not None else None
+
+    def request_protocol_reset(self):
+        """Thread-safe request; owner thread performs all cleanup on next tick."""
+        self._reset_requested.set()
+
+    def reset_protocol(self):
+        """End leases and clear selection only after confirmed cleanup."""
+        self._require_open()
+        if self._arbiter is None:
+            raise RuntimeError('protocol arbitration is not configured')
+        for sid in tuple(self._sessions):
+            self.stop_session(sid)
+        events = self._arbiter.reset(uncertain=self._session_cleanup_uncertain)
+        for kind, detail in events:
+            self._emit(kind, detail=detail)
+        self._relations()
+        return not self._arbiter.blocked
+
+    def _relations(self):
+        if self._arbiter is None:
+            return
+        selected = self._arbiter.selected
+        for name, entry in self._endpoints.items():
+            if entry.quarantined:
+                relation = 'quarantined'
+            elif entry.info is None:
+                relation = 'offline'
+            elif entry.choice is None:
+                relation = 'unmatched'
+            elif self._arbiter.blocked:
+                relation = 'switch-blocked'
+            elif selected is None:
+                relation = ('reset-held' if entry.choice.identity == self._arbiter.suppressed_identity
+                            else 'unselected')
+            elif entry.choice == selected:
+                relation = 'selected'
+            elif entry.choice.identity == selected.identity:
+                relation = 'profile-changed'
+            else:
+                relation = 'different-game'
+            if relation != entry.protocol_relation:
+                entry.protocol_relation = relation
+                self._emit('node_protocol_relation', name, detail=relation)
+
+    def _arbitrate(self):
+        if self._arbiter is None:
+            return
+        entries = tuple(self._endpoints.values())
+        present = {e.info[0] for e in entries if e.info is not None}
+        candidates = [(e.slot, e.choice) for e in entries if e.choice is not None
+                      and e.info is not None and e.info[1] in (0, 1)
+                      and not e.quarantined and not e.discovery_issue]
+        for kind, detail in self._arbiter.update(candidates, present, busy=bool(self._sessions),
+                        uncertain=self._session_cleanup_uncertain, now=self._clock()):
+            self._emit(kind, detail=detail)
+        self._relations()
 
     def _require_open(self):
         if self.closed:
@@ -184,6 +251,7 @@ class HubManager:
                  'registry-unavailable' if registry is None else
                  'unmatched' if profile is None else
                  'managed-only' if profile.engine == 'gt3-managed-v1' else 'recognized')
+        entry.choice = ProtocolChoice.from_profile(profile) if profile is not None else None
         value = (profile.id if profile else '', profile.engine if profile else '', match)
         if value != (entry.protocol_id, entry.engine, entry.match):
             entry.protocol_id, entry.engine, entry.match = value
@@ -295,6 +363,14 @@ class HubManager:
             if (entry is None or entry.info is None or entry.session or entry.quarantined
                     or entry.discovery_issue or entry.info[1] not in (0, 1)):
                 raise ValueError('session endpoint not available: ' + name)
+        if self._arbiter is not None:
+            selected = self._arbiter.selected
+            if selected is None or self._arbiter.blocked or self._session_cleanup_uncertain:
+                raise ValueError('no available selected protocol')
+            if any(self._endpoints[name].choice != selected for name in names):
+                raise ValueError('endpoint does not match selected protocol')
+            if sum(len(s.endpoints) for s in self._sessions.values()) + len(names) > selected.nodes:
+                raise ValueError('selected protocol capacity exceeded')
         tokens = tuple(self._endpoints[name].token() for name in names)
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
@@ -356,10 +432,14 @@ class HubManager:
                 entry.session = 0
                 entry.info = None  # require fresh discovery after every lease
                 entry.retry_at = entry.retry_delay = 0.0
+                entry.choice = None
                 entry.protocol_id = entry.engine = ''
                 entry.match = 'not-checked'
                 entry.quarantined = error is not None
         if error is not None:
+            self._session_cleanup_uncertain = True
+            for name in session.endpoints:
+                self._endpoints[name].quarantined = True
             self._emit('session_cleanup_failed', session=sid, detail=str(error))
             if not isinstance(error, Exception):
                 raise error
@@ -369,6 +449,10 @@ class HubManager:
 
     def tick(self):
         self._require_open()
+        if self._reset_requested.is_set():
+            self._reset_requested.clear()
+            if self._arbiter is not None:
+                self.reset_protocol()
         for sid, session in tuple(self._sessions.items()):
             try:
                 if not all(self.lease_current(sid, token) for token in session.tokens):
@@ -382,6 +466,7 @@ class HubManager:
             if not keep:
                 self.stop_session(sid)
         self._discover()
+        self._arbitrate()
 
     def run(self, shutdown, deadline=float('inf'), on_events=None):
         """Remain alive independently of endpoints or sessions until shutdown."""

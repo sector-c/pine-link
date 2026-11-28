@@ -9,7 +9,7 @@ from .discovery import DIR_PREFIX, normalize_endpoint
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / 'pine_link.ini'
 SLOT_KEYS = tuple(f'node_{i}' for i in range(1, 9))
-HUB_KEYS = frozenset((*SLOT_KEYS, 'scan_interval', 'retry_initial', 'retry_max', 'protocol_dir'))
+HUB_KEYS = frozenset((*SLOT_KEYS, 'scan_interval', 'retry_initial', 'retry_max', 'protocol_dir', 'protocol_grace'))
 
 
 @dataclass(frozen=True)
@@ -20,10 +20,11 @@ class HubSettings:
     retry_max: float
     protocol_dir: Path
     slot_ids: tuple
+    protocol_grace: float
 
 
 def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_initial=None,
-                  retry_max=None, protocol_dir=None, required=False):
+                  retry_max=None, protocol_dir=None, required=False, protocol_grace=None):
     path = Path(path)
     cfg = configparser.ConfigParser(interpolation=None)
     if path.exists() or required:
@@ -62,7 +63,10 @@ def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_ini
     if (not all(math.isfinite(v) for v in (interval, retry_initial, retry_max))
             or interval <= 0 or not 0 < retry_initial <= retry_max):
         raise ValueError('invalid hub discovery intervals')
+    protocol_grace = float(get('protocol_grace', '5')) if protocol_grace is None else protocol_grace
+    if not math.isfinite(protocol_grace) or protocol_grace < 0:
+        raise ValueError('finite nonnegative protocol release grace required')
     if protocol_dir is None:
         configured = get('protocol_dir', cfg.get('PiNE.LINK', 'protocol_dir', fallback=None))
         protocol_dir = ROOT / 'protocols' if configured is None else path.parent / configured
-    return HubSettings(names, interval, retry_initial, retry_max, Path(protocol_dir).resolve(), slot_ids)
+    return HubSettings(names, interval, retry_initial, retry_max, Path(protocol_dir).resolve(), slot_ids, protocol_grace)
