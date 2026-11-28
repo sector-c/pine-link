@@ -1,9 +1,11 @@
 # WIN-08 Cobra Windows integration — in progress
 
 Baseline main: 8d14565e6aff40ae07293707ec8ef197a0595831 (WIN-07 merged).
-No CI workflow added. Neither Windows backend is made writable. No emulator
-or game binary modification, SRAM patch, dongle patch, or additional relay
-engine is introduced.
+No CI workflow added. Ordinary Windows and cohort discovery backends remain
+observation-only. A separate explicitly confirmed Cobra-only qualification
+backend exercises the existing relay on two owned jobs. No emulator or game
+binary modification, SRAM patch, dongle patch, or additional relay engine
+is introduced. Production managed Windows admission is not enabled.
 
 ## Source verification (archived PCSX2x6 0.2.22)
 
@@ -41,8 +43,8 @@ PCSX2x6 data root and independent game assets. It accepts missing SRAM or
 an existing 32768-byte regular independent SRAM, never creates or changes
 either. The slot-edit helper targets the effective INI, not a flat wrapper
 INI. The existing persistent registration model can be exercised with
-two independent existing cabinet wrappers; generated-profile provisioning
-of this nested layout is not yet implemented. The profile and launch changes
+two independent existing cabinet wrappers. Generated-profile provisioning
+also supports the nested layout; originals remain unchanged. The profile and launch changes
 are source-derived; the exact executable and effective paths must still be
 qualified at runtime.
 
@@ -60,23 +62,73 @@ Do not migrate or overwrite existing profiles automatically. Existing flat
 NM00021 cabinet registrations must be reviewed before use with this
 source-specific layout.
 
-## Verification pending
+## Shared lifecycle integration
 
-    python -m unittest tests.test_win08_cobra_transport tests.test_win08_cobra_launch -v
+The Windows supervisor now supplies generation-bound cabinet handles and
+a pair-disposal callback to the existing CobraAdmission and ManagedDriver.
+Both jobs are attempted even if one fails; exit codes are captured before
+native handles are released. Unconfirmed disposal blocks further admission,
+stale handles cannot dispose replacement jobs, and profile locks remain
+held while fresh jobs are launched. The ordinary backends stay read-only.
+
+## Regression results
+
+Linux, Python 3.13 (uploaded branch snapshot plus verified changed source
+files): 773 tests collected, 759 passed, 14 native Windows tests skipped,
+zero failures. All 27 WIN-08 tests passed. Synthetic full-generation tests
+exercise the real HubManager and CobraAdmission, mock startup/relay, both
+revision selections, reversed native role order, repeated same-hub sessions,
+mixed revision rejection, stale and uncertain job disposal, nested profile
+provisioning and read-only command filtering. They are not gameplay tests.
+
+    python -m unittest tests.test_win08_cobra_transport tests.test_win08_cobra_launch tests.test_win08_cobra_jobs tests.test_win08_cobra_qualification -v
     python -m unittest discover -v
 
-These tests are authored, not yet executed against a complete branch checkout.
-Native Windows execution, the Job Object-to-Cobra disposal adapter, and
-explicit writable admission remain pending. TCP evidence collection cost
-under the continuous relay must be measured, not assumed acceptable.
+## Native qualification (Windows, experimental branch)
 
-The existing read-only WIN-07 persistent hub can be used after correcting the
-profile layout. It does not initialize or relay Cobra. Native qualification
-must test EX and JP separately, reversed cabinet order, fresh and existing
-SRAM, cooperative selection and sustained full-speed play, forced cabinet exit,
-confirmed cleanup, fresh process generations, and repeated sessions while
-retaining the hub and profile group. Unknown/mixed fingerprints, duplicate
-roles, unowned peers and uncertain cleanup must remain rejected.
+First prepare or register a persistent independent two-cabinet group using
+the WIN-06 instructions, with the nested Cobra data roots shown above. Use
+the matching stock PCSX2x6 release, the same EX or JP revision on both
+cabinets, distinct PINE slots, and complementary native cabinet IDs. Configure
+native IDs/calibration using the emulator/game; no automatic SRAM editing
+or game patches are performed. Do not run other PINE clients concurrently.
 
-Do not mark WIN-08 complete or enable managed writable Windows Cobra until
-the actual two-cabinet native qualification succeeds.
+Default qualification launches the registered group, validates the pinned
+owned TCP peers, detects the exact loaded fingerprint and cabinet order, and
+runs the existing cold-readiness observer in check-only mode. It closes the
+jobs and retains cabinet data. Use a new evidence directory outside the group
+on each invocation. Example (PowerShell, repository root):
+
+    python tools/win08_cobra_qualify.py --parent "C:/PiNE/Cabinets" --name cobra-pair --evidence "C:/PiNE/Evidence/cobra-readiness"
+
+Inspect readiness.json and verify revision, distinct process identities,
+native order and cold readiness. The parent of the evidence directory must
+already exist. This stage sends no PINE writes; normal emulator execution
+may still update its private data.
+
+Only after that succeeds, explicitly opt into the bounded experimental
+relay test (fresh processes, same persistent profiles):
+
+    python tools/win08_cobra_qualify.py --parent "C:/PiNE/Cabinets" --name cobra-pair --evidence "C:/PiNE/Evidence/cobra-relay" --relay --confirm-experimental-relay --seconds 180
+
+The confirmation is operator attestation, not a proof of a previous
+readiness report. This command uses the exact existing Cobra startup and
+continuous relay via the shared HubManager; it is not production admission.
+Use --sessions 2 to test two normal sessions on one hub with fresh processes
+between them. Faults stop the run without automatic retry. Ctrl+C stops the
+owned group. A completed relay timer is not proof of cooperative gameplay.
+Collect the console output and the entire new evidence directory, and
+record Windows, Python and PCSX2x6 versions, actual gameplay/FPS, cooperative
+selection and any observed desynchronization. Use separate EX and JP groups.
+
+## Outstanding native gates
+
+- Native regression, private profile effective paths and Windows PINE
+  ownership evidence/connection performance under the continuous relay.
+- Fresh and existing SRAM startup on both EX and JP, complementary native
+  role setup, cooperative game selection, sustained full-speed play.
+- Forced cabinet exit, confirmed cleanup, restart with fresh process
+  generations and repeated sessions; actual console close handling.
+- Production Windows managed Cobra admission remains disabled until these
+  gates pass. Do not treat the experimental qualification command as
+  production support or claim the WIN-08 completion criteria are met.
