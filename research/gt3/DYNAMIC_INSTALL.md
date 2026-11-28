@@ -516,3 +516,51 @@ and cannot establish those larger claims.
 No proprietary ISO, BIOS, modified CORE.GT3, guest ELF, or emulator binary
 has been committed. The normal game image and production protocol registry
 remain unchanged.
+
+
+## Two-site real-PFIM bridge preflight and exclusive-entry negative result
+
+The positive controlled real-game result remains **seven native-owned PFIM
+requests acknowledged in a disposable stock PCSX2 recompiler** (details in
+[the original PFIM report](../../reports/gt3-stock-native-pfim-real-live.md)).
+No new simultaneous multiplayer, PFIS game frames, PFWE live callback,
+same-session hot free or safe original i.LINK reentry was demonstrated.
+
+To make that verified narrow behavior more reproducible, the research-only
+`paused_pfim_bridge.py` provides a one-use, two-stage paused-VM transaction:
+it checks the exact 11 original GT3 SIF JAL words, linked and machine-audited
+pass-through landings, actual relocated `rpc_call` MIPS prologue and
+completed-PFIM NOWAIT-retirement instructions, the native 32 KiB Rep
+allocation header, guest identity, zero counters and idle PFIM/PFIS/PFWE
+slots. Only **0x0026E8F0** and **0x0026EBF0** are redirected to real
+`rpc_call`; nine other original i.LINK sites preserve the original SIF.
+The host never supplies a caller-visible 'safe to free' status. It never
+pauses/resumes the VM, loads guest code or initializes an allocator. A
+partial write latches an unrecoverable transaction fault. Normal restoration
+requires all guest mailbox states idle, the VM paused and a verified
+11/11 original JAL readback.
+
+The transaction has **ten targeted synthetic fault/recovery tests passing
+locally**. A real compiled LLVM MIPS ELF containing the adapter and eleven
+audited pass-throughs also passed the `verified_pfim_entry` and complete
+11-site offline machine-code verifier with a 0x01801000 relocation. The
+GitHub workflow additionally cross-compiles and audits this entry at both
+previously supported relocation bases. This is **not** a newly validated
+live execution of the standardized transaction wrapper; the seven real-game
+PFIM messages were completed by the previous disposable private test harness.
+
+The built-in PCSX2 debugger was also investigated as an alternative to the
+**not exclusively owned 1 KiB staging buffer**. The debugger exposed EE
+register editing, but the experimental jump into GT3 native memalign did
+**not** reach a verified guest return or produce provable native allocation,
+and the disposable VM was terminated. Details in
+[the negative exclusive-entry experiment](../../reports/gt3-stock-debugger-allocator-negative.md).
+Therefore the exclusive bootstrap and ordinary hot-installation blockers
+remain open. A debugger UI and register edits do **not** create an
+atomic/qualified guest function-call entry point.
+
+The broader next integration gates are real two-peer PFIS and PFWE traffic,
+preserving the game's callback registration and original IOP behavior, and
+a quiescence plus JIT-cache synchronization boundary strong enough to
+restore all hooks, delete the worker and native-free memory **without**
+restarting the running game. Do not enable GT3 in the production registry.
