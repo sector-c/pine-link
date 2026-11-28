@@ -20,7 +20,8 @@ This is preview only; it reads and validates source files and prints the
 proposed paths and arguments without creating anything. After reviewing and
 stopping both emulators, add --prepare --confirm-inactive. The output parent
 must exist and be trusted; omit --output to use pine_cabinets beside the
-script (independent of the current working directory). the pine_ output directory must not exist.
+script (independent of the current working directory). The new pine_ output
+directory must not already exist.
 Use --slots 28011 28012 (default) or two distinct available local ports.
 The command does not reserve ports or enforce process inactivity.
 
@@ -54,7 +55,9 @@ Program copies avoid changing portable markers or original INIs, but are not
 yet proven to include every runtime dependency on native Windows. The tool
 copies selected graphics/audio/input/UI sections, not all emulator settings,
 per-game overrides, extra input profiles, texture packs or unknown plugins.
-Recheck native controls/calibration before play. The verified CBRLOAD is
+Window geometry and window-state settings are deliberately omitted to avoid
+restoring off-screen windows after moving computers. Recheck native
+controls/calibration before play. The verified CBRLOAD is
 supplied separately and its relationship to the selected dongle is not
 independently established. Emulator version is operator supplied, not
 fingerprinted. CHD header and identity checks are not a full CHD integrity

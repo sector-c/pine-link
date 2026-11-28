@@ -11,8 +11,10 @@ paths relative to their current location; if the CHD moved independently,
 supply --media with its new location. See
 [portable path resolution](cabinet-manager-portability.md). Close any
 manually launched instances of that group and any other PINE clients.
-Use the same verified CBRLOAD file used for preparation. Choose a new evidence
-directory with a pine_ name outside the group; its parent must exist.
+Use the same verified CBRLOAD file used for preparation. Without --evidence,
+the launcher chooses a unique pine_evidence_* directory beside the script;
+with --evidence, choose a new pine_ directory outside the group whose parent
+already exists. Existing evidence is never overwritten.
 
     python cabinet_launch.py --group "C:/PiNE/pine_cabinets" --cbrload "C:/Research/CBRLOAD" --evidence "C:/PiNE/pine_readiness_01" --confirm-experimental-launch
 
@@ -41,12 +43,12 @@ folders, changed manifest/private paths, changed SRAM roles, mixed CHDs,
 duplicate/changed PINE slots, per-game INI overrides and changed portable
 markers. Native tree scanning and private DACL checks remain mandatory.
 
-25 focused tests passed on Linux (11 preflight, 7 preparation, 4 launch-plan,
-3 mocked Windows orchestration). Mocks exercised readiness-before-relay,
+29 focused tests passed on Linux across preflight, preparation, launch plans,
+mocked Windows orchestration and script-relative path defaults. Mocks exercised readiness-before-relay,
 revision mismatch and uncertain cleanup. No actual Windows job, PINE socket,
-CHD simultaneous open or emulator boot occurred in those tests. This branch
+CHD simultaneous open or emulator boot occurred in those tests. The integrated research code
 still requires native Windows qualification, actual CBRLOAD/dongle association,
-runtime dependency qualification and an integrated regression before merge.
+runtime dependency qualification and a complete repository regression.
 The selected settings/runtime copy is intentionally conservative; existing
 portable installations are not altered. A user needing unsupported per-game
 settings or plugins requires additional implementation.
