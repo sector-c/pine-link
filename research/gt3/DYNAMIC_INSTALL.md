@@ -103,7 +103,7 @@ of an archive listing or host-side test pass.
 
 ## Corrected local source inventory and stock live verification (2026-11-27)
 
-The previous no-PCXS2/no-BIOS finding was **incorrect**: inspection of
+The previous no-PCSX2/no-BIOS finding was **incorrect**: inspection of
 `TC3-Decomp.7z.001` through `.005` (combined, nested 7-Zip archive)
 revealed `pcsx2-v2.9.129-linux-appimage-x64-Qt.AppImage`,
 `pcsx2-2.9.129.zip`, `scph39001.bin`, and a Linux 7-Zip binary package.
@@ -140,7 +140,7 @@ Private source verification (no proprietary material committed):
   and `node_mask` watched words were zero. These **do not** classify a
   menu state, a connected session or an active race.
 
-This newly establishes two working **stock-PCXS2 boots and read-only PINE
+This newly establishes two working **stock-PCSX2 boots and read-only PINE
 connections**, not an installed adapter, native allocation, RPC interception,
 race or lifecycle qualification. No GT3 guest writes were attempted.
 Keep all BIOS, ISO and original executable bytes out of Git.
