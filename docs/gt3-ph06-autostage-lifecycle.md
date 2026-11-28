@@ -16,3 +16,7 @@ The menu monitor now reports frame exchange, unresolved frame history, and repea
 ## 2026-11-28 verification checkpoint
 
 The complete Linux regression suite and offline guest-build workflow passed. Two stock disposable GT3 instances demonstrated explicitly armed automatic staging, resident attachment, native PFIM control and pre-race menu reentry. Role negotiation did not reach race entry in this run; the results and post-race gates remain open. See [verification report](../reports/gt3-ph06-autostage-live.md).
+
+## Live race retry
+
+Both automatically staged stock GT3 consoles negotiated Compete/Compete after native menu recovery and entered Super Speedway. Live PFIS activity, cancellation without false completion, and repeat entry into a second race in the same resident session were observed. Normal finish, results and post-PFIS membership remain unqualified. See [live race retry](../reports/gt3-ph06-race-reentry-live.md).
