@@ -43,7 +43,7 @@ class RelocatedMailboxTests(unittest.TestCase):
         self.assertEqual(b.read(b.layout.event+4),0xffffffff)
         b.put(b.layout.event,bytes(4))
         h.step()
-        self.assertEqual(b.block(b.layout.event+16,12),b'\\x01\\0\\0\\0abcdefgh')
+        self.assertEqual(b.block(b.layout.event+16,12),struct.pack('<I',1)+b'abcdefgh')
         for p in (a,b):
             self.assertTrue(all(p.layout.base <= addr and addr+len(data) <= p.layout.proof
                                 for addr,data in p.writes))
