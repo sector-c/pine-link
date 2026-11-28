@@ -1,13 +1,13 @@
 {
   "id": "ss2.u",
   "title": "Silent Scope 2: Dark Silhouette (USA)",
-  "research_status": "blocked-missing-original-executable",
+  "research_status": "static-framing-and-rpc-recovered",
   "runtime_enabled": false,
   "target_identity": {
     "serial": "SLUS-20243",
     "crc": "6689682D",
     "version": "1.00",
-    "verification": "Public references only; verify SYSTEM.CNF and PCSX2 executable CRC from original retail image."
+    "verification": "SYSTEM.CNF and word-XOR of original SLUS_202.43 confirmed offline; live PINE identity pending."
   },
   "nodes": 2,
   "engine": null,
@@ -16,26 +16,107 @@
   "packet": null,
   "node_assignment": null,
   "timing": null,
+  "static_evidence": {
+    "disc_sha256": "663b6b06fc4e439361228bca091a689b8f491764b7579776ca86a0aa382bd7c2",
+    "elf_sha256": "43aa127051bbb0b88210dac0f0ad6df4af5c256ac0843e13543afad818abefed",
+    "elf_bytes": 1337520,
+    "elf_load_va": "0x00100000",
+    "elf_load_offset": "0x80",
+    "gp_from_reginfo": "0x0024D5F0",
+    "iop_modules": {
+      "ILINK": {
+        "size": 143077,
+        "sha256": "0da7f8485260f9c172b857745b157a6847dda6db75c4ebee16fdf736a3233c8e"
+      },
+      "ILSOCK": {
+        "size": 14953,
+        "sha256": "3a2f93017bafee23f0801f589a109c4a131e495a5ce6748e36a2281908a1e82b"
+      },
+      "ILSERV": {
+        "size": 16049,
+        "sha256": "a147142a6e14f314d4c06bc210d581bc88781d4b41c338327e86d4331a07e511"
+      }
+    },
+    "ee_functions": {
+      "initialize": "0x00196F10",
+      "open_sockets": "0x00196FF0",
+      "close_sockets": "0x001971B0",
+      "receive_worker": "0x001971F0",
+      "reassemble": "0x001973F0",
+      "fragment_and_send": "0x00197510",
+      "socket_rpc_init": "0x00197780",
+      "socket_send": "0x00197E30",
+      "socket_receive": "0x00197F30",
+      "socket_receive_from": "0x00198060",
+      "eui64": "0x001981F0"
+    },
+    "ee_candidate_data": {
+      "tx_records": "0x003AF770",
+      "rx_ring": "0x003AD8B0",
+      "rx_next_write_index": "0x00246988",
+      "rx_count": "0x0024698C",
+      "connected": "0x00246990",
+      "tx_message_counter": "0x00246994",
+      "local_eui64_raw": "0x002469A0",
+      "local_eui64_swapped": "0x002469A8",
+      "remote_eui64_swapped": "0x00246998",
+      "receive_socket": "0x002469B0",
+      "connected_send_socket": "0x002469B4",
+      "discovery_send_socket": "0x002469B8",
+      "rpc_send_buffer": "0x003B1AC0",
+      "rpc_recv_buffer": "0x003B18C0",
+      "rpc_recvfrom_buffer": "0x003B16C0"
+    },
+    "game_record": {
+      "bytes": 492,
+      "rx_ring_entries": 16,
+      "word_byte_order": "little",
+      "header": {
+        "message_counter": 0,
+        "fragment_index": 4,
+        "payload_word_sum": 8
+      },
+      "payload_offset": 12,
+      "payload_capacity_bytes": 480,
+      "full_fragment_words": 120,
+      "checksum": "Sender initializes u32 at +8 to zero and adds each copied u32 with wrapping addu; receiver-side validation and partial-fragment handling not fully qualified."
+    },
+    "rpc": {
+      "init": "0x80000B84",
+      "reset": "0x80000B85",
+      "open": "0x80000B88",
+      "close": "0x80000B89",
+      "bind": "0x80000B8A",
+      "connect": "0x80000B8B",
+      "send": "0x80000B8C",
+      "sendto": "0x80000B8D",
+      "recv": "0x80000B8E",
+      "recvfrom": "0x80000B8F",
+      "eui64": "0x80000BC0",
+      "nodeid": "0x80000BC1"
+    },
+    "original_ee_words": {
+      "0x0019755C": "0x244AF770",
+      "0x00197580": "0x29020078",
+      "0x001975A0": "0xAD430008",
+      "0x00197214": "0x2442D8B0",
+      "0x00197260": "0x2C420010",
+      "0x0019748C": "0x55040013",
+      "0x00197694": "0x0C065F8C",
+      "0x00197EDC": "0x34450B8C",
+      "0x00197FE8": "0x34450B8E",
+      "0x00198140": "0x34450B8F",
+      "0x001977B8": "0x34450B84"
+    }
+  },
   "notes": {
-    "scope": "Research descriptor only; intentionally not a valid runtime schema. Do not copy into protocols/ until all fields and engine semantics are independently established.",
-    "sources": [
-      "https://psxdatacenter.com/psx2/games2/SLUS-20243.html",
-      "https://redump.info/discs?dumper=ACiD&order=desc",
-      "https://forums.pcsx2.net/Thread-60-fps-codes?page=36",
-      "https://www.gamespot.com/reviews/silent-scope-2-dark-silhouette-review/1900-2813727/"
+    "scope": "Inactive research descriptor, not valid runtime schema; no guest writes. Existing TC ring engine cannot be used unchanged. Addresses are statically recovered candidates and not verified through PINE.",
+    "remaining": [
+      "Trace fragment consumers and integrity validation, message lengths and gameplay call sites.",
+      "Qualify EUI-64 discovery, socket connection semantics, queue concurrency and teardown.",
+      "Design a suitable engine and prove read-only observations and reversible lifecycle on stock PCSX2.",
+      "Run live linked discovery, gameplay and restoration before promoting to protocols/."
     ],
-    "required_artifacts": [
-      "Original USA retail SLUS_202.43 ELF and SYSTEM.CNF",
-      "Disc file listing and original communication IRX modules (including embedded modules if present)"
-    ],
-    "research_plan": [
-      "Hash original inputs and independently confirm executable CRC and version.",
-      "Inventory IOP modules and identify communication library imports and EE/IOP RPC boundaries.",
-      "Follow static cross-references from link initialization and diagnostics to native discovery, transmit and receive routines.",
-      "Recover record or message framing, length, byte order, integrity checks, queue ownership, synchronization, role assignment and disconnect lifecycle.",
-      "Compare actual contract with ee-ring-relay-v1 and ee-rpc-relay; design a new engine only if required.",
-      "Qualify original-code anchors and read-only native observations before any writable profile; validate discovery, both directions, cooperative and competitive play, teardown and restoration."
-    ],
-    "limitations": "No original SS2 binary was available. No disassembly, module matching, address recovery, protocol inference or live testing has been performed. No Namco values are reused."
+    "limitations": "No emulator launched, no live testing, no protocol runtime implementation, no game binaries committed."
   }
 }
