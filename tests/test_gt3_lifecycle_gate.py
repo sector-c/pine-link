@@ -18,6 +18,24 @@ class LeaseTests(unittest.TestCase):
         l.native_release_confirmed(native_free_result=True, same_allocation_generation=True)
         self.assertEqual(l.phase, Phase.FREED)
 
+    def test_live_gt3_bios_delete_thread_id_and_missing_post_status(self):
+        l=self.lease
+        l.running(13);l.stop_requested()
+        l.worker_exit_requested(phase=3,requests_idle=True,callback_idle=True)
+        l.worker_deleted(reaper_thread_id=13,dormant_observed=True,
+                         delete_result=13,post_delete_status=0)
+        self.assertEqual(l.phase,Phase.REAPED)
+
+    def test_delete_thread_id_without_confirmed_absence_rejected(self):
+        l=self.lease
+        l.running(13);l.stop_requested()
+        l.worker_exit_requested(phase=3,requests_idle=True,callback_idle=True)
+        for status in (2,16,-1):
+            with self.subTest(status=status),self.assertRaises(RuntimeError):
+                l.worker_deleted(reaper_thread_id=13,dormant_observed=True,
+                                 delete_result=13,post_delete_status=status)
+        self.assertEqual(l.phase,Phase.EXIT_REPORTED)
+
     def test_cannot_free_from_exit_marker(self):
         l=self.lease; l.running(13); l.stop_requested()
         l.worker_exit_requested(phase=3, requests_idle=True, callback_idle=True)
