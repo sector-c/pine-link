@@ -126,3 +126,7 @@ Cold-boot experimental paused relay reaches native two-player selection, Normal 
 
 ### EX paired restore and player-control validation (EXP-LINK-004)
 The experimental library now requires the previously restored native Lady role bit (base transport flags 9, not the old service-only 0x81 state). It supports bounded pending-only frame advancement, native ACK/sequence checks and a latched failure that requires both VMs to be restored/restarted. Boot both instances normally through gun/JVS initialization before loading a linked checkpoint. 100 live exchanges with exact updated code; 23 focused arcade tests pass. Both directions of original remote-player control processing verified, not shared enemy damage or uninterrupted real-time. [Report](reports/cobra-ex-restore-and-controls.md).
+
+### Research branch: CBR1 and CBR2 shared engine
+
+The System 2x6 observer and explicit paused relay now select a loaded-code revision profile independently of the display language. CBR1 uses J1, CBR2 U1; mixed revisions remain rejected. Both archived role-0 memory images and 30 focused tests pass; JP live multiplayer and a fresh EX regression are pending. No changes to automatic retail protocol discovery or PiNE_GO. See [revision profile research](reports/cobra-revision-profiles.md).
