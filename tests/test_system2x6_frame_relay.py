@@ -1,6 +1,7 @@
 import struct
 import unittest
 from unittest.mock import Mock
+from engines.system2x6_observe import PROFILES
 from engines.system2x6_frame_relay import FrameRelay, encode, decode, commands, RX, FLAGS, CTX, check_receipt
 
 
@@ -29,7 +30,7 @@ class RelayTests(unittest.TestCase):
         r=FrameRelay([Mock(endpoint='a'),Mock(endpoint='b')]);r.inspect=Mock(side_effect=[({'identity':('a',)},b''),({'identity':('b',)},b'')])
         with self.assertRaises(RuntimeError): r.inspect_pair()
     def test_publication_and_consumption(self):
-        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);p=b'U1'+bytes(5);before=[dict(rx_header='00000000',flags=f,frame_counter=0,expected=0,ack=0) for f in (1,9)];after=[dict(row,frame_counter=1,expected=1) for row in before]
+        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);p=b'U1'+bytes(5);r.profile=PROFILES['CBR2'];before=[dict(revision='CBR2',rx_header='00000000',flags=f,frame_counter=0,expected=0,ack=0) for f in (1,9)];after=[dict(row,frame_counter=1,expected=1) for row in before]
         r.inspect_pair=Mock(side_effect=[list(zip(before,[p,p])),list(zip(after,[p,p]))]);r.inspect=Mock(side_effect=list(zip(before,[p,p])))
         for c,row in zip((a,b),before):
             c.block.side_effect=[bytes(8),decode(encode(p))];c.read.return_value=row['flags']|0x60
@@ -48,7 +49,8 @@ class RelayTests(unittest.TestCase):
         a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);counters=[65535,10];calls=[]
         for i,p in enumerate((a,b)):
             p.read.side_effect=lambda addr,i=i:counters[i]
-        r.observer.check=Mock(return_value=(('nm00021','00000000',''),1))
+        r.profile=PROFILES['CBR2'];r.identity=('nm00021','00000000','')
+        r.observer.detect=Mock(return_value=(r.profile,r.identity,1))
         r.exchange=Mock(side_effect=lambda step:step())
         def advance(pending):
             calls.append(pending)
@@ -60,7 +62,8 @@ class RelayTests(unittest.TestCase):
 
     def test_bounded_timeout_latches(self):
         a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);a.read.return_value=b.read.return_value=0
-        r.observer.check=Mock(return_value=(('nm00021','00000000',''),1))
+        r.profile=PROFILES['CBR2'];r.identity=('nm00021','00000000','')
+        r.observer.detect=Mock(return_value=(r.profile,r.identity,1))
         r._exchange=Mock(side_effect=lambda step:step())
         advance=Mock()
         with self.assertRaises(RuntimeError):r.exchange_bounded(advance,2)
@@ -70,7 +73,8 @@ class RelayTests(unittest.TestCase):
 
     def test_multiple_cycles_latch(self):
         a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);a.read.side_effect=[0,0,2];b.read.side_effect=[0,0,1]
-        r.observer.check=Mock(return_value=(('nm00021','00000000',''),1));r._exchange=Mock(side_effect=lambda step:step())
+        r.profile=PROFILES['CBR2'];r.identity=('nm00021','00000000','')
+        r.observer.detect=Mock(return_value=(r.profile,r.identity,1));r._exchange=Mock(side_effect=lambda step:step())
         with self.assertRaises(RuntimeError):r.exchange_bounded(Mock(),2)
         self.assertTrue(r.failed)
 
@@ -79,6 +83,40 @@ class RelayTests(unittest.TestCase):
         for bad in (0,21,True,1.5):
             with self.assertRaises(RuntimeError):r.exchange_bounded(Mock(),bad)
         r._exchange.assert_not_called()
+
+    def test_jp_codec(self):
+        payload=b'J1'+bytes(5)
+        self.assertEqual(decode(encode(payload,b'J1'),b'J1')[:-1],payload)
+        with self.assertRaises(RuntimeError): encode(payload)
+        with self.assertRaises(RuntimeError): decode(encode(payload,b'J1'))
+        check_receipt({'expected':0},{'expected':1,'ack':0},payload,b'J1')
+
+    def test_mixed_revision_rejected_without_writes(self):
+        a,b=Mock(endpoint='a'),Mock(endpoint='b')
+        r=FrameRelay([a,b])
+        r.inspect=Mock(side_effect=[({'identity':('nm00021','0',''),'revision':'CBR1'},b'J1'),({'identity':('nm00021','0',''),'revision':'CBR2'},b'U1')])
+        with self.assertRaisesRegex(RuntimeError,'mixed Cobra revisions'):
+            r.exchange(Mock())
+        a.call.assert_not_called()
+        b.call.assert_not_called()
+        self.assertTrue(r.failed)
+
+    def test_jp_publication_addresses(self):
+        a,b=Mock(endpoint='a'),Mock(endpoint='b')
+        r=FrameRelay([a,b]);r.profile=PROFILES['CBR1']
+        p=b'J1'+bytes(5)
+        before=[dict(revision='CBR1',rx_header='00000000',flags=f,frame_counter=0,expected=0,ack=0) for f in (1,9)]
+        after=[dict(row,frame_counter=1,expected=1) for row in before]
+        r.inspect_pair=Mock(side_effect=[list(zip(before,[p,p])),list(zip(after,[p,p]))])
+        r.inspect=Mock(side_effect=list(zip(before,[p,p])))
+        for c,row in zip((a,b),before):
+            c.block.side_effect=[bytes(8),decode(encode(p,b'J1'),b'J1')]
+            c.read.return_value=row['flags']|0x60
+        r.exchange(Mock())
+        for c in (a,b):
+            writes=list(struct.iter_unpack('<BII',c.call.call_args.args[0]))
+            self.assertEqual(writes[0][1],0x80000000+RX+0x200)
+            self.assertEqual(writes[-1][1],0x80000000+FLAGS+0x200)
 
     def test_failure_poison(self):
         r=FrameRelay([Mock(endpoint='a'),Mock(endpoint='b')]);r._exchange=Mock(side_effect=OSError('partial write'))
