@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 from hub.cobra_admission import _LeasedPine, _transport_matches
 from hub.node import NodeToken
 from platforms.process import ProcessIdentity
+from research.cobra_managed import OwnedPair
 
 
 class CobraTransportTests(unittest.TestCase):
@@ -61,6 +62,32 @@ class CobraTransportTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             lease.call(b'command')
         self.client.call.assert_not_called()
+
+
+class OwnedPairDisposalTests(unittest.TestCase):
+    def test_platform_disposer_must_confirm_both_exits(self):
+        members = [Mock(pid=1), Mock(pid=2)]
+        for p in members:
+            p.poll.return_value = None
+
+        def dispose(processes, *, timeout):
+            self.assertEqual(timeout, 15)
+            self.assertEqual(processes, tuple(members))
+            for p in processes:
+                p.poll.return_value = 0
+            return [0, 0]
+
+        pair = OwnedPair(members, disposer=dispose)
+        self.assertEqual(pair.dispose(), [0, 0])
+        self.assertTrue(pair.stop.is_set())
+
+    def test_unconfirmed_disposal_refused(self):
+        members = [Mock(pid=1), Mock(pid=2)]
+        for p in members:
+            p.poll.return_value = None
+        pair = OwnedPair(members, disposer=lambda members, timeout: [0, 0])
+        with self.assertRaises(RuntimeError):
+            pair.dispose()
 
 
 if __name__ == '__main__':
