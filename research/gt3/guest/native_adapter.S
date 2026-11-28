@@ -30,6 +30,12 @@
 .endm
 rpc_call:
     load_mailbox $12
+#if GT3_COOPERATIVE_STOP
+    /* Reject new guest RPC calls after shutdown is requested. */
+    lw $13,0xb0c($12)
+    bne $13,$0,rpc_invalid
+    nop
+#endif
     lui $13, 0x004a
     ori $13,$13,0xb1a8
     beq $4,$13,1f
@@ -91,7 +97,16 @@ rpc_call:
     addiu $8,$8,-1
     bne $8,$0,4b
     addiu $14,$14,1
-5:  sync
+5:
+#if GT3_COOPERATIVE_STOP
+    /* A stop can arrive while the payload is being copied. Do not publish
+     * that request if stop was already visible at this second gate. */
+    load_mailbox $14
+    lw $13,0xb0c($14)
+    bne $13,$0,rpc_invalid
+    nop
+#endif
+    sync
     addiu $13,$0,1
     sw $13,0($12)
     sync
@@ -295,12 +310,22 @@ native_worker:
     b 94b
     nop
 #if GT3_COOPERATIVE_STOP
-95: /* On shutdown request, cease new callback pumping. Drain guest-owned
-     * mailbox slots and the current event; requests must be quiesced by
-     * an external integration boundary BEFORE requesting shutdown. */
+95: /* On shutdown request, stop initiating new RPC work, but execute
+     * an already-published PFWE event before exiting. Otherwise a pending
+     * event would keep its state word set forever and deadlock shutdown.
+     * Host MUST stop publishing new events before requesting shutdown. */
     addiu $13,$0,2
     sw $13,0xb10($12)
-    lw $13,0($12)
+    lw $13,0xa00($12)
+    beq $13,$0,98f
+    nop
+    lui $4,0x0026
+    ori $4,$4,0xe5c0
+    jal callback_pump
+    nop
+    b 94b
+    nop
+98: lw $13,0($12)
     bne $13,$0,96f
     nop
     lw $13,0x500($12)
