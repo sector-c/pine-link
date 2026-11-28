@@ -12,7 +12,7 @@ import time
 from .windows_cohort import QualificationCohort, check_private_profile
 from .windows_launch import identify_emulator, prepare_launches
 from .windows_native import lock_profile
-from .windows_paths import checked_relative, local_directory, overlap
+from .windows_paths import checked_relative, local_directory, overlap, component
 from .windows_profile import child_path
 from .windows_profiles import GeneratedProfiles
 
@@ -74,6 +74,56 @@ def initialize(parent, name, executable, templates_and_games, *, confirmed=False
     return group.root
 
 
+def register_existing(parent, name, executable, profiles_and_games, *, confirmed=False,
+                      lock=lock_profile, check_profile=check_private_profile):
+    """Register existing independent cabinets in their common private root.
+
+    The existing group root and its direct child profiles must already satisfy
+    native isolation checks. Only PiNE.LINK metadata is created, not copies
+    of emulator files. PINE must already be enabled with distinct fixed slots.
+    """
+    if confirmed is not True:
+        raise ValueError('confirm trusted root/emulator and inactive independent profiles')
+    root = local_directory(child_path(local_directory(parent), name))
+    check_profile(root)
+    exe = identify_emulator(executable)
+    if overlap(root, exe.parent):
+        raise ValueError('group overlaps emulator installation')
+    # A root within another persistent group cannot be registered again.
+    if any(_present(p/_MANIFEST) or _present(p/_DIRTY) for p in root.parents):
+        raise ValueError('group nested inside an existing persistent group')
+    lease = lock(root/_LOCK)
+    profile_leases = []
+    try:
+        if _present(root/_MANIFEST) or _present(root/_DIRTY):
+            raise ValueError('group already registered or pending recovery')
+        plans = prepare_launches(exe, profiles_and_games)
+        for plan in plans:
+            profile = plan.profile
+            if profile.parent != root:
+                raise ValueError('registered profiles must be direct children of the common group root')
+            if _present(profile/_MANIFEST) or _present(profile/_DIRTY):
+                raise ValueError('profile is itself a persistent group')
+            component(profile.name)
+            check_profile(profile)
+            profile_leases.append(lock(profile/'.pinelink-qualification.lock'))
+        pairs = [(p.profile, Path(p.argv[-1])) for p in plans]
+        if prepare_launches(exe, pairs) != plans:
+            raise RuntimeError('registration plan changed during lease acquisition')
+        records = [_record(plan.profile, Path(plan.argv[-1])) for plan in plans]
+        if any(not rec['private'] and root in Path(rec['game']).parents for rec in records):
+            raise ValueError('shared retail images must be outside the group root')
+        _exclusive_json(root/_MANIFEST, {'schema': 2, 'emulator': str(exe),
+                                        'cabinets': records})
+        return root
+    finally:
+        try:
+            for profile_lease in reversed(profile_leases):
+                profile_lease.close()
+        finally:
+            lease.close()
+
+
 class PersistentGroup:
     """Open a named group under its exclusive lease; no copying on reopen."""
     def __init__(self, parent, name, *, lock=lock_profile,
@@ -90,11 +140,13 @@ class PersistentGroup:
             with manifest_path.open(encoding='utf-8') as f:
                 manifest = json.load(f)
             if (not isinstance(manifest, dict) or set(manifest) != {'schema', 'emulator', 'cabinets'}
-                    or type(manifest['schema']) is not int or manifest['schema'] != 1
+                    or type(manifest['schema']) is not int or manifest['schema'] not in (1, 2)
                     or not isinstance(manifest['emulator'], str)
                     or not isinstance(manifest['cabinets'], list)
                     or not 2 <= len(manifest['cabinets']) <= 8):
                 raise ValueError('invalid persistent group manifest')
+            self.registered = manifest['schema'] == 2
+            self.automatic_ports = not self.registered
             self.executable = identify_emulator(Path(manifest['emulator']))
             if overlap(self.root, self.executable.parent):
                 raise ValueError('persistent group overlaps emulator installation')
@@ -102,11 +154,15 @@ class PersistentGroup:
             self.environments = {}
             for index, item in enumerate(manifest['cabinets'], 1):
                 if (not isinstance(item, dict) or set(item) != {'profile', 'game', 'private'}
-                        or item['profile'] != f'cabinet-{index}'
+                        or not isinstance(item['profile'], str)
+                        or (not self.registered and item['profile'] != f'cabinet-{index}')
                         or not isinstance(item['game'], str)
                         or type(item['private']) is not bool):
                     raise ValueError('invalid persistent cabinet entry')
+                component(item['profile'])
                 profile = local_directory(self.root/item['profile'])
+                if profile.parent != self.root:
+                    raise ValueError('cabinet escapes group root')
                 check_profile(profile)
                 if item['private']:
                     game = checked_relative(profile, item['game'])
@@ -118,12 +174,13 @@ class PersistentGroup:
                 env = {}
                 for key, dirname in _ENV.items():
                     directory = checked_relative(profile, dirname, directory=True)
+                    # The registered path is only a runtime directory, not a copied asset.
                     directory.mkdir(exist_ok=True)
                     env[key] = str(directory)
                 self.environments[profile] = env
                 pairs.append((profile, game))
             self.pairs = tuple(pairs)
-            prepare_launches(self.executable, self.pairs, automatic_ports=True)
+            prepare_launches(self.executable, self.pairs, automatic_ports=self.automatic_ports)
         except BaseException:
             self.close()
             raise
@@ -154,7 +211,7 @@ class PersistentGroup:
         self.close()
 
 
-def run_group(parent, name, *, timeout=30, automatic_ports=True,
+def run_group(parent, name, *, timeout=30, automatic_ports=None,
               group_factory=PersistentGroup, cohort_factory=QualificationCohort,
               clock=time.monotonic, sleep=time.sleep, notify=print):
     """Start, wait for ownership, then keep cabinets alive until interrupted.
@@ -165,6 +222,10 @@ def run_group(parent, name, *, timeout=30, automatic_ports=True,
     if not 0 < timeout <= 300:
         raise ValueError('timeout must be in (0, 300] seconds')
     with group_factory(parent, name) as group:
+        if automatic_ports is None:
+            automatic_ports = group.automatic_ports
+        if automatic_ports and group.registered:
+            raise ValueError('registered profiles require existing fixed PINE slots; no INI edits')
         cohort = cohort_factory(group.executable, group.pairs,
                                 automatic_ports=automatic_ports,
                                 instance_env=group.environments)
