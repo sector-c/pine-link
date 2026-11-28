@@ -16,7 +16,7 @@ if not __package__:
 from research.gt3.build_guest import Arena, load_segment
 from research.gt3.hook_audit import AuditRejected, _jal, _original_word
 
-REQUIRED = ('rpc_call', 'rpc_check', 'native_ignore', 'native_bind', 'native_worker')
+REQUIRED = ('rpc_call', 'rpc_check', 'callback_pump', 'native_ignore', 'native_bind', 'native_worker')
 
 
 def guest_symbols(raw):
