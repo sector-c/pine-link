@@ -1,0 +1,137 @@
+"""Owner-thread staging and fresh-cohort handoff. No running-guest reattachment."""
+from .gt3_admission import Gt3Admission
+from .discovery import normalize_endpoint
+from research.gt3.resident_nodes import ResidentNode, FreshResidentCohort
+
+
+class StageDriver:
+    def __init__(self, owner, factory, identity_provider):
+        self.owner, self.factory = owner, factory
+        self.identity_provider = identity_provider
+        self.node = None
+        self.state = 'reserved'
+
+    def poll(self, clients):
+        if self.node is None:
+            self.node = self.factory(clients[0], self.owner.process,
+                                     explicitly_disposable=True,
+                                     identity_provider=self.identity_provider)
+            if self.node.identity != self.owner.identity:
+                raise RuntimeError('authorized process identity changed')
+            self.node.prepare().stage()
+            self.state = 'staged'
+        else:
+            self.node.verify_staged()
+        return True
+
+    def close(self, clients):
+        if self.state == 'transferred':
+            raise RuntimeError('transferred lease is no longer owned')
+        if self.node is not None:
+            self.node.dispose()
+            if self.owner.process.poll() is None:
+                raise RuntimeError('staged process disposal unconfirmed')
+        self.state = 'disposed'
+
+
+class CohortDriver:
+    def __init__(self, nodes, factory):
+        self.nodes = tuple(nodes)
+        self.cohort = factory(self.nodes)
+        self.state = 'reserved'
+        self.status = None
+
+    def poll(self, clients):
+        if tuple(n.peer for n in self.nodes) != tuple(clients):
+            raise RuntimeError('cohort transport mismatch')
+        if self.state == 'reserved':
+            self.status = self.cohort.attach()
+            self.state = 'resident'
+        else:
+            self.status = self.cohort.poll()
+        return True
+
+    def close(self, clients):
+        self.cohort.dispose()
+        if self.cohort.state != 'closed' or any(n.process.poll() is None for n in self.nodes):
+            raise RuntimeError('cohort disposal unconfirmed')
+        self.state = 'disposed'
+
+
+class Gt3Staging:
+    """Explicit per-slot staging leases with one fresh fixed native cohort."""
+    def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort, **kwargs):
+        self.admission = Gt3Admission(hub, **kwargs)
+        self.hub = hub
+        self.owned = self.admission.owned
+        self.identity_provider = self.admission.identity_provider
+        self.node_factory, self.cohort_factory = node_factory, cohort_factory
+        self.stages = {}
+        self.active = None
+
+    def authorize(self, *args, **kwargs):
+        return self.admission.authorize(*args, **kwargs)
+
+    def _live(self, sid):
+        return any(s.session == sid for s in self.hub.snapshot())
+
+    def reap(self):
+        self.stages = {n: row for n, row in self.stages.items() if self._live(row[0])}
+        if self.active is not None and not self._live(self.active[0]):
+            self.active = None
+
+    def stage(self, endpoint):
+        self.reap()
+        name = normalize_endpoint(endpoint)
+        owner = self.owned.get(name)
+        s = next((s for s in self.hub.snapshot() if s.endpoint == name), None)
+        if self.admission._selected() is None or owner is None or s is None or self.admission._status(owner, s) != 'ready-for-preflight':
+            raise ValueError('authorized, identified, paused GT3 node required')
+        driver = StageDriver(owner, self.node_factory, self.identity_provider)
+        sid = self.hub.start_session((name,), driver, expected_tokens=(s.token,))
+        self.stages[name] = (sid, driver)
+        return sid
+
+    def connect(self, endpoints):
+        self.reap()
+        names = tuple(normalize_endpoint(n) for n in endpoints)
+        selected = self.admission._selected()
+        if self.active is not None or selected is None:
+            raise ValueError('fresh cohort only; active host cannot be resized')
+        if not 2 <= len(names) <= selected.selected.nodes or len(set(names)) != len(names):
+            raise ValueError('2..capacity distinct staged nodes required')
+        if any(n not in self.stages or self.stages[n][1].state != 'staged' for n in names):
+            raise ValueError('all nodes must be freshly staged')
+        sources = tuple(self.stages[n] for n in names)
+        for _, d in sources:
+            d.node.verify_staged()
+        driver = CohortDriver(tuple(d.node for _, d in sources), self.cohort_factory)
+        sid = self.hub.transfer_sessions(sources, driver)
+        for n, (_, old) in zip(names, sources):
+            old.state = 'transferred'
+            del self.stages[n]
+        self.active = (sid, driver)
+        return sid
+
+    def end_cohort(self):
+        """Dispose only the active cohort; retain independently staged nodes."""
+        self.reap()
+        if self.active is not None:
+            if not self.hub.stop_session(self.active[0]):
+                self.reap()
+                raise RuntimeError('cohort cleanup unconfirmed')
+        self.reap()
+
+    def stop(self, endpoint=None):
+        self.reap()
+        if endpoint is None:
+            if self.active is not None:
+                self.hub.stop_session(self.active[0])
+            for sid, _ in tuple(self.stages.values()):
+                self.hub.stop_session(sid)
+        else:
+            name = normalize_endpoint(endpoint)
+            if name not in self.stages:
+                raise ValueError('only an independent staged node may be stopped alone')
+            self.hub.stop_session(self.stages[name][0])
+        self.reap()

@@ -43,3 +43,36 @@ Two live smoke runs used Gt3Admission(hub, factory=StagedGt3Installation), two s
 Exercised Git blobs: pine_go.py 3fd2348951a90c7c636d297dbc99548d76a8a85a; research/gt3/resident_nodes.py c4d8169c55db057467e968f61d4da05b717503b5; tests/test_gt3_resident_nodes.py ddf1d807f2c761d08d849ae763a1f1d0d216dcfb. No game media, BIOS or screenshots committed.
 
 Next PH-05 work: per-slot staging leases in the persistent hub, safe handoff of those leases, explicit persistent managed launcher integration, native-safe reattachment/drain and dynamic host membership qualification. PH-06 requires verified native lobby boundaries.
+
+
+## PH-05 continuation — persistent staging lease handoff
+
+The explicit Linux `--gt3-hub` launcher starts an empty HubManager with private Unix socket directories for 2–8 configured disposable profiles. It does not attach to external processes. Requires the same original GT3 ISO, distinct preconfigured PCSX2 profiles with PINE enabled, independent BIOS/memory cards and disabled patches, and explicit disposable ownership as the older managed launcher. Do not resume staged VMs until cohort attachment succeeds; never reset or load states in instrumented guests.
+
+```sh
+python pine_link.py --gt3-hub --pcsx2 /path/to/pcsx2 --iso /path/to/GT3.iso --profiles /path/to/profile-A /path/to/profile-B --disposable
+```
+
+The same entry point is available via `python -m hub.gt3_cli`. Enter commands in its terminal:
+
+- `launch 1`, `launch 2`: start owned VMs in their configured slots.
+- Boot each to its original initialized pre-i.LINK state, pause using the emulator pause control, and maintain continuous pause.
+- `stage 1`, `stage 2`: reserve and independently verify/install the native adapter. Wait for status to show staged on both.
+- `connect 1 2`: validate and transfer the existing pinned single-node leases into one fresh cohort. Wait for status to show COHORT resident before resuming the VMs; then enter i.LINK using native menus.
+- `status`: selection, slots, stages and native host status.
+- `end`: dispose the active native cohort (terminates all its owned VMs), preserving any other independently staged slots for a future fresh cohort.
+- `stop N`: stop an independent staged or unleased owned VM. An active member cannot be removed alone.
+- `stop all`: dispose all owned VMs while keeping the hub running.
+- `reset`: cleanup-gated protocol reset; `quit` or Ctrl+C shuts down the launcher.
+
+The transfer operation validates current source driver ownership, unique current node tokens, pinned connection epochs, matching selected protocol and absence of a pending reset or unconfirmed cleanup. It replaces the source session IDs atomically on the owner thread without invoking source disposal or opening a new transport. The new driver assumes cleanup for every transferred node. Only fresh, continuously paused staged nodes may be handed to a new FullResidentHost. This is not a native running-guest hot join. Source drivers and destination factory are trusted internal callers, not arbitrary plugin code.
+
+### Verification
+
+Seven new staging/launcher tests passed, covering transfer, stale-generation rejection, reset gating, loss of pause, cleanup quarantine, independent third-node staging and replacement cohort creation with a retained staged node. Reconstructed checkout: 392/392 tests passed. This is not full integrated main CI. A local CLI module smoke test accepted status and quit with zero emulators. The final end command was covered by the new coordinator test; the top-level main dispatch was not exercised in the reconstructed checkout.
+
+A live API harness ran two owned stock Linux PCSX2 instances with the original GT3 ISO. Both were staged independently while paused, acquiring leases 1 and 2. These transferred into lease 3 retaining node generations and both connection epochs (4). The fresh native host attached and completed 1,063 post-resume polls with no reported fault. The harness did not enter i.LINK, so there were no RPC completions or native callbacks in this particular run. Both VMs were then disposed (exit -9), slots offline, hub open, cleanup_failed=False; harness final result True. Previous PH-05 live control exchange evidence remains valid. The live harness exercised the same staging and transfer path before addition of the independent end command; the final regression was rerun. No three-or-eight-VM live staging or native topology change was tested.
+
+### Open native gates
+
+PH-05 is not fully complete: safe reattachment of an already-run adapter, native mailbox drain/reset acknowledgement, and dynamic FullResidentHost membership with surviving participants still require native qualification. Do not present the fresh-cohort transfer as live hot-plug. Membership may be changed between fresh cohorts without restarting the hub, but existing bound VMs are terminated when ending their cohort. PH-06's verified native lobby boundaries are a prerequisite for safely retaining running guests across a topology change. The legacy discovery-only hub and fixed managed launcher remain available. No general automatic guest writes are enabled.

@@ -415,6 +415,50 @@ class HubManager:
         self._emit('session_started', session=sid)
         return sid
 
+    def transfer_sessions(self, sources, driver):
+        """Trusted owner-thread handoff of intact leases; no cleanup or reconnect.
+
+        sources is an ordered iterable of (session ID, current driver) pairs.
+        The caller must construct the destination without guest side effects,
+        and ensure it assumes all cleanup obligations. This is not a hot join.
+        """
+        self._require_open()
+        sources = tuple(sources)
+        ids = tuple(sid for sid, _ in sources)
+        if len(ids) < 2 or len(set(ids)) != len(ids):
+            raise ValueError('distinct source leases required')
+        if not all(callable(getattr(driver, m, None)) for m in ('poll', 'close')):
+            raise ValueError('destination driver requires poll and close')
+        if any(s.driver is driver for s in self._sessions.values()):
+            raise ValueError('destination already active')
+        if self._reset_requested.is_set() or self._session_cleanup_uncertain:
+            raise RuntimeError('reset or uncertain cleanup prevents transfer')
+        sessions = []
+        for sid, old in sources:
+            s = self._sessions.get(sid)
+            if s is None or s.driver is not old or len(s.tokens) != 1:
+                raise ValueError('source must be a current single-node lease')
+            if not all(self.lease_current(sid, t) for t in s.tokens):
+                raise RuntimeError('source lease generation lost')
+            sessions.append(s)
+        names = tuple(s.endpoints[0] for s in sessions)
+        tokens = tuple(s.tokens[0] for s in sessions)
+        if len(set(names)) != len(names) or any(t.connection_epoch is None for t in tokens):
+            raise ValueError('distinct pinned source connections required')
+        if self._arbiter is None or self._arbiter.blocked or self._arbiter.selected is None:
+            raise RuntimeError('selected protocol required')
+        if any(self._endpoints[n].choice != self._arbiter.selected for n in names):
+            raise RuntimeError('source protocol mismatch')
+        sid = self._next_session
+        self._next_session += 1
+        for old in ids:
+            del self._sessions[old]
+        self._sessions[sid] = _Session(names, driver, tokens)
+        for name in names:
+            self._endpoints[name].session = sid
+        self._emit('sessions_transferred', session=sid, detail=','.join(map(str, ids)))
+        return sid
+
     def lease_current(self, sid, token):
         session = self._sessions.get(sid)
         if session is None or token not in session.tokens:

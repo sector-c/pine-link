@@ -44,3 +44,7 @@ The existing Cobra EX/JP executable detector now feeds the shared hub arbitratio
 The explicit owner-thread GT3 cohort coordinator connects selected protocol identity and pinned hub leases to the unchanged managed installer. Two real stock PCSX2 instances were installed and polled, then disposed while the hub remained online. This is a fixed-cohort first step, not independent resident installation or live topology change. See [PH-05 initial integration and evidence](persistent-hub-ph05.md).
 
 PH-05 continuation: separate fresh resident node records and one-time cohort attachment are implemented. Native worker readiness and i.LINK settings/control exchange were live-tested with two stock instances via the staged factory. Dynamic hub leases and native membership changes remain pending. See [PH-05 continuation](persistent-hub-ph05.md#ph-05-continuation--independent-fresh-resident-nodes).
+
+## PH-05 staging leases and persistent managed launcher
+
+Independent staged nodes transfer pinned leases into a fresh native cohort. The Linux `--gt3-hub` mode retains the hub across cohort disposal and new launches; the ordinary discovery CLI and older fixed launcher are unchanged. Native reattachment of already-run adapters remains unqualified.

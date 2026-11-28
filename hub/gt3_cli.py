@@ -1,0 +1,182 @@
+"""Explicit persistent Linux GT3 launcher; fresh cohorts only."""
+import argparse
+import os
+from pathlib import Path
+import queue
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+from protocol_registry import scan
+from research.gt3.hook_transaction import IDENTITY
+from .gt3_staging import Gt3Staging
+from .manager import HubManager
+
+
+def stop_process(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+    if process.poll() is None:
+        raise RuntimeError('owned process still running')
+
+
+class Launcher:
+    def __init__(self, hub, staging, exe, iso, profiles, runtimes):
+        self.hub, self.staging = hub, staging
+        self.exe, self.iso, self.profiles, self.runtimes = exe, iso, profiles, runtimes
+        self.slots = tuple(s.endpoint for s in hub.snapshot())
+        self.processes = {}
+
+    def launch(self, i):
+        if self.hub.protocol_snapshot().blocked:
+            raise RuntimeError('protocol cleanup blocked')
+        if i in self.processes and self.processes[i].poll() is None:
+            raise ValueError('slot already running')
+        s = self.hub.snapshot()[i]
+        if s.session or s.quarantined:
+            raise ValueError('slot not available')
+        runtime = self.runtimes[i]
+        # Each directory is private to this launcher. Remove stale sockets only
+        # after the old owned process has exited.
+        for path in runtime.glob('pcsx2.sock*'):
+            if path.is_socket() and not path.is_symlink():
+                path.unlink()
+        env = dict(os.environ, TMPDIR=str(runtime), XDG_RUNTIME_DIR=str(runtime))
+        p = subprocess.Popen([str(self.exe), '-batch', '-datapath', str(self.profiles[i]),
+                              '-fastboot', '-nofullscreen', '--', str(self.iso)],
+                             env=env, start_new_session=True)
+        self.processes[i] = p
+        try:
+            self.staging.authorize(self.slots[i], p, explicitly_disposable=True)
+        except BaseException:
+            stop_process(p)
+            raise
+
+    def command(self, line):
+        args = line.lower().split()
+        if not args:
+            return True
+        op, *values = args
+        if op == 'quit' and not values:
+            return False
+        if op == 'status' and not values:
+            self.staging.reap()
+            print('PROTOCOL', self.hub.protocol_snapshot(), flush=True)
+            for i, s in enumerate(self.hub.snapshot()):
+                stage = self.staging.stages.get(s.endpoint)
+                print(i+1, s.lifecycle, stage[1].state if stage else '', flush=True)
+            if self.staging.active:
+                print('COHORT', self.staging.active[1].state, self.staging.active[1].status, flush=True)
+            return True
+        if op == 'reset' and not values:
+            self.hub.reset_protocol()
+            self.staging.reap()
+            return True
+        if op == 'end' and not values:
+            self.staging.end_cohort()
+            return True
+        if op == 'stop' and values == ['all']:
+            self.staging.stop()
+            for p in self.processes.values():
+                stop_process(p)
+            return True
+        if op not in ('launch', 'stage', 'connect', 'stop') or not values:
+            raise ValueError('commands: launch N, stage N, connect N N..., end, stop N, stop all, reset, status, quit')
+        indices = tuple(int(v)-1 for v in values)
+        if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
+            raise ValueError('invalid or duplicate slot')
+        if op == 'connect':
+            self.staging.connect(self.slots[i] for i in indices)
+        elif len(indices) != 1:
+            raise ValueError('one slot required')
+        else:
+            i = indices[0]
+            if op == 'launch':
+                self.launch(i)
+            elif op == 'stage':
+                self.staging.stage(self.slots[i])
+            else:
+                if self.hub.snapshot()[i].session:
+                    self.staging.stop(self.slots[i])
+                if i in self.processes:
+                    stop_process(self.processes[i])
+        return True
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pcsx2', type=Path, required=True)
+    parser.add_argument('--iso', type=Path, required=True)
+    parser.add_argument('--profiles', type=Path, nargs='+', required=True)
+    parser.add_argument('--disposable', action='store_true', required=True)
+    args = parser.parse_args(argv)
+    exe, iso = args.pcsx2.resolve(), args.iso.resolve()
+    profiles = tuple(p.resolve() for p in args.profiles)
+    root = Path(__file__).resolve().parents[1] / 'protocols'
+    profile = scan(root).entries.get(IDENTITY)
+    if (not sys.platform.startswith('linux') or not exe.is_file() or not os.access(exe, os.X_OK)
+            or not iso.is_file() or profile is None or profile.engine != 'gt3-managed-v1'
+            or not 2 <= len(profiles) <= profile.nodes or any(not p.is_dir() for p in profiles)
+            or len(set(profiles)) != len(profiles)
+            or any(a in b.parents for a in profiles for b in profiles if a != b)):
+        parser.error('Linux, original GT3 ISO, executable PCSX2 and 2..8 separate disposable profiles required')
+    shutdown = threading.Event()
+    commands = queue.Queue(maxsize=32)
+    def read_commands():
+        for line in sys.stdin:
+            commands.put(line)
+        commands.put(None)  # EOF follows all queued commands
+    previous = {s: signal.signal(s, lambda *_: shutdown.set()) for s in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with tempfile.TemporaryDirectory(prefix='pine-gt3-hub-') as temp:
+            runtimes = tuple(Path(temp)/str(i+1) for i in range(len(profiles)))
+            for p in runtimes:
+                p.mkdir(mode=0o700)
+            hub = HubManager(tuple('unix-dir:'+str(p) for p in runtimes),
+                             registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
+            staging = Gt3Staging(hub)
+            launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., status, end, stop N, stop all, reset, quit', flush=True)
+            threading.Thread(target=read_commands, daemon=True).start()
+            try:
+                while not shutdown.is_set():
+                    hub.tick(); staging.reap()
+                    for event in hub.drain_events():
+                        print(event, flush=True)
+                    try:
+                        line = commands.get_nowait()
+                    except queue.Empty:
+                        line = ''
+                    try:
+                        if line is None or not launcher.command(line):
+                            break
+                    except (RuntimeError, ValueError, OSError) as exc:
+                        print('COMMAND REJECTED:', exc, flush=True)
+                    shutdown.wait(.02 if staging.active else .1)
+            finally:
+                try:
+                    hub.close()
+                finally:
+                    errors = []
+                    for p in launcher.processes.values():
+                        try:
+                            stop_process(p)
+                        except Exception as exc:
+                            errors.append(exc)
+                    if errors:
+                        raise RuntimeError('owned process cleanup unconfirmed') from errors[0]
+            return int(hub.cleanup_failed)
+    finally:
+        for s, handler in previous.items():
+            signal.signal(s, handler)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

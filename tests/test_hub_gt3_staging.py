@@ -1,0 +1,131 @@
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from hub.gt3_staging import Gt3Staging
+from hub.gt3_cli import Launcher
+from hub.manager import HubManager
+from hub.node import ProcessIdentity
+from protocol_registry import scan
+from tests.test_hub_gt3_admission import Client
+from tests.test_gt3_disposable_supervisor import FakeProcess
+from research.gt3.hook_transaction import IDENTITY
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class StagingTests(unittest.TestCase):
+    def setUp(self):
+        self.names = ('28011','28012','28013')
+        self.clients = {n:Client(n) for n in self.names}
+        self.procs = {n:FakeProcess() for n in self.names}
+        for n, p in self.procs.items(): p.pid = int(n)
+        self.identities = {p.pid:ProcessIdentity(p.pid,1,'boot') for p in self.procs.values()}
+        self.hub = HubManager(self.names, client_factory=self.clients.get,
+                              identity_provider=self.identities.get,
+                              registry_provider=lambda:scan(ROOT/'protocols'))
+        self.addCleanup(self.hub.close)
+        self.nodes = {}
+        def node_factory(peer, process, **kwargs):
+            self.assertEqual(peer.pinned, peer.epoch)
+            node = Mock(peer=peer, process=process, identity=self.identities[process.pid], state='new')
+            node.prepare.return_value = node
+            def stage(): node.state='staged'; return node
+            def verify():
+                if peer.metadata != (IDENTITY,1): raise RuntimeError('not paused')
+                return True
+            def dispose(): process.terminate(); node.state='disposed'
+            node.stage.side_effect=stage; node.verify_staged.side_effect=verify; node.dispose.side_effect=dispose
+            self.nodes[peer.endpoint]=node
+            return node
+        def cohort_factory(nodes):
+            cohort=Mock(state='new')
+            def attach():
+                for n in nodes: n.state='bound'
+                cohort.state='resident'; return {'native_workers_ready':[False]*len(nodes)}
+            def dispose():
+                for n in nodes: n.process.terminate(); n.state='disposed'
+                cohort.state='closed'
+            cohort.attach.side_effect=attach; cohort.dispose.side_effect=dispose
+            return cohort
+        self.staging=Gt3Staging(self.hub,node_factory=node_factory,cohort_factory=cohort_factory,
+                                identity_provider=self.identities.get)
+        for n,c in self.clients.items():
+            c.metadata=(IDENTITY,1)
+            self.staging.authorize(n,self.procs[n],explicitly_disposable=True)
+        self.hub.tick()
+
+    def stage(self,*names):
+        ids=[self.staging.stage(n) for n in names]; self.hub.tick(); return ids
+
+    def test_transfer_preserves_pin_and_does_not_dispose(self):
+        a,b,c=self.names
+        self.stage(a,b); tokens=[s.token for s in self.hub.snapshot()[:2]]
+        old=[self.staging.stages[n][1] for n in (a,b)]
+        sid=self.staging.connect((a,b))
+        self.assertTrue(all(self.hub.lease_current(sid,t) for t in tokens))
+        self.assertEqual([d.state for d in old],['transferred']*2)
+        self.assertTrue(all(self.clients[n].pinned==1 for n in (a,b)))
+        self.hub.tick();self.assertEqual(self.staging.active[1].state,'resident')
+        self.stage(c);self.assertEqual(self.staging.stages[c][1].state,'staged')
+        with self.assertRaisesRegex(ValueError,'cannot be resized'): self.staging.connect((a,b,c))
+        self.staging.stop(c);self.assertIsNotNone(self.procs[c].poll())
+        self.assertTrue(all(self.procs[n].poll() is None for n in (a,b)))
+        self.staging.stop();self.assertTrue(all(p.poll() is not None for p in self.procs.values()))
+        self.assertFalse(self.hub.closed)
+
+    def test_next_cohort_keeps_independent_stage_and_reuses_slot(self):
+        a,b,c=self.names
+        self.stage(a,b); first=self.staging.connect((a,b));self.hub.tick()
+        self.stage(c); old=self.hub.snapshot()[2].token
+        self.staging.end_cohort()
+        self.assertTrue(all(self.procs[n].poll() is not None for n in (a,b)))
+        self.assertIsNone(self.procs[c].poll())
+        self.assertIn(c,self.staging.stages)
+        replacement=FakeProcess(); replacement.pid=int(a)
+        self.procs[a]=replacement;self.identities[replacement.pid]=ProcessIdentity(replacement.pid,2,'boot')
+        self.clients[a].epoch+=1
+        self.staging.authorize(a,replacement,explicitly_disposable=True)
+        self.hub.tick(); self.stage(a)
+        second=self.staging.connect((c,a)); self.hub.tick()
+        self.assertGreater(second,first)
+        self.assertTrue(self.hub.lease_current(second,old))
+        self.assertFalse(self.hub.closed)
+
+    def test_stale_transfer_leaves_sources_owned(self):
+        a,b,_=self.names;ids=self.stage(a,b)
+        self.clients[b].epoch+=1
+        with self.assertRaisesRegex(RuntimeError,'generation lost'): self.staging.connect((a,b))
+        self.assertEqual([s.session for s in self.hub.snapshot()[:2]],ids)
+        self.assertIsNone(self.staging.active)
+        # Restore simulated epoch only for test cleanup.
+        self.clients[b].epoch-=1
+
+    def test_reset_cleans_stages_and_blocks_pending_transfer(self):
+        a,b,_=self.names;self.stage(a,b);self.hub.request_protocol_reset()
+        with self.assertRaisesRegex(RuntimeError,'reset'): self.staging.connect((a,b))
+        self.hub.tick();self.staging.reap();self.assertFalse(self.staging.stages)
+        self.assertTrue(all(self.procs[n].poll() is not None for n in (a,b)))
+
+    def test_lost_pause_disposes_only_staged_node(self):
+        a,b,_=self.names;self.stage(a,b);self.clients[b].metadata=(IDENTITY,0)
+        self.hub.tick();self.staging.reap()
+        self.assertIn(a,self.staging.stages);self.assertNotIn(b,self.staging.stages)
+        self.assertIsNotNone(self.procs[b].poll());self.assertIsNone(self.procs[a].poll())
+
+    def test_cleanup_failure_blocks_arbitration(self):
+        a,b,_=self.names;self.stage(a,b)
+        self.nodes[b].dispose.side_effect=RuntimeError('uncertain')
+        self.staging.stop(b);self.hub.tick()
+        self.assertTrue(self.hub.protocol_snapshot().blocked)
+        self.assertTrue(self.hub.snapshot()[1].quarantined)
+        with self.assertRaises(ValueError):self.staging.connect((a,b))
+
+    def test_launcher_command_routing(self):
+        launcher=Launcher(self.hub,self.staging,'exe','iso',(),())
+        with patch.object(launcher,'launch') as launch:
+            self.assertTrue(launcher.command('launch 1'));launch.assert_called_once_with(0)
+        with patch.object(self.staging,'stage') as stage:
+            launcher.command('stage 2');stage.assert_called_once_with(self.names[1])
+        with self.assertRaises(ValueError):launcher.command('connect 1 1')
+        self.assertFalse(launcher.command('quit'))
