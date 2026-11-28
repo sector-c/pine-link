@@ -18,3 +18,7 @@ Priority: high. Acceptance: a failed emulator may require its multiplayer sessio
 The Linux managed GT3 two-player control-only configuration meets the acceptance principle in the tested crash/restart sequence. This is not full PH-07 acceptance across states, protocols or platforms. See [live report](../reports/gt3-ph07-fault-containment-live.md).
 
 PH-08 is unified protocol architecture; PH-09 is configuration/UI; PH-10 is testing and qualification. Do not expand PH-07 into those features. Prioritize a live hung-emulator/communication-timeout trial and active-PFIS crash with safe cleanup, then investigate surviving native nodes only with a verified reset/drain boundary. Preserve quarantine if cleanup cannot be confirmed.
+
+## Development handoff to PH-08
+
+Development-complete for the tested session-restart recovery path. The acceptance principle is demonstrated by two native control-only process-crash trials with a replacement resident cohort on the same hub. Carry active-frame crash, frozen emulator, live heartbeat/RPC expiration, broader platform testing and native surviving-console recovery as explicit outstanding qualification or later recovery work; do not claim these passed. The conservative affected-session teardown, cleanup quarantine and PH-06 post-PFIS membership guard remain mandatory. PH-08 may proceed without weakening them. The research branch is unmerged.
