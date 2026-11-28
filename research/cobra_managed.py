@@ -149,16 +149,23 @@ class ManagedDriver:
         # has no resident guest hooks: close IPC after the worker is quiescent,
         # while retaining the lease until both owned processes have exited.
         quiescent = self.worker is None or not self.worker.is_alive()
-        if quiescent:
-            for p in clients: p.close()
-        self.exit_codes = self.pair.dispose()
+        errors = []
+        def close_clients():
+            for p in clients:
+                try: p.close()
+                except Exception as exc: errors.append(str(exc))
+        if quiescent: close_clients()
+        codes = self.pair.dispose()
         if not quiescent:
             self.worker.join(timeout=4)
             if self.worker.is_alive(): raise RuntimeError('Cobra worker still alive; quarantine lease')
-            for p in clients: p.close()
+            close_clients()
+        self.exit_codes = codes
         (self.evidence/'disposal.json').write_text(json.dumps({
             'all_owned_exited': True, 'exit_codes': self.exit_codes,
-            'relay_state': self.state, 'error': str(self.error) if self.error else None}, indent=2), encoding='utf-8')
+            'relay_state': self.state, 'error': str(self.error) if self.error else None,
+            'close_errors': errors}, indent=2), encoding='utf-8')
+        if errors: raise RuntimeError('PINE close failed after process disposal: ' + '; '.join(errors))
 
 
 def cabinet(root):
