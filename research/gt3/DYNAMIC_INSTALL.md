@@ -756,3 +756,43 @@ validated menu reentry/disconnect recovery and a real linked race.
 The host-side heap metadata split is experimental, *not* a native
 \`memalign\` invocation or production-safe allocator. No GT3
 production protocol is enabled.
+
+
+## Original-game worker startup now live-qualified via first PFIM (2026-11-28)
+
+A new disposable pair with the **old** native-bind interception
+(28070/28071) reached Arcade Mode > I.LINK Battle and received
+two real PFIM controls **per VM**, yet neither the worker magic,
+ready field, heartbeat nor thread ID appeared during the bounded run.
+The original driver initialization JAL at `0x00102AC8` was therefore
+not a usable startup event in that observed menu path.
+
+The new optional guest `late_worker_pfim.inc.S` instead launches the
+existing EE native callback worker **on the first original-game PFIM
+CallRpc**. It claims a STARTING state, uses the previously verified
+native GT3 thread helper with the guest-owned 16 KiB stack, records the
+thread ID, and restores all 8 original RPC register arguments,
+guest stack and return address before tail-jumping to `rpc_call`.
+The separate `late_worker_plan.py` machine-checks the linked ELF
+prologue, helper call, return path and original caller ABI; the
+test suite verifies independent native relocation bases and rejects
+altered code. The original 11-hook PFIM-only bridge changes exactly
+two observed PFIM call-site destinations. A strictly offline full
+14-site manifest also accepts `worker_entry='late-pfim'`.
+
+**Live stock PCSX2 EE recompiler test 28074/28075 PASSED:**
+both independently running GT3 USA v1.10 consoles entered their
+original i.LINK menu, sent and received two genuine PFIM controls
+each, then reported a guest worker ready value **1**, valid magic
+`0x504C4E4B`, thread ID **21** per emulator, and advancing
+heartbeats (first **684/669**, end **0x4330/0x42E2**).
+The callback workers remained alive through the controlled
+220-second test, and all guest processes were disposed afterward.
+The original `0x00102AC8` binding JAL and PFWE callback-address
+words were **not modified** in this successful late-start trial.
+
+This **fixes actual EE callback worker startup**, but no PFWE
+event has yet been shown consumed by GT3, and no original-game PFIS
+frames or two-player racing were exchanged. Native memory was
+reclaimed by emulator disposal, **not** safe hot-free in a running
+guest. See [verified worker-start evidence](../../reports/gt3-stock-late-worker-pfim-28070-28075.md).
