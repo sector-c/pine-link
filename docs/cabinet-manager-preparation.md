@@ -19,7 +19,8 @@ table is taken from the verified CBRLOAD; it is not distributed.
 This is preview only; it reads and validates source files and prints the
 proposed paths and arguments without creating anything. After reviewing and
 stopping both emulators, add --prepare --confirm-inactive. The output parent
-must exist and be trusted; the pine_ output directory must not exist.
+must exist and be trusted; omit --output to use pine_cabinets beside the
+script (independent of the current working directory). the pine_ output directory must not exist.
 Use --slots 28011 28012 (default) or two distinct available local ports.
 The command does not reserve ports or enforce process inactivity.
 
@@ -28,7 +29,12 @@ containing a private portable.ini, inis/PCSX2.ini, copied program executable,
 DLLs and selected resource/plugin directories, private BIOS and existing
 .nvm/.mec sidecars, private dongle and optional save card, pine_game/boot.elf
 and pine_game/pine_sram_pcbN.bin, plus pine_NM00021_pcbN.acgame.
-The generated manifests reference the same original CHD by absolute path.
+The generated manifests reference the same original CHD, using a relative
+path on the same volume and an absolute path on a different drive.
+Schema 2 metadata stores cabinet paths relative to the prepared group and
+records the CHD SHA-256. The launcher generates private absolute-path
+launch manifests after resolving and verifying the media. See
+[portable path resolution](cabinet-manager-portability.md).
 Neither CHD nor original game library is copied or modified. The original
 SRAM is validated with the existing Cobra helper and converted on private
 copies to roles 1 and 2. Language, game settings and calibration contained in

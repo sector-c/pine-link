@@ -42,6 +42,14 @@ def digest(handle):
     return result.digest()
 
 
+def media_reference(path, base):
+    """Prefer relative paths on the same volume; other drives need absolute paths."""
+    try:
+        return Path(os.path.relpath(path, base)).as_posix()
+    except ValueError:  # Windows different drives
+        return Path(path).as_posix()
+
+
 def stamp(path):
     st = path.stat()
     return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
@@ -168,7 +176,7 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
         add(game_dir/'boot.elf', assets['elf'])
         add(game_dir/sram_name, sram)
         game = config(original)
-        for key, value in {'subdir': 'pine_game', 'elf': 'boot.elf', 'mediasrc': chd.as_posix(),
+        for key, value in {'subdir': 'pine_game', 'elf': 'boot.elf', 'mediasrc': media_reference(chd, output/game_dir),
                            'sram': sram_name, 'dongle': dongle,
                            'card': f'pine_card_pcb{pcb}.ps2' if 'card' in assets else ''}.items():
             set_value(game, 'data', key, value)
@@ -190,12 +198,17 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
         set_value(cfg, 'MemoryCards', 'Slot1_Filename', dongle)
         set_value(cfg, 'MemoryCards', 'Slot2_Filename', f'pine_card_pcb{pcb}.ps2' if 'card' in assets else '')
         add(directory/'inis'/'PCSX2.ini', encoded(cfg))
-        cabinets.append({'pcb': pcb, 'slot': slot, 'directory': str(output/directory),
-                         'manifest': str(output/directory/name), 'chd': str(chd),
-                         'argv': [str(output/directory/exe.name), '-batch', '-nofullscreen', '--', str(output/directory/name)]})
+        cabinets.append({'pcb': pcb, 'slot': slot, 'directory': directory.as_posix(),
+                         'manifest': (directory/name).as_posix(),
+                         'argv': [(directory/exe.name).as_posix(), '-batch', '-nofullscreen', '--', (directory/name).as_posix()]})
     if not os.path.samefile(*media):
         raise ValueError('selected cabinets must reference the same CHD')
-    report = {'schema': 1, 'revision': revision, 'cabinets': cabinets,
+    with media[0].open('rb') as handle:
+        media_hash = digest(handle).hex()
+    if stamp(media[0]) != sources[media[0]]:
+        raise RuntimeError('CHD changed during preparation preview')
+    report = {'schema': 2, 'revision': revision, 'cabinets': cabinets,
+              'media': {'reference': media_reference(media[0], output), 'sha256': media_hash},
               'files_to_create': [str(p) for p in files], 'shared_chd_copied': False,
               'ready_for_relay': False, 'native_windows_qualified': False,
               'limitations': ['Selected settings and runtime files only; per-game INIs and extra plugins not copied',
@@ -216,13 +229,13 @@ def provision(output, report, files, sources):
     output = Path(output).absolute()
     if any(stamp(checked(p)) != expected for p, expected in sources.items()):
         raise RuntimeError('source changed before preparation')
-    if not output.name.startswith('pine_') or any(Path(c['directory']).parent != output for c in report['cabinets']):
+    if not output.name.startswith('pine_') or report.get('schema') != 2 or any(c['directory'] != f'pine_cabinet_pcb{i}' for i, c in enumerate(report['cabinets'], 1)):
         raise ValueError('output does not match preparation plan')
     if any(p.is_absolute() or '..' in p.parts for p in files):
         raise ValueError('invalid generated relative path')
     create_dir(output)
     for cabinet in report['cabinets']:
-        create_dir(Path(cabinet['directory']))
+        create_dir(output/cabinet['directory'])
     # No automatic deletion on failure: preserve evidence; metadata is written last.
     for relative, value in files.items():
         target = output/relative
@@ -257,7 +270,7 @@ def main(argv=None):
     p.add_argument('--manifest', type=Path, required=True)
     p.add_argument('--cbrload', type=Path, required=True)
     p.add_argument('--revision', choices=('jp', 'ex'), required=True)
-    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--output', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--slots', type=int, nargs=2, default=(28011, 28012))
     p.add_argument('--prepare', action='store_true')
     p.add_argument('--confirm-inactive', action='store_true')
