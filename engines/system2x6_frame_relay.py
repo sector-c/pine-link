@@ -41,18 +41,27 @@ def commands(offset, data):
     return b''.join(struct.pack('<BII', 6, ee_address(offset+i), int.from_bytes(data[i:i+4], 'little')) for i in range(0,len(data),4))
 
 
+def check_receipt(before, after, source):
+    """Native 0x1d1e80..0x1d1eb0: ACK copied, expected advances on matching sequence."""
+    require(len(source) >= 7 and source[:2] == b'U1', 'peer source header')
+    require(after['ack'] == source[5], 'peer acknowledgement not consumed')
+    expected = (before['expected'] + int(source[6] == before['expected'])) & 255
+    require(after['expected'] == expected, 'peer sequence not consumed')
+
+
 class FrameRelay:
     def __init__(self, clients):
         self.clients = tuple(clients)
         require(len(self.clients) == 2 and len({p.endpoint for p in self.clients}) == 2, 'two distinct endpoints required')
         self.observer = ArcadeObserver()
         self.identity = None
+        self.failed = False
 
     def inspect(self, p, role):
         s = self.observer.sample(p)
         require(s['status'] == 1 and s['selector'] == role, 'paused native roles 0 and 1 required')
         require(s['local_port'] == s['peer_port'] == 0 and s['transport_words'][2:] == [0xffffffff]*3, 'native connection already active')
-        require((s['flags'] & ~0x60) == (1 if role == 0 else 0x81), 'native transport state changed')
+        require((s['flags'] & ~0x60) == (1 if role == 0 else 9), 'native transport state changed')
         require(s['tx_source'] == TX and s['rx_destination'] == RX and s['rx_length_field'] == 0 and s['alternate_rx_length_field'] == 0, 'buffer contract changed')
         c = read(p, CTX, 0x60)
         mode, state, command, good = struct.unpack_from('<4I', c)
@@ -74,6 +83,34 @@ class FrameRelay:
         return rows
 
     def exchange(self, step):
+        """One publication only; a failed session must be discarded and both VMs restored."""
+        require(not self.failed, 'failed relay session; restore both VMs')
+        try:
+            return self._exchange(step)
+        except BaseException:
+            self.failed = True
+            raise
+
+    def exchange_bounded(self, advance, max_steps=20):
+        """advance(pending_indices) must advance only those VMs and return paused.
+        Loading can take several guest frames per packet cycle. Never republish while waiting.
+        """
+        require(type(max_steps) is int and 1 <= max_steps <= 20, 'step budget')
+        def step():
+            start = [p.read(ee_address(CTX+16)) & 65535 for p in self.clients]
+            for _ in range(max_steps):
+                now = [p.read(ee_address(CTX+16)) & 65535 for p in self.clients]
+                delta = [(n-s)&65535 for n,s in zip(now,start)]
+                require(all(d <= 1 for d in delta), 'multiple packet cycles')
+                require(all(self.observer.check(p)[1] == 1 for p in self.clients), 'VM not paused')
+                if all(d == 1 for d in delta): return
+                advance(tuple(i for i,d in enumerate(delta) if d == 0))
+            now = [p.read(ee_address(CTX+16)) & 65535 for p in self.clients]
+            require(all((n-s)&65535 == 1 for n,s in zip(now,start)), 'bounded packet step timeout')
+            require(all(self.observer.check(p)[1] == 1 for p in self.clients), 'VM not paused')
+        return self.exchange(step)
+
+    def _exchange(self, step):
         """Both VMs paused. Caller supplies one frame advance of both VMs.
         On ANY error stop, do not retry writes; restore checkpoints or restart both.
         Data and synthetic completion bits are not rolled back by this class.
@@ -95,4 +132,6 @@ class FrameRelay:
         after = [r[0] for r in self.inspect_pair()]
         require(all(r['rx_header'][:4] == '0000' for r in after), 'peer header not consumed')
         require(all((b['frame_counter']-a['frame_counter'])&65535 == 1 for a,b in zip(before,after)), 'native packet frame counter not +1')
+        for i in range(2):
+            check_receipt(before[i], after[i], rows[1-i][1])
         return {'before':before,'after':after}

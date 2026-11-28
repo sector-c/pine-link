@@ -123,3 +123,6 @@ Reports are included in `reports/`. The package includes no ISO, BIOS, emulator 
 
 ### Cobra EX cooperative gameplay milestone (EXP-LINK-003)
 Cold-boot experimental paused relay reaches native two-player selection, Normal mode, tutorial and asymmetric Story 1 combat. 3901 guarded exchanges; Cobra-only targeted input produces score500/0. Local role-bit restoration and bounded transition stepping were used; these changes are private test-harness evidence, not integrated into the published library yet. No real-time or full-stage qualification. [Report](reports/cobra-ex-cooperative-gameplay.md).
+
+### EX paired restore and player-control validation (EXP-LINK-004)
+The experimental library now requires the previously restored native Lady role bit (base transport flags 9, not the old service-only 0x81 state). It supports bounded pending-only frame advancement, native ACK/sequence checks and a latched failure that requires both VMs to be restored/restarted. Boot both instances normally through gun/JVS initialization before loading a linked checkpoint. 100 live exchanges with exact updated code; 23 focused arcade tests pass. Both directions of original remote-player control processing verified, not shared enemy damage or uninterrupted real-time. [Report](reports/cobra-ex-restore-and-controls.md).

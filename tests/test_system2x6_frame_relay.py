@@ -1,7 +1,7 @@
 import struct
 import unittest
 from unittest.mock import Mock
-from engines.system2x6_frame_relay import FrameRelay, encode, decode, commands, RX, FLAGS
+from engines.system2x6_frame_relay import FrameRelay, encode, decode, commands, RX, FLAGS, CTX, check_receipt
 
 
 class RelayTests(unittest.TestCase):
@@ -29,12 +29,61 @@ class RelayTests(unittest.TestCase):
         r=FrameRelay([Mock(endpoint='a'),Mock(endpoint='b')]);r.inspect=Mock(side_effect=[({'identity':('a',)},b''),({'identity':('b',)},b'')])
         with self.assertRaises(RuntimeError): r.inspect_pair()
     def test_publication_and_consumption(self):
-        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);p=b'U1'+bytes(5);before=[dict(rx_header='00000000',flags=f,frame_counter=0) for f in (1,129)];after=[dict(row,frame_counter=1) for row in before]
+        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);p=b'U1'+bytes(5);before=[dict(rx_header='00000000',flags=f,frame_counter=0,expected=0,ack=0) for f in (1,9)];after=[dict(row,frame_counter=1,expected=1) for row in before]
         r.inspect_pair=Mock(side_effect=[list(zip(before,[p,p])),list(zip(after,[p,p]))]);r.inspect=Mock(side_effect=list(zip(before,[p,p])))
         for c,row in zip((a,b),before):
             c.block.side_effect=[bytes(8),decode(encode(p))];c.read.return_value=row['flags']|0x60
         step=Mock();r.exchange(step);step.assert_called_once()
         for c,row in zip((a,b),before):
             writes=list(struct.iter_unpack('<BII',c.call.call_args.args[0]));self.assertEqual(writes[-1],(6,0x80000000+FLAGS,row['flags']|0x60));self.assertEqual(writes[0][1],0x80000000+RX)
+
+    def test_receipt_wrap_and_duplicate(self):
+        check_receipt({'expected':255},{'expected':0,'ack':7},b'U1\x00\x00\x03\x07\xff')
+        check_receipt({'expected':0},{'expected':0,'ack':7},b'U1\x00\x00\x03\x07\xff')
+        for after in ({'expected':255,'ack':7},{'expected':0,'ack':8}):
+            with self.assertRaises(RuntimeError):
+                check_receipt({'expected':255},after,b'U1\x00\x00\x03\x07\xff')
+
+    def test_bounded_pending_only(self):
+        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);counters=[65535,10];calls=[]
+        for i,p in enumerate((a,b)):
+            p.read.side_effect=lambda addr,i=i:counters[i]
+        r.observer.check=Mock(return_value=(('nm00021','00000000',''),1))
+        r.exchange=Mock(side_effect=lambda step:step())
+        def advance(pending):
+            calls.append(pending)
+            if len(calls)==1:counters[0]=0
+            else:counters[1]=11
+        r.exchange_bounded(advance,2)
+        self.assertEqual(calls,[(0,1),(1,)])
+        r.exchange.assert_called_once()
+
+    def test_bounded_timeout_latches(self):
+        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);a.read.return_value=b.read.return_value=0
+        r.observer.check=Mock(return_value=(('nm00021','00000000',''),1))
+        r._exchange=Mock(side_effect=lambda step:step())
+        advance=Mock()
+        with self.assertRaises(RuntimeError):r.exchange_bounded(advance,2)
+        self.assertEqual(advance.call_count,2);self.assertTrue(r.failed)
+        with self.assertRaises(RuntimeError):r.exchange_bounded(advance,2)
+        r._exchange.assert_called_once()
+
+    def test_multiple_cycles_latch(self):
+        a,b=Mock(endpoint='a'),Mock(endpoint='b');r=FrameRelay([a,b]);a.read.side_effect=[0,0,2];b.read.side_effect=[0,0,1]
+        r.observer.check=Mock(return_value=(('nm00021','00000000',''),1));r._exchange=Mock(side_effect=lambda step:step())
+        with self.assertRaises(RuntimeError):r.exchange_bounded(Mock(),2)
+        self.assertTrue(r.failed)
+
+    def test_invalid_budget(self):
+        r=FrameRelay([Mock(endpoint='a'),Mock(endpoint='b')]);r._exchange=Mock()
+        for bad in (0,21,True,1.5):
+            with self.assertRaises(RuntimeError):r.exchange_bounded(Mock(),bad)
+        r._exchange.assert_not_called()
+
+    def test_failure_poison(self):
+        r=FrameRelay([Mock(endpoint='a'),Mock(endpoint='b')]);r._exchange=Mock(side_effect=OSError('partial write'))
+        with self.assertRaises(OSError):r.exchange(Mock())
+        with self.assertRaises(RuntimeError):r.exchange(Mock())
+        r._exchange.assert_called_once()
 
 if __name__=='__main__': unittest.main()
