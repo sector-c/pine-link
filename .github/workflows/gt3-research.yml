@@ -85,3 +85,30 @@ jobs:
               assert len(report['scoped_rpc_hooks']) == 11
               assert report['safe_to_install'] is False
           PY
+          # Verify machine instructions for cooperative shutdown. A source-only
+          # check would miss assembler/linker regressions.
+          python - <<'PY'
+          import struct
+          from pathlib import Path
+          from research.gt3.build_guest import Arena, load_segment
+          from research.gt3.hook_audit import _jal
+          from research.gt3.reloc_hooks import guest_symbols
+
+          def machine(path, base):
+              data = Path(path).read_bytes()
+              code = load_segment(data, Arena(base, 0x8000))[1]
+              words = struct.unpack('<' + 'I' * (len(code)//4), code)
+              return words, guest_symbols(data)
+          for base, key in ((0x01d205c0, 'a'), (0x01801000, 'b')):
+              legacy, old_syms = machine('/tmp/gt3-' + ('a1' if key == 'a' else 'b') + '.elf', base)
+              stop, symbols = machine('/tmp/gt3-stop-' + ('a1' if key == 'a' else 'b1') + '.elf', base)
+              stop_word = 0x8D8D0B0C  # lw t5, 0xb0c(t4) where t4=$12
+              startup_word = 0xAD8D0B04  # sw $13, 0xb04($12)
+              pump_jal = _jal(symbols['callback_pump'], symbols['native_worker'])
+              assert legacy.count(stop_word) == 0
+              assert stop.count(stop_word) >= 2  # check before and after RPC copy
+              assert stop.count(startup_word) >= 2  # bind claim and worker ready
+              assert stop.count(pump_jal) == 2  # normal and pending-event drain
+              assert legacy.count(_jal(old_syms['callback_pump'], old_syms['native_worker'])) == 1
+              assert len(stop) < 1024  # code reservation remains 4 KiB
+          PY
