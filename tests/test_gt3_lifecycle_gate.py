@@ -13,7 +13,7 @@ class LeaseTests(unittest.TestCase):
         l.stop_requested()
         l.worker_exit_requested(phase=3, requests_idle=True, callback_idle=True)
         self.assertEqual(l.phase, Phase.EXIT_REPORTED)
-        l.worker_deleted(reaper_thread_id=13, dormant_observed=True, delete_result=0)
+        l.worker_deleted(reaper_thread_id=13, dormant_observed=True, delete_result=0, post_delete_status=0)
         l.original_hooks_restored(original_words_verified=True, guest_cache_synced=True)
         l.native_release_confirmed(native_free_result=True, same_allocation_generation=True)
         self.assertEqual(l.phase, Phase.FREED)
@@ -25,6 +25,18 @@ class LeaseTests(unittest.TestCase):
         l.worker_deleted(reaper_thread_id=13,dormant_observed=True,
                          delete_result=13,post_delete_status=0)
         self.assertEqual(l.phase,Phase.REAPED)
+
+    def test_no_post_deletion_query_is_never_accepted(self):
+        l=self.lease
+        l.running(13);l.stop_requested()
+        l.worker_exit_requested(phase=3, requests_idle=True, callback_idle=True)
+        with self.assertRaises(TypeError):
+            l.worker_deleted(reaper_thread_id=13, dormant_observed=True,
+                             delete_result=13)
+        with self.assertRaises(RuntimeError):
+            l.worker_deleted(reaper_thread_id=13, dormant_observed=True,
+                             delete_result=13, post_delete_status=None)
+        self.assertEqual(l.phase, Phase.EXIT_REPORTED)
 
     def test_delete_thread_id_without_confirmed_absence_rejected(self):
         l=self.lease
@@ -53,12 +65,12 @@ class LeaseTests(unittest.TestCase):
         l=self.lease; l.running(13); l.stop_requested();l.worker_exit_requested(phase=3, requests_idle=True, callback_idle=True)
         for id_,dormant,res in ((12,True,0),(13,False,0),(13,True,-1)):
             with self.subTest(case=(id_,dormant,res)), self.assertRaises(RuntimeError):
-                l.worker_deleted(reaper_thread_id=id_,dormant_observed=dormant,delete_result=res)
+                l.worker_deleted(reaper_thread_id=id_,dormant_observed=dormant,delete_result=res,post_delete_status=0)
         self.assertEqual(l.phase,Phase.EXIT_REPORTED)
 
     def test_original_hooks_and_guest_cache_required(self):
         l=self.lease; l.running(13);l.stop_requested();l.worker_exit_requested(phase=3,requests_idle=True,callback_idle=True)
-        l.worker_deleted(reaper_thread_id=13,dormant_observed=True,delete_result=0)
+        l.worker_deleted(reaper_thread_id=13,dormant_observed=True,delete_result=0, post_delete_status=0)
         for original,cache in ((False,True),(True,False)):
             with self.assertRaises(RuntimeError):
                 l.original_hooks_restored(original_words_verified=original,guest_cache_synced=cache)
@@ -87,7 +99,7 @@ class LeaseTests(unittest.TestCase):
     def test_only_reuse_after_freed(self):
         book=LeaseBook();l=book.add(self.lease)
         l.running(13);l.stop_requested();l.worker_exit_requested(phase=3, requests_idle=True, callback_idle=True)
-        l.worker_deleted(reaper_thread_id=13,dormant_observed=True,delete_result=0)
+        l.worker_deleted(reaper_thread_id=13,dormant_observed=True,delete_result=0, post_delete_status=0)
         l.original_hooks_restored(original_words_verified=True,guest_cache_synced=True)
         l.native_release_confirmed(native_free_result=True,same_allocation_generation=True)
         book.add(Lease('vm-a',2,Arena(0x01801000,0x8000)))
