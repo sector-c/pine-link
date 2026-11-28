@@ -223,6 +223,10 @@ jobs:
                           str(obj),'-o',str(elf)],check=True)
                       data=elf.read_bytes()
                       report=manifest(data,plan)
+                      from research.gt3.paused_pfim_bridge import verified_pfim_entry
+                      from research.gt3.build_guest import Arena, load_segment
+                      _, code=load_segment(data,Arena(base,0x8000))
+                      assert verified_pfim_entry(data,code,base=base,mailbox=mailbox)==base
                       assert report['driver_sites_verified']==11
                       assert report['original_sif_preserved'] is True
                       assert report['safe_for_production'] is False
