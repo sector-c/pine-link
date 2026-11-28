@@ -1,8 +1,8 @@
 """Host half of the experimental guest mailbox ABI. Never installs game hooks."""
 import struct
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
-from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY
+from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY, FAILURE, FUTURE
 BASE=0x00110000
 SLOT=(BASE,BASE+0x500)
 EVENT=BASE+0xa00
@@ -66,6 +66,21 @@ class MailboxHost:
         self.control_guard=control_guard
         self.callback_generation=self.bus.generation
         self.stale_callbacks_discarded=0
+        # Host observations only. Publication does not prove guest consumption.
+        self._traffic=[Counter() for _ in self.peers]
+        self._callback_traffic=[Counter() for _ in self.peers]
+
+    def traffic_snapshot(self):
+        """Detached JSON-compatible per-peer counters for bounded live trials."""
+        keys=('pfim_requests','pfis_requests','pfim_completions_published',
+              'pfis_completions_published','pfis_frames_submitted',
+              'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies')
+        return {'topology_generation':self.bus.generation,
+                'peers':[dict({k:row[k] for k in keys}, peer=i,
+                              callbacks_published_by_selector={
+                                  f'0x{sel:08x}':n for sel,n in self._callback_traffic[i].items()})
+                         for i,row in enumerate(self._traffic)]}
+
     def verify(self,p,layout):
         if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
         expected=self._token_by_peer_id.get(id(p))
@@ -124,6 +139,7 @@ class MailboxHost:
             self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
             key=(i,lane)
             self.active[key]=rid;self.last[key]=rid;self.submitted+=1
+            self._traffic[i][('pfim_requests','pfis_requests')[lane]]+=1
         self.bus.tick()
         # RpcBus clears its own pending callbacks on reset. The host has a
         # second, unsent queue per guest, which must also discard callbacks
@@ -147,6 +163,16 @@ class MailboxHost:
                 if words(p.block(addr,8))!=(1,rid): raise RuntimeError('guest changed before publication')
                 p.write_block(addr+24,struct.pack('<I',rid))
                 del self.active[key];self.completed+=1
+                traffic=self._traffic[i]
+                traffic[('pfim_completions_published','pfis_completions_published')[lane]]+=1
+                if lane:
+                    # submitted denotes the model enqueued this peer's frame,
+                    # not that the other game's driver consumed it.
+                    if c.submitted: traffic['pfis_frames_submitted']+=1
+                    marker=struct.unpack_from('<I',c.payload)[0]
+                    if not c.submitted and marker==FAILURE: traffic['pfis_failure_replies']+=1
+                    if not c.submitted and marker==FUTURE: traffic['pfis_future_replies']+=1
+                    if c.cancelled: traffic['pfis_cancelled_replies']+=1
             for event in self.bus.callbacks(i):
                 # Experimental: suppress identical pending key announcements,
                 # never a different message from the same source.
@@ -165,3 +191,4 @@ class MailboxHost:
                 p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
                 if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
                 p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1
+                self._callback_traffic[i][e.selector]+=1
