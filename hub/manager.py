@@ -280,12 +280,23 @@ class HubManager:
             self._emit('protocol_match_changed', name, detail=' '.join(value).strip())
 
     def _transport_identity(self, entry):
+        if getattr(self._backend, 'full_process_evidence', False) is True:
+            method = getattr(entry.client, 'connection_process_snapshot', None)
+            if not callable(method):
+                raise RuntimeError('full process evidence required')
+            observed = method()
+            if observed is None:
+                return None, None, False
+            epoch, identity, owned = observed
+            return epoch, identity, (owned is True and identity is not None and
+                                     is_process_owned(self._backend, identity))
         method = getattr(entry.client, 'connection_snapshot', None)
         observed = method() if callable(method) else None
         if observed is None:
-            return None, None
+            return None, None, False
         epoch, pid = observed
-        return epoch, self._identity_provider(pid) if pid is not None else None
+        identity = self._identity_provider(pid) if pid is not None else None
+        return epoch, identity, is_process_owned(self._backend, identity)
 
     def _discover(self):
         registry = None
@@ -335,8 +346,7 @@ class HubManager:
                         if info is not None:
                             result = identify_protocol(entry.client, info, registry,
                                                        enabled=self._arbiter is not None)
-                            epoch, process = self._transport_identity(entry)
-                            owned = is_process_owned(self._backend, process)
+                            epoch, process, owned = self._transport_identity(entry)
                             if callable(getattr(entry.client, 'connection_snapshot', None)) and epoch is None:
                                 raise RuntimeError('transport lost during identification')
                             if process is not None and any(
@@ -420,6 +430,8 @@ class HubManager:
                 raise ValueError('endpoint does not match selected protocol')
             if sum(len(s.endpoints) for s in self._sessions.values()) + len(names) > selected.nodes:
                 raise ValueError('selected protocol capacity exceeded')
+        if getattr(self._backend, 'observation_only', False) is True:
+            raise RuntimeError('qualification backend is observation-only')
         tokens = tuple(self._endpoints[name].token() for name in names)
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
@@ -438,7 +450,7 @@ class HubManager:
             for name, token in zip(names, tokens):
                 entry = self._endpoints[name]
                 if token.connection_epoch is not None:
-                    if self._transport_identity(entry) != (token.connection_epoch, token.process):
+                    if self._transport_identity(entry) != (token.connection_epoch, token.process, token.process_owned):
                         raise RuntimeError('stale transport identity')
                     entry.client.pin_connection(token.connection_epoch)
                     pinned.append((entry, token.connection_epoch))
@@ -595,7 +607,7 @@ class HubManager:
         return (entry.session == sid and entry.token() == token and
                 (not token.process_owned or is_process_owned(self._backend, token.process)) and
                 (token.connection_epoch is None or self._transport_identity(entry) ==
-                 (token.connection_epoch, token.process)))
+                 (token.connection_epoch, token.process, token.process_owned)))
 
     def _clients(self, session):
         return tuple(self._endpoints[name].client for name in session.endpoints)

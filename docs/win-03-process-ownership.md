@@ -67,3 +67,38 @@ References:
 - [GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes)
 - [GetProcessId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessid)
 - [Process access rights](https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights)
+
+## Continuity and cleanup follow-up
+
+The opt-in cohort adapter now exposes the complete observed process generation
+and endpoint-specific ownership together, through `Pine.connection_process_snapshot`.
+The hub never converts this evidence to a PID and opens a different process to
+recover a generation. External process generations are observable but are not
+owned, even if an identity belongs to another port in the same cohort. The
+qualification adapter cannot start hub sessions; this deliberately does not
+promote TCP snapshots to production managed admission. Legacy Linux transport
+snapshots and game drivers retain their existing interfaces.
+
+A failed `CloseHandle` is reported rather than silently accepting a one-shot
+identity. Retained watchers preserve their handle for explicit cleanup retry;
+exit during a PID lookup is rechecked against the original handle. A failed
+one-shot close is an error, not evidence that cleanup was confirmed.
+
+Linux qualification of the uploaded branch snapshot (`cf1ac9d`): 612 tests,
+604 passed, 8 native Windows tests skipped. After this follow-up: 621 tests,
+613 passed, 8 skipped (Python 3.13.5). Nine new tests cover handle failure and
+retry, exit during lookup, full-generation snapshots, port-specific ownership,
+read-only admission rejection and independent hub lease containment. The
+native two-job test now closes one root while verifying that the other remains
+owned and both profile locks stay held until cohort cleanup.
+
+Run the additional regression suite with:
+
+```sh
+python -m unittest tests.test_win03_continuity -v
+python -m unittest discover -v
+```
+
+Actual simultaneous Windows emulator processes and the native Job Object
+lifecycle remain unqualified until run on Windows. GitHub Actions was not
+modified or enabled.

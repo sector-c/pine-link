@@ -126,6 +126,17 @@ class NativeCohortTests(unittest.TestCase):
                 for root in roots:
                     with self.assertRaises(BlockingIOError):
                         lock_profile(root/'.pinelink-qualification.lock')
+                # Close exactly one owned tree while the second remains live.
+                first, survivor = (cohort._jobs[port] for port in ports)
+                first_identity, survivor_identity = first.root_identity(), survivor.root_identity()
+                self.assertNotEqual(first_identity, survivor_identity)
+                first.close()
+                self.assertFalse(adapter.owns_process(first_identity))
+                self.assertTrue(adapter.owns_process(survivor_identity))
+                self.assertEqual(survivor.root_identity(), survivor_identity)
+                for root in roots:
+                    with self.assertRaises(BlockingIOError):
+                        lock_profile(root/'.pinelink-qualification.lock')
             finally:
                 cohort.close()
             self.assertEqual(cohort.state, 'closed')

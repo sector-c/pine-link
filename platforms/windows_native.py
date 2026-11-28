@@ -39,7 +39,8 @@ def process_identity(pid):
     try:
         return identity_from_handle(handle, pid, api=(c, w, k))
     finally:
-        k.CloseHandle(handle)
+        if not k.CloseHandle(handle):
+            raise c.WinError(c.get_last_error())
 
 
 def identity_from_handle(handle, pid, *, api=None):

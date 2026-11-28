@@ -56,9 +56,12 @@ class WindowsProcessWatch:
             latest = None
         if latest is not None and latest != self.identity:
             return 'replaced'
-        if wait == 0:
+        # The process can exit during the PID lookup; recheck the retained object.
+        final_wait = k.WaitForSingleObject(self._handle, 0)
+        if final_wait == 0:
             return 'exited'
-        return 'running' if current is not None and latest == self.identity else 'unverified'
+        return ('running' if wait == final_wait == 0x102 and current is not None
+                and latest == self.identity else 'unverified')
 
     def close(self):
         if self._handle is None:

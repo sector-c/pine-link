@@ -154,6 +154,9 @@ class CohortWindowsBackend:
     Wrap WindowsBackend rather than relaxing its global peer-identity capability.
     Neither this adapter nor a confirmed TCP observation authorizes guest writes.
     """
+    full_process_evidence = True
+    observation_only = True
+
     def __init__(self, cohort):
         from .windows import WindowsBackend
         self._base = WindowsBackend()
@@ -162,6 +165,11 @@ class CohortWindowsBackend:
 
     def peer_pid(self, connection):
         return self._cohort.verified_peer_pid(connection)
+
+    def peer_process_evidence(self, connection):
+        """Return the full generation and port-bound ownership in one observation."""
+        identity, classification = self._cohort.classify_peer(connection)
+        return identity, classification == 'owned'
 
     def owns_process(self, identity):
         return self._cohort.owns_process(identity)

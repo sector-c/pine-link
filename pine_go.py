@@ -39,6 +39,15 @@ class Pine:
             if s is None:return None
             pid=self._backend.peer_pid(s)
             return self._epoch,pid
+    def connection_process_snapshot(self):
+        """Full generation evidence for explicitly opted-in transport backends."""
+        with self._lock:
+            if self._socket is None:
+                return None
+            if getattr(self._backend, 'full_process_evidence', False) is not True:
+                raise RuntimeError('full process evidence unavailable')
+            identity, owned = self._backend.peer_process_evidence(self._socket)
+            return self._epoch, identity, owned
     def connection_is_pinned(self,epoch):
         with self._lock:
             return self._socket is not None and self._epoch==epoch and self._pinned_epoch==epoch
