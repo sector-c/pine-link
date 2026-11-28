@@ -210,6 +210,7 @@ class FullResidentHost:
                 'requests':self.host.submitted, 'completions':self.host.completed,
                 'callbacks_published':self.host.callbacks,
                 'stale_callbacks_discarded':self.host.stale_callbacks_discarded,
+                'traffic':self.host.traffic_snapshot(),
                 'native_workers_ready':[self.host.ready[id(x.io)] for x in self.items],
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
                 'worker_entry':self.worker_entry,
