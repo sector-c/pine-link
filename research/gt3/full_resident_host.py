@@ -111,7 +111,8 @@ class FullResidentHost:
     """Two-to-eight original GT3 emulator peers; never auto-installs hooks."""
     def __init__(self, pine_peers, guest_elfs, stock_plan, *, bus=None,
                  explicitly_disposable=False, worker_entry='original-bind',
-                 detect_control_echo_storm=False, coalesce_observed_key=False):
+                 detect_control_echo_storm=False, coalesce_observed_key=False,
+                 key_refresh_seconds=None):
         if explicitly_disposable is not True:
             raise ValueError('disposable original GT3 research permission required')
         if worker_entry not in ('original-bind','late-pfim'):
@@ -145,10 +146,12 @@ class FullResidentHost:
         # Explicit research hypothesis, NOT a production transport policy.
         # Keep the default and any caller-supplied bus unchanged.
         self.key_policy = None
+        if key_refresh_seconds is not None and coalesce_observed_key is not True:
+            raise ValueError('key refresh requires explicit observed-key experiment')
         if coalesce_observed_key is True:
             if bus is not None:
                 raise ValueError('cannot combine custom bus with observed-key experiment')
-            self.key_policy = SessionKeyAnnouncements()
+            self.key_policy = SessionKeyAnnouncements(refresh_seconds=key_refresh_seconds)
             bus = RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.items))),
                          control_policy=self.key_policy)
         self.control_guard = (ControlEchoGuard()
@@ -215,6 +218,7 @@ class FullResidentHost:
                 'worker_heartbeats':[self.host.heartbeats[id(x.io)] for x in self.items],
                 'worker_entry':self.worker_entry,
                 'observed_key_coalescing':self.key_policy is not None,
+                'key_refresh_seconds':None if self.key_policy is None else self.key_policy.refresh_seconds,
                 'key_announcements_coalesced':0 if self.key_policy is None else self.key_policy.coalesced,
                 'original_game_multiplayer_verified':False,
                 'safe_native_hot_free':False, 'ee_jit_coherency_proven':False}
