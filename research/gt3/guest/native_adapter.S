@@ -74,8 +74,37 @@ rpc_call:
     beq $13,$0,rpc_invalid
     nop
     lw $13,0($12)
+#if GT3_COOPERATIVE_STOP
+    /* Real stock GT3 sends PFIM 0x40000000 asynchronously and can abandon
+     * the completion without another sceSifCheckStatRpc. An already
+     * successful, host-published PFIM control reply has NO guest receive
+     * buffer to preserve: retire it on the next PFIM call, not PFIS.
+     * Never reclaim a pending / poisoned / failed / mismatched reply. */
+    beq $13,$0,51f
+    nop
+    lui $14,0x004a
+    ori $14,$14,0xb1a8
+    bne $4,$14,rpc_invalid
+    nop
+    addiu $14,$0,1
+    bne $13,$14,rpc_invalid
+    nop
+    sync
+    lw $13,4($12)
+    lw $14,24($12)
+    bne $13,$14,rpc_invalid
+    nop
+    lw $13,20($12)
+    bne $13,$0,rpc_poison
+    nop
+    sync
+    sw $0,0($12)
+    sync
+51:
+#else
     bne $13,$0,rpc_invalid
     nop
+#endif
     lw $13,4($12)
     addiu $13,$13,1
     bltz $13,rpc_poison
@@ -341,9 +370,26 @@ native_worker:
     b 94b
     nop
 98: lw $13,0($12)
+    beq $13,$0,99f
+    nop
+    /* During controlled shutdown, a completed successful PFIM control
+     * request may never be polled by retail. Host must stop publishing new
+     * requests before signalling stop. Never discard PFIS receive bytes. */
+    addiu $14,$0,1
+    bne $13,$14,96f
+    nop
+    sync
+    lw $13,4($12)
+    lw $14,24($12)
+    bne $13,$14,96f
+    nop
+    lw $13,20($12)
     bne $13,$0,96f
     nop
-    lw $13,0x500($12)
+    sync
+    sw $0,0($12)
+    sync
+99: lw $13,0x500($12)
     bne $13,$0,96f
     nop
     lw $13,0xa00($12)
