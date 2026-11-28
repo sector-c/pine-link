@@ -53,3 +53,33 @@ Screenshot evidence retained outside Git, SHA-256:
 Added tests/test_gt3_screen_correlation.py using reduced, labeled checkpoints, with the nonzero driver pointer normalized to 1. All three new tests passed; reconstructed checkout regression 415/415 passed. Initial test command was run outside the checkout and corrected. This is not full integrated main CI. No production tracker, live launcher, or membership policy changed.
 
 Conclusion: current native watches cannot distinguish the observed Arcade and role settings states; the transport tracker appropriately reports control-only for both. PH-06.01 retrospective audit is complete, but automatic lobby recognition remains open. Next live collection needs individually labeled, time-stamped, per-peer samples across Arcade, waiting, role settings, role confirmation, course and car selection, grid, active race, results and return. Include quiet, paused, and mixed-screen negative cases, repeat entry/exit, and confirm the distinguishing observation on a fresh run before any membership unlock. Retain operator confirmation and existing native drain/acknowledgement checks. No live join or post-race qualification in this change.
+
+## PH-06.01B — Independent native menu indicator candidates
+
+Static identification checkpoint, 2026-11-28. The public reference decompilation (a different revision, not a verified USA 1.10 runtime layout) describes an ArcadeControl object owning a PageManager. The framework records currentPage separately from link transport state; the Arcade flows assign distinct page names. PageManager::setPage copies the name before checking whether the page exists, startPage clears exited before checking the current page/layout, closeAndExit sets exited, and finalize clears current layout references. The name is consequently not proof that a page is active. The controller is scoped to the arcade menu invocation. A valid observation must establish current controller lifetime, actual page activation and absence of a transition, and must not reuse stale names after teardown. The i.LINK countdown and play/live choice are useful secondary evidence, not a universal menu-state indicator.
+
+Read-only static verification of the original supplied USA v1.10 ISO: extracted CORE.GT3, SYSTEM.CNF and PBPX_955.03 locally; boot revision 1.10, bootstrap word XOR 8AA991B0, CORE SHA-256 fdcea2aa43231873592adee0fb96499f2e40979e0269191af1eafcf95da12b0b, embedded signature consistency check passed, load image 2,437,603 bytes. The new standalone verifier tools/verify_gt3_menu_labels.py checks that exact file and reproduces the following NUL-terminated literal counts. The embedded key check is consistency, not independent publisher authentication.
+
+| Literal | Occurrences | Reference meaning |
+| --- | ---: | --- |
+| ar/top | 2 | Arcade main page |
+| ar/connect | 2 | i.LINK role settings |
+| ar/wait_other | 2 | Waiting/synchronization |
+| ar/select_course | 1 | Course selection |
+| ar/select_class | 1 | Class selection |
+| ar/select_car | 1 | Car selection |
+| ar/select_car_2p | 1 | Two-player car selection |
+| menu/arcade.mbl | 1 | Arcade menu resource |
+| i_link_play | 2 | Compete choice |
+| i_link_live | 2 | Broadcast choice |
+
+These literal matches corroborate the reference terminology, not runtime object locations or screen transitions. The proposed ar/wait_sync name was absent; the selection exchange screen remains unresolved. No runtime field or automatic lobby predicate is qualified. Do not treat any page name, even ar/top, as permission to change topology. The PH-05 drain, process ownership and acknowledgement gates remain separate.
+
+Reference source inspected (blob IDs for reproducibility):
+- [ArcadeControl definition](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/include/game/menu/arcade/T010_arcade_control.h), 24b2ad90340a547cb21e7f46d8e98b1879d2baf7
+- [ArcadeControl flows](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/arcade/T010_arcade_control.cpp), 8b86eadef55152ebfa3179c0c1c32a9b1dbbe0bc
+- [i.LINK pages](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/arcade/T013_arcade_ilink.cpp), f0ed813d7d78fff692a4d192277b4825c8148045
+- [PageManager declaration](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/include/game/menu/framework/T211_page_manager.h), 7dc03b0ff2637a42081b198379ec97ebf467e6cd
+- [PageManager lifecycle](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/framework/T211_page_manager.cpp), 2c4f08119210c09a59e48421584b8f8a1e05b1f3
+
+Reproduce with a private extracted original file: python tools/verify_gt3_menu_labels.py /path/to/CORE.GT3. Three new offline tests passed (literal inventory, prefix collision, wrong file rejection); reconstructed checkout 418/418 passed. No new emulator run, runtime field acquisition or full integrated main CI in this checkpoint. No third-party source, game media or firmware committed. Next qualification requires independently observed active page lifetime and per-peer screen-correlated live evidence, including mixed screens, repeated entry/exit, failed page starts and teardown. Keep every membership decision locked until that qualification.
