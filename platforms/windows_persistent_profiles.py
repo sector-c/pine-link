@@ -220,8 +220,8 @@ def run_group(parent, name, *, timeout=30, automatic_ports=None,
               observe_hub=False, shutdown=None):
     """Start, wait for ownership, then keep cabinets alive until interrupted.
 
-    Returns only after confirmed disposal. Does not attach a relay; no further
-    PINE polling after startup, so this does not compete with other clients.
+    Returns only after confirmed disposal. Does not attach a relay. Default mode
+    does not poll PINE after startup; observe_hub exclusively owns PINE polling.
     """
     if observe_hub and shutdown is None:
         raise ValueError('persistent hub requires an owner shutdown event')
@@ -235,6 +235,8 @@ def run_group(parent, name, *, timeout=30, automatic_ports=None,
         cohort = cohort_factory(group.executable, group.pairs,
                                 automatic_ports=automatic_ports,
                                 instance_env=group.environments)
+        if shutdown is not None and shutdown.is_set():
+            return
         group.begin()
         try:
             cohort.start()
@@ -247,6 +249,8 @@ def run_group(parent, name, *, timeout=30, automatic_ports=None,
                     raise TimeoutError('cohort readiness deadline expired')
                 cohort.wait_ready(plan.port, timeout=remaining)
                 notify(f'{plan.profile.name}: PINE {plan.port}')
+            if shutdown is not None and shutdown.is_set():
+                return
             if observe_hub:
                 from hub.windows_observer import run_owned_hub
                 run_owned_hub(cohort, shutdown, notify=notify)
