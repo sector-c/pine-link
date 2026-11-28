@@ -39,7 +39,7 @@ class MailboxHost:
     Publish payload and result, then reply ID. Guest exclusively owns state.
     Guest timeout/poison and stale snapshots abort instead of replaying writes.
     """
-    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None):
+    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None):
         self.peers=tuple(peers)
         if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
         self.layouts = tuple(layouts) if layouts is not None else (MailboxLayout(),) * len(self.peers)
@@ -47,6 +47,17 @@ class MailboxHost:
             raise ValueError('one mailbox layout per endpoint required')
         if len({id(p) for p in self.peers}) != len(self.peers):
             raise ValueError('duplicate endpoint object')
+        # Optional future dynamic adapter generation guard: the native guest
+        # installer must first write a new nonzero per-VM token into proof+0x18.
+        # This is an accidental stale-session check, NOT native ownership proof.
+        if session_tokens is None:
+            self._token_by_peer_id={}
+        else:
+            tokens=tuple(session_tokens)
+            if (len(tokens)!=len(self.peers) or
+                    any(type(t) is not int or not 0<t<=0xffffffff for t in tokens)):
+                raise ValueError('one nonzero u32 session token per endpoint required')
+            self._token_by_peer_id={id(p):t for p,t in zip(self.peers,tokens)}
         self.bus=bus or RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.peers))))
         self.active={}; self.last={}; self.events=[deque() for _ in self.peers]
         self.completed=0; self.submitted=0; self.callbacks=0
@@ -54,6 +65,9 @@ class MailboxHost:
         self.faulted=False
     def verify(self,p,layout):
         if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
+        expected=self._token_by_peer_id.get(id(p))
+        if expected is not None and p.read(layout.proof+0x18)!=expected:
+            raise RuntimeError('GT3 mailbox allocation generation mismatch')
     def step(self):
         if self.faulted:
             raise RuntimeError('GT3 host session faulted; restart all disposable VMs')
