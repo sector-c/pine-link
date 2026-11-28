@@ -75,6 +75,24 @@ class ProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ProbeRejected, 'ambiguous'):
             snapshot(self.p)
 
+    def test_watch_transition_reported_without_claiming_coherence(self):
+        original = self.p.read
+        address = WATCHES[2][1]
+        count = 0
+        def mutate(target):
+            nonlocal count
+            if target == address:
+                count += 1
+                if count == 2:
+                    self.p.values[address] += 1
+            return original(target)
+        self.p.read = mutate
+        report = snapshot(self.p, allow_changing=True)
+        self.assertEqual(report.unstable_fields, {'sequence': (2, 3)})
+        self.assertEqual(report.fields['sequence'], 3)
+        self.assertFalse(report.installation_allowed)
+        self.assertEqual(report.lifecycle, 'unclassified')
+
     def test_identity_change_mid_sample_rejected(self):
         original = self.p.info
         calls = 0
