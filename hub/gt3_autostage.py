@@ -21,6 +21,7 @@ class AutoStaging:
     def __init__(self, staging, *, clock=time.monotonic):
         self.staging, self.clock = staging, clock
         self.pending = {}
+        self.inflight = {}
         self.status = {}
 
     def arm(self, endpoint, *, operator_confirmed=False):
@@ -49,6 +50,15 @@ class AutoStaging:
 
     def service(self):
         s, h = self.staging, self.staging.hub
+        s.reap()
+        for name, sid in tuple(self.inflight.items()):
+            stage = s.stages.get(name)
+            if stage is None or stage[0] != sid:
+                self.status[name] = 'reservation ended before staging'
+                del self.inflight[name]
+            elif stage[1].state == 'staged':
+                self.status[name] = 'staged'
+                del self.inflight[name]
         if h.closed or h.cleanup_failed or h._session_cleanup_uncertain or h._reset_requested.is_set():
             self.cancel()
             return
@@ -75,10 +85,11 @@ class AutoStaging:
             # Consume before reservation; uncertain writes are never retried.
             del self.pending[name]
             try:
-                s.stage(name, automatic=True)
+                sid = s.stage(name, automatic=True)
             except (ValueError, RuntimeError, OSError) as exc:
                 self.status[name] = 'reservation rejected: ' + type(exc).__name__
             else:
+                self.inflight[name] = sid
                 self.status[name] = 'reserved; awaiting fresh pinned Arcade evidence'
 
 

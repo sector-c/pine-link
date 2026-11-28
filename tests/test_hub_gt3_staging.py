@@ -167,6 +167,59 @@ class StagingTests(unittest.TestCase):
         self.staging.end_cohort()
         self.assertIsNone(self.staging.menu_snapshot(sid).observation)
 
+    def test_autostage_owner_pause_and_one_shot(self):
+        from tests.test_gt3_menu import row
+        a, b, _ = self.names
+        now = [0.]
+        self.staging.menu_clock = lambda: now[0]
+        self.staging.autostaging.clock = self.staging.menu_clock
+        self.staging.menu_provider = Mock(return_value=row(
+            info=(IDENTITY, 1), watches=(0, 1, 0, 0, 0)))
+        self.clients[a].metadata = (IDENTITY, 0)
+        self.hub.tick()
+        with self.assertRaises(ValueError):
+            self.staging.autostaging.arm(a)
+        self.staging.autostaging.arm(a, operator_confirmed=True)
+        self.staging.autostaging.service()
+        self.assertNotIn(a, self.staging.stages)
+        self.clients[a].metadata = (IDENTITY, 1)
+        self.hub.tick()
+        self.staging.autostaging.service()
+        self.assertIn(a, self.staging.stages)
+        self.assertNotIn(a, self.nodes)
+        self.hub.tick()
+        self.assertNotIn(a, self.nodes)
+        self.hub.tick()
+        self.assertNotIn(a, self.nodes)
+        now[0] += .2
+        self.hub.tick()
+        self.staging.autostaging.service()
+        self.assertEqual(self.staging.autostaging.status[a], 'staged')
+        self.assertNotIn(b, self.nodes)
+        self.assertIsNone(self.staging.active)
+        self.assertNotIn(a, self.staging.autostaging.pending)
+
+    def test_autostage_wrong_page_times_out_without_write(self):
+        from tests.test_gt3_menu import row
+        a, _, _ = self.names
+        now = [0.]
+        self.staging.menu_clock = lambda: now[0]
+        self.staging.autostaging.clock = self.staging.menu_clock
+        self.staging.menu_provider = Mock(return_value=row('ar/connect',
+            info=(IDENTITY, 1), watches=(0, 1, 0, 0, 0)))
+        self.staging.autostaging.arm(a, operator_confirmed=True)
+        self.staging.autostaging.service()
+        self.hub.tick()
+        now[0] += 31.
+        self.hub.tick()
+        self.staging.autostaging.service()
+        self.assertNotIn(a, self.nodes)
+        self.assertNotIn(a, self.staging.stages)
+        self.assertNotIn(a, self.staging.autostaging.pending)
+        self.assertIsNone(self.procs[a].poll())
+        self.assertEqual(self.staging.autostaging.status[a],
+                         'reservation ended before staging')
+
     def test_launcher_command_routing(self):
         launcher=Launcher(self.hub,self.staging,'exe','iso',(),())
         with patch.object(launcher,'launch') as launch:
