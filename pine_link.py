@@ -29,7 +29,7 @@ def select_protocol(a,b,registry):
 
 
 def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS):
-    last = None; last_registry = None; waiting = False
+    last = None; last_registry = None; waiting = False; exit_status = 0
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
         registry = scan(protocol_dir)
@@ -76,11 +76,12 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                     print('Selected protocol:',profile.id,profile.path.name,flush=True)
                     engine.run(a,b,shutdown,deadline);last=None;waiting=False
             except SS2SessionUncertain as e:
-                print('SS2 SESSION UNCONFIRMED:',e,flush=True);shutdown.set()
+                print('SS2 SESSION UNCONFIRMED:',e,flush=True);exit_status=1;shutdown.set()
             except (OSError,EOFError,RuntimeError,ValueError) as e:
                 print('SESSION ENDED:',e,flush=True);last=None;waiting=False
         shutdown.wait(interval)
     print('PiNE.LINK stopped',flush=True)
+    return exit_status
 
 
 def main(argv=None):
@@ -112,11 +113,10 @@ def main(argv=None):
     deadline=time.monotonic()+args.seconds if args.seconds is not None else float('inf')
     a,b=Pine(args.a),Pine(args.b)
     try:
-        supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
+        return supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
     finally:
         a.close()
         b.close()
-    return 0
 
 
 if __name__=='__main__': raise SystemExit(main())
