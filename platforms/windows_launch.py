@@ -9,7 +9,7 @@ from pathlib import Path
 import stat
 import os
 import re
-from .windows_paths import scan_tree
+from .windows_paths import checked_relative, scan_tree
 from .windows_profiles import validate_ini, validate_arcade
 
 
@@ -18,6 +18,7 @@ class LaunchPlan:
     argv: tuple[str, ...]
     profile: Path
     port: int
+    data_root: Path | None = None
 
 
 def _local_path(path, *, directory=False):
@@ -56,10 +57,56 @@ def identify_emulator(path):
     return executable
 
 
+def _cobra_data_root(root, game):
+    """Stock PCSX2x6 0.2.22 appends PCSX2x6 to -datapath.
+
+    The cabinet wrapper remains the lock/environment root. The actual emulator
+    data directory is a distinct child, not the wrapper's flat inis folder.
+    """
+    if game.suffix.casefold() != '.acgame':
+        return None, None
+    manifest = validate_arcade(root, game)
+    if manifest.get('game', 'gameid', fallback='') != 'NM00021':
+        return None, None
+    data = _local_path(root/'PCSX2x6', directory=True)
+    if (root/'inis'/'PCSX2.ini').exists():
+        raise ValueError('ambiguous Cobra data root: use cabinet/PCSX2x6/inis/PCSX2.ini')
+    return data, manifest
+
+
+def _validate_cobra_assets(data, game, manifest, ini):
+    """Check the paths used by stock 0.2.22; never create or alter game data."""
+    if ini.getboolean('UI', 'StartPaused', fallback=False):
+        raise ValueError('Cobra cold startup requires StartPaused disabled')
+    subdir = manifest.get('data', 'subdir', fallback='NM00021')
+    basedir = checked_relative(game.parent, subdir, directory=True) if subdir else game.parent
+    if not basedir.is_dir():
+        raise ValueError('Cobra game asset directory missing')
+    for key, default in (('elf', 'boot.elf'), ('mediasrc', 'NM00021.chd')):
+        asset = checked_relative(basedir, manifest.get('data', key, fallback=default))
+        if not asset.is_file() or asset.stat().st_size == 0:
+            raise ValueError(f'Cobra {key} missing or empty')
+    sram = checked_relative(basedir, manifest.get('data', 'sram', fallback='sram.bin'))
+    # ACSRAM::ReadFile initializes a blank buffer when absent. A short existing
+    # file must not be silently treated as fresh (0.2.22 may overwrite it).
+    if sram.exists() and (not sram.is_file() or sram.stat().st_size != 32768):
+        raise ValueError('existing Cobra SRAM must be exactly 32768 bytes')
+    memcards = checked_relative(data, ini.get('Folders', 'MemoryCards', fallback='memcards'),
+                                directory=True)
+    for key, default in (('dongle', 'NM00021.ps2'), ('card', '')):
+        name = manifest.get('data', key, fallback=default)
+        if key == 'card' and not name:
+            continue
+        asset = checked_relative(memcards, name)
+        if not asset.is_file() or asset.stat().st_size == 0:
+            raise ValueError(f'Cobra {key} missing or empty')
+
+
 def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
     """Preflight an explicit two-to-eight cabinet cohort; no side effects."""
     exe = identify_emulator(executable)
-    if (exe.parent/'portable.txt').exists() or (exe.parent/'portable.txt').is_symlink():
+    if any((exe.parent/name).exists() or (exe.parent/name).is_symlink()
+           for name in ('portable.txt', 'portable.ini')):
         raise ValueError('portable marker conflicts with explicit data paths')
     pairs = tuple(profiles_and_games)
     if not 2 <= len(pairs) <= 8:
@@ -74,7 +121,9 @@ def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
         game = _local_path(game)
         if game.suffix.lower() not in ('.iso', '.chd', '.acgame'):
             raise ValueError('explicit ISO, CHD or arcade game configuration required')
-        ini = _local_path(root/'inis'/'PCSX2.ini')
+        cobra_data, cobra_manifest = _cobra_data_root(root, game)
+        data = cobra_data if cobra_data is not None else root
+        ini = _local_path(data/'inis'/'PCSX2.ini')
         cfg = configparser.ConfigParser(interpolation=None, strict=True)
         with ini.open(encoding='utf-8-sig') as handle:
             cfg.read_file(handle)
@@ -86,11 +135,14 @@ def prepare_launches(executable, profiles_and_games, *, automatic_ports=False):
         # The lock itself is checked by the native exclusive handle primitive.
         # Once held, Windows may refuse metadata access to that one file.
         for rel, directory, _ in scan_tree(root, ignore_root_lock=True):
-            if (not directory and rel.suffix.casefold() == '.ini' and
-                    rel.parts[0].casefold() in {'inis', 'gamesettings'}):
-                validate_ini(root, root/rel)
+            candidate = root/rel
+            if not directory and data in candidate.parents and candidate.suffix.casefold() == '.ini':
+                if candidate.relative_to(data).parts[0].casefold() in {'inis', 'gamesettings'}:
+                    validate_ini(data, candidate)
+        if cobra_manifest is not None:
+            _validate_cobra_assets(data, game, cobra_manifest, cfg)
         argv = (str(exe), '-batch', '-datapath', str(root), '-nofullscreen', '--', str(game))
-        plans.append(LaunchPlan(argv, root, port))
+        plans.append(LaunchPlan(argv, root, port, cobra_data))
     for plan in plans:
         game = Path(plan.argv[-1])
         if any(other.profile in game.parents for other in plans if other is not plan):
@@ -108,7 +160,8 @@ def set_disposable_port(plan, port):
     """
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError('invalid reserved port')
-    ini = _local_path(plan.profile/'inis'/'PCSX2.ini')
+    data = plan.data_root if plan.data_root is not None else plan.profile
+    ini = _local_path(data/'inis'/'PCSX2.ini')
     with ini.open('r+b') as handle:
         before = handle.read()
         section = None
