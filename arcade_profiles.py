@@ -23,6 +23,7 @@ class ArcadeProfile:
     data_delta: int
     relay_engine: str | None = None
     observer_engine: str = 'system2x6-observe-v1'
+    packet_header: bytes = b'U1'
 
     @property
     def selector(self):
@@ -44,7 +45,7 @@ JP = ArcadeProfile('cobra.jp', 'Cobra the Arcade (CBR1 JP)', 'nm00021',
                     (0x25d490, 0x3c0100c7), (0x25d610, 0x27bdffb0),
                     (0x25d754, 0x0c0969c0), (0x25dd8c, 0x0c096950),
                     (0x25e0e0, 0x27bde940), (0x25e474, 0xa42243a4)),
-                   0x200)
+                   0x200, packet_header=b'J1')
 PROFILES = (EX, JP)
 
 
