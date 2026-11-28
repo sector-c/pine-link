@@ -10,6 +10,7 @@ import time
 
 from .gt3_phase import observe_native
 from .gt3_menu import IDENTITY
+from .gt3_race import RaceLifecycle
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class MenuSnapshot:
     reason: str
     stable_samples: int = 0
     stable_link_arming: int = 0
+    race: object = None
 
     @property
     def membership_locked(self):
@@ -32,6 +34,7 @@ class MenuMonitor:
             raise ValueError('valid bounded diagnostic sampling settings required')
         self.tracker, self.provider, self.clock = tracker, provider, clock
         self.interval, self.max_age = interval, max_age
+        self.race = RaceLifecycle()
         self._next = -math.inf
         self._generation = None
         self._latest = MenuSnapshot(None, None, 'awaiting sample')
@@ -50,6 +53,7 @@ class MenuMonitor:
         return None
 
     def invalidate(self, reason, *, reset_generation=True):
+        self.race.invalidate()
         self._latest = MenuSnapshot(None, None, reason)
         self._stable_arcade = 0
         self._stable_link_arming = 0
@@ -73,6 +77,7 @@ class MenuMonitor:
                 not 0 <= now - self._latest.sampled_at <= self.max_age):
             self._stable_arcade = 0
             self._stable_link_arming = 0
+            self.race.invalidate()
         try:
             rows = tuple(self.provider(client) for client in clients)
             observed = observe_native(self.tracker, status, rows)
@@ -100,7 +105,8 @@ class MenuMonitor:
                                   and row['owner'] for row in rows))
                 self._stable_link_arming = self._stable_link_arming + 1 if arming else 0
                 self._latest = MenuSnapshot(observed, now, 'sampled',
-                                            self._stable_arcade, self._stable_link_arming)
+                                            self._stable_arcade, self._stable_link_arming,
+                                            self.race.observe(observed))
         except Exception as exc:
             self.invalidate('sampling failed: ' + type(exc).__name__, reset_generation=False)
         return self.snapshot(status)
