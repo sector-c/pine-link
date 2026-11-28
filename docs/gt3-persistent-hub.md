@@ -48,3 +48,7 @@ PH-05 continuation: separate fresh resident node records and one-time cohort att
 ## PH-05 staging leases and persistent managed launcher
 
 Independent staged nodes transfer pinned leases into a fresh native cohort. The Linux `--gt3-hub` mode retains the hub across cohort disposal and new launches; the ordinary discovery CLI and older fixed launcher are unchanged. Native reattachment of already-run adapters remains unqualified.
+
+## PH-05 retained fresh host transition
+
+Three live disposable GT3 VMs changed a still-pristine resident host from 2 to 3 to 2 to 3 members with no reinstall or process restart. Native-used reattachment is deliberately rejected; the live paused settings probe retained completed guest PFIM lanes and old topology despite empty host queues. The research-only transition API is not yet a public hub membership operation. See [PH-05 evidence](persistent-hub-ph05.md).
