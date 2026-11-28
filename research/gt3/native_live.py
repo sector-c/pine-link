@@ -3,7 +3,7 @@ import argparse, json, socket, struct, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from research.gt3 import mailbox_host as m
-m.BASE=0x4d0000;m.SLOT=(m.BASE,m.BASE+0x500);m.EVENT=m.BASE+0xa00;m.PROOF=m.BASE+0xb00
+LAYOUT=m.MailboxLayout(0x4d0000)
 # Use the built original-code ELF as the authority for the adapter bytes.
 class Pine:
     def __init__(self,path):
@@ -30,7 +30,7 @@ class Pine:
         if len(r)!=n:raise RuntimeError('short read')
         return r
     def write_block(self,a,b):
-        if a%4 or len(b)%4 or not m.BASE<=a<=a+len(b)<=m.BASE+0xb00:raise ValueError('outside reserved host mailbox')
+        if a%4 or len(b)%4 or not LAYOUT.base<=a<=a+len(b)<=LAYOUT.base+0xb00:raise ValueError('outside reserved host mailbox')
         if self.call(b''.join(struct.pack('<BII',6,a+i,v) for i,v in zip(range(0,len(b),4),m.words(b)))):raise RuntimeError('unexpected write reply')
     def verify_native(self):
         r=self.call(b'\x0c\x0d\x0e\x0f')
@@ -39,8 +39,8 @@ class Pine:
     def close(self):self.s.close()
 
 class NativeHost(m.MailboxHost):
-    def verify(self,p):
-        super().verify(p);p.verify_native()
+    def verify(self,p,layout):
+        super().verify(p,layout);p.verify_native()
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
@@ -68,7 +68,7 @@ def main():
                 p=None
                 try:
                     p=Pine(path)
-                    if p.read(m.PROOF)==m.MAGIC:
+                    if p.read(LAYOUT.proof)==m.MAGIC:
                         p.verify_native()
                         if p.block(va,size)!=code or not all(p.read(addr)==w for addr,w in patches):raise RuntimeError('adapter or patch signature mismatch')
                         ps.append(p);break
@@ -76,13 +76,13 @@ def main():
                 if p:p.close()
                 time.sleep(.15)
             else:raise RuntimeError('native worker unavailable or signature mismatch')
-        host=NativeHost(ps,coalesce_keys=a.experimental_coalesce_keys)
+        host=NativeHost(ps,coalesce_keys=a.experimental_coalesce_keys,layouts=[LAYOUT]*len(ps))
         start=time.monotonic();last=0
         print('NATIVE HOST CONNECTED',flush=True)
         while time.monotonic()-start<a.seconds:
             host.step()
             if time.monotonic()-last>=1:
-                snapshot=[{'topology':m.words(p.block(0x4ab238,12)), 'heartbeat':p.read(m.PROOF+8),'sequence':p.read(0x352cc0)} for p in ps]
+                snapshot=[{'topology':m.words(p.block(0x4ab238,12)), 'heartbeat':p.read(LAYOUT.proof+8),'sequence':p.read(0x352cc0)} for p in ps]
                 print(json.dumps({'requests':host.submitted,'completions':host.completed,'callbacks':host.callbacks,'coalesced_keys':host.coalesced,'callback_backlogs':[len(q) for q in host.events],'peers':snapshot}),flush=True)
                 last=time.monotonic()
             time.sleep(.004)

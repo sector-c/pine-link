@@ -1,6 +1,7 @@
 """Host half of the experimental guest mailbox ABI. Never installs game hooks."""
 import struct
 from collections import deque
+from dataclasses import dataclass
 from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY
 BASE=0x00110000
 SLOT=(BASE,BASE+0x500)
@@ -8,27 +9,55 @@ EVENT=BASE+0xa00
 PROOF=BASE+0xb00
 MAGIC=0x504c4e4b
 
+@dataclass(frozen=True)
+class MailboxLayout:
+    """Addresses for a single, already-owned EE mailbox allocation."""
+    base: int = BASE
+
+    def __post_init__(self):
+        if type(self.base) is not int or self.base < 0x100000 or self.base % 64 or self.base + 0xb40 > 0x02000000:
+            raise ValueError('invalid EE mailbox base')
+
+    @property
+    def slots(self):
+        return (self.base, self.base + 0x500)
+
+    @property
+    def event(self):
+        return self.base + 0xa00
+
+    @property
+    def proof(self):
+        return self.base + 0xb00
+
+
 def words(raw):
     return struct.unpack('<'+'I'*(len(raw)//4),raw)
 
 class MailboxHost:
-    """Single writer; fixed mailbox offsets in an explicitly owned harness.
+    """Single writer; fixed offsets relative to each explicitly owned mailbox.
     Publish payload and result, then reply ID. Guest exclusively owns state.
     Guest timeout/poison and stale snapshots abort instead of replaying writes.
     """
-    def __init__(self, peers, bus=None, coalesce_keys=False):
+    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None):
         self.peers=tuple(peers)
         if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
+        self.layouts = tuple(layouts) if layouts is not None else (MailboxLayout(),) * len(self.peers)
+        if len(self.layouts) != len(self.peers) or any(not isinstance(x, MailboxLayout) for x in self.layouts):
+            raise ValueError('one mailbox layout per endpoint required')
+        if len({id(p) for p in self.peers}) != len(self.peers):
+            raise ValueError('duplicate endpoint object')
         self.bus=bus or RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.peers))))
         self.active={}; self.last={}; self.events=[deque() for _ in self.peers]
         self.completed=0; self.submitted=0; self.callbacks=0
         self.coalesce_keys=coalesce_keys; self.coalesced=0
-    def verify(self,p):
-        if p.read(PROOF)!=MAGIC: raise RuntimeError('harness magic missing')
+    def verify(self,p,layout):
+        if p.read(layout.proof)!=MAGIC: raise RuntimeError('harness magic missing')
     def step(self):
-        for i,p in enumerate(self.peers):
-            self.verify(p)
-            for lane,addr in enumerate(SLOT):
+        for p,layout in zip(self.peers,self.layouts):
+            self.verify(p,layout)
+        for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
+            for lane,addr in enumerate(layout.slots):
                 header=words(p.block(addr,28)); state,rid,sel,n,reply_n,_,reply_id=header
                 key=(i,lane)
                 if state not in (0,1): raise RuntimeError('guest poisoned mailbox')
@@ -44,10 +73,10 @@ class MailboxHost:
                 self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
                 self.active[key]=rid;self.last[key]=rid;self.submitted+=1
         self.bus.tick()
-        for i,p in enumerate(self.peers):
+        for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
             for c in self.bus.completions(i):
-                lane=c.request_id&1; rid=c.request_id>>1; addr=SLOT[lane];key=(i,lane)
-                self.verify(p)
+                lane=c.request_id&1; rid=c.request_id>>1; addr=layout.slots[lane];key=(i,lane)
+                self.verify(p,layout)
                 if self.active.get(key)!=rid or words(p.block(addr,8))!=(1,rid): raise RuntimeError('completion lost ownership')
                 if len(c.payload)!=(REPLY if lane else 0): raise RuntimeError('bad completion length')
                 if c.payload: p.write_block(addr+160,c.payload)
@@ -66,9 +95,10 @@ class MailboxHost:
                         continue
                 self.events[i].append(event)
                 if len(self.events[i])>4096:raise RuntimeError('callback queue exceeded safety limit')
-            if self.events[i] and p.read(EVENT)==0:
+            self.verify(p,layout)
+            if self.events[i] and p.read(layout.event)==0:
                 e=self.events[i].popleft()
                 if len(e.payload)>76: raise RuntimeError('oversized callback')
-                p.write_block(EVENT+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
-                if p.read(EVENT)!=0: raise RuntimeError('callback mailbox changed')
-                p.write_block(EVENT,struct.pack('<I',1));self.callbacks+=1
+                p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
+                if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
+                p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1
