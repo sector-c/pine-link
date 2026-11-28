@@ -78,6 +78,12 @@ class OwnedJob:
             raise c.WinError(c.get_last_error())
         return info.active
 
+    def root_identity(self):
+        from .windows_native import identity_from_handle
+        if self._process is None:
+            return None
+        return identity_from_handle(self._process, self.pid)
+
     def root_exit_code(self):
         c, w, k, *_ = self._api
         if self._process is None:

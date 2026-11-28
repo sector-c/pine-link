@@ -36,16 +36,22 @@ def process_identity(pid):
     if not handle:
         return None
     try:
-        creation, exit_time, kernel, user = (w.FILETIME() for _ in range(4))
-        if not k.GetProcessTimes(handle, *(c.byref(t) for t in (creation, exit_time, kernel, user))):
-            return None
-        if k.WaitForSingleObject(handle, 0) != 0x102:
-            return None
-        ticks = (creation.dwHighDateTime << 32) | creation.dwLowDateTime
-        # FILETIME is absolute, unlike Linux's boot-relative start ticks.
-        return ProcessIdentity(pid, ticks, 'windows-filetime') if ticks else None
+        return identity_from_handle(handle, pid, api=(c, w, k))
     finally:
         k.CloseHandle(handle)
+
+
+def identity_from_handle(handle, pid, *, api=None):
+    """Query the original owned process handle, without reopening a PID."""
+    c, w, k = _api() if api is None else api
+    creation, exit_time, kernel, user = (w.FILETIME() for _ in range(4))
+    if not k.GetProcessTimes(handle, *(c.byref(t) for t in (creation, exit_time, kernel, user))):
+        return None
+    if k.WaitForSingleObject(handle, 0) != 0x102:
+        return None
+    ticks = (creation.dwHighDateTime << 32) | creation.dwLowDateTime
+    # FILETIME is absolute, unlike Linux's boot-relative start ticks.
+    return ProcessIdentity(pid, ticks, 'windows-filetime') if ticks else None
 
 
 class ProfileLock:

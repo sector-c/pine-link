@@ -24,3 +24,9 @@ The new modules are deliberately outside managed admission:
 Local Linux development snapshot: 552 collected, 546 passed, 6 native Windows tests skipped. The platform qualification workflow includes the new suites. No native results are claimed. Keep managed launch, peer identity and private-file-permission capabilities disabled until native and live admission contracts are verified.
 
 API references: [TCP ownership table](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable), [creation-time job assignment](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute), [PCSX2X6 v0.2.22 Qt launcher](https://github.com/PS2Homebrew-arcade/pcsx2x6/blob/v0.2.22/pcsx2-qt/QtHost.cpp).
+
+## Guarded cohort qualification lifecycle
+
+`QualificationCohort` composes explicit stock launch plans, protected profile-root ACL checks, exclusive lock acquisition, fresh private jobs and read-only local TCP ownership observations. It checks plan drift after locking, refuses foreign peers, and retains all locks if any owned job cannot be confirmed closed. Root identity is queried from the original process handle rather than reopening a PID. The integrated native test uses only synthetic Python child listeners, not emulator assets. A successful ownership observation is not permission to attach a relay or issue guest writes.
+
+Linux regression on the reconciled GT3/Windows branch: 593 tests collected, 586 passed, 7 native Windows tests skipped. Native Windows and effective emulator profile isolation remain unqualified; managed Windows admission flags are unchanged. Trusted parent directories and independently initialized disposable profiles are required. ACL checks at the profile root do not prove every mutable asset is private. No Windows result is inferred from Linux mocks.
