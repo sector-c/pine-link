@@ -3,6 +3,43 @@
 Scope: original GT3 USA v1.10 (PBPX-95503, 8AA991B0), local stock PCSX2. This branch is experimental and must not activate GT3 in the production registry.
 
 
+
+## Current PFIM integration result (actual original GT3 game calls)
+
+The stock original-game i.LINK proof has advanced beyond transparent SIF
+call tracing. On disposable **EE recompiler** PCSX2 2.9.129 with original
+GT3 USA v1.10, two native-owned guest adapter CallRpc entry points were
+used by the *real game* at 0x0026E8F0 and 0x0026EBF0. A local bounded
+host published completion words to the guest mailbox. Actual PFIM
+synchronous control (selector 0, 8 bytes) and NOWAIT reset control
+(selector 0x40000000, zero bytes) were observed.
+
+The first asynchronous trial revealed that the original game may not
+call CheckStatRpc again after a NOWAIT reset, leaving a successful
+completed reply occupying guest PFIM slot state 1. The optional guest
+adapter now retires a **completed and successful PFIM-only** control
+slot when another PFIM request arrives and during *quiescent* worker
+shutdown. It never automatically consumes PFIS frame data, poisoned
+slots, failed results, mismatched IDs or pending replies.
+
+A new independent stock-game trial using the corrected adapter
+published and acknowledged **seven actual original GT3 PFIM requests**
+in sequence IDs 1..7, alternating selector 0 and 0x40000000. IDs
+3, 5 and 7 demonstrated reuse after completed NOWAIT requests.
+The bounded trial ended with a further ID 8 pending, so it **did not
+attempt a live native free**. All eleven original game SIF call-site
+words were restored under a paused VM and verified after resuming,
+then the disposable emulator was terminated. This is real game
+PFIM control interception, **not** actual linked multiplayer.
+
+See [the full real PFIM report](../../reports/gt3-stock-native-pfim-real-live.md).
+The repository includes a strict last-eight-register
+sif_trace.py verifier, guest/rpc_trace.inc.S, and bounded
+real_pfim_control_host.py proof host with synthetic safety tests.
+These do **not** constitute a production dynamic installer,
+a two-peer relay, full PFIS/PFWE integration, a qualified exclusive
+bootstrap or hot-uninstallable game extension.
+
 ## Current real-game SIF integration checkpoint (2026-11-27/28)
 
 In addition to the controlled native-owned adapter lifecycle proof, the
