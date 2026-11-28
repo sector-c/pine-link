@@ -1,0 +1,88 @@
+{
+  "research_schema_version": 1,
+  "id": "polyphony.gt3.usa.1.10",
+  "title": "Gran Turismo 3: A-Spec (USA v1.10)",
+  "revision": {
+    "serial": "PBPX-95503",
+    "crc": "8AA991B0",
+    "version": "1.10"
+  },
+  "engine": "ee-rpc-relay-v1",
+  "activation": "read-only",
+  "signatures": [
+    {
+      "address": "0x00100008",
+      "word": "0x3C020035"
+    },
+    {
+      "address": "0x00100048",
+      "word": "0x248479F0"
+    },
+    {
+      "address": "0x0026E5D0",
+      "word": "0x2453B140"
+    },
+    {
+      "address": "0x0026E648",
+      "word": "0x0C09BC18"
+    },
+    {
+      "address": "0x0026E9FC",
+      "word": "0x240A03E0"
+    },
+    {
+      "address": "0x0026EA00",
+      "word": "0x0C0A22DA"
+    },
+    {
+      "address": "0x0022D050",
+      "word": "0x2484F140"
+    },
+    {
+      "address": "0x0022D054",
+      "word": "0x24A5ED40"
+    },
+    {
+      "address": "0x0022D058",
+      "word": "0x2406007C"
+    },
+    {
+      "address": "0x0022D05C",
+      "word": "0x0C09BA4E"
+    },
+    {
+      "address": "0x0022D144",
+      "word": "0x24449910"
+    },
+    {
+      "address": "0x0022D148",
+      "word": "0x2463ED40"
+    },
+    {
+      "address": "0x0022D158",
+      "word": "0x246503E0"
+    },
+    {
+      "address": "0x0022D200",
+      "word": "0x24439CF0"
+    }
+  ],
+  "memory": {
+    "status": "0x004AB1F8",
+    "session_state": "0x00352CB4",
+    "driver_pointer": "0x00352CB8",
+    "sequence": "0x00352CC0",
+    "send_frame": "0x0049F140",
+    "receive_frames": "0x0049ED40"
+  },
+  "rpc": {
+    "control": "0x4D494650",
+    "exchange": "0x53494650",
+    "callback": "0x45574650",
+    "frame_bytes": 124,
+    "node_slots": 8,
+    "fifo_depth": 3,
+    "sequence_mask": "0x07FFFFFF"
+  },
+  "notes": "Research profile only. No writable addresses, guest hooks, or runtime activation."
+}

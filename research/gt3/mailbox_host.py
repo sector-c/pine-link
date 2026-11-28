@@ -1,0 +1,74 @@
+"""Host half of the experimental guest mailbox ABI. Never installs game hooks."""
+import struct
+from collections import deque
+from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY
+BASE=0x00110000
+SLOT=(BASE,BASE+0x500)
+EVENT=BASE+0xa00
+PROOF=BASE+0xb00
+MAGIC=0x504c4e4b
+
+def words(raw):
+    return struct.unpack('<'+'I'*(len(raw)//4),raw)
+
+class MailboxHost:
+    """Single writer; fixed mailbox offsets in an explicitly owned harness.
+    Publish payload and result, then reply ID. Guest exclusively owns state.
+    Guest timeout/poison and stale snapshots abort instead of replaying writes.
+    """
+    def __init__(self, peers, bus=None, coalesce_keys=False):
+        self.peers=tuple(peers)
+        if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
+        self.bus=bus or RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.peers))))
+        self.active={}; self.last={}; self.events=[deque() for _ in self.peers]
+        self.completed=0; self.submitted=0; self.callbacks=0
+        self.coalesce_keys=coalesce_keys; self.coalesced=0
+    def verify(self,p):
+        if p.read(PROOF)!=MAGIC: raise RuntimeError('harness magic missing')
+    def step(self):
+        for i,p in enumerate(self.peers):
+            self.verify(p)
+            for lane,addr in enumerate(SLOT):
+                header=words(p.block(addr,28)); state,rid,sel,n,reply_n,_,reply_id=header
+                key=(i,lane)
+                if state not in (0,1): raise RuntimeError('guest poisoned mailbox')
+                if state!=1 or reply_id==rid: continue
+                if key in self.active:
+                    if self.active[key]!=rid: raise RuntimeError('request changed in flight')
+                    continue
+                if not 0<rid<0x80000000 or rid<=self.last.get(key,0): raise RuntimeError('stale request id')
+                valid=(n==(8 if sel>>30==0 else 0) and reply_n==0) if lane==0 else (n==124 and reply_n==REPLY)
+                if not valid: raise RuntimeError('invalid request lengths')
+                data=p.block(addr+32,n) if n else b''
+                if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
+                self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
+                self.active[key]=rid;self.last[key]=rid;self.submitted+=1
+        self.bus.tick()
+        for i,p in enumerate(self.peers):
+            for c in self.bus.completions(i):
+                lane=c.request_id&1; rid=c.request_id>>1; addr=SLOT[lane];key=(i,lane)
+                self.verify(p)
+                if self.active.get(key)!=rid or words(p.block(addr,8))!=(1,rid): raise RuntimeError('completion lost ownership')
+                if len(c.payload)!=(REPLY if lane else 0): raise RuntimeError('bad completion length')
+                if c.payload: p.write_block(addr+160,c.payload)
+                p.write_block(addr+20,struct.pack('<i',-1 if c.cancelled else 0))
+                if words(p.block(addr,8))!=(1,rid): raise RuntimeError('guest changed before publication')
+                p.write_block(addr+24,struct.pack('<I',rid))
+                del self.active[key];self.completed+=1
+            for event in self.bus.callbacks(i):
+                # Experimental: suppress identical pending key announcements,
+                # never a different message from the same source.
+                if self.coalesce_keys and event.selector == 0xfffffffc and len(event.payload)==12 and event.payload[4]&0xf0==0x40:
+                    previous=next((old for old in reversed(self.events[i])
+                                   if old.selector==0xfffffffc and old.payload[:4]==event.payload[:4]),None)
+                    if previous == event:
+                        self.coalesced+=1
+                        continue
+                self.events[i].append(event)
+                if len(self.events[i])>4096:raise RuntimeError('callback queue exceeded safety limit')
+            if self.events[i] and p.read(EVENT)==0:
+                e=self.events[i].popleft()
+                if len(e.payload)>76: raise RuntimeError('oversized callback')
+                p.write_block(EVENT+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
+                if p.read(EVENT)!=0: raise RuntimeError('callback mailbox changed')
+                p.write_block(EVENT,struct.pack('<I',1));self.callbacks+=1

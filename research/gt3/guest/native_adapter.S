@@ -1,0 +1,258 @@
+/* Original R5900 mailbox adapter. Register ABI matches GT3 sceSifCallRpc:
+ * $4 client, $5 selector, $6 flags, $7 send, $8 send size,
+ * $9 receive, $10 receive size, $11 callback (must be zero), stack arg zero.
+ * Two independent slots. Host never follows guest pointers. */
+.set noreorder
+.set noat
+.text
+.globl rpc_call, rpc_check, callback_pump
+/* slot offsets: state 0, id 4, selector 8, sendlen 12, recvlen 16,
+ * result 20, reply_id 24, guest receive pointer 28, send 32, reply 160.
+ * state (guest-owned): 0 idle, 1 request, 4 poisoned. Host publishes
+ * reply_id last; guest never depends on host changing state. */
+#ifndef MAILBOX_HI
+#define MAILBOX_HI 0x0011
+#endif
+rpc_call:
+    lui $12, MAILBOX_HI
+    lui $13, 0x004a
+    ori $13,$13,0xb1a8
+    beq $4,$13,1f
+    nop
+    lui $13,0x004a
+    ori $13,$13,0xb1d0
+    bne $4,$13,rpc_invalid
+    nop
+    addiu $12,$12,0x500
+    addiu $13,$0,124
+    bne $8,$13,rpc_invalid
+    addiu $13,$0,992
+    bne $10,$13,rpc_invalid
+    nop
+    beq $9,$0,rpc_invalid
+    nop
+    b 2f
+    nop
+1:  bne $10,$0,rpc_invalid
+    nop
+    srl $13,$5,30
+    bne $13,$0,3f
+    addiu $13,$0,8
+    bne $8,$13,rpc_invalid
+    nop
+    b 2f
+    nop
+3:  bne $8,$0,rpc_invalid
+    nop
+2:  bne $11,$0,rpc_invalid
+    nop
+    lw $13,0($29)
+    bne $13,$0,rpc_invalid
+    nop
+    sltiu $13,$6,2
+    beq $13,$0,rpc_invalid
+    nop
+    lw $13,0($12)
+    bne $13,$0,rpc_invalid
+    nop
+    lw $13,4($12)
+    addiu $13,$13,1
+    bltz $13,rpc_poison
+    nop
+    sw $13,4($12)
+    sw $5,8($12)
+    sw $8,12($12)
+    sw $10,16($12)
+    sw $9,28($12)
+    sw $0,24($12)
+    addiu $14,$12,32
+    beq $8,$0,5f
+    nop
+    beq $7,$0,rpc_poison
+    nop
+4:  lbu $15,0($7)
+    sb $15,0($14)
+    addiu $7,$7,1
+    addiu $8,$8,-1
+    bne $8,$0,4b
+    addiu $14,$14,1
+5:  sync
+    addiu $13,$0,1
+    sw $13,0($12)
+    sync
+    bne $6,$0,rpc_ok
+    nop
+    /* synchronous completion: return directly to original caller, no SIF
+     * request or kernel semaphore was allocated. Bounded iteration timeout;
+     * optional yield callback must be supplied by a future GT3 integration. */
+    addiu $29,$29,-48
+    sd $31,0($29)
+    sd $16,16($29)
+    sd $17,32($29)
+    move $16,$12
+    addiu $17,$0,5000
+6:  lw $13,24($16)
+    lw $14,4($16)
+    beq $13,$14,91f
+    nop
+    jal 0x00269ba0
+    nop
+    addiu $17,$17,-1
+    bne $17,$0,6b
+    nop
+    move $12,$16
+    ld $31,0($29)
+    ld $16,16($29)
+    ld $17,32($29)
+    b rpc_poison
+    addiu $29,$29,48
+91: move $12,$16
+    ld $31,0($29)
+    ld $16,16($29)
+    ld $17,32($29)
+    b rpc_finish
+    addiu $29,$29,48
+rpc_poison:
+    addiu $13,$0,4
+    sw $13,0($12)
+    sync
+rpc_invalid:
+    jr $31
+    addiu $2,$0,-1
+rpc_ok:
+    jr $31
+    move $2,$0
+/* CheckStatRpc adapter: busy=1, finished=0; copy reply before clearing state.
+ * Error is retained in result word; next rpc_call refuses poisoned slot. */
+rpc_check:
+    lui $12,MAILBOX_HI
+    lui $13,0x004a
+    ori $13,$13,0xb1a8
+    beq $4,$13,7f
+    nop
+    lui $13,0x004a
+    ori $13,$13,0xb1d0
+    bne $4,$13,rpc_invalid
+    nop
+    addiu $12,$12,0x500
+7:  lw $13,0($12)
+    beq $13,$0,rpc_ok
+    addiu $14,$0,1
+    bne $13,$14,8f
+    nop
+    lw $13,24($12)
+    lw $14,4($12)
+    beq $13,$14,rpc_finish_check
+    nop
+8:  jr $31
+    addiu $2,$0,1
+rpc_finish_check:
+    /* finish returns native result; check reports not busy even on error. */
+    addiu $29,$29,-16
+    sd $31,0($29)
+    jal rpc_finish
+    nop
+    ld $31,0($29)
+    addiu $29,$29,16
+    jr $31
+    move $2,$0
+rpc_finish:
+    sync
+    lw $13,0($12)
+    addiu $14,$0,1
+    bne $13,$14,rpc_poison
+    nop
+    lw $13,4($12)
+    lw $14,24($12)
+    bne $13,$14,rpc_poison
+    nop
+    lw $8,16($12)
+    lw $9,28($12)
+    addiu $14,$12,160
+    beq $8,$0,11f
+    nop
+10: lbu $15,0($14)
+    sb $15,0($9)
+    addiu $14,$14,1
+    addiu $8,$8,-1
+    bne $8,$0,10b
+    addiu $9,$9,1
+11: lw $2,20($12)
+    sync
+    sw $0,0($12)
+    sync
+    jr $31
+    nop
+/* PFWE pump: $4 callback function pointer (guest only). Call from a separate
+ * guest worker, outside original driver locks. Host publishes one event at a
+ * time at 0x00110a00. Guest invokes callback(selector, payload, length). */
+callback_pump:
+    lui $12,MAILBOX_HI
+    addiu $12,$12,0xa00
+    lw $13,0($12)
+    addiu $14,$0,1
+    bne $13,$14,rpc_ok
+    nop
+    sync
+    addiu $29,$29,-32
+    sd $31,16($29)
+    sw $12,24($29)
+    move $25,$4
+    lw $4,4($12)
+    lw $6,8($12)
+    addiu $5,$12,16
+    jalr $25
+    nop
+    lw $12,24($29)
+    ld $31,16($29)
+    addiu $29,$29,32
+    sync
+    sw $0,0($12)
+    sync
+    jr $31
+    addiu $2,$0,1
+
+/* Native integration: keep real SIF server registered but ignore physical
+ * callbacks; only the dedicated worker invokes original PFWE handler. */
+.globl native_ignore, native_bind, native_worker
+native_ignore:
+    jr $31
+    move $2,$0
+native_bind:
+    addiu $29,$29,-32
+    sd $31,16($29)
+    jal 0x0026e530
+    nop
+    lui $12,MAILBOX_HI
+    lw $13,0xb04($12)
+    bne $13,$0,93f
+    nop
+    la $4,native_worker
+    move $5,$0
+    addiu $6,$0,16
+    lui $7,MAILBOX_HI
+    addiu $7,$7,0x2000
+    jal 0x00269c30
+    addiu $8,$0,0x4000
+93: ld $31,16($29)
+    jr $31
+    addiu $29,$29,32
+native_worker:
+    lui $12,MAILBOX_HI
+    lui $13,0x504c
+    ori $13,$13,0x4e4b
+    sw $13,0xb00($12)
+    addiu $13,$0,1
+    sw $13,0xb04($12)
+94: lui $4,0x0026
+    ori $4,$4,0xe5c0
+    jal callback_pump
+    nop
+    lui $12,MAILBOX_HI
+    lw $13,0xb08($12)
+    addiu $13,$13,1
+    sw $13,0xb08($12)
+    jal 0x00269ba0
+    nop
+    b 94b
+    nop

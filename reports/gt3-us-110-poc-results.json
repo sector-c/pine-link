@@ -1,0 +1,114 @@
+{
+  "scope": "stock PCSX2 2.9.129 Linux; locally modified original GT3 v1.10 core; local PINE; no full race",
+  "identity": {
+    "serial": "PBPX-95503",
+    "crc": "8AA991B0",
+    "version": "1.10"
+  },
+  "runs": [
+    {
+      "racers": 2,
+      "broadcast": 0,
+      "requests": 6050,
+      "completions": 6049,
+      "callbacks": 1878,
+      "sequence": [
+        2084,
+        2086
+      ],
+      "result": "linked driving"
+    },
+    {
+      "racers": 2,
+      "broadcast": 1,
+      "requests": 3438,
+      "completions": 3436,
+      "callbacks": 4771,
+      "sequence": [
+        349,
+        349,
+        348
+      ],
+      "result": "race entered, spectator view"
+    },
+    {
+      "racers": 3,
+      "broadcast": 0,
+      "requests": 8069,
+      "completions": 8069,
+      "callbacks": 10317,
+      "sequence": [
+        968,
+        969,
+        967
+      ],
+      "speeds_mph": [
+        48,
+        55,
+        50
+      ],
+      "result": "linked driving"
+    },
+    {
+      "racers": 3,
+      "broadcast": 1,
+      "attempt": 1,
+      "requests": 6970,
+      "completions": 6970,
+      "callbacks": 20914,
+      "sequence": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "result": "one console returned to Arcade"
+    },
+    {
+      "racers": 3,
+      "broadcast": 1,
+      "attempt": 2,
+      "requests": 5090,
+      "completions": 5090,
+      "callbacks": 11160,
+      "sequence": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "coalesced_keys": 4114,
+      "callback_backlogs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "memory_limit_bytes": 4294967296,
+      "oom_kills": 2,
+      "result": "setup passed; race not reached"
+    }
+  ],
+  "synthetic": {
+    "nodes": [
+      3,
+      4,
+      5,
+      6,
+      8
+    ],
+    "exchanges_per_configuration": 100,
+    "total_completions": 2600
+  },
+  "baseline_regressions": {
+    "passed": 23,
+    "total": 23
+  },
+  "limitations": [
+    "packaged launcher not live qualified",
+    "no full race",
+    "no confirmed collision",
+    "no unmodified ISO support",
+    "no Windows, LAN or hot join qualification"
+  ]
+}
