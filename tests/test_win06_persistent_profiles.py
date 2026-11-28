@@ -1,0 +1,178 @@
+"""Persistent group lifecycle contracts; native launch remains separately gated."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+from platforms.windows_profiles import GeneratedProfiles
+from platforms.windows_persistent_profiles import (
+    initialize, PersistentGroup, run_group, recover_after_reboot,
+)
+from platforms.windows_launch import prepare_launches
+
+
+class LeasePool:
+    def __init__(self):
+        self.held = set()
+
+    def lock(self, path):
+        if path in self.held:
+            raise BlockingIOError('group lease held')
+        self.held.add(path)
+        lease = Mock()
+        lease.close.side_effect = lambda: self.held.remove(path)
+        return lease
+
+
+def create_directory(parent, name):
+    path = parent/name
+    path.mkdir()
+    return path
+
+
+def profiles(parent, *, name):
+    return GeneratedProfiles(parent, name=name, create=create_directory)
+
+
+class PersistentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name).resolve()
+        self.parent = root/'groups'
+        self.parent.mkdir()
+        self.source = root/'source'
+        (self.source/'inis').mkdir(parents=True)
+        (self.source/'inis'/'PCSX2.ini').write_text(
+            '[EmuCore]\nEnablePINE=true\nPINESlot=28011\n'
+            '[Folders]\nMemoryCards=memcards\n', encoding='utf-8')
+        (self.source/'memcards').mkdir()
+        (self.source/'memcards'/'card.ps2').write_bytes(b'initial')
+        (self.source/'game').mkdir()
+        self.arcade = self.source/'game'/'cobra.acgame'
+        self.arcade.write_text('[game]\ngameid=NM00036\n[data]\nsram=sram.bin\n',
+                               encoding='utf-8')
+        (self.arcade.parent/'NM00036').mkdir()
+        (self.arcade.parent/'NM00036'/'sram.bin').write_bytes(b'sram')
+        self.disc = root/'disc.iso'
+        self.disc.touch()
+        install = root/'install'
+        install.mkdir()
+        self.exe = install/'pcsx2x6-qt.exe'
+        self.exe.touch()
+        self.pool = LeasePool()
+
+    def init(self, game=None):
+        return initialize(self.parent, 'test-group', self.exe,
+                          [(self.source, game or self.disc)]*2,
+                          confirmed=True, profiles_factory=profiles,
+                          check_profile=lambda _: None)
+
+    def open(self, parent=None, name='test-group'):
+        return PersistentGroup(parent or self.parent, name,
+                               lock=self.pool.lock, check_profile=lambda _: None)
+
+    def recover(self, confirmed=True):
+        return recover_after_reboot(self.parent, 'test-group',
+                                    confirmed_reboot=confirmed, lock=self.pool.lock,
+                                    check_profile=lambda _: None)
+
+    def test_reuse_does_not_recopy_or_reset_cards(self):
+        root = self.init(self.arcade)
+        with self.open() as group:
+            a, b = (p for p, _ in group.pairs)
+            group.begin()
+            (a/'memcards'/'card.ps2').write_bytes(b'calibrated')
+            (a/'game'/'NM00036'/'sram.bin').write_bytes(b'cabinet one')
+            group.finish(cleanup_confirmed=True)
+        with self.open() as group:
+            self.assertEqual(tuple(p for p, _ in group.pairs), (a, b))
+            self.assertEqual((a/'memcards'/'card.ps2').read_bytes(), b'calibrated')
+            self.assertEqual((a/'game'/'NM00036'/'sram.bin').read_bytes(), b'cabinet one')
+            self.assertEqual((b/'game'/'NM00036'/'sram.bin').read_bytes(), b'sram')
+            self.assertEqual((self.source/'memcards'/'card.ps2').read_bytes(), b'initial')
+            self.assertEqual(group.pairs[0][1], a/'game'/'cobra.acgame')
+        with self.assertRaises(OSError):
+            self.init(self.arcade)
+        self.assertTrue(root.exists())
+
+    def test_shared_retail_image_and_exclusive_group_lease(self):
+        self.init()
+        with self.open() as group:
+            self.assertEqual([game for _, game in group.pairs], [self.disc]*2)
+            with self.assertRaises(BlockingIOError):
+                self.open()
+            with self.assertRaises(BlockingIOError):
+                self.recover()
+        with self.open():
+            pass
+
+    def test_dirty_marker_survives_context_exit_and_requires_confirmation(self):
+        self.init()
+        with self.open() as group:
+            group.begin()
+            with self.assertRaises(RuntimeError):
+                group.finish(cleanup_confirmed=False)
+        with self.assertRaisesRegex(RuntimeError, 'disposal unconfirmed'):
+            self.open()
+        with self.assertRaises(ValueError):
+            self.recover(False)
+        self.assertTrue(self.recover())
+        self.assertFalse(self.recover())
+        with self.open():
+            pass
+
+    def test_malformed_manifest_refused_and_lease_released(self):
+        root = self.init()
+        (root/'.pinelink-group.json').write_text('{}', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            self.open()
+        self.assertFalse(self.pool.held)
+
+    def cohort(self):
+        cohort = Mock()
+        def factory(executable, pairs, **kwargs):
+            cohort.plans = prepare_launches(executable, pairs)
+            cohort.instance_status.return_value = {p.port: ('running', None) for p in cohort.plans}
+            self.assertIn('instance_env', kwargs)
+            self.assertTrue(kwargs['automatic_ports'])
+            return cohort
+        cohort.state = 'closed'
+        return cohort, factory
+
+    def run_once(self, factory, **kwargs):
+        return run_group(self.parent, 'test-group', group_factory=self.open,
+                         cohort_factory=factory,
+                         sleep=Mock(side_effect=KeyboardInterrupt),
+                         notify=Mock(), **kwargs)
+
+    def test_normal_stop_preserves_group_and_clears_marker(self):
+        self.init()
+        cohort, factory = self.cohort()
+        self.run_once(factory)
+        cohort.start.assert_called_once_with()
+        self.assertEqual(cohort.wait_ready.call_count, 2)
+        cohort.close.assert_called_once_with()
+        with self.open():
+            pass
+
+    def test_startup_error_after_confirmed_disposal_allows_reuse(self):
+        self.init()
+        cohort, factory = self.cohort()
+        cohort.wait_ready.side_effect = TimeoutError('not ready')
+        with self.assertRaises(TimeoutError):
+            self.run_once(factory)
+        cohort.close.assert_called_once_with()
+        with self.open():
+            pass
+
+    def test_unconfirmed_disposal_blocks_restart(self):
+        root = self.init()
+        cohort, factory = self.cohort()
+        cohort.close.side_effect = TimeoutError('still alive')
+        with self.assertRaises(TimeoutError):
+            self.run_once(factory)
+        self.assertTrue((root/'.pinelink-run-pending').exists())
+        with self.assertRaisesRegex(RuntimeError, 'disposal unconfirmed'):
+            self.open()
+        self.assertTrue((root/'cabinet-1'/'memcards'/'card.ps2').exists())
