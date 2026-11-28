@@ -71,6 +71,9 @@ class MailboxHost:
         expected=self._token_by_peer_id.get(id(p))
         if expected is not None and p.read(layout.proof+0x18)!=expected:
             raise RuntimeError('GT3 mailbox allocation generation mismatch')
+    def can_publish_callback(self, p, layout):
+        """Legacy resident worker is already active; subclasses may defer."""
+        return True
     def step(self):
         if self.faulted:
             raise RuntimeError('GT3 host session faulted; restart all disposable VMs')
@@ -156,7 +159,7 @@ class MailboxHost:
                 self.events[i].append(event)
                 if len(self.events[i])>4096:raise RuntimeError('callback queue exceeded safety limit')
             self.verify(p,layout)
-            if self.events[i] and p.read(layout.event)==0:
+            if self.events[i] and self.can_publish_callback(p,layout) and p.read(layout.event)==0:
                 e=self.events[i].popleft()
                 if len(e.payload)>76: raise RuntimeError('oversized callback')
                 p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
