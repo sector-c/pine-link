@@ -4,7 +4,7 @@ No guest allocation, memory writes, hook installation, or protocol activation.
 A snapshot is NOT proof of a coherent EE frame or a safe adapter lifetime.
 """
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 import time
@@ -39,6 +39,7 @@ class ProbeRejected(RuntimeError):
 class Snapshot:
     identity: tuple
     fields: dict
+    unstable_fields: dict = field(default_factory=dict)
     lifecycle: str = 'unclassified'
     installation_allowed: bool = False
 
@@ -57,7 +58,7 @@ def _read_u32(pine, address):
     return value
 
 
-def snapshot(pine):
+def snapshot(pine, *, allow_changing=False):
     """Reject unknown revisions and torn watch samples; never write EE memory.
 
     PINE does not expose an atomic guest-frame snapshot. Even matching reads
@@ -69,7 +70,8 @@ def snapshot(pine):
             raise ProbeRejected(f'original GT3 signature mismatch at 0x{address:08x}')
     before = tuple(_read_u32(pine, address) for _, address in WATCHES)
     after = tuple(_read_u32(pine, address) for _, address in WATCHES)
-    if before != after:
+    changes = {name: (a, b) for (name, _), a, b in zip(WATCHES, before, after) if a != b}
+    if changes and not allow_changing:
         raise ProbeRejected('changing GT3 watch values; snapshot ambiguous')
     if _identity(pine) != identity:
         raise ProbeRejected('PINE identity changed during probe')
@@ -78,7 +80,7 @@ def snapshot(pine):
     first_addr, first_word = SIGNATURES[0]
     if _read_u32(pine, first_addr) != first_word:
         raise ProbeRejected('GT3 code changed during probe')
-    return Snapshot(identity, dict(zip((name for name, _ in WATCHES), before)))
+    return Snapshot(identity, dict(zip((name for name, _ in WATCHES), after)), changes)
 
 
 def main(argv=None):
@@ -100,7 +102,7 @@ def main(argv=None):
         for step in range(args.samples):
             for path, client in zip(paths, clients):
                 try:
-                    observation = asdict(snapshot(client))
+                    observation = asdict(snapshot(client, allow_changing=True))
                     print(json.dumps({'endpoint': str(path), 'sample': step, **observation}), flush=True)
                 except (OSError, EOFError, RuntimeError, ValueError) as exc:
                     print(json.dumps({'endpoint': str(path), 'sample': step,
