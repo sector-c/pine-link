@@ -13,6 +13,7 @@ import uuid
 from cabinet_preflight import inspect, parse
 from cabinet_prepare import checked, stamp, create_dir, digest, config, encoded, set_value
 from cobra_sram import load_table, inspect as inspect_sram
+from cobra_dongle import dongle_table
 
 
 @dataclass(frozen=True)
@@ -119,7 +120,7 @@ def media_bindings(metadata, verified):
     return (verified, verified) if metadata['schema'] == 2 else verified
 
 
-def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=None):
+def launch_plans(group, cbrload=None, *, media_override=None, verified=None, bound=None):
     group = checked(group, True)
     if not group.name.startswith('pine_'):
         raise ValueError('prepared pine_ group required')
@@ -140,7 +141,7 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
                 raise ValueError('verified media binding changed')
     elif media_override is not None or bound is not None:
         raise ValueError('legacy group has no media digest; prepare a new group to use --media')
-    table = load_table(checked(cbrload).read_bytes(), revision)
+    table = load_table(checked(cbrload).read_bytes(), revision) if cbrload is not None else None
     plans, media, identities = [], [], set()
     for pcb, row in enumerate(rows, 1):
         root = checked(group/f'pine_cabinet_pcb{pcb}', True)
@@ -202,6 +203,8 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
             if identity in identities:
                 raise ValueError('duplicate private file identity')
             identities.add(identity)
+        if cbrload is None:
+            _, table = dongle_table(Path(state['assets']['dongle']).read_bytes(), revision)
         if inspect_sram(Path(state['assets']['sram']).read_bytes(), table) != pcb:
             raise ValueError('prepared cabinet SRAM role changed')
         settings_dir = Path(state['folders']['GameSettings'])
@@ -258,15 +261,18 @@ def bind_manifests(plans, media):
     return tuple(targets)
 
 
-def run_windows(group, cbrload, evidence, timeout, seconds, relay, media_override=None):
+def run_windows(group, cbrload, evidence, timeout, seconds, relay, media_override=None, *, ex_phase89=False):
     if sys.platform != 'win32':
         raise ValueError('native portable qualification requires Windows')
+    if type(ex_phase89) is not bool or (ex_phase89 and not relay):
+        raise ValueError('EX phase-89 requires explicit experimental relay confirmation')
     from platforms.windows_cohort import QualificationCohort, check_private_profile
     from platforms.windows_native import lock_profile
     from platforms.windows_paths import scan_tree
     from hub.console import ShutdownController
     from hub.cobra_qualification import read_only_check, relay_check
     from research.cobra_continuous_session import Startup
+    from cabinet_ex_relay import make_relay
     from arcade_profiles import JP, EX
 
     group = checked(group, True)
@@ -291,6 +297,8 @@ def run_windows(group, cbrload, evidence, timeout, seconds, relay, media_overrid
             bound = bind_manifests(plans, tuple(b[0] for b in media_bindings(metadata, verified)))
             revision, plans = launch_plans(group, cbrload, media_override=media_override, verified=verified, bound=bound)
         expected = JP if revision == 'jp' else EX
+        # Resolve policy before starting any owned emulator; JP fails closed.
+        selected_relay = make_relay(revision, phase89=ex_phase89) if relay else None
         def preflight(_executable, _pairs):
             current_revision, current = launch_plans(group, cbrload, media_override=media_override, verified=verified, bound=bound)
             if current_revision != revision or current != plans:
@@ -341,7 +349,8 @@ def run_windows(group, cbrload, evidence, timeout, seconds, relay, media_overrid
                             raise RuntimeError('native revision differs from prepared group')
                         return Startup(clients, profile=expected)
                     relay_check(cohort, shutdown, evidence=evidence/'pine_relay', confirmed=True,
-                                seconds=seconds, startup_timeout=timeout, startup=startup)
+                                seconds=seconds, startup_timeout=timeout, startup=startup,
+                                relay=selected_relay)
             finally:
                 cohort.close()
                 if cohort.state != 'closed' or stamp(checked(pending)) != marker:
@@ -355,7 +364,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--group', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--media', type=Path, help='explicit relocated CHD; must match prepared SHA-256')
-    p.add_argument('--cbrload', type=Path, required=True)
+    p.add_argument('--cbrload', type=Path, help='legacy research-only ELF verification override')
     p.add_argument('--media-pcb2', type=Path, help='second CHD override for schema-3 external media')
     p.add_argument('--evidence', type=Path,
                    help='new pine_ evidence directory (default: unique folder beside script)')
@@ -364,7 +373,11 @@ def main(argv=None):
     p.add_argument('--confirm-experimental-launch', action='store_true', required=True)
     p.add_argument('--relay', action='store_true')
     p.add_argument('--confirm-experimental-relay', action='store_true')
+    p.add_argument('--experimental-ex-phase89-barrier', action='store_true',
+                   help='EX only: opt in to original phase-89 research barrier; requires confirmed relay')
     args = p.parse_args(argv)
+    if args.experimental_ex_phase89_barrier and not (args.relay and args.confirm_experimental_relay):
+        p.error('original EX phase-89 requires --relay and --confirm-experimental-relay')
     if args.relay != args.confirm_experimental_relay or not 1 <= args.startup_timeout <= 300 or not 1 <= args.seconds <= 1800:
         p.error('invalid bounds or missing explicit relay confirmation')
     if args.evidence is None:
@@ -373,7 +386,8 @@ def main(argv=None):
         p.error('--media-pcb2 requires --media')
     override = (args.media, args.media_pcb2) if args.media_pcb2 is not None else args.media
     try:
-        run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay, override)
+        run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay, override,
+                    **({'ex_phase89': True} if args.experimental_ex_phase89_barrier else {}))
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, RuntimeError, configparser.Error, KeyError, TypeError) as exc:

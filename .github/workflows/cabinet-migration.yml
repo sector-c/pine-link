@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'cabinet_*.py'
+      - 'cobra_dongle.py'
+      - 'cobra_sram.py'
+      - 'cabinet_ex_relay.py'
+      - 'research/cobra_continuous_ex_jp_candidate.py'
+      - 'tests/test_cobra_phase89_policy.py'
       - 'platforms/windows_*.py'
       - 'tests/test_cabinet*.py'
       - 'research/gt3/managed_cli.py'
@@ -13,6 +18,11 @@ on:
   pull_request:
     paths:
       - 'cabinet_*.py'
+      - 'cobra_dongle.py'
+      - 'cobra_sram.py'
+      - 'cabinet_ex_relay.py'
+      - 'research/cobra_continuous_ex_jp_candidate.py'
+      - 'tests/test_cobra_phase89_policy.py'
       - 'platforms/windows_*.py'
       - 'tests/test_cabinet*.py'
       - 'research/gt3/managed_cli.py'
@@ -36,6 +46,6 @@ jobs:
         with:
           python-version: '3.13'
       - name: Compile cabinet code
-        run: python -m compileall -q cabinet_migrate.py cabinet_prepare.py cabinet_launch.py cabinet_preflight.py cabinet_settings.py cabinet_gt3.py
+        run: python -m compileall -q cabinet_migrate.py cabinet_prepare.py cabinet_launch.py cabinet_preflight.py cabinet_settings.py cabinet_gt3.py cobra_dongle.py cobra_sram.py cabinet_ex_relay.py research/cobra_continuous_ex_jp_candidate.py
       - name: Synthetic migration tests (not gameplay qualification)
-        run: python -m unittest tests.test_cabinet_migrate tests.test_cabinet_media tests.test_cabinet_settings tests.test_cabinet_gt3 -v
+        run: python -m unittest tests.test_cabinet_migrate tests.test_cabinet_media tests.test_cabinet_settings tests.test_cabinet_gt3 tests.test_cabinet_dongle tests.test_cabinet_ex_relay tests.test_cobra_phase89_policy -v

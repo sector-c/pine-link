@@ -53,17 +53,22 @@ CHDs (`--media PCB1_CHD PCB2_CHD`) or private embedded copies (`--embed-media`).
 Original game/emulator files are not edited.
 
 Run `python cabinet_prepare.py --help` to inspect the required source
-emulator, Cobra manifest, verified CBRLOAD executable and revision options.
+emulators and Cobra manifests. Original EX/JP dongles are verified in memory;
+no separately extracted CBRLOAD is required. The optional `--cbrload`
+argument is for legacy research compatibility.
 Preparation defaults to a `pine_cabinets` directory beside these scripts,
 regardless of your shell working directory. First run a read-only preview;
 only `--prepare --confirm-inactive` creates the new cabinet files after both
 source emulators are stopped.
 
 For the default read-only owned Windows test, use
-`python cabinet_launch.py --cbrload PATH --confirm-experimental-launch`.
+`python cabinet_launch.py --confirm-experimental-launch`.
 Evidence defaults to a fresh `pine_evidence_*` directory beside the script.
 Experimental guest relay writes require both `--relay` and
-`--confirm-experimental-relay`. This remains **unqualified native Windows
+`--confirm-experimental-relay`. For original EX only, a separately confirmed
+research relay may opt into the live-tested phase-89 handshake using
+`--experimental-ex-phase89-barrier`. This is not enabled in ordinary
+read-only readiness or for JP. This remains **unqualified native Windows
 research**, not certified cooperative gameplay. A valid native-ready Cobra
 session and independent state are still required.
 

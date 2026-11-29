@@ -10,11 +10,16 @@ remain untouched. The source emulators must be stopped for preparation.
 ## Usage
 
 Use trusted local files from your own working PCSX2x6 v0.2.22 installations,
-a matching Cobra JP or EX manifest, an existing valid SRAM and the locally
-recovered matching CBRLOAD ELF (not boot.elf). The native checksum lookup
-table is taken from the verified CBRLOAD; it is not distributed.
+a matching Cobra JP or EX manifest, an existing valid SRAM and its original
+dongle. The normal path reads the original executable in memory from the local
+dongle, checks its exact SHA-256 and verifies the native checksum table. No
+extracted CBRLOAD file is required or written. Revision defaults to automatic;
+`--revision jp` or `--revision ex` asserts the expected revision. The optional
+legacy research override `--cbrload` requires an explicit revision.
+Use `--manifest-pcb2` to select a different existing manifest and SRAM for the
+second cabinet; this preserves each source's individual calibration.
 
-    python cabinet_prepare.py --emulators "C:/Emulators/Left/pcsx2x6.exe" "C:/Emulators/Right/pcsx2x6.exe" --manifest "D:/Arcade/NM00021.acgame" --cbrload "C:/Research/CBRLOAD" --revision jp --output "C:/PiNE/pine_cabinets"
+    python cabinet_prepare.py --emulators "C:/Emulators/Left/pcsx2x6.exe" "C:/Emulators/Right/pcsx2x6.exe" --manifest "D:/Arcade/NM00021.acgame" --revision jp --output "C:/PiNE/pine_cabinets"
 
 This is preview only; it reads and validates source files and prints the
 proposed paths and arguments without creating anything. After reviewing and
@@ -57,9 +62,8 @@ copies selected graphics/audio/input/UI sections, not all emulator settings,
 per-game overrides, extra input profiles, texture packs or unknown plugins.
 Window geometry and window-state settings are deliberately omitted to avoid
 restoring off-screen windows after moving computers. Recheck native
-controls/calibration before play. The verified CBRLOAD is
-supplied separately and its relationship to the selected dongle is not
-independently established. Emulator version is operator supplied, not
+controls/calibration before play. Default verification checks the original executable in both selected dongles.
+The legacy research override verifies a separately supplied ELF instead. Emulator version is operator supplied, not
 fingerprinted. CHD header and identity checks are not a full CHD integrity
 test or simultaneous-open qualification. No automatic native boot, managed
 PINE ownership, port reservation, relay, repeat-session or graceful shutdown

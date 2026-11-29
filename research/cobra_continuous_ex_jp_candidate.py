@@ -12,9 +12,20 @@ def make_runner(profile):
  m=LiveMap(profile)
  return m
 
-def run(clients,root,seconds=12,*,profile=JP,cold=False):
+def phase89_policy(profile, override=None):
+ """Explicit manager policy wins over research environment; EX-only gate."""
+ if override is None:
+  return profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
+ if type(override) is not bool:
+  raise ValueError('phase89 policy must be an explicit boolean or omitted')
+ if override and profile is not EX:
+  raise ValueError('original phase89 barrier is qualified for EX only')
+ return override
+
+
+def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_barrier=None):
+ phase89_barrier = phase89_policy(profile, phase89_barrier)
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
- phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
  phase89_released=False
  phase89_started=None
  def native89(x):
