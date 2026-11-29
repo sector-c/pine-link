@@ -147,6 +147,12 @@ class MailboxHost:
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
                 candidates.append((i,lane,p,addr,rid,sel,data,header))
+        # Research control-epoch buses may refuse the complete native batch.
+        # This must precede every RPC submission and every guest publication.
+        preflight = getattr(self.bus, 'preflight_requests', None)
+        if preflight is not None:
+            preflight(tuple((i, lane, rid, sel)
+                            for i,lane,p,addr,rid,sel,data,header in candidates))
         # Evaluate any optional echo-storm gate for ALL candidate PFIM
         # requests before submitting work for either peer to RpcBus.
         # The guard may raise, faulting the entire host; it never drops,
