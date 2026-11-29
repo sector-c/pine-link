@@ -10,6 +10,7 @@ import shutil
 import stat
 
 from cabinet_preflight import FOLDERS, inspect, portable_root
+from cabinet_settings import EXTRA_TUNING, settings_inventory
 from cobra_sram import load_table, prepare as prepare_sram
 
 RUNTIME_DIRS = ('resources', 'platforms', 'imageformats', 'styles', 'translations',
@@ -111,7 +112,7 @@ def runtime_files(exe):
                 yield path, path.relative_to(root)
 
 
-def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 28012)):
+def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 28012), *, media_paths=None, embed_media=False, extra_tuning=False):
     if len(executables) != 2 or len(slots) != 2 or len(set(slots)) != 2 or any(not 1 <= p <= 65535 for p in slots):
         raise ValueError('two executables and distinct valid PINE slots required')
     if revision not in ('jp', 'ex'):
@@ -124,7 +125,9 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
     sources = {manifest: stamp(manifest), cbrload: stamp(cbrload)}
     original = manifest.read_text(encoding='utf-8-sig')
     table = load_table(cbrload.read_bytes(), revision)
-    files, cabinets, media = {}, [], []
+    if media_paths is not None and len(media_paths) != 2:
+        raise ValueError("two explicit media paths required")
+    files, cabinets, media, records = {}, [], [], []
     def add(path, value):
         if path in files:
             raise ValueError(f'generated path collision: {path}')
@@ -145,6 +148,8 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
         sources[ini] = stamp(ini)
         text = ini.read_text(encoding='utf-8-sig')
         state = inspect(text, original, str(root), str(manifest), os.name == 'nt')
+        if media_paths is not None:
+            state['assets']['chd'] = media_paths[pcb-1]
         assets = {k: checked(v) for k, v in state['assets'].items() if not k.startswith('configured_')}
         if not all(k in assets for k in ('bios', 'dongle', 'sram', 'elf', 'chd')):
             raise ValueError('explicit BIOS, dongle, SRAM, ELF and CHD required')
@@ -175,13 +180,17 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
             add(directory/'memcards'/f'pine_card_pcb{pcb}.ps2', assets['card'])
         add(game_dir/'boot.elf', assets['elf'])
         add(game_dir/sram_name, sram)
+        selected = output/game_dir/'pine_media.chd' if embed_media else chd
+        if embed_media:
+            add(game_dir/'pine_media.chd', chd)
+        records.append({'reference': media_reference(selected, output), 'storage': 'embedded' if embed_media else 'external'})
         game = config(original)
-        for key, value in {'subdir': 'pine_game', 'elf': 'boot.elf', 'mediasrc': media_reference(chd, output/game_dir),
+        for key, value in {'subdir': 'pine_game', 'elf': 'boot.elf', 'mediasrc': media_reference(selected, output/game_dir),
                            'sram': sram_name, 'dongle': dongle,
                            'card': f'pine_card_pcb{pcb}.ps2' if 'card' in assets else ''}.items():
             set_value(game, 'data', key, value)
         add(directory/name, encoded(game))
-        cfg = config(text, SETTINGS)
+        cfg = config(text, SETTINGS | (EXTRA_TUNING if extra_tuning else set()))
         # UI window placement is tied to the original display topology.
         # Keeping it can move the window offscreen after a portable relocation.
         if cfg.has_section('UI'):
@@ -206,16 +215,28 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
         add(directory/'inis'/'PCSX2.ini', encoded(cfg))
         cabinets.append({'pcb': pcb, 'slot': slot, 'directory': directory.as_posix(),
                          'manifest': (directory/name).as_posix(),
+                         'settings_inventory': settings_inventory(text, cfg, root),
                          'argv': [(directory/exe.name).as_posix(), '-batch', '-nofullscreen', '--', (directory/name).as_posix()]})
-    if not os.path.samefile(*media):
+    shared = os.path.samefile(*media)
+    if media_paths is None and not shared:
         raise ValueError('selected cabinets must reference the same CHD')
-    with media[0].open('rb') as handle:
-        media_hash = digest(handle).hex()
-    if stamp(media[0]) != sources[media[0]]:
-        raise RuntimeError('CHD changed during preparation preview')
-    report = {'schema': 2, 'revision': revision, 'cabinets': cabinets,
-              'media': {'reference': media_reference(media[0], output), 'sha256': media_hash},
-              'files_to_create': [str(p) for p in files], 'shared_chd_copied': False,
+    hashes = []
+    for path in media:
+        if hashes and path == media[0]:
+            hashes.append(hashes[0])
+            continue
+        with path.open('rb') as handle:
+            hashes.append(digest(handle).hex())
+        if stamp(path) != sources[path]:
+            raise RuntimeError('CHD changed during preparation preview')
+    if len(set(hashes)) != 1:
+        raise ValueError('cabinet CHD SHA-256 mismatch')
+    schema = 3 if embed_media or not shared else 2
+    for record, sha in zip(records, hashes):
+        record['sha256'] = sha
+    report = {'schema': schema, 'revision': revision, 'cabinets': cabinets,
+              'media': records if schema == 3 else {'reference': records[0]['reference'], 'sha256': hashes[0]},
+              'files_to_create': [str(p) for p in files], 'shared_chd_copied': False, 'embedded_chd_copies': 2 if embed_media else 0,
               'ready_for_relay': False, 'native_windows_qualified': False,
               'limitations': ['Selected settings and runtime files only; per-game INIs and extra plugins not copied',
                               'CBRLOAD revision verified independently; dongle association and emulator version not proven',
@@ -235,7 +256,7 @@ def provision(output, report, files, sources):
     output = Path(output).absolute()
     if any(stamp(checked(p)) != expected for p, expected in sources.items()):
         raise RuntimeError('source changed before preparation')
-    if not output.name.startswith('pine_') or report.get('schema') != 2 or any(c['directory'] != f'pine_cabinet_pcb{i}' for i, c in enumerate(report['cabinets'], 1)):
+    if not output.name.startswith('pine_') or report.get('schema') not in (2, 3) or any(c['directory'] != f'pine_cabinet_pcb{i}' for i, c in enumerate(report['cabinets'], 1)):
         raise ValueError('output does not match preparation plan')
     if any(p.is_absolute() or '..' in p.parts for p in files):
         raise ValueError('invalid generated relative path')
@@ -278,6 +299,9 @@ def main(argv=None):
     p.add_argument('--revision', choices=('jp', 'ex'), required=True)
     p.add_argument('--output', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--slots', type=int, nargs=2, default=(28011, 28012))
+    p.add_argument('--media', type=Path, nargs=2, metavar=('PCB1', 'PCB2'), help='explicit compatible source CHDs, one per cabinet')
+    p.add_argument('--copy-extra-tuning', action='store_true', help='copy selected CPU, speedhack, gamefix and SPU2 tuning (experimental)')
+    p.add_argument('--embed-media', action='store_true', help='copy a private CHD into each cabinet')
     p.add_argument('--prepare', action='store_true')
     p.add_argument('--confirm-inactive', action='store_true')
     args = p.parse_args(argv)
@@ -285,7 +309,7 @@ def main(argv=None):
         p.error('stop both source emulators and confirm inactive before copying')
     try:
         report, files, sources = build_plan(args.emulators, args.manifest, args.cbrload,
-                                           args.revision, args.output, args.slots)
+                                           args.revision, args.output, args.slots, media_paths=args.media, embed_media=args.embed_media, extra_tuning=args.copy_extra_tuning)
         if args.prepare:
             provision(args.output, report, files, sources)
         print(json.dumps(report, indent=2))

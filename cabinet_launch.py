@@ -48,29 +48,75 @@ def resolve_reference(base, reference):
     return Path(os.path.abspath(candidate))
 
 
+def media_records(metadata):
+    if metadata.get('schema') == 2:
+        return (metadata['media'],) * 2
+    records = metadata['media']
+    if not isinstance(records, list) or len(records) != 2 or any(
+            r.get('storage') not in ('external', 'embedded') for r in records):
+        raise ValueError('invalid per-cabinet media records')
+    if len({r['storage'] for r in records}) != 1:
+        raise ValueError('mixed embedded/external media records unsupported')
+    if len({r['sha256'] for r in records}) != 1:
+        raise ValueError('cabinet CHD SHA-256 mismatch')
+    return tuple(records)
+
+
+def media_overrides(override):
+    if isinstance(override, (list, tuple)):
+        if len(override) != 2:
+            raise ValueError('two media overrides required')
+        return tuple(override)
+    return (override, override)
+
+
+def media_target(group, record, pcb, override=None):
+    if record.get('storage') == 'embedded':
+        expected = group/f'pine_cabinet_pcb{pcb}/pine_game/pine_media.chd'
+        if override is not None or record['reference'] != expected.relative_to(group).as_posix():
+            raise ValueError('embedded CHD must use its own cabinet path without override')
+        path = checked(expected)
+    else:
+        try:
+            path = checked(override if override is not None else resolve_reference(group, record['reference']))
+        except FileNotFoundError as exc:
+            raise ValueError('CHD not found; supply --media with its new path') from exc
+        if group in path.parents:
+            raise ValueError('expected external CHD outside prepared group')
+    if path.suffix.casefold() != '.chd':
+        raise ValueError('CHD required')
+    return path
+
+
 def verify_media(group, metadata, override=None):
-    if metadata.get('schema') != 2:
+    if metadata.get('schema') not in (2, 3):
         if override is not None:
             raise ValueError('legacy group has no media digest; prepare a new group to use --media')
         return None
-    record = metadata['media']
-    reference = resolve_reference(group, record['reference']) if override is None else None
-    try:
-        path = checked(override if override is not None else reference)
-    except FileNotFoundError as exc:
-        raise ValueError('shared CHD not found; supply --media with its new path') from exc
-    if group in path.parents or path.suffix.casefold() != '.chd':
-        raise ValueError('expected external CHD outside prepared group')
-    before = stamp(path)
-    with path.open('rb') as src:
-        if src.read(8) != b'MComprHD':
-            raise ValueError('CHD header mismatch')
-        src.seek(0)
-        if digest(src).hex() != record['sha256']:
+    if metadata['schema'] == 2 and isinstance(override, (tuple, list)):
+        raise ValueError('schema-2 accepts one shared CHD override')
+    results = []
+    for pcb, (record, replacement) in enumerate(zip(media_records(metadata), media_overrides(override)), 1):
+        path = media_target(group, record, pcb, replacement)
+        before = stamp(path)
+        if results and path == results[0][0] and before == results[0][1]:
+            actual = results[0][2]
+        else:
+            with path.open('rb') as src:
+                if src.read(8) != b'MComprHD':
+                    raise ValueError('CHD header mismatch')
+                src.seek(0)
+                actual = digest(src).hex()
+        if actual != record['sha256']:
             raise ValueError('CHD SHA-256 differs from prepared media')
-    if stamp(path) != before:
-        raise RuntimeError('CHD changed during verification')
-    return path, before, record['sha256']
+        if stamp(path) != before:
+            raise RuntimeError('CHD changed during verification')
+        results.append((path, before, actual))
+    return results[0] if metadata['schema'] == 2 else tuple(results)
+
+
+def media_bindings(metadata, verified):
+    return (verified, verified) if metadata['schema'] == 2 else verified
 
 
 def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=None):
@@ -80,15 +126,18 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
     metadata = read_metadata(group)
     revision = metadata.get('revision')
     rows = metadata.get('cabinets')
-    if metadata.get('schema') not in (1, 2) or revision not in ('jp', 'ex') or not isinstance(rows, list) or len(rows) != 2:
+    if metadata.get('schema') not in (1, 2, 3) or revision not in ('jp', 'ex') or not isinstance(rows, list) or len(rows) != 2:
         raise ValueError('unsupported preparation metadata')
     schema = metadata['schema']
-    if schema == 2:
+    if schema in (2, 3):
         verified = verified or verify_media(group, metadata, media_override)
-        selected, selected_stamp, media_hash = verified
-        if (checked(selected) != selected or stamp(selected) != selected_stamp or
-                media_hash != metadata['media']['sha256'] or selected != checked(media_override if media_override is not None else resolve_reference(group, metadata['media']['reference']))):
-            raise ValueError('verified media binding changed')
+        records = media_records(metadata)
+        bindings = media_bindings(metadata, verified)
+        for pcb, (record, binding, override) in enumerate(zip(records, bindings, media_overrides(media_override)), 1):
+            selected, selected_stamp, media_hash = binding
+            if (stamp(checked(selected)) != selected_stamp or media_hash != record['sha256'] or
+                    selected != media_target(group, record, pcb, override)):
+                raise ValueError('verified media binding changed')
     elif media_override is not None or bound is not None:
         raise ValueError('legacy group has no media digest; prepare a new group to use --media')
     table = load_table(checked(cbrload).read_bytes(), revision)
@@ -96,14 +145,14 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
     for pcb, row in enumerate(rows, 1):
         root = checked(group/f'pine_cabinet_pcb{pcb}', True)
         relative_root = Path(f'pine_cabinet_pcb{pcb}')
-        if row['pcb'] != pcb or Path(row['directory']) != (relative_root if schema == 2 else root):
+        if row['pcb'] != pcb or Path(row['directory']) != (relative_root if schema in (2, 3) else root):
             raise ValueError('cabinet metadata does not match prepared path')
         name = f'pine_NM00021_pcb{pcb}.acgame'
         manifest = checked(root/name)
-        if Path(row['manifest']) != (relative_root/name if schema == 2 else manifest):
+        if Path(row['manifest']) != (relative_root/name if schema in (2, 3) else manifest):
             raise ValueError('manifest metadata mismatch')
         exe = checked(root/local_component(Path(row['argv'][0]).name))
-        if exe.suffix.casefold() != '.exe' or Path(row['argv'][0]) != (relative_root/exe.name if schema == 2 else exe):
+        if exe.suffix.casefold() != '.exe' or Path(row['argv'][0]) != (relative_root/exe.name if schema in (2, 3) else exe):
             raise ValueError('prepared executable metadata mismatch')
         marker = checked(root/'portable.ini', allow_empty=True)
         if marker.stat().st_size or (root/'portable.txt').exists() or (root/'portable.txt').is_symlink():
@@ -159,11 +208,11 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
         if settings_dir.exists() and any(settings_dir.rglob('*.ini')):
             raise ValueError('per-game settings overrides require separate qualification')
         raw_media = game.get('data', 'mediasrc')
-        if schema == 2:
+        if schema in (2, 3):
             # Compare the template's stored locator, even if the old drive is gone.
-            if resolve_reference(root/'pine_game', raw_media) != resolve_reference(group, metadata['media']['reference']):
+            if resolve_reference(root/'pine_game', raw_media) != resolve_reference(group, records[pcb-1]['reference']):
                 raise ValueError('expected original external CHD locator')
-            chd = selected
+            chd = bindings[pcb-1][0]
             if bound is not None:
                 target = checked(bound[pcb-1])
                 if target.parent != root or not target.name.startswith('pine_launch_') or target.suffix != '.acgame':
@@ -184,7 +233,7 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
                 raise ValueError('CHD header mismatch')
         media.append(chd)
         plans.append(PortablePlan((str(exe), '-batch', '-nofullscreen', '--', str(manifest)), root, row['slot'], root))
-    if plans[0].port == plans[1].port or not os.path.samefile(*media):
+    if plans[0].port == plans[1].port or (schema != 3 and not os.path.samefile(*media)):
         raise ValueError('distinct PINE slots and shared CHD required')
     return revision, tuple(plans)
 
@@ -193,10 +242,10 @@ def bind_manifests(plans, media):
     """New files only: keep original generated manifests and saved state intact."""
     token = uuid.uuid4().hex
     targets = []
-    for plan in plans:
+    for plan, selected in zip(plans, media_overrides(media)):
         source = checked(plan.argv[-1])
         cfg = config(source.read_text(encoding='utf-8-sig'))
-        set_value(cfg, 'data', 'mediasrc', media.as_posix())
+        set_value(cfg, 'data', 'mediasrc', selected.as_posix())
         target = plan.profile/f'pine_launch_{token}.acgame'
         payload = encoded(cfg)
         with target.open('xb') as out:
@@ -239,7 +288,7 @@ def run_windows(group, cbrload, evidence, timeout, seconds, relay, media_overrid
         if verified is not None:
             for plan in plans:
                 check_private_profile(plan.profile)
-            bound = bind_manifests(plans, verified[0])
+            bound = bind_manifests(plans, tuple(b[0] for b in media_bindings(metadata, verified)))
             revision, plans = launch_plans(group, cbrload, media_override=media_override, verified=verified, bound=bound)
         expected = JP if revision == 'jp' else EX
         def preflight(_executable, _pairs):
@@ -307,6 +356,7 @@ def main(argv=None):
     p.add_argument('--group', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--media', type=Path, help='explicit relocated CHD; must match prepared SHA-256')
     p.add_argument('--cbrload', type=Path, required=True)
+    p.add_argument('--media-pcb2', type=Path, help='second CHD override for schema-3 external media')
     p.add_argument('--evidence', type=Path,
                    help='new pine_ evidence directory (default: unique folder beside script)')
     p.add_argument('--startup-timeout', type=int, default=130)
@@ -319,8 +369,11 @@ def main(argv=None):
         p.error('invalid bounds or missing explicit relay confirmation')
     if args.evidence is None:
         args.evidence = Path(__file__).resolve().parent / ('pine_evidence_' + uuid.uuid4().hex)
+    if args.media_pcb2 is not None and args.media is None:
+        p.error('--media-pcb2 requires --media')
+    override = (args.media, args.media_pcb2) if args.media_pcb2 is not None else args.media
     try:
-        run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay, args.media)
+        run_windows(args.group, args.cbrload, args.evidence, args.startup_timeout, args.seconds, args.relay, override)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, RuntimeError, configparser.Error, KeyError, TypeError) as exc:

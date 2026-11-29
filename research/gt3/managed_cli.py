@@ -33,21 +33,39 @@ def wait_socket(runtime, process, timeout=60):
 
 
 def main(argv=None):
-    from protocol_registry import scan
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pcsx2', type=Path, required=True)
-    parser.add_argument('--iso', type=Path, required=True)
-    parser.add_argument('--profiles', type=Path, nargs='+', required=True, metavar='PROFILE',
+    parser.add_argument('--pcsx2', type=Path)
+    parser.add_argument('--cabinet-group', type=Path, help='experimental generated disposable GT3 group')
+    parser.add_argument('--iso', type=Path)
+    parser.add_argument('--profiles', type=Path, nargs='+', metavar='PROFILE',
                         help='2..8 independent disposable PCSX2 data directories')
     parser.add_argument('--disposable', action='store_true', required=True,
                         help='confirm all profiles are disposable and may be forcibly terminated')
     args = parser.parse_args(argv)
+    if args.cabinet_group is not None:
+        if any(value is not None for value in (args.pcsx2, args.iso, args.profiles)):
+            parser.error('--cabinet-group cannot be combined with explicit executable, ISO or profiles')
+        from cabinet_gt3 import group_lease
+        try:
+            with group_lease(args.cabinet_group) as ((exe, isos, profiles), completed):
+                status = _run(parser, exe, isos, profiles)
+                completed.append(status)
+                return status
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+            parser.error(str(exc))
+    if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
+        parser.error('explicit executable, ISO and profiles or --cabinet-group required')
+    profiles = tuple(p.resolve() for p in args.profiles)
+    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles)
+
+
+def _run(parser, exe, isos, profiles):
+    from protocol_registry import scan
     backend = get_backend()
     if not backend.capabilities.managed_launch:
         parser.error('GT3 managed testing currently supports Linux only')
-    exe, iso = args.pcsx2.resolve(), args.iso.resolve()
-    profiles = tuple(p.resolve() for p in args.profiles)
-    if not exe.is_file() or not os.access(exe, os.X_OK) or not iso.is_file():
+
+    if not exe.is_file() or not os.access(exe, os.X_OK) or any(not iso.is_file() for iso in isos):
         parser.error('use an existing executable and original ISO')
     if not 2 <= len(profiles) <= NODES:
         parser.error('2..8 disposable profile directories required')
@@ -73,7 +91,7 @@ def main(argv=None):
                     runtime = Path(temp) / str(i)
                     runtime.mkdir(mode=0o700)
                     process = backend.launch([str(exe), '-batch', '-datapath', str(path),
-                                                '-fastboot', '-nofullscreen', '--', str(iso)], runtime)
+                                                '-fastboot', '-nofullscreen', '--', str(isos[i])], runtime)
                     processes.append(process)
                     endpoint = wait_socket(runtime, process)
                     peers.append(Pine(str(endpoint)))

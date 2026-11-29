@@ -48,7 +48,9 @@ The optional Cobra Cabinet Manager is separate from the ordinary two-console
 relay and the legacy WIN-06 cabinet-group launcher. It copies two existing
 portable PCSX2x6 installations into new independent `pine_` cabinet directories,
 with separate SRAM, dongles, BIOS/NVRAM and PINE slots. Both cabinets can refer
-to the same external read-only CHD. Original game/emulator files are not edited.
+to the same external read-only CHD by default, or use separate byte-identical
+CHDs (`--media PCB1_CHD PCB2_CHD`) or private embedded copies (`--embed-media`).
+Original game/emulator files are not edited.
 
 Run `python cabinet_prepare.py --help` to inspect the required source
 emulator, Cobra manifest, verified CBRLOAD executable and revision options.
@@ -65,10 +67,10 @@ Experimental guest relay writes require both `--relay` and
 research**, not certified cooperative gameplay. A valid native-ready Cobra
 session and independent state are still required.
 
-For a stopped, trusted schema-2 cabinet snapshot that needs fresh Windows
+For a stopped, trusted schema-2 or schema-3 cabinet snapshot that needs fresh Windows
 permissions, `python cabinet_migrate.py --help` describes the experimental
 copy-only migration workflow. The source remains intact; the destination
-must be new, and the external CHD must match the recorded SHA-256. Native
+must be new, and all media must match the recorded SHA-256. Native
 cross-volume/account and gameplay qualification remain open.
 
 See [preparation](docs/cabinet-manager-preparation.md),
@@ -76,8 +78,11 @@ See [preparation](docs/cabinet-manager-preparation.md),
 [copy-only migration](docs/cabinet-manager-migration.md),
 [Windows launch](docs/cabinet-manager-portable-launch.md), and the
 [repository-wide portability review](docs/portable-first-project-audit.md).
-The older Windows profile-group tools and Linux GT3 managed launchers are
-unchanged and are **not** automatically converted into this format.
+The older Windows profile-group tools are **not** automatically converted.
+The experimental Linux GT3 Cabinet Manager creates independent disposable
+profiles and supports both existing GT3 managed launchers via `--cabinet-group`.
+See [media layouts, settings inventory and GT3 groups](docs/cabinet-manager-storage-and-gt3.md).
+Native gameplay qualification remains pending.
 
 ## Configuration file
 
