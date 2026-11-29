@@ -155,7 +155,7 @@ class Gt3Admission:
             raise ValueError('selected GT3 protocol required')
         if self.armed is not None or self.session is not None or any(s.session for s in self.hub.snapshot()):
             raise ValueError('a cohort is already pending or active')
-        if (not 2 <= len(names) <= selection.selected.nodes or len(set(names)) != len(names)
+        if (not selection.selected.capabilities.supports_size(len(names)) or len(set(names)) != len(names)
                 or any(name not in self.owned for name in names)):
             raise ValueError('2..capacity distinct authorized slots required')
         self.armed = (selection.generation, tuple(self.owned[n] for n in names))

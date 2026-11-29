@@ -43,4 +43,4 @@ def identify_protocol(client, info, registry, *, enabled=True):
         return Identification(identity, None, 'unmatched')
     choice = ProtocolChoice.from_profile(profile)
     return Identification(identity, choice,
-                          'managed-only' if choice.engine == 'gt3-managed-v1' else 'recognized')
+                          'managed-only' if choice.capabilities.attachment == 'managed-only' else 'recognized')

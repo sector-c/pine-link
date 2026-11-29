@@ -24,7 +24,7 @@ def select_protocol(a,b,registry):
     if is_arcade(a) or is_arcade(b): return None,'Arcade requires fingerprint discovery; no retail writes'
     if a[0] != b[0]: return None,'Game/revision mismatch; no writes'
     if a[0] not in registry.entries: return None,'No valid matching protocol; no writes'
-    if registry.entries[a[0]].engine == 'gt3-managed-v1':
+    if registry.entries[a[0]].capabilities.attachment == 'managed-only':
         return None,'GT3 experimental: use --gt3-managed; no automatic writes'
     if a[1]!=0 or b[1]!=0: return None,'Waiting for running VMs'
     return registry.entries[a[0]],'Compatible pair detected'
