@@ -221,6 +221,37 @@ class QualificationCohort:
                 process._job.root_identity() == process.identity and
                 process.poll() is None)
 
+    def dispose_member(self, process, *, timeout):
+        """Dispose one exact owned Windows job while retaining cohort profile leases.
+
+        GT3's native adapter must remain resident until *every* job member
+        has exited. A root PID exit is not sufficient. On uncertain cleanup,
+        retain the blocked job/lock instead of authorizing a replacement.
+        """
+        p = process
+        if (self.state != 'running' or type(p) is not CabinetProcess or
+                p._cohort is not self or type(timeout) not in (int, float) or
+                not math.isfinite(timeout) or not 0 < timeout <= 30):
+            raise ValueError('current owned cabinet and bounded disposal required')
+        if p._disposed_code is not None:
+            return p._disposed_code
+        if p.port in self._blocked or self._jobs.get(p.port) is not p._job:
+            raise CleanupUnconfirmed('current owned cabinet generation unavailable')
+        self._blocked.add(p.port)
+        try:
+            code = p._job.close(timeout=timeout, capture_exit=True)
+            if type(code) is not int:
+                raise RuntimeError('owned Windows GT3 root exit unconfirmed')
+        except BaseException as exc:
+            # Deliberately retain the job, lock, and blocked port. Retrying
+            # with a replacement PID or releasing the native host is unsafe.
+            raise CleanupUnconfirmed(f'port {p.port}: {exc}') from exc
+        else:
+            p._disposed_code = code
+            del self._jobs[p.port]
+            self._blocked.remove(p.port)
+            return code
+
     def dispose_pair(self, processes, *, timeout):
         """Dispose exactly the captured pair, retaining persistent profile locks.
 
