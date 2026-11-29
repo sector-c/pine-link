@@ -43,7 +43,7 @@ private persistent profiles. Verify SRAM checksums before/after and confirm
 native calibration/controls and original source file hashes. Record exact
 emulator build, game revision, both runs and evidence. A failed startup or
 uncertain cleanup must not be bypassed. Native Windows and restart qualification
-are mandatory before merging this hotfix per maintainer request.
+remain mandatory before declaring the managed gameplay path production-ready.
 
 ## Development integration scope (2026-11-29)
 
