@@ -59,7 +59,7 @@ class MailboxHost:
                 raise ValueError('one nonzero u32 session token per endpoint required')
             self._token_by_peer_id={id(p):t for p,t in zip(self.peers,tokens)}
         self.bus=bus or RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.peers))))
-        self.active={}; self.last={}; self.events=[deque() for _ in self.peers]
+        self.active={}; self.active_generation={}; self.last={}; self.events=[deque() for _ in self.peers]
         self.completed=0; self.submitted=0; self.callbacks=0
         self.coalesce_keys=coalesce_keys; self.coalesced=0
         self.faulted=False
@@ -69,6 +69,9 @@ class MailboxHost:
         # Host observations only. Publication does not prove guest consumption.
         self._traffic=[Counter() for _ in self.peers]
         self._callback_traffic=[Counter() for _ in self.peers]
+        # Provenance from actual admitted guest requests, not menu inference.
+        self.last_pfis_generation = [None] * len(self.peers)
+        self.last_native_reset_generation = None
 
     def traffic_snapshot(self):
         """Detached JSON-compatible per-peer counters for bounded live trials."""
@@ -76,6 +79,8 @@ class MailboxHost:
               'pfis_completions_published','pfis_frames_submitted',
               'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies')
         return {'topology_generation':self.bus.generation,
+                'last_native_reset_generation':self.last_native_reset_generation,
+                'last_pfis_generation':list(self.last_pfis_generation),
                 'peers':[dict({k:row[k] for k in keys}, peer=i,
                               callbacks_published_by_selector={
                                   f'0x{sel:08x}':n for sel,n in self._callback_traffic[i].items()})
@@ -94,6 +99,7 @@ class MailboxHost:
         self.faulted = True
         self.bus.abandon()
         self.active.clear()
+        self.active_generation.clear()
         self.last.clear()
         for q in self.events:
             self.stale_callbacks_discarded += len(q)
@@ -141,6 +147,12 @@ class MailboxHost:
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
                 candidates.append((i,lane,p,addr,rid,sel,data,header))
+        # Research control-epoch buses may refuse the complete native batch.
+        # This must precede every RPC submission and every guest publication.
+        preflight = getattr(self.bus, 'preflight_requests', None)
+        if preflight is not None:
+            preflight(tuple((i, lane, rid, sel)
+                            for i,lane,p,addr,rid,sel,data,header in candidates))
         # Evaluate any optional echo-storm gate for ALL candidate PFIM
         # requests before submitting work for either peer to RpcBus.
         # The guard may raise, faulting the entire host; it never drops,
@@ -155,8 +167,13 @@ class MailboxHost:
             if words(p.block(addr,28))!=header:
                 raise RuntimeError('guest request changed during preflight')
             self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
+            if lane == 1:
+                self.last_pfis_generation[i] = self.bus.generation
+            elif sel >> 30 == 1:
+                self.last_native_reset_generation = self.bus.generation
             key=(i,lane)
-            self.active[key]=rid;self.last[key]=rid;self.submitted+=1
+            self.active[key]=rid;self.active_generation[key]=self.bus.generation
+            self.last[key]=rid;self.submitted+=1
             self._traffic[i][('pfim_requests','pfis_requests')[lane]]+=1
         self.bus.tick()
         # RpcBus clears its own pending callbacks on reset. The host has a
@@ -170,8 +187,19 @@ class MailboxHost:
                 self.stale_callbacks_discarded += len(q)
                 q.clear()
             self.callback_generation=self.bus.generation
+        # Drain into a local batch before publishing ANY reply. A RESET may
+        # follow an already-completed PFIS in the same poll; the dispatcher
+        # cancels pending calls, but an already-completed success is stale.
+        # Only the explicit cancelled completion is safe across generations.
+        batches = tuple(tuple(self.completions_for(i)) for i in range(len(self.peers)))
+        for i, rows in enumerate(batches):
+            for c in rows:
+                if c.request_id & 1:
+                    generation = self.active_generation.get((i,1))
+                    if generation is None or (generation != self.bus.generation and not c.cancelled):
+                        raise RuntimeError('stale PFIS completion across topology generation')
         for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
-            for c in self.completions_for(i):
+            for c in batches[i]:
                 lane=c.request_id&1; rid=c.request_id>>1; addr=layout.slots[lane];key=(i,lane)
                 self.verify(p,layout)
                 if self.active.get(key)!=rid or words(p.block(addr,8))!=(1,rid): raise RuntimeError('completion lost ownership')
@@ -180,7 +208,7 @@ class MailboxHost:
                 p.write_block(addr+20,struct.pack('<i',-1 if c.cancelled else 0))
                 if words(p.block(addr,8))!=(1,rid): raise RuntimeError('guest changed before publication')
                 p.write_block(addr+24,struct.pack('<I',rid))
-                del self.active[key];self.completed+=1
+                del self.active[key];del self.active_generation[key];self.completed+=1
                 traffic=self._traffic[i]
                 traffic[('pfim_completions_published','pfis_completions_published')[lane]]+=1
                 if lane:

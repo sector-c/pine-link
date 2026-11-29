@@ -30,6 +30,7 @@ class Launcher:
         self.slots = tuple(s.endpoint for s in hub.snapshot())
         self.processes = {}
         self._last_resume_status = None
+        self._last_control_ack = None
 
     def service_resume_status(self, *, force=False):
         """Publish state transitions from the owner loop, not the stdin thread."""
@@ -91,6 +92,31 @@ class Launcher:
             print('RESULT CANDIDATES (NOT COMPLETION)',
                   self.staging.result_candidates(self.staging.active[0]), flush=True)
             return True
+        if op == 'post-frame-audit' and not values:
+            if self.staging.active is None:
+                raise ValueError('active GT3 session required')
+            print('POST-FRAME AUDIT (NOT AUTHORIZATION)',
+                  self.staging.post_frame_audit(self.staging.active[0]), flush=True)
+            return True
+        if op == 'post-frame-control':
+            if len(values) < 3 or values[-1] != 'confirm':
+                raise ValueError('post-frame-control requires 2..8 slot numbers followed by CONFIRM')
+            indices = tuple(int(v)-1 for v in values[:-1])
+            if (not 2 <= len(indices) <= 8 or len(set(indices)) != len(indices)
+                    or any(not 0 <= i < len(self.slots) for i in indices)):
+                raise ValueError('invalid post-frame control target')
+            transition = self.staging.post_frame_control(tuple(self.slots[i] for i in indices),
+                                                         operator_confirmed=True)
+            print('POST-FRAME CONTROL PENDING ACK; PFIS PERMANENTLY LOCKED', transition, flush=True)
+            return True
+        if op == 'post-frame-preview':
+            indices = tuple(int(v)-1 for v in values)
+            if (not 2 <= len(indices) <= 8 or len(set(indices)) != len(indices)
+                    or any(not 0 <= i < len(self.slots) for i in indices)):
+                raise ValueError('post-frame-preview requires 2..8 distinct slot numbers')
+            print('POST-FRAME PREVIEW (DETACHED, NOT AUTHORIZATION)',
+                  self.staging.post_frame_preview(tuple(self.slots[i] for i in indices)), flush=True)
+            return True
         if op == 'reset' and not values:
             self.staging.autostaging.cancel()
             self.hub.reset_protocol()
@@ -144,7 +170,7 @@ class Launcher:
             print('NATIVE RESIZE PENDING ACK', transition, flush=True)
             return True
         if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, end, stop N, stop all, reset, status, quit')
+            raise ValueError('commands: launch N, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, post-frame-audit, post-frame-preview N N..., post-frame-control N N... CONFIRM, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
@@ -182,6 +208,8 @@ def main(argv=None):
                         help='research only: hold first real GT3 PFIM completion until native topology is populated; disabled by default')
     parser.add_argument('--observe-results', action='store_true',
                         help='experimental periodic read-only result candidates; never completion')
+    parser.add_argument("--experimental-post-frame-control", action="store_true",
+                        help="research-only control topology acknowledgement; never permits PFIS")
     args = parser.parse_args(argv)
     exe, iso = args.pcsx2.resolve(), args.iso.resolve()
     profiles = tuple(p.resolve() for p in args.profiles)
@@ -221,9 +249,10 @@ def main(argv=None):
                 cohort_factory = FreshResidentCohort
             staging = Gt3Staging(hub, cohort_factory=cohort_factory,
                                  menu_provider=sample_menu,
-                                 result_provider=sample_result_candidate if args.observe_results else None)
+                                 result_provider=sample_result_candidate if args.observe_results else None,
+                                 experimental_post_frame_control=args.experimental_post_frame_control)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, post-frame-audit, post-frame-preview N N..., post-frame-control N N... CONFIRM, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():
@@ -235,6 +264,13 @@ def main(argv=None):
                             or current_queue.state in ('failed', 'acknowledged', 'invalidated', 'expired')):
                         print('QUEUE', current_queue, flush=True)
                     launcher.service_resume_status()
+                    if staging.active is not None:
+                        transition = getattr(staging.active[1].cohort, '_lobby_transition', None)
+                        if (getattr(transition, 'control_only', False) is True
+                                and transition.acknowledged and launcher._last_control_ack is not transition):
+                            print('POST-FRAME CONTROL ACKNOWLEDGED; PFIS STILL LOCKED', flush=True)
+                            print('POST-FRAME ACK SAMPLES', transition.ack_samples, flush=True)
+                            launcher._last_control_ack = transition
                     for event in hub.drain_events():
                         print(event, flush=True)
                     try:

@@ -195,7 +195,8 @@ class FreshResidentCohort:
                 n._check(paused=False)
             self.supervisor.check()
             transition = getattr(self, '_lobby_transition', None)
-            if transition is not None and not transition.acknowledged:
+            if transition is not None and (not transition.acknowledged
+                                           or getattr(transition, "control_only", False) is True):
                 transition.pre_poll(self)
             result = self.host.poll()
             if transition is not None and not transition.acknowledged:

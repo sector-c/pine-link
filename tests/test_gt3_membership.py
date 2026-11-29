@@ -1,6 +1,6 @@
 """PH-06 explicit, read-only membership admission policy in a mocked hub."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from hub.gt3_membership import MembershipPolicy
 import tests.test_hub_gt3_staging as staging_tests
@@ -101,6 +101,42 @@ class MembershipTests(unittest.TestCase):
         self.assertIn('post-PFIS', self.decision().reason)
         self.assertFalse(self.decision().eligible)
 
+    def test_postframe_audit_reports_drain_but_never_authorizes(self):
+        from research.gt3.resident_transition import Boundary, NodeObservation
+        self.ready()
+        race = sample(frames=5,control=2,ready=True,linked=True,seq=5)[0]
+        self.tick(status=race, page=row(info=(IDENTITY,1), seq=5))
+        self.tick()
+        n = NodeObservation((0,1,5,2,3), (0,)*7, (0,)*7, (0,)*4, (0,)*7)
+        generation = self.staging.menu_snapshot(self.sid).observation.transport.generation
+        boundary = Boundary((n,n),generation,True,True,False,('native-used adapter reattachment unqualified',))
+        with patch('research.gt3.resident_transition.observe_boundary', return_value=boundary) as read:
+            result = self.staging.post_frame_audit(self.sid)
+            self.assertTrue(result.host_idle and result.guest_drained and result.membership_locked)
+            self.assertEqual(result.native_sequences,(5,5))
+            self.assertEqual(result.lane_states,((0,0,0),(0,0,0)))
+            read.assert_called_once_with(self.driver.cohort)
+            self.assertFalse(self.decision().eligible)
+            self.probe.assert_not_called()
+            with self.assertRaises(ValueError): self.staging.post_frame_audit(self.sid+1)
+            self.now[0] += 2
+            with self.assertRaises(ValueError): self.staging.post_frame_audit(self.sid)
+
+    def test_postframe_audit_rejects_generation_change_and_reset(self):
+        from research.gt3.resident_transition import Boundary, NodeObservation
+        self.ready()
+        race = sample(frames=5,control=2,ready=True,linked=True,seq=5)[0]
+        self.tick(status=race, page=row(info=(IDENTITY,1), seq=5))
+        self.tick()
+        n = NodeObservation((0,1,5,2,3), (0,)*7, (0,)*7, (0,)*4, (0,)*7)
+        generation = self.staging.menu_snapshot(self.sid).observation.transport.generation
+        with patch('research.gt3.resident_transition.observe_boundary', return_value=Boundary((n,n),generation+1,True,True,False,())):
+            with self.assertRaisesRegex(ValueError,'generation'):
+                self.staging.post_frame_audit(self.sid)
+        self.hub.request_protocol_reset()
+        with self.assertRaisesRegex(ValueError,'reset'):
+            self.staging.post_frame_audit(self.sid)
+
     def test_unconfirmed_native_drain_denied(self):
         self.ready()
         self.probe.side_effect = RuntimeError('native PFIM not retired')
@@ -139,6 +175,28 @@ class MembershipTests(unittest.TestCase):
         self.ready()
         self.assertIn('changed', self.decision((self.a,self.b)).reason)
         self.assertIn('distinct', self.decision((self.a,self.a)).reason)
+
+    def test_post_frame_preview_never_grants_membership_or_consumes_staged_lease(self):
+        self.ready()
+        race = sample(frames=5,control=2,generation=3,ready=True,linked=True,seq=5)[0]
+        self.tick(status=race, page=row(info=(IDENTITY,1), seq=5))
+        self.tick()
+        self.assertFalse(self.decision().eligible)
+        original_sessions = dict(self.hub._sessions)
+        original_stages = dict(self.staging.stages)
+        result = Mock(source_generation=3, membership_locked=True)
+        with patch.object(self.staging,'post_frame_audit',return_value=Mock(host_idle=True,generation=3)), \
+                patch('research.gt3.post_frame_transition.prepare_post_frame_plan',return_value=result) as prepare:
+            self.assertIs(self.staging.post_frame_preview(self.names),result)
+            prepare.assert_called_once_with(self.driver.cohort,[*self.driver.nodes,self.staging.stages[self.c][1].node])
+            self.assertEqual(self.hub._sessions,original_sessions)
+            self.assertEqual(self.staging.stages,original_stages)
+            self.assertFalse(self.decision().eligible)
+            prepare.reset_mock()
+            self.clients[self.c].epoch += 1
+            with self.assertRaisesRegex(ValueError,'lease'):
+                self.staging.post_frame_preview(self.names)
+            prepare.assert_not_called()
 
     def simulate_native_resize(self):
         def rebind(cohort, target, *, operator_confirmed):

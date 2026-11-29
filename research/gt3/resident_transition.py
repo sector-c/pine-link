@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
-from engines.ee_rpc_relay import STATUS, RpcBus
+from engines.ee_rpc_relay import STATUS, RpcBus, FRAME, REPLY
 from research.gt3 import managed_install as m
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
 from research.gt3.session_key_announcements import SessionKeyAnnouncements
@@ -24,6 +24,21 @@ class NodeObservation:
 
 
 @dataclass(frozen=True)
+class PeerDrainDetail:
+    peer: int
+    queued_frame_sequences: tuple
+    pending_rpc: bool
+    outstanding: int
+    completions: int
+    host_callbacks: int
+    bus_callbacks: int
+    active_lanes: tuple
+    first_pfim_held: bool
+    pfim_publication: str
+    pfis_publication: str
+
+
+@dataclass(frozen=True)
 class Boundary:
     nodes: tuple
     generation: int
@@ -31,6 +46,7 @@ class Boundary:
     guest_drained: bool
     pristine: bool
     reasons: tuple
+    details: tuple = ()
 
 
 def _sample(item):
@@ -40,6 +56,37 @@ def _sample(item):
                            p.words(mb + 0x500 + 4*j for j in range(7)),
                            p.words(mb + 0xa00 + 4*j for j in range(4)),
                            p.words(mb + 0xb00 + 4*j for j in range(7)))
+
+
+def _publication(mb, i, lane, words):
+    """Only compare native lane header with host publication history.
+
+    A matched header is not proof of native consumption or frame delivery.
+    """
+    state, rid, sel, size, reply_size, result, reply_id = words
+    key = (i, lane)
+    p = mb.bus.peers[i]
+    if not any(words) and key not in mb.last and key not in mb.active:
+        return 'unused'
+    if (state not in (0, 1) or not 0 < rid < 0x80000000
+            or mb.last.get(key) != rid or reply_id != rid or result != 0
+            or key in mb.active or ((rid << 1) | lane) in p.outstanding):
+        return 'unverified'
+    expected = (FRAME, REPLY) if lane else (8 if sel >> 30 == 0 else 0, 0)
+    if (size, reply_size) != expected:
+        return 'unverified'
+    return 'published-state-clear' if state == 0 else 'published-state-retained'
+
+
+def _drain_details(mb, nodes):
+    return tuple(PeerDrainDetail(i, tuple((source, tuple(seq for seq, _ in q))
+                      for source, q in sorted(p.queues.items())),
+                      p.pending is not None, len(p.outstanding), len(p.completions),
+                      len(mb.events[i]), len(p.callbacks),
+                      tuple(lane for lane in (0,1) if (i,lane) in mb.active),
+                      i in getattr(mb, '_first_pfim_held', {}),
+                      _publication(mb,i,0,n.pfim), _publication(mb,i,1,n.pfis))
+                 for i, (p,n) in enumerate(zip(mb.bus.peers, nodes)))
 
 
 def observe_boundary(cohort):
@@ -85,7 +132,8 @@ def observe_boundary(cohort):
                         and not any(n.pfim+n.pfis+n.event+n.proof) for n in first))
     if not pristine:
         reasons.append('native-used adapter reattachment unqualified')
-    return Boundary(first, bus.generation, host_idle, guest_drained, pristine, tuple(reasons))
+    return Boundary(first, bus.generation, host_idle, guest_drained, pristine, tuple(reasons),
+                    _drain_details(mb, first))
 
 
 def rebind_fresh(cohort, nodes):

@@ -26,6 +26,22 @@ class ResumeStatus:
         return self.state == 'ready-to-resume'
 
 
+@dataclass(frozen=True)
+class PostFrameAudit:
+    """Paused drain evidence, not proof of race completion or permission."""
+    session: int
+    generation: int
+    menu_peers: tuple
+    host_idle: bool
+    guest_drained: bool
+    native_sequences: tuple
+    native_topologies: tuple
+    lane_states: tuple
+    reasons: tuple
+    membership_locked: bool = True
+    drain_details: tuple = ()
+
+
 class StageDriver:
     def __init__(self, owner, factory, identity_provider, *, gate=None):
         self.owner, self.factory = owner, factory
@@ -141,7 +157,8 @@ class CohortDriver:
 class Gt3Staging:
     """Explicit per-slot staging leases with one fresh fixed native cohort."""
     def __init__(self, hub, *, node_factory=ResidentNode, cohort_factory=FreshResidentCohort,
-                 menu_provider=None, menu_clock=None, result_provider=None, native_rebind=rebind_lobby, **kwargs):
+                 menu_provider=None, menu_clock=None, result_provider=None, native_rebind=rebind_lobby,
+                 experimental_post_frame_control=False, **kwargs):
         self.admission = Gt3Admission(hub, **kwargs)
         self.hub = hub
         self.owned = self.admission.owned
@@ -153,6 +170,9 @@ class Gt3Staging:
         self.active = None
         self.membership_policy = MembershipPolicy(self)
         self.native_rebind = native_rebind
+        if type(experimental_post_frame_control) is not bool:
+            raise ValueError("explicit boolean post-frame control flag required")
+        self.experimental_post_frame_control = experimental_post_frame_control
         self.queued = QueuedMembership(self, clock=menu_clock) if menu_clock is not None else QueuedMembership(self)
         self.autostaging = AutoStaging(self, **({} if menu_clock is None else {'clock': menu_clock}))
 
@@ -288,6 +308,7 @@ class Gt3Staging:
         Results never authorize membership or signal a completed race.
         """
         from research.gt3.result_observe import sample_result_candidate
+        from .gt3_diagnostics import sample_peer_results
         snapshot = self.menu_snapshot(session)
         obs = snapshot.observation
         if (obs is None or obs.transport.phase != 'frame-exchange' or
@@ -298,11 +319,135 @@ class Gt3Staging:
         if (sid != session or leased is None or leased.driver is not driver or
                 not all(self.hub.lease_current(sid, t) for t in leased.tokens)):
             raise ValueError('current resident lease required for result probe')
-        rows = tuple(sample_result_candidate(n.peer) for n in driver.nodes)
+        rows = sample_peer_results((n.peer for n in driver.nodes), sample_result_candidate)
         if (not all(self.hub.lease_current(sid, t) for t in leased.tokens) or
                 self.menu_snapshot(sid).observation is not obs):
             raise ValueError('result probe exceeded current lease or freshness')
         return rows
+
+    def post_frame_audit(self, session):
+        """Explicit paused, read-only investigation after PFIS history.
+
+        Native result events and migration are still unqualified. A quiet
+        host and drained guest are necessary evidence, not an authorization.
+        """
+        from research.gt3.resident_transition import observe_boundary
+        hub = self.hub
+        if hub.closed or hub.cleanup_failed or hub._session_cleanup_uncertain or hub._reset_requested.is_set():
+            raise ValueError('hub reset, shutdown or cleanup uncertainty')
+        snapshot = self.menu_snapshot(session)
+        obs = snapshot.observation
+        if (obs is None or obs.transport.phase != 'frame-history'
+                or not obs.transport.frame_history or obs.menu.phase == 'unknown'):
+            raise ValueError('fresh quiet post-frame observation required')
+        sid, driver = self.active
+        leased = hub._sessions.get(sid)
+        if (sid != session or leased is None or leased.driver is not driver
+                or not all(hub.lease_current(sid, t) for t in leased.tokens)):
+            raise ValueError('current resident lease required for post-frame audit')
+        # The native boundary routine verifies ownership, actual pause,
+        # original adapter integrity and two identical native samples.
+        boundary = observe_boundary(driver.cohort)
+        if (boundary.generation != obs.transport.generation
+                or len(boundary.nodes) != len(leased.tokens)
+                or hub._reset_requested.is_set() or hub.cleanup_failed or hub._session_cleanup_uncertain
+                or not all(hub.lease_current(sid, t) for t in leased.tokens)
+                or self.menu_snapshot(sid).observation is not obs):
+            raise ValueError('post-frame audit lost lease, generation or freshness')
+        return PostFrameAudit(sid, boundary.generation, obs.menu.peers,
+                              boundary.host_idle, boundary.guest_drained,
+                              tuple(n.watches[2] for n in boundary.nodes),
+                              tuple(n.watches[3:] for n in boundary.nodes),
+                              tuple((n.pfim[0], n.pfis[0], n.event[0]) for n in boundary.nodes),
+                              boundary.reasons, drain_details=boundary.details)
+
+    def post_frame_preview(self, endpoints):
+        """Read-only detached candidate; never transfer a lease or swap a host."""
+        from research.gt3.post_frame_transition import prepare_post_frame_plan
+        if self.active is None:
+            raise ValueError('active GT3 session required')
+        sid, driver = self.active
+        audit = self.post_frame_audit(sid)
+        hub = self.hub
+        selected = self.admission._selected()
+        snapshot = self.menu_snapshot(sid)
+        if (selected is None or selected.selected.identity != IDENTITY
+                or snapshot.observation is None or not snapshot.observation.menu.all_arcade
+                or snapshot.stable_samples < 2 or not audit.host_idle):
+            raise ValueError('stable paused Arcade and idle post-frame host required')
+        session = hub._sessions[sid]
+        existing = dict(zip(session.endpoints, driver.nodes))
+        desired = tuple(normalize_endpoint(n) for n in endpoints)
+        if (not 2 <= len(desired) <= selected.selected.nodes or len(set(desired)) != len(desired)
+                or not set(desired).intersection(existing)
+                or desired == tuple(existing)):
+            raise ValueError('changed distinct cohort with retained members required')
+        tokens = [(sid, t) for t in session.tokens]
+        nodes = []
+        for name in desired:
+            if name in existing:
+                nodes.append(existing[name])
+                continue
+            if name not in self.stages:
+                raise ValueError('fresh staged addition required')
+            added_sid, stage = self.stages[name]
+            lease = hub._sessions.get(added_sid)
+            if (stage.state != 'staged' or stage.node is None or lease is None
+                    or lease.driver is not stage or lease.endpoints != (name,)
+                    or len(lease.tokens) != 1):
+                raise ValueError('staged addition lease invalid')
+            tokens.append((added_sid, lease.tokens[0]))
+            nodes.append(stage.node)
+        def current():
+            return (not hub.closed and not hub.cleanup_failed and not hub._session_cleanup_uncertain
+                    and not hub._reset_requested.is_set()
+                    and self.admission._selected() == selected
+                    and self.menu_snapshot(sid).observation is snapshot.observation
+                    and all(hub.lease_current(s,t) for s,t in tokens))
+        if not current():
+            raise ValueError('post-frame preview lease changed')
+        plan = prepare_post_frame_plan(driver.cohort, nodes)
+        if not current() or plan.source_generation != audit.generation:
+            raise ValueError('post-frame preview lost lease, freshness or generation')
+        return plan
+
+    def post_frame_control(self, endpoints, *, operator_confirmed=False):
+        """Separate opt-in native control-plane trial, not a playable resize."""
+        from research.gt3.post_frame_transition import rebind_post_frame_control
+        if not self.experimental_post_frame_control or operator_confirmed is not True:
+            raise ValueError('explicit experimental post-frame control flag and confirmation required')
+        desired = tuple(normalize_endpoint(n) for n in endpoints)
+        plan = self.post_frame_preview(desired)
+        sid, driver = self.active
+        session = self.hub._sessions[sid]
+        old = dict(zip(session.endpoints, driver.nodes))
+        additions = tuple(n for n in desired if n not in old)
+        sources = tuple(self.stages[n] for n in additions)
+        nodes = tuple(old[n] if n in old else self.stages[n][1].node for n in desired)
+        tokens = session.tokens + tuple(self.hub._sessions[s].tokens[0] for s,_ in sources)
+        retired = {n: old[n].process for n in old if n not in desired}
+        self.queued.abandon('explicit post-frame control trial superseded queue')
+        try:
+            transition = rebind_post_frame_control(driver.cohort,nodes,operator_confirmed=True,
+                                                   expected_plan=plan)
+            if tuple(driver.cohort.nodes) != nodes:
+                raise RuntimeError('post-frame control host membership mismatch')
+            self.hub.commit_cohort_resize(sid,driver,desired,sources,
+                                          expected_tokens=tokens,retired_processes=retired)
+            driver.nodes = nodes
+            driver.resume_phase = 'not-applicable'
+            driver.status = driver.cohort.host.status()
+            driver.phase_tracker = PhaseTracker()
+            if driver.menu_monitor is not None:
+                driver.menu_monitor.tracker = driver.phase_tracker
+                driver.menu_monitor.invalidate('post-frame control topology replaced; PFIS locked')
+            for name,(_,stage) in zip(additions,sources):
+                stage.state = 'transferred'
+                del self.stages[name]
+            return transition
+        except BaseException:
+            self.stop()
+            raise
 
     def check_membership(self, endpoints, *, operator_confirmed=False):
         """Explicit read-only preflight, never an admission/resize operation."""
