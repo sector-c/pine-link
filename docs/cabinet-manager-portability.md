@@ -50,6 +50,9 @@ file-identity semantics may require fresh native provisioning. The experimental
 group from a stopped trusted schema-2 snapshot, without changing the source.
 Cross-PC qualification remains pending. No changes to existing relay engines.
 
+Schema 3 additionally supports separate or embedded compatible CHDs. See
+[media layouts and GT3 integration](cabinet-manager-storage-and-gt3.md).
+
 Default generated cabinet and evidence directories are ignored by Git. If
 choosing a different custom output location, ensure generated assets are
 excluded from version control. Never distribute the generated game assets.

@@ -8,3 +8,6 @@ logs/
 /pine_readiness*/
 /pine_relay*/
 /pine_evidence*/
+
+# Generated GT3 cabinet groups (private user assets)
+/pine_gt3*/

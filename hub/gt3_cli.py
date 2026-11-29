@@ -43,7 +43,7 @@ class Launcher:
         backend = get_backend()
         backend.clear_sockets(runtime)
         p = backend.launch([str(self.exe), '-batch', '-datapath', str(self.profiles[i]),
-                            '-fastboot', '-nofullscreen', '--', str(self.iso)], runtime)
+                            '-fastboot', '-nofullscreen', '--', str(self.iso[i] if isinstance(self.iso, tuple) else self.iso)], runtime)
         self.processes[i] = p
         try:
             self.staging.authorize(self.slots[i], p, explicitly_disposable=True)
@@ -161,18 +161,36 @@ class Launcher:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pcsx2', type=Path, required=True)
-    parser.add_argument('--iso', type=Path, required=True)
-    parser.add_argument('--profiles', type=Path, nargs='+', required=True)
+    parser.add_argument('--pcsx2', type=Path)
+    parser.add_argument('--cabinet-group', type=Path, help='experimental generated disposable GT3 group')
+    parser.add_argument('--iso', type=Path)
+    parser.add_argument('--profiles', type=Path, nargs='+')
     parser.add_argument('--disposable', action='store_true', required=True)
     args = parser.parse_args(argv)
-    exe, iso = args.pcsx2.resolve(), args.iso.resolve()
+    if args.cabinet_group is not None:
+        if any(value is not None for value in (args.pcsx2, args.iso, args.profiles)):
+            parser.error('--cabinet-group cannot be combined with explicit executable, ISO or profiles')
+        from cabinet_gt3 import group_lease
+        try:
+            with group_lease(args.cabinet_group) as ((exe, isos, profiles), completed):
+                status = _run(parser, exe, isos, profiles)
+                completed.append(status)
+                return status
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+            parser.error(str(exc))
+    if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
+        parser.error('explicit executable, ISO and profiles or --cabinet-group required')
     profiles = tuple(p.resolve() for p in args.profiles)
+    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles)
+
+
+def _run(parser, exe, isos, profiles):
+
     root = Path(__file__).resolve().parents[1] / 'protocols'
     profile = scan(root).entries.get(IDENTITY)
     backend = get_backend()
     if (not backend.capabilities.managed_launch or not backend.capabilities.peer_identity or not exe.is_file() or not os.access(exe, os.X_OK)
-            or not iso.is_file() or profile is None or profile.engine != 'gt3-managed-v1'
+            or any(not iso.is_file() for iso in isos) or profile is None or profile.engine != 'gt3-managed-v1'
             or not 2 <= len(profiles) <= profile.nodes or any(not p.is_dir() for p in profiles)
             or len(set(profiles)) != len(profiles)
             or any(a in b.parents for a in profiles for b in profiles if a != b)):
@@ -192,7 +210,7 @@ def main(argv=None):
             hub = HubManager(tuple(backend.runtime_slot(p) for p in runtimes),
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
             staging = Gt3Staging(hub, menu_provider=sample_menu)
-            launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
+            launcher = Launcher(hub, staging, exe, isos, profiles, runtimes)
             print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:

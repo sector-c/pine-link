@@ -12,7 +12,7 @@ import re
 import shutil
 import sys
 
-from cabinet_launch import launch_plans, read_metadata, verify_media
+from cabinet_launch import launch_plans, read_metadata, verify_media, media_records, media_bindings
 from cabinet_prepare import checked, config, create_dir, digest, encoded, media_reference, set_value
 from platforms.windows_paths import scan_tree, component, overlap
 
@@ -41,7 +41,7 @@ def omitted(relative):
               re.fullmatch(r'pine_launch_[0-9a-f]{32}\.acgame', parts[1]))))
 
 
-def check_source(entries):
+def check_source(entries, embedded=()):
     if any(len(p.parts) == 1 and p.name.casefold() == PENDING for p in entries):
         raise ValueError('outstanding source run marker; migration refused')
     allowed = {*CABINETS, METADATA, GROUP_LOCK}
@@ -52,7 +52,7 @@ def check_source(entries):
             raise ValueError(f'unrecognized group entry: {relative}')
         if len(relative.parts) == 1 and directory != (relative.name in CABINETS):
             raise ValueError(f'unexpected group entry type: {relative}')
-        if not directory and relative.suffix.casefold() == '.chd':
+        if not directory and relative.suffix.casefold() == '.chd' and relative not in embedded:
             raise ValueError(f'CHD must remain external to cabinet snapshot: {relative}')
         if len(relative.parts) > 1 and relative.name.casefold() in (PENDING, GROUP_LOCK, PROFILE_LOCK):
             if not (len(relative.parts) == 2 and relative.name == PROFILE_LOCK and not directory):
@@ -81,7 +81,7 @@ def copy_checked(source, target, expected):
         raise RuntimeError(f'source changed during copy: {source}')
 
 
-def migrate(source, destination, cbrload, media, *, confirmed=False):
+def migrate(source, destination, cbrload, media=None, *, confirmed=False):
     """Internal copy operation; CLI restricts it to native Windows.
 
     Caller must own and control the destination parent and use an offline
@@ -98,15 +98,24 @@ def migrate(source, destination, cbrload, media, *, confirmed=False):
             overlap(source, destination) or destination.exists() or destination.is_symlink()):
         raise ValueError('new non-overlapping pine_ destination required')
     entries = inventory(source)
-    check_source(entries)
     metadata = read_metadata(source)
-    if metadata.get('schema') != 2:
-        raise ValueError('only schema-2 Cobra groups can migrate; legacy groups are unchanged')
+    if metadata.get('schema') not in (2, 3):
+        raise ValueError('only schema-2 or schema-3 Cobra groups can migrate; legacy groups are unchanged')
+    records = media_records(metadata)
+    embedded = tuple(Path(f'pine_cabinet_pcb{i}/pine_game/pine_media.chd')
+                     for i, record in enumerate(records, 1) if record.get('storage') == 'embedded')
+    check_source(entries, embedded)
     verified = verify_media(source, metadata, media)
-    media_path = verified[0]
-    if overlap(destination, media_path):
-        raise ValueError('shared media must remain external')
-    revision, _ = launch_plans(source, cbrload, media_override=media_path, verified=verified)
+    bindings = media_bindings(metadata, verified)
+    targets = []
+    for i, (record, binding) in enumerate(zip(records, bindings), 1):
+        if record.get('storage') == 'embedded':
+            targets.append(destination/f'pine_cabinet_pcb{i}/pine_game/pine_media.chd')
+        else:
+            if overlap(destination, binding[0]):
+                raise ValueError('external media must remain external')
+            targets.append(binding[0])
+    revision, _ = launch_plans(source, cbrload, media_override=media, verified=verified)
     if inventory(source) != entries:
         raise RuntimeError('source changed before migration')
 
@@ -123,7 +132,7 @@ def migrate(source, destination, cbrload, media, *, confirmed=False):
         if os.name == 'nt':
             check_private_profile(destination / cabinet)
 
-    templates = {Path(row['manifest']) for row in metadata['cabinets']}
+    templates = {Path(row['manifest']): path for row, path in zip(metadata['cabinets'], targets)}
     copied, excluded = [], []
     for relative, (directory, expected) in sorted(entries.items(), key=lambda item: (len(item[0].parts), str(item[0]))):
         if relative == Path('.'):
@@ -143,7 +152,7 @@ def migrate(source, destination, cbrload, media, *, confirmed=False):
             # Only the template's CHD locator is rewritten; no SRAM role
             # initialization, no emulator settings reset and no card edits.
             cfg = config(target.read_text(encoding='utf-8-sig'))
-            set_value(cfg, 'data', 'mediasrc', media_reference(media_path, target.parent / 'pine_game'))
+            set_value(cfg, 'data', 'mediasrc', media_reference(templates[relative], target.parent / 'pine_game'))
             with target.open('wb') as out:
                 out.write(encoded(cfg))
                 out.flush()
@@ -152,7 +161,8 @@ def migrate(source, destination, cbrload, media, *, confirmed=False):
 
     if inventory(source) != entries:
         raise RuntimeError('source changed during migration; incomplete destination retained')
-    metadata['media']['reference'] = media_reference(media_path, destination)
+    for record, path in zip(records, targets):
+        record['reference'] = media_reference(path, destination)
     metadata['files_to_create'] = copied
     metadata['ready_for_relay'] = False
     metadata['native_windows_qualified'] = False
@@ -179,14 +189,18 @@ def main(argv=None):
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--destination', type=Path, required=True)
     parser.add_argument('--cbrload', type=Path, required=True)
-    parser.add_argument('--media', type=Path, required=True)
+    parser.add_argument('--media', type=Path)
+    parser.add_argument('--media-pcb2', type=Path)
     parser.add_argument('--confirm-offline-snapshot', action='store_true', required=True,
                         help='confirm a stopped, trusted snapshot and a private destination parent')
     args = parser.parse_args(argv)
     if sys.platform != 'win32':
         parser.error('native Windows migration required')
+    if args.media_pcb2 is not None and args.media is None:
+        parser.error('--media-pcb2 requires --media')
+    override = (args.media, args.media_pcb2) if args.media_pcb2 is not None else args.media
     try:
-        result = migrate(args.source, args.destination, args.cbrload, args.media,
+        result = migrate(args.source, args.destination, args.cbrload, override,
                          confirmed=args.confirm_offline_snapshot)
         print(json.dumps(result['migration'], indent=2))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, configparser.Error) as exc:

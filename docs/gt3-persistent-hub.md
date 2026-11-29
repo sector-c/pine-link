@@ -82,3 +82,7 @@ PH-06.02 live queued qualification: a fresh original GT3 three-emulator test use
 PH-06.03 (partial): the Linux managed hub now supports explicitly allowed **auto-staging of owned GT3 processes** once a stable paused revision/lease is observed; the `race status` diagnostic tracks frame history, unverified result candidates and same-cohort menu return without unlocking post-PFIS resizing. Static `ResultLinkBattle` result probing needs live object/event qualification, and real second-race reentry remains unproven. See [PH-06.03 progress](gt3-ph06-03-progress.md).
 
 PH-06.03 live auto-stage follow-up: two fresh original Linux GT3 consoles were independently discovered/paused and automatically staged under explicitly approved owned slots, with retained process identity and clean cleanup. The result observer and same-cohort reentry tracker remain diagnostic; completed race/results and next-race live proof are pending. See [live staging evidence](gt3-ph06-03-live-autostage.md).
+
+## Optional cabinet group
+
+The experimental Linux [GT3 Cabinet Manager](cabinet-manager-storage-and-gt3.md) supplies relocatable disposable profiles and media through `--cabinet-group PATH --disposable`. The existing explicit launch arguments remain supported. This does not change hub admission or bus behavior and requires separate live qualification.
