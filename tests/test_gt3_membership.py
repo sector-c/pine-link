@@ -176,6 +176,28 @@ class MembershipTests(unittest.TestCase):
         self.assertIn('changed', self.decision((self.a,self.b)).reason)
         self.assertIn('distinct', self.decision((self.a,self.a)).reason)
 
+    def test_post_frame_preview_never_grants_membership_or_consumes_staged_lease(self):
+        self.ready()
+        race = sample(frames=5,control=2,generation=3,ready=True,linked=True,seq=5)[0]
+        self.tick(status=race, page=row(info=(IDENTITY,1), seq=5))
+        self.tick()
+        self.assertFalse(self.decision().eligible)
+        original_sessions = dict(self.hub._sessions)
+        original_stages = dict(self.staging.stages)
+        result = Mock(source_generation=3, membership_locked=True)
+        with patch.object(self.staging,'post_frame_audit',return_value=Mock(host_idle=True,generation=3)), \
+                patch('research.gt3.post_frame_transition.prepare_post_frame_plan',return_value=result) as prepare:
+            self.assertIs(self.staging.post_frame_preview(self.names),result)
+            prepare.assert_called_once_with(self.driver.cohort,[*self.driver.nodes,self.staging.stages[self.c][1].node])
+            self.assertEqual(self.hub._sessions,original_sessions)
+            self.assertEqual(self.staging.stages,original_stages)
+            self.assertFalse(self.decision().eligible)
+            prepare.reset_mock()
+            self.clients[self.c].epoch += 1
+            with self.assertRaisesRegex(ValueError,'lease'):
+                self.staging.post_frame_preview(self.names)
+            prepare.assert_not_called()
+
     def simulate_native_resize(self):
         def rebind(cohort, target, *, operator_confirmed):
             self.assertTrue(operator_confirmed)
