@@ -45,8 +45,10 @@ Keep any existing SRAM and cabinet data. Stop both emulators before moving
 a group. Do not move a group with an outstanding run marker. Windows private
 DACL, local-filesystem, ownership and readiness checks remain in effect.
 Moving to another PC/account or a filesystem without the required ACL and
-file-identity semantics may require fresh native provisioning; this is not
-cross-PC qualification. No changes to existing relay engines.
+file-identity semantics may require fresh native provisioning. The experimental
+[copy-only migration workflow](cabinet-manager-migration.md) provisions a new
+group from a stopped trusted schema-2 snapshot, without changing the source.
+Cross-PC qualification remains pending. No changes to existing relay engines.
 
 Default generated cabinet and evidence directories are ignored by Git. If
 choosing a different custom output location, ensure generated assets are
