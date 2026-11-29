@@ -45,6 +45,28 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(host._traffic[0]['pfis_frames_submitted'],0)
         self.assertEqual(host.active_generation,{})
 
+    def test_post_ack_batch_identifies_reset_and_pfis_before_any_publication(self):
+        from contextlib import redirect_stderr
+        import io
+        from research.gt3.post_frame_transition import PostFrameControlBus
+        a,b=Fake(),Fake()
+        bus=PostFrameControlBus((b'PINE0001',b'PINE0002'),3)
+        bus.native_acknowledged=True
+        host=MailboxHost((a,b),bus=bus)
+        a.request(0,12,0x40000000,b'')
+        b.request(1,486,selector(0,486),b'X'*124)
+        output=io.StringIO()
+        with redirect_stderr(output), self.assertRaisesRegex(RuntimeError,'control epoch rejects'):
+            host.step()
+        self.assertEqual(tuple(f.kind for f in bus.first_faults),
+                         ('native-RESET-request','fresh-PFIS-request'))
+        self.assertEqual(tuple(f.request_id for f in bus.first_faults),(12,486))
+        self.assertIn('POST_FRAME_FAULT',output.getvalue())
+        self.assertIn('"acknowledged":true',output.getvalue())
+        self.assertEqual(host.submitted,0)
+        self.assertFalse(a.writes or b.writes)
+        self.assertTrue(host.faulted and bus.closed)
+
     def test_real_host_admission_records_native_reset_after_pfis(self):
         a,b = Fake(),Fake()
         host = MailboxHost((a,b))
@@ -263,8 +285,13 @@ class PostFrameTests(unittest.TestCase):
         # Even after exact acknowledgement, a new frame header is a terminal
         # fault rather than permission to reuse the old frame epoch.
         a.peer.mem[self.arena.mailbox+0x500]=1
-        with self.assertRaisesRegex(m.InstallRejected,'PFIS activity'):
+        import io
+        from contextlib import redirect_stderr
+        trace=io.StringIO()
+        with redirect_stderr(trace), self.assertRaisesRegex(m.InstallRejected,'PFIS activity'):
             self.cohort.poll()
+        self.assertIn('POST_FRAME_FAULT',trace.getvalue())
+        self.assertIn('PFIS-header-changed',trace.getvalue())
         self.assertEqual(self.cohort.state,'closed')
         self.assertTrue(all(n.process.poll() is not None for n in (a,b,c)))
         self.assertIsNone(d.process.poll())
