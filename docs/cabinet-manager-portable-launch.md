@@ -11,12 +11,13 @@ paths relative to their current location; if the CHD moved independently,
 supply --media with its new location. See
 [portable path resolution](cabinet-manager-portability.md). Close any
 manually launched instances of that group and any other PINE clients.
-Use the same verified CBRLOAD file used for preparation. Without --evidence,
+The default path verifies each private dongle and SRAM again before launch;
+no recovered CBRLOAD file is required. Without --evidence,
 the launcher chooses a unique pine_evidence_* directory beside the script;
 with --evidence, choose a new pine_ directory outside the group whose parent
 already exists. Existing evidence is never overwritten.
 
-    python cabinet_launch.py --group "C:/PiNE/pine_cabinets" --cbrload "C:/Research/CBRLOAD" --evidence "C:/PiNE/pine_readiness_01" --confirm-experimental-launch
+    python cabinet_launch.py --group "C:/PiNE/pine_cabinets" --evidence "C:/PiNE/pine_readiness_01" --confirm-experimental-launch
 
 The default run starts the two private portable executables through the
 existing owned Windows job supervisor and checks their loopback PINE peers,
@@ -27,7 +28,7 @@ cooperative play. The evidence directory contains pine_readiness/readiness.json.
 Only after a real readiness test passes, the explicitly experimental bounded
 relay can be attempted:
 
-    python cabinet_launch.py --group "C:/PiNE/pine_cabinets" --cbrload "C:/Research/CBRLOAD" --evidence "C:/PiNE/pine_relay_01" --confirm-experimental-launch --relay --confirm-experimental-relay --seconds 180
+    python cabinet_launch.py --group "C:/PiNE/pine_cabinets" --evidence "C:/PiNE/pine_relay_01" --confirm-experimental-launch --relay --confirm-experimental-relay --seconds 180
 
 This repeats read-only readiness on the owned cohort before calling the
 existing WIN-08 relay path. It also checks expected revision in the startup
