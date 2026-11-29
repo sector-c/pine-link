@@ -228,7 +228,8 @@ class CobraAdmission:
             raise ValueError('selected Cobra fingerprint required')
         if self.armed is not None or self.session is not None or any(s.session for s in self.hub.snapshot()):
             raise ValueError('a cohort is already pending or active')
-        if len(names) != 2 or len(set(names)) != 2 or any(n not in self.owned for n in names):
+        if (not selection.selected.capabilities.supports_size(len(names))
+                or len(set(names)) != len(names) or any(n not in self.owned for n in names)):
             raise ValueError('two distinct authorized cabinet slots required')
         if (type(seconds) is not int or not 1 <= seconds <= 1800 or
                 type(startup_timeout) is not int or not 1 <= startup_timeout <= 300):
