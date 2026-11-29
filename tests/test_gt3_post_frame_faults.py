@@ -26,9 +26,28 @@ class PostFrameFaultTests(unittest.TestCase):
             header=(1,850,0x800001e6,124,992,0,0),expected_header=(0,485,0,124,992,0,485),
             pfis_requests=485,expected_requests=485)
         self.assertEqual([f.kind for f in faults],
-                         ['native-state-active','native-sequence-changed','PFIS-header-changed'])
+                         ['native-PFIS-request-queued','native-state-active',
+                          'native-sequence-changed','PFIS-header-changed'])
         self.assertTrue(all(f.peer==2 for f in faults))
-        self.assertEqual(faults[2].lane_header[1],850)
+        self.assertEqual(faults[0].lane_header[1],850)
+
+    def test_native_queued_reset_is_classified_before_rpc_poll(self):
+        faults=classify_native_sample(0,4,state=1,sequence=485,expected_sequence=485,
+            header=(0,485,0,124,992,0,485),expected_header=(0,485,0,124,992,0,485),
+            pfis_requests=485,expected_requests=485,
+            control_header=(1,1739,0x40000000,0,0,0,1738))
+        self.assertEqual([f.kind for f in faults],
+                         ['native-RESET-request-queued','native-state-active'])
+        self.assertEqual((faults[0].request_id, faults[0].selector),(1739,0x40000000))
+
+    def test_native_queued_pfis_has_request_id_and_selector(self):
+        faults=classify_native_sample(1,4,state=0,sequence=485,expected_sequence=485,
+            header=(1,486,0x800001e6,124,992,0,485),
+            expected_header=(0,485,0x800001e5,124,992,0,485),
+            pfis_requests=485,expected_requests=485)
+        self.assertEqual([f.kind for f in faults],
+                         ['native-PFIS-request-queued','PFIS-header-changed'])
+        self.assertEqual((faults[0].request_id, faults[0].selector),(486,0x800001e6))
 
     def test_unchanged_sample_no_fault(self):
         self.assertEqual(classify_native_sample(0,4,state=0,sequence=485,expected_sequence=485,
