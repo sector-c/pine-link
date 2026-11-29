@@ -12,6 +12,7 @@ import stat
 from cabinet_preflight import FOLDERS, inspect, portable_root
 from cabinet_settings import EXTRA_TUNING, settings_inventory
 from cobra_sram import load_table, prepare as prepare_sram
+from cobra_dongle import dongle_table
 
 RUNTIME_DIRS = ('resources', 'platforms', 'imageformats', 'styles', 'translations',
                 'iconengines', 'tls', 'multimedia', 'networkinformation', 'generic',
@@ -112,19 +113,22 @@ def runtime_files(exe):
                 yield path, path.relative_to(root)
 
 
-def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 28012), *, media_paths=None, embed_media=False, extra_tuning=False):
+def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 28012), *, media_paths=None, embed_media=False, extra_tuning=False, manifest_pcb2=None):
     if len(executables) != 2 or len(slots) != 2 or len(set(slots)) != 2 or any(not 1 <= p <= 65535 for p in slots):
         raise ValueError('two executables and distinct valid PINE slots required')
-    if revision not in ('jp', 'ex'):
+    if revision not in ('auto', 'jp', 'ex'):
         raise ValueError('unsupported Cobra revision')
     output = Path(output).absolute()
     checked(output.parent, True)
     if not output.name.startswith('pine_') or output.exists() or output.is_symlink():
         raise ValueError('new pine_ output directory required')
-    manifest, cbrload = checked(manifest), checked(cbrload)
-    sources = {manifest: stamp(manifest), cbrload: stamp(cbrload)}
-    original = manifest.read_text(encoding='utf-8-sig')
-    table = load_table(cbrload.read_bytes(), revision)
+    manifests = (checked(manifest), checked(manifest_pcb2 or manifest))
+    sources = {path: stamp(path) for path in manifests}
+    table = None
+    if cbrload is not None:
+        cbrload = checked(cbrload)
+        sources[cbrload] = stamp(cbrload)
+        table = load_table(cbrload.read_bytes(), revision)
     if media_paths is not None and len(media_paths) != 2:
         raise ValueError("two explicit media paths required")
     files, cabinets, media, records = {}, [], [], []
@@ -133,7 +137,7 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
             raise ValueError(f'generated path collision: {path}')
         files[path] = value
         if isinstance(value, Path):
-            sources[value] = stamp(value)
+            sources.setdefault(value, stamp(value))
     for pcb, (executable, slot) in enumerate(zip(executables, slots), 1):
         exe = checked(executable)
         if exe.suffix.casefold() != '.exe':
@@ -147,6 +151,8 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
         ini = checked(root/'inis'/'PCSX2.ini')
         sources[ini] = stamp(ini)
         text = ini.read_text(encoding='utf-8-sig')
+        manifest = manifests[pcb-1]
+        original = manifest.read_text(encoding='utf-8-sig')
         state = inspect(text, original, str(root), str(manifest), os.name == 'nt')
         if media_paths is not None:
             state['assets']['chd'] = media_paths[pcb-1]
@@ -159,8 +165,12 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
                 raise ValueError('CHD header mismatch')
         media.append(chd)
         sources[chd] = stamp(chd)
+        src_dongle = assets['dongle']
+        sources.setdefault(src_dongle, stamp(src_dongle))
+        if cbrload is None:
+            revision, table = dongle_table(src_dongle.read_bytes(), revision)
         src_sram = assets['sram']
-        sources[src_sram] = stamp(src_sram)
+        sources.setdefault(src_sram, stamp(src_sram))
         sram = prepare_sram(src_sram.read_bytes(), table, pcb)
         directory = Path(f'pine_cabinet_pcb{pcb}')
         name = f'pine_NM00021_pcb{pcb}.acgame'
@@ -239,8 +249,11 @@ def build_plan(executables, manifest, cbrload, revision, output, slots=(28011, 2
               'files_to_create': [str(p) for p in files], 'shared_chd_copied': False, 'embedded_chd_copies': 2 if embed_media else 0,
               'ready_for_relay': False, 'native_windows_qualified': False,
               'limitations': ['Selected settings and runtime files only; per-game INIs and extra plugins not copied',
-                              'CBRLOAD revision verified independently; dongle association and emulator version not proven',
+                              ('Local dongle executable and native checksum table verified; emulator version not proven'
+                               if cbrload is None else 'Research ELF verified independently; dongle association and emulator version not proven'),
                               'No process ownership, port reservation or live launch qualification']}
+    if any(stamp(path) != before for path, before in sources.items()):
+        raise RuntimeError('source changed during preparation preview')
     return report, files, sources
 
 
@@ -295,8 +308,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--emulators', nargs=2, type=Path, required=True)
     p.add_argument('--manifest', type=Path, required=True)
-    p.add_argument('--cbrload', type=Path, required=True)
-    p.add_argument('--revision', choices=('jp', 'ex'), required=True)
+    p.add_argument('--manifest-pcb2', type=Path, help='optional independent PCB2 manifest and SRAM')
+    p.add_argument('--cbrload', type=Path, help='legacy research-only ELF verification override')
+    p.add_argument('--revision', choices=('auto', 'jp', 'ex'), default='auto')
     p.add_argument('--output', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--slots', type=int, nargs=2, default=(28011, 28012))
     p.add_argument('--media', type=Path, nargs=2, metavar=('PCB1', 'PCB2'), help='explicit compatible source CHDs, one per cabinet')
@@ -309,7 +323,7 @@ def main(argv=None):
         p.error('stop both source emulators and confirm inactive before copying')
     try:
         report, files, sources = build_plan(args.emulators, args.manifest, args.cbrload,
-                                           args.revision, args.output, args.slots, media_paths=args.media, embed_media=args.embed_media, extra_tuning=args.copy_extra_tuning)
+                                           args.revision, args.output, args.slots, media_paths=args.media, embed_media=args.embed_media, extra_tuning=args.copy_extra_tuning, manifest_pcb2=args.manifest_pcb2)
         if args.prepare:
             provision(args.output, report, files, sources)
         print(json.dumps(report, indent=2))

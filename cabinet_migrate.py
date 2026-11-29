@@ -81,7 +81,7 @@ def copy_checked(source, target, expected):
         raise RuntimeError(f'source changed during copy: {source}')
 
 
-def migrate(source, destination, cbrload, media=None, *, confirmed=False):
+def migrate(source, destination, cbrload=None, media=None, *, confirmed=False):
     """Internal copy operation; CLI restricts it to native Windows.
 
     Caller must own and control the destination parent and use an offline
@@ -188,7 +188,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--destination', type=Path, required=True)
-    parser.add_argument('--cbrload', type=Path, required=True)
+    parser.add_argument('--cbrload', type=Path, help='legacy research-only ELF verification override')
     parser.add_argument('--media', type=Path)
     parser.add_argument('--media-pcb2', type=Path)
     parser.add_argument('--confirm-offline-snapshot', action='store_true', required=True,

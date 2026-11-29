@@ -13,6 +13,7 @@ import uuid
 from cabinet_preflight import inspect, parse
 from cabinet_prepare import checked, stamp, create_dir, digest, config, encoded, set_value
 from cobra_sram import load_table, inspect as inspect_sram
+from cobra_dongle import dongle_table
 
 
 @dataclass(frozen=True)
@@ -119,7 +120,7 @@ def media_bindings(metadata, verified):
     return (verified, verified) if metadata['schema'] == 2 else verified
 
 
-def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=None):
+def launch_plans(group, cbrload=None, *, media_override=None, verified=None, bound=None):
     group = checked(group, True)
     if not group.name.startswith('pine_'):
         raise ValueError('prepared pine_ group required')
@@ -140,7 +141,7 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
                 raise ValueError('verified media binding changed')
     elif media_override is not None or bound is not None:
         raise ValueError('legacy group has no media digest; prepare a new group to use --media')
-    table = load_table(checked(cbrload).read_bytes(), revision)
+    table = load_table(checked(cbrload).read_bytes(), revision) if cbrload is not None else None
     plans, media, identities = [], [], set()
     for pcb, row in enumerate(rows, 1):
         root = checked(group/f'pine_cabinet_pcb{pcb}', True)
@@ -202,6 +203,8 @@ def launch_plans(group, cbrload, *, media_override=None, verified=None, bound=No
             if identity in identities:
                 raise ValueError('duplicate private file identity')
             identities.add(identity)
+        if cbrload is None:
+            _, table = dongle_table(Path(state['assets']['dongle']).read_bytes(), revision)
         if inspect_sram(Path(state['assets']['sram']).read_bytes(), table) != pcb:
             raise ValueError('prepared cabinet SRAM role changed')
         settings_dir = Path(state['folders']['GameSettings'])
@@ -355,7 +358,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--group', type=Path, default=Path(__file__).resolve().parent/'pine_cabinets')
     p.add_argument('--media', type=Path, help='explicit relocated CHD; must match prepared SHA-256')
-    p.add_argument('--cbrload', type=Path, required=True)
+    p.add_argument('--cbrload', type=Path, help='legacy research-only ELF verification override')
     p.add_argument('--media-pcb2', type=Path, help='second CHD override for schema-3 external media')
     p.add_argument('--evidence', type=Path,
                    help='new pine_ evidence directory (default: unique folder beside script)')
