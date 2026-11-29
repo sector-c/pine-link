@@ -10,7 +10,7 @@ The original schema-2 shared external CHD mode remains the default. New preparat
 - `--embed-media`: copy an independent CHD into each private cabinet (`pine_game/pine_media.chd`). Can be combined with explicit source media paths. The default does not copy media.
 - `--copy-extra-tuning`: additionally copy selected CPU, recompiler, speedhack, gamefix and SPU2/Mixing sections; these settings are experimental and do not constitute a game-compatibility recommendation.
 
-Example (add the normal `--emulators`, `--manifest`, `--cbrload`, `--revision` arguments):
+Example (add the normal `--emulators`, `--manifest`, `--cbrload` (legacy research only), `--revision` arguments):
 
     python cabinet_prepare.py ... --media D:/Games/PCB1.chd E:/Games/PCB2.chd --prepare --confirm-inactive
     python cabinet_prepare.py ... --embed-media --prepare --confirm-inactive
