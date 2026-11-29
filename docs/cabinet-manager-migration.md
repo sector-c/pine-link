@@ -6,7 +6,7 @@ This is a copy-only candidate for schema-2 and schema-3 Cobra Cabinet Manager gr
 
 1. Close PiNE.LINK and both emulators. Verify clean disposal of the original group. Do not clear a pending run marker. Make a trusted offline snapshot of the complete group, then transfer that snapshot to the destination computer. The original remains your backup.
 2. On the destination Windows machine, choose a new pine_ directory beneath a locally controlled parent on a filesystem supporting the existing private ACL and stable-identity requirements (NTFS recommended). Do not use a shared/untrusted parent, junction, or existing cabinet folder.
-3. Supply the existing CBRLOAD and matching external CHD explicitly. The new media must match the stored SHA-256. For schema-3 groups, see [media layouts](cabinet-manager-storage-and-gt3.md) for separate external overrides or private embedded copies.
+3. Supply the matching external CHD explicitly if it has moved; standalone CBRLOAD is not required. The new media must match the stored SHA-256. For schema-3 groups, see [media layouts](cabinet-manager-storage-and-gt3.md) for separate external overrides or private embedded copies.
 
     python cabinet_migrate.py --source "D:/Transfer/pine_cabinets" --destination "E:/PiNE/pine_migrated" --media "E:/Arcade/cbr1-ha.chd" --confirm-offline-snapshot
 
