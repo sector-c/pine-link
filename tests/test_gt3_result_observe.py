@@ -23,6 +23,7 @@ class ResultTests(unittest.TestCase):
         self.words.update({r.ORGANIZATION:self.org, self.org+0x3c:self.race,
                            self.org+0x8c0:r.ORG_VTABLE, self.race:r.RACE_VTABLE,
                            self.race+4:self.org, self.race+0x34fb4:0,
+                           self.race+r.ACTIVE_RESULT_OFFSET:self.result, r.ROLE_FLAG:0,
                            self.result+8:r.RESULT_VTABLE, self.result:0,
                            self.result+0x950:0, self.result+0x940:0,
                            self.result+0x918:0, self.result+0x94c:floatword(20.),
@@ -54,8 +55,20 @@ class ResultTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.probe()
         self.peer.words.assert_not_called()
         self.row['name'] = ''
-        self.words[self.race+0x34fb4] = 1
+        self.words[self.race+0x34fb4] = 10
         with self.assertRaises(ValueError): self.probe()
+
+    def test_view_is_not_role_and_registration_is_required(self):
+        self.words[self.race+0x34fb4] = 1
+        for role in (0, 1):
+            self.words[r.ROLE_FLAG] = role
+            candidate = self.probe()
+            self.assertEqual((candidate.native_view, candidate.native_role_flag), (1, role))
+            self.assertTrue(candidate.membership_locked)
+            self.assertFalse(candidate.completed)
+        self.words[self.race+r.ACTIVE_RESULT_OFFSET] = 0
+        with self.assertRaisesRegex(ValueError, 'embedded result not registered'):
+            self.probe()
 
     def test_stale_pointer_wrong_vtable_and_nan_rejected(self):
         for key, wrong in ((r.ORGANIZATION,0), (self.race+4,0),

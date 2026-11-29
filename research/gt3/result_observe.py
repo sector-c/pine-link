@@ -22,6 +22,8 @@ ORG_VTABLE = 0x00327658
 RACE_VTABLE = 0x0032A418
 RESULT_VTABLE = 0x00326F48
 RESULT_OFFSET = 0x299F8
+ACTIVE_RESULT_OFFSET = 0xC884
+ROLE_FLAG = 0x3579F0 - 0x4D40
 # Selected instructions corroborate the pointer setter, constructors, first
 # goal, board animation/running and timed END post; no executable bytes used
 # for writing or as proof of live object lifetime.
@@ -35,6 +37,17 @@ ANCHORS = {
     0x00184E34: 0xAE630000,  # RaceLinkBattle vptr
     0x00184EC4: 0x344299F8,  # embedded result offset
     0x00184F08: 0xAE020008,  # result vptr
+    0x00115D10: 0xAF82B2C0,  # native local role flag
+    0x00184F74: 0x8F84B2B8,  # load separate view selector
+    0x00184F88: 0xAE044FB4,  # copy view selector to race
+    0x001853E0: 0x8F97B2C0,  # consult local role flag
+    0x001853EC: 0x8C834FB4,  # consult race view selector
+    0x00185454: 0x0C06054E,  # register embedded result
+    0x00185458: 0x02252821,  # race + result offset argument
+    0x00185488: 0x0C06054E,  # alternate call
+    0x0018548C: 0x0000282D,  # null result argument
+    0x00181558: 0xACC74884,  # active result pointer registration
+    0x00181570: 0x0060F809,  # call result start
     0x0017648C: 0x3C0141A0,  # initialize both countdowns to 20.0
     0x0017649C: 0xE6000944,  # initialize end timer
     0x001764E4: 0x46010001,  # decrement wait timer
@@ -111,6 +124,8 @@ class ResultCandidate:
     board_end_time: float
     completed: bool = False
     membership_locked: bool = True
+    native_view: int = 0
+    native_role_flag: int = 0
 
 
 def _read(peer):
@@ -121,15 +136,22 @@ def _read(peer):
     if vt != ORG_VTABLE or not _pointer(race, 0x35000):
         raise ValueError('no credible linked-race pointer')
     result = race+RESULT_OFFSET
-    rv, back, view, result_vt, done, started, finished, running, wait, timer, bt, end = peer.words((
-        race, race+4, race+0x34FB4, result+8, result, result+0x950,
+    rv, back, view, active_result, role, result_vt, done, started, finished, running, wait, timer, bt, end = peer.words((
+        race, race+4, race+0x34FB4, race+ACTIVE_RESULT_OFFSET, ROLE_FLAG,
+        result+8, result, result+0x950,
         result+0x940, result+0x918, result+0x94C, result+0x944,
         result+0x910, result+0x91C))
     if (rv != RACE_VTABLE or back != org or result_vt != RESULT_VTABLE or
             any(type(x) is not int or x not in (0,1) for x in (done,started,finished,running))):
         raise ValueError('linked driver/result identity or flag mismatch')
-    if view != 0:
-        raise ValueError(f'unqualified non-driver result view: {view}')
+    # View is a presentation selector, not a driver/spectator identity.
+    # A constructed embedded object is not necessarily initialized: require
+    # the native registration path before interpreting its timer fields.
+    if view not in range(10) or role not in (0, 1):
+        raise ValueError(f'unqualified view/role flags: view={view}, role_flag={role}')
+    if active_result != result:
+        raise ValueError(f'embedded result not registered: pointer=0x{active_result:08x}, '
+                         f'view={view}, role_flag={role}')
     # Native linked countdowns initialize to 20 and decrement without a
     # lower clamp. The running board clock increases without an upper clamp.
     # These ranges are diagnostic only, never evidence of completion.
@@ -138,11 +160,12 @@ def _read(peer):
     bt = _timer('board_time', bt, minimum=0.)
     end = _timer('board_end_time', end, minimum=0.)
     return ResultCandidate(org,race,bool(started),bool(done),bool(finished),bool(running),
-                           bool(running and bt > end),wait,timer,bt,end)
+                           bool(running and bt > end),wait,timer,bt,end,
+                           native_view=view, native_role_flag=role)
 
 
 def sample_result_candidate(peer):
-    """Explicitly invoked on a pinned owned driver during fresh frame exchange.
+    """Explicitly invoked on a pinned owned console during fresh frame exchange.
 
     Require two observations with stable object identity and flags. Timers may
     legitimately change between reads. Never infer completion from this probe.
@@ -160,7 +183,8 @@ def sample_result_candidate(peer):
         raise ValueError('result-state code anchors changed')
     a,b = _read(peer),_read(peer)
     after = sample_menu(peer)
-    keys = ('organization','race','first_goal','result_started','all_finished','board_running')
+    keys = ('organization','race','first_goal','result_started','all_finished','board_running',
+            'native_view','native_role_flag')
     if (not eligible(after) or before['info'] != after['info'] or
             peer.connection_snapshot() != connection or not peer.connection_is_pinned(connection[0]) or
             any(getattr(a,k) != getattr(b,k) for k in keys) or
