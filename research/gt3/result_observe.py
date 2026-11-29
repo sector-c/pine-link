@@ -42,6 +42,11 @@ ANCHORS = {
     0x00184F88: 0xAE044FB4,  # copy view selector to race
     0x001853E0: 0x8F97B2C0,  # consult local role flag
     0x001853EC: 0x8C834FB4,  # consult race view selector
+    0x001853F4: 0x16C00009,  # nonzero view bypasses spectator-only path
+    0x001853FC: 0x12E00007,  # role zero bypasses spectator-only path
+    0x0018540C: 0x24100001,  # role one and view zero select null result
+    0x0018542C: 0x1202000D,  # dispatch to null registration path
+    0x00181554: 0x10E00008,  # null result skips initialization
     0x00185454: 0x0C06054E,  # register embedded result
     0x00185458: 0x02252821,  # race + result offset argument
     0x00185488: 0x0C06054E,  # alternate call
@@ -128,6 +133,20 @@ class ResultCandidate:
     native_role_flag: int = 0
 
 
+@dataclass(frozen=True)
+class SpectatorObservation:
+    """Native broadcast-only path without registered result timers.
+
+    This is a current race observation, not a finished driver or END event.
+    """
+    organization: int
+    race: int
+    native_view: int
+    native_role_flag: int
+    completed: bool = False
+    membership_locked: bool = True
+
+
 def _read(peer):
     org, = peer.words((ORGANIZATION,))
     if not _pointer(org, 0x8C8):
@@ -136,22 +155,27 @@ def _read(peer):
     if vt != ORG_VTABLE or not _pointer(race, 0x35000):
         raise ValueError('no credible linked-race pointer')
     result = race+RESULT_OFFSET
-    rv, back, view, active_result, role, result_vt, done, started, finished, running, wait, timer, bt, end = peer.words((
-        race, race+4, race+0x34FB4, race+ACTIVE_RESULT_OFFSET, ROLE_FLAG,
-        result+8, result, result+0x950,
-        result+0x940, result+0x918, result+0x94C, result+0x944,
-        result+0x910, result+0x91C))
-    if (rv != RACE_VTABLE or back != org or result_vt != RESULT_VTABLE or
-            any(type(x) is not int or x not in (0,1) for x in (done,started,finished,running))):
-        raise ValueError('linked driver/result identity or flag mismatch')
-    # View is a presentation selector, not a driver/spectator identity.
-    # A constructed embedded object is not necessarily initialized: require
-    # the native registration path before interpreting its timer fields.
-    if view not in range(10) or role not in (0, 1):
+    rv, back, view, active_result, role = peer.words((
+        race, race+4, race+0x34FB4, race+ACTIVE_RESULT_OFFSET, ROLE_FLAG))
+    if rv != RACE_VTABLE or back != org:
+        raise ValueError('linked race identity mismatch')
+    if type(view) is not int or view not in range(10) or type(role) is not int or role not in (0, 1):
         raise ValueError(f'unqualified view/role flags: view={view}, role_flag={role}')
+    # The original branch selects null registration iff view==0 and role==1.
+    # Do not read the embedded, uninitialized result object on that path.
+    if role == 1 and view == 0:
+        if active_result != 0:
+            raise ValueError('unexpected registered result on broadcast-only path')
+        return SpectatorObservation(org, race, view, role)
     if active_result != result:
         raise ValueError(f'embedded result not registered: pointer=0x{active_result:08x}, '
                          f'view={view}, role_flag={role}')
+    result_vt, done, started, finished, running, wait, timer, bt, end = peer.words((
+        result+8, result, result+0x950, result+0x940, result+0x918,
+        result+0x94C, result+0x944, result+0x910, result+0x91C))
+    if (result_vt != RESULT_VTABLE or
+            any(type(x) is not int or x not in (0,1) for x in (done,started,finished,running))):
+        raise ValueError('linked result identity or flag mismatch')
     # Native linked countdowns initialize to 20 and decrement without a
     # lower clamp. The running board clock increases without an upper clamp.
     # These ranges are diagnostic only, never evidence of completion.
@@ -183,11 +207,12 @@ def sample_result_candidate(peer):
         raise ValueError('result-state code anchors changed')
     a,b = _read(peer),_read(peer)
     after = sample_menu(peer)
-    keys = ('organization','race','first_goal','result_started','all_finished','board_running',
-            'native_view','native_role_flag')
+    keys = ('organization','race','native_view','native_role_flag')
+    if isinstance(a, ResultCandidate) and isinstance(b, ResultCandidate):
+        keys += ('first_goal','result_started','all_finished','board_running')
     if (not eligible(after) or before['info'] != after['info'] or
             peer.connection_snapshot() != connection or not peer.connection_is_pinned(connection[0]) or
-            any(getattr(a,k) != getattr(b,k) for k in keys) or
+            type(a) is not type(b) or any(getattr(a,k) != getattr(b,k) for k in keys) or
             after['watches'][2] < before['watches'][2] or
             before['watches'][:2] != after['watches'][:2] or
             before['watches'][3:] != after['watches'][3:]):

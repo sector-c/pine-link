@@ -91,6 +91,34 @@ class TransitionTests(unittest.TestCase):
         self.assertTrue(boundary.host_idle and boundary.guest_drained)
         self.assertFalse(boundary.pristine)
 
+    def test_audit_distinguishes_queued_frame_and_retained_publication(self):
+        h = self.cohort.host.host
+        for peer in h.bus.peers:
+            peer.callbacks.clear()
+        mb = self.arena.mailbox
+        p = self.nodes[0].peer
+        p.mem.update({mb:1, mb+4:8, mb+8:0, mb+12:8, mb+16:0,
+                      mb+20:0, mb+24:8})
+        h.last[(0,0)] = 8
+        h.bus.peers[0].queues[1].append((12, bytes(124)))
+        before = observe_boundary(self.cohort)
+        self.assertFalse(before.host_idle or before.guest_drained or before.pristine)
+        self.assertEqual(before.details[0].queued_frame_sequences, ((0,()),(1,(12,))))
+        self.assertEqual(before.details[0].pfim_publication, 'published-state-retained')
+        self.assertEqual(before.details[0].outstanding, 0)
+        self.assertEqual(before.details[0].active_lanes, ())
+        h.bus._reset(-1)
+        for peer in h.bus.peers:
+            peer.callbacks.clear()
+        after = observe_boundary(self.cohort)
+        self.assertTrue(after.host_idle)
+        self.assertFalse(after.guest_drained or after.pristine)
+        self.assertEqual(after.details[0].queued_frame_sequences, ((0,()),(1,())))
+        self.assertEqual(after.details[0].pfim_publication, 'published-state-retained')
+        p.mem[mb+24] = 7
+        self.assertEqual(observe_boundary(self.cohort).details[0].pfim_publication, 'unverified')
+        self.assertFalse(any(n.peer.writes for n in self.nodes))
+
     def test_reject_unpaused_or_replaced_connection(self):
         a,b,c,d=self.nodes
         b.peer.status=0

@@ -6,7 +6,7 @@ from hub.gt3_diagnostics import ResultMonitor, sample_peer_results
 from hub.gt3_monitor import MenuMonitor
 from hub.gt3_phase import PhaseTracker, PhaseObservation, NativePhaseObservation
 from hub.gt3_menu import MenuEvidence, IDENTITY
-from research.gt3.result_observe import ResultCandidate
+from research.gt3.result_observe import ResultCandidate, SpectatorObservation
 from tests.test_gt3_menu import row
 from tests.test_gt3_phase import sample
 
@@ -113,6 +113,23 @@ class ResultProgressTests(unittest.TestCase):
         self.now += 2
         self.assertEqual(self.monitor.rejection_snapshot(), ())
         self.assertIsNone(self.poll('frame-history'))
+
+    def test_mixed_driver_spectator_progress_and_continuity(self):
+        spectator = SpectatorObservation(0x600000, 0x700000, 0, 1)
+        self.provider.side_effect = (self.base, spectator)
+        x = self.poll()
+        self.assertEqual(x.state, 'race-object-candidate')
+        self.assertEqual(x.peers, ('race-object-candidate', 'spectator-no-result'))
+        self.assertEqual(self.monitor.rejection_snapshot(), ())
+        self.provider.side_effect = (replace(self.base, first_goal=True), spectator)
+        x = self.poll('frame-history')
+        self.assertEqual(x.state, 'first-goal-candidate')
+        self.assertFalse(x.completed)
+        self.assertTrue(x.membership_locked)
+        self.provider.side_effect = (self.base, self.base)
+        self.assertIsNone(self.poll('frame-history'))
+        self.provider.side_effect = (spectator, spectator)
+        self.assertIsNone(self.poll())
 
     def test_monitor_integrates_optional_result_provider(self):
         provider = Mock(return_value=row('',layout=0,seq=10))

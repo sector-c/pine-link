@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import math
 
+from research.gt3.result_observe import ResultCandidate, SpectatorObservation
+
 
 class LinkEntryTracker:
     """Recognize a quiet running pre-frame Arcade transition; never retry it."""
@@ -134,8 +136,14 @@ class ResultMonitor:
                     self.rejections, self.rejected_at = rejected, now
                 return None
             candidates = tuple(r.candidate for r in rows)
-            key = (t.generation, tuple((r.organization, r.race) for r in candidates))
-            states = tuple(_result_state(r) for r in candidates)
+            if (not all(isinstance(r, (ResultCandidate, SpectatorObservation)) for r in candidates)
+                    or not any(isinstance(r, ResultCandidate) for r in candidates)):
+                raise ValueError('no registered result participant')
+            key = (t.generation, tuple((type(r), r.organization, r.race,
+                                       r.native_view, r.native_role_flag) for r in candidates))
+            states = tuple('spectator-no-result' if isinstance(r, SpectatorObservation)
+                           else _result_state(r) for r in candidates)
+            registered_states = tuple(s for s in states if s != 'spectator-no-result')
             end = self.clock()
             if (not 0 <= end-now <= self.max_age or
                     (t.phase == 'frame-history' and self.key != key)):
@@ -146,5 +154,6 @@ class ResultMonitor:
         self.rejections, self.rejected_at = (), None
         self.key, self.sequences, self.stamp = key, sequences, now
         self.next = now+self.interval
-        self.latest = ResultProgress(states[0] if len(set(states)) == 1 else 'mixed-candidates', states)
+        self.latest = ResultProgress(registered_states[0] if len(set(registered_states)) == 1
+                                     else 'mixed-candidates', states)
         return self.latest

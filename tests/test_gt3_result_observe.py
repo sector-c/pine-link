@@ -66,9 +66,33 @@ class ResultTests(unittest.TestCase):
             self.assertEqual((candidate.native_view, candidate.native_role_flag), (1, role))
             self.assertTrue(candidate.membership_locked)
             self.assertFalse(candidate.completed)
+        self.words[r.ROLE_FLAG] = 0
         self.words[self.race+r.ACTIVE_RESULT_OFFSET] = 0
         with self.assertRaisesRegex(ValueError, 'embedded result not registered'):
             self.probe()
+
+    def test_live_spectator_path_never_reads_unregistered_timers(self):
+        self.words[r.ROLE_FLAG] = 1
+        self.words[self.race+r.ACTIVE_RESULT_OFFSET] = 0
+        for offset in (8, 0, 0x950, 0x940, 0x918, 0x94c, 0x944, 0x910, 0x91c):
+            del self.words[self.result+offset]
+        a = self.probe()
+        self.assertIsInstance(a, r.SpectatorObservation)
+        self.assertEqual((a.native_view, a.native_role_flag), (0, 1))
+        self.assertTrue(a.membership_locked)
+        self.assertFalse(a.completed)
+        self.words[self.race+r.ACTIVE_RESULT_OFFSET] = self.result
+        with self.assertRaisesRegex(ValueError, 'unexpected registered result'):
+            self.probe()
+
+    def test_torn_role_or_registration_rejected(self):
+        a = r._read(self.peer)
+        self.words[r.ROLE_FLAG] = 1
+        self.words[self.race+r.ACTIVE_RESULT_OFFSET] = 0
+        b = r._read(self.peer)
+        with patch.object(r, '_read', side_effect=(a,b)):
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                self.probe()
 
     def test_stale_pointer_wrong_vtable_and_nan_rejected(self):
         for key, wrong in ((r.ORGANIZATION,0), (self.race+4,0),

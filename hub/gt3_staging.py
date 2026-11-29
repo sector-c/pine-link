@@ -39,6 +39,7 @@ class PostFrameAudit:
     lane_states: tuple
     reasons: tuple
     membership_locked: bool = True
+    drain_details: tuple = ()
 
 
 class StageDriver:
@@ -354,7 +355,7 @@ class Gt3Staging:
                               tuple(n.watches[2] for n in boundary.nodes),
                               tuple(n.watches[3:] for n in boundary.nodes),
                               tuple((n.pfim[0], n.pfis[0], n.event[0]) for n in boundary.nodes),
-                              boundary.reasons)
+                              boundary.reasons, drain_details=boundary.details)
 
     def check_membership(self, endpoints, *, operator_confirmed=False):
         """Explicit read-only preflight, never an admission/resize operation."""
