@@ -2,8 +2,8 @@
 Requires explicit initialized roles and verified original scheduler and inactive transport.
 PINE batches are not transactions; no guest-side ownership lock is provided.
 """
-import struct,hashlib,time,json
-from arcade_profiles import JP,ee_address as A
+import struct,hashlib,time,json,os
+from arcade_profiles import JP,EX,ee_address as A
 from engines.cobra_packet import encode,decode,check_receipt
 from engines.system2x6_frame_relay import commands
 from research.cobra_live_profile import LiveMap
@@ -14,6 +14,13 @@ def make_runner(profile):
 
 def run(clients,root,seconds=12,*,profile=JP,cold=False):
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
+ phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
+ phase89_released=False
+ phase89_started=None
+ def native89(x):
+  if x is None:return False
+  s=x[1]
+  return len(s)>11 and s[7]==0x4c and s[8]==1 and s[11]==89
 
  initial=[guard(p,i) for i,p in enumerate(clients)]
  if initial[0]!=initial[1]:raise RuntimeError('pair identity mismatch')
@@ -27,6 +34,24 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
   def emit(kind,**kw):f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
   def reject(i,reason):
    k=f'{i+1}:{reason}';reasons[k]=reasons.get(k,0)+1
+  last_native=start
+  def native_diagnostic():
+   # Read-only original EX local and peer 40-byte co-op records. No guest writes.
+   # Single PINE read batch per cabinet; snapshots are not atomic with guest cycles.
+   results=[]
+   for i,client in enumerate(clients):
+    try:
+     data=client.block(A(0x75e690 + (profile.data_delta)),80)
+     local,remote=data[:40],data[40:]
+     def parse_rec(b):
+      return {'phase':struct.unpack_from('<i',b,0)[0],
+              'selection':struct.unpack_from('<I',b,8)[0],
+              'status':struct.unpack_from('<i',b,16)[0],
+              'options':[b[k] for k in (20,21,22,24,25)]}
+     results.append({'pcb':i+1,'local':parse_rec(local),'peer':parse_rec(remote)})
+    except Exception as exc:
+     results.append({'pcb':i+1,'error':str(exc)})
+   emit('native_phase',records=results)
   def key(s):return (s['counter'],s['tx_header'],s['length'],s['tx_cursor'])
   def clear(s):return s['rx_header']&65535==0
   def valid(s,i):return stable(s,i) and s['mode'] in ((2,3) if cold else (3,)) and s['state'] in ((base(s,i),base(s,i)|1,base(s,i)|2) if cold else (base(s,i),base(s,i)|2))
@@ -64,8 +89,47 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
      if not valid(s,i):continue
      x=inspect(p,i,initial=s)
      if x is not None and valid(x[0],i):cached[i]=x
+    if phase89_barrier and not phase89_released and any(native89(x) for x in cached):
+     if phase89_started is None:
+      phase89_started=time.monotonic();emit('phase89_gate_wait')
+     if time.monotonic()-phase89_started>30.0:
+      raise RuntimeError('phase89 barrier timed out without two native producers')
+     if all(native89(x) for x in cached) and all(x is None for x in pending):
+      staged=[]
+      for i,p in enumerate(clients):
+       s=state(p)
+       if not valid(s,i) or not clear(s) or s['counter']==last_dest[i]:break
+       if not (s['rx_cursor']==RX or s['state']==base(s,i)):break
+       peer,src=cached[1-i]
+       src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
+       if src[6] not in (s['expected'],(s['expected']-1)&255):reject(i,'phase89_sequence');break
+       repeated=src_key==last_src[i]
+       if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'phase89_repeat');break
+       live_peer=state(clients[1-i])
+       skew=((s['counter']-peer['counter']+32768)&65535)-32768
+       if not valid(live_peer,1-i) or key(live_peer)!=key(peer):reject(i,'phase89_source_changed');break
+       if abs(skew)>30:reject(i,'phase89_skew');break
+       data=decode(encode(src,profile.packet_header),profile.packet_header);n=(len(data)+3)&~3
+       tail=p.block(A(RX+n-4),4);data+=tail[len(data)-(n-4):]
+       staged.append((i,p,s,src,peer,src_key,repeated,skew,data))
+      if len(staged)==2 and all(state(p)==s for i,p,s,*_ in staged):
+       # Both original phase89 frames were independently produced and
+       # simultaneously revalidated BEFORE either recipient is written.
+       for i,p,s,src,peer,src_key,repeated,skew,data in staged:
+        repeats[i]=repeats[i]+1 if repeated else 0
+        last_confirmed[i]=None
+        pending[i]=(dict(s,published_at=time.monotonic()),src)
+        last_src[i]=src_key;last_dest[i]=s['counter'];published[i]+=1
+       for i,p,s,src,peer,src_key,repeated,skew,data in staged:
+        p.call(commands(RX+4,data[4:])+commands(RX,data[:4]))
+        emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
+       emit('phase89_gate_released',source_counters=[x[4]['counter'] for x in staged])
+       phase89_released=True
+       continue
     for i,p in enumerate(clients):
      if pending[i] is not None or cached[1-i] is None:continue
+     if phase89_barrier and not phase89_released and native89(cached[1-i]):
+      reject(i,'phase89_await_peer_original');continue
      s=state(p)
      if not valid(s,i) or not clear(s) or s['counter']==last_dest[i]:continue
      if not (s['rx_cursor']==RX or s['state']==base(s,i)):continue
@@ -83,6 +147,8 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
      repeats[i]=repeats[i]+1 if repeated else 0;last_confirmed[i]=None;pending[i]=(dict(s,published_at=time.monotonic()),src);last_src[i]=src_key;last_dest[i]=s['counter'];published[i]+=1
      p.call(commands(RX+4,data[4:])+commands(RX,data[:4]))
      emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
+    if phase89_barrier and time.monotonic()-last_native>.5:
+     native_diagnostic();last_native=time.monotonic()
     if time.monotonic()-last_sample>.1:
      emit('sample',counters=[s['counter'] for s in obs],expected=[s['expected'] for s in obs],states_now=[s['state'] for s in obs],modes=[s['mode'] for s in obs],good=[s['good'] for s in obs],cursors=[s['rx_cursor']-RX for s in obs],pending=[p is not None for p in pending],reasons=dict(reasons));last_sample=time.monotonic()
     if time.monotonic()-last_check>.5:
