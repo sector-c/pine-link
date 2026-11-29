@@ -44,7 +44,8 @@ def classify_requests(requests, generation, control_generation):
 
 
 def classify_native_sample(peer, generation, *, state, sequence, expected_sequence,
-                           header, expected_header, pfis_requests, expected_requests):
+                           header, expected_header, pfis_requests, expected_requests,
+                           control_header=()):
     """Report independent native deviations before the RPC host can poll.
 
     Native state or sequence changes do not by themselves tell us whether a
@@ -54,6 +55,16 @@ def classify_native_sample(peer, generation, *, state, sequence, expected_sequen
     common = dict(source='native-sample', peer=peer, generation=generation,
                   native_state=state, native_sequence=sequence,
                   expected_sequence=expected_sequence)
+    if (len(control_header) == 7 and control_header[0] == 1
+            and control_header[1] != control_header[6]
+            and control_header[2] >> 30 == 1):
+        out.append(PostFrameFault(kind='native-RESET-request-queued',
+                                  request_id=control_header[1], selector=control_header[2],
+                                  lane_header=tuple(control_header), **common))
+    if (len(header) == 7 and header[0] == 1 and header[1] != header[6]):
+        out.append(PostFrameFault(kind='native-PFIS-request-queued',
+                                  request_id=header[1], selector=header[2],
+                                  lane_header=tuple(header), **common))
     if state != 0:
         out.append(PostFrameFault(kind='native-state-active', **common))
     if sequence not in (0, expected_sequence):
