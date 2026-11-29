@@ -269,6 +269,7 @@ def main(argv=None):
                         if (getattr(transition, 'control_only', False) is True
                                 and transition.acknowledged and launcher._last_control_ack is not transition):
                             print('POST-FRAME CONTROL ACKNOWLEDGED; PFIS STILL LOCKED', flush=True)
+                            print('POST-FRAME ACK SAMPLES', transition.ack_samples, flush=True)
                             launcher._last_control_ack = transition
                     for event in hub.drain_events():
                         print(event, flush=True)

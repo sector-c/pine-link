@@ -257,6 +257,8 @@ class PostFrameTests(unittest.TestCase):
                                m.WATCHES[3][1]:3,m.WATCHES[4][1]:7})
             h.host._callback_traffic[i][STATUS]=p.status_count+1
         self.assertTrue(transition.check(self.cohort))
+        self.assertEqual(len(transition.ack_samples), 3)
+        self.assertTrue(transition.plan.check_ack(4, transition.ack_samples))
         self.assertTrue(transition.membership_locked)
         # Even after exact acknowledgement, a new frame header is a terminal
         # fault rather than permission to reuse the old frame epoch.
@@ -301,7 +303,7 @@ class PostFrameTests(unittest.TestCase):
         host = MailboxHost(peers,bus=plan.detached_bus())
         host.last.update(plan.retired_request_ids())
         peers[0].request(0,12,0x40000000,b'')
-        with self.assertRaisesRegex(RuntimeError,'unexpected RESET'):
+        with self.assertRaisesRegex(RuntimeError,r'rejects unexpected RESET: peer=0, request=24, selector=0x40000000, generation=4'):
             host.step()
         self.assertTrue(host.faulted and host.bus.closed)
         self.assertFalse(any(p.writes for p in peers))

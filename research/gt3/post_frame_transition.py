@@ -35,10 +35,18 @@ class PostFrameControlBus(RpcBus):
         self.control_generation = self.generation
 
     def submit(self, i, request_id, service, value, payload=b''):
-        if (self.generation != self.control_generation or service == PFIS
-                or (service == PFIM and value >> 30 == 1)):
+        reason = None
+        if self.generation != self.control_generation:
+            reason = 'generation mismatch'
+        elif service == PFIS:
+            reason = 'PFIS'
+        elif service == PFIM and value >> 30 == 1:
+            reason = 'unexpected RESET'
+        if reason is not None:
             self.abandon()
-            raise RuntimeError('post-frame control epoch rejects PFIS or unexpected RESET')
+            raise RuntimeError(f'post-frame control epoch rejects {reason}: '
+                               f'peer={i}, request={request_id}, selector={value:#010x}, '
+                               f'generation={self.generation}')
         return super().submit(i, request_id, service, value, payload)
 
 
@@ -217,6 +225,7 @@ class PostFrameControlTransition:
     deadline: float
     acknowledged: bool = False
     control_only: bool = True
+    ack_samples: tuple = ()
 
     @property
     def membership_locked(self):
@@ -254,6 +263,8 @@ class PostFrameControlTransition:
                                       h._callback_traffic[i][STATUS], h._traffic[i]['pfis_requests'])
                             for i,item in enumerate(cohort.host.items))
             self.acknowledged = self.plan.check_ack(h.bus.generation, samples)
+            if self.acknowledged:
+                self.ack_samples = samples
             return self.acknowledged
         except BaseException:
             cohort.dispose()
