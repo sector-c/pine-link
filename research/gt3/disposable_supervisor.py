@@ -63,17 +63,20 @@ class DisposableGt3Supervisor:
         self.state = State.DISPOSING
         try:
             for p in self.processes:
-                if p.poll() is None:
+                # Windows Job Object descendants can outlive an emulator root.
+                # A process wrapper opts in to whole-job disposal explicitly.
+                if p.poll() is None or getattr(p, 'requires_owner_disposal', False) is True:
                     p.terminate()
             for p in self.processes:
-                if p.poll() is None:
+                if p.poll() is None or getattr(p, 'requires_owner_disposal', False) is True:
                     try:
                         p.wait(timeout=self.timeout)
                     except (TimeoutError, subprocess.TimeoutExpired):
                         p.kill()
                         p.wait(timeout=self.timeout)
-            if any(p.poll() is None for p in self.processes):
-                raise SupervisorFault('live instrumented PCSX2 remains: cannot detach host')
+            if any(p.poll() is None or getattr(p, 'requires_owner_disposal', False) is True
+                   for p in self.processes):
+                raise SupervisorFault('live instrumented PCSX2 job remains: cannot detach host')
             if callable(getattr(self.host,'close_after_all_guest_processes_exit',None)):
                 self.host.close_after_all_guest_processes_exit(verified_all_exited=True)
             else:

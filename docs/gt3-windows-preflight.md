@@ -66,3 +66,34 @@ or pending markers to force another run.
    handling before claiming supported Windows GT3.
 
 Linux synthetic tests of these contracts do not qualify native Windows.
+
+## Phase 1B: complete Windows Job Object disposal bridge
+
+`platforms/windows_gt3_process.py` adds `OwnedGt3Process`, a generation-bound
+Popen-style adapter for `ManagedGt3Installation` and its disposable supervisor.
+It accepts only the exact `CabinetProcess` created by the current
+`QualificationCohort`; it cannot adopt arbitrary PIDs. The new cohort
+`dispose_member()` requires the entire owned Job Object to close with an
+observed root exit code before its slot is marked disposed.
+
+A root PCSX2 process can exit while descendants remain. For that reason the
+GT3 supervisor now checks `requires_owner_disposal` as well as
+`poll()` during cleanup. The native resident host cannot be detached merely
+because a root exited. If whole-job cleanup fails, the cohort retains its
+blocked job and profile locks, refuses replacement, and preserves fail-closed
+behavior. Existing Linux Popen-style disposal is unchanged.
+
+The new code does **not** connect Windows GT3 to writable native installation.
+A separately authorized writable PINE client and the corresponding Win32
+cohort integration are still pending. The `--gt3-windows-preflight` route
+remains read-only, and `main` remains unaffected by this draft branch.
+
+### Integrated offline regression
+
+Checked against the exact owner-supplied main archive
+`b96d64342e602ce3ac345d3a7fea4d3eaa5cd2e0`:
+841 baseline tests passed, 15 skipped; the reconstructed combined tree
+including expanded preflight checks and nine new Windows Job lifecycle tests
+passed 865 tests, 15 skipped, on Linux. Python compilation and CLI
+`--help` passed. Windows-specific native cases were skipped; real Windows
+PCSX2 runtime and adapter injection remain **unqualified**.
