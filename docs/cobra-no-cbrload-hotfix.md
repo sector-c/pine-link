@@ -44,3 +44,7 @@ native calibration/controls and original source file hashes. Record exact
 emulator build, game revision, both runs and evidence. A failed startup or
 uncertain cleanup must not be bypassed. Native Windows and restart qualification
 are mandatory before merging this hotfix per maintainer request.
+
+## Development integration scope (2026-11-29)
+
+The maintainer requested landing the CBRLOAD-free preparation and validation changes separately from native Windows gameplay integration. Original EX/JP dongle verification and byte-identical SRAM preparation versus the legacy ELF path, repeated offline launch planning, migration and rejection checks passed in the local PR #27 qualification checkpoint. See [the qualification discussion](https://github.com/sector-c/pine-link/pull/27#issuecomment-7260844630) for test provenance and limitations. The existing Linux EX opt-in research relay was independently requalified from fresh cabinets on main. Native Windows ownership, actual managed Pair Play, persistent restart, JP gameplay and shutdown remain unqualified; the integration does not waive those production release gates or enable the Windows phase-89 integration. CBRLOAD is optional, not distributed.
