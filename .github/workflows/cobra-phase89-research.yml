@@ -1,0 +1,36 @@
+name: Cobra EX phase-89 research checks
+
+on:
+  push:
+    branches:
+      - fix/cobra-ex-phase89-barrier
+  pull_request:
+    paths:
+      - research/cobra_continuous_ex_jp_candidate.py
+      - tools/audit_cobra_story_handoff.py
+      - tests/test_cobra_story_handoff_audit.py
+      - tests/test_cobra_continuous_contract.py
+      - tests/test_cobra_continuous_session.py
+      - tests/test_cobra_packet.py
+      - .github/workflows/cobra-phase89-research.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile experimental Cobra code
+        run: python -m compileall -q research/cobra_continuous_ex_jp_candidate.py tools/audit_cobra_story_handoff.py
+      - name: Run synthetic protocol and audit regressions
+        run: python -m unittest tests.test_cobra_story_handoff_audit tests.test_cobra_continuous_contract tests.test_cobra_continuous_session tests.test_cobra_packet -v
