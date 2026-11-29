@@ -24,6 +24,7 @@ class MenuSnapshot:
     race: object = None
     link_advisory: str | None = None
     result_progress: object = None
+    result_rejections: tuple = ()
 
     @property
     def membership_locked(self):
@@ -133,6 +134,7 @@ class MenuMonitor:
         stamp = self._latest.sampled_at
         if stamp is not None and not 0 <= self.clock() - stamp <= self.max_age:
             return MenuSnapshot(None, None, 'sample expired')
-        if self.results is not None and self.results.snapshot() is None:
-            return replace(self._latest, result_progress=None)
+        if self.results is not None:
+            return replace(self._latest, result_progress=self.results.snapshot(),
+                           result_rejections=self.results.rejection_snapshot())
         return self._latest

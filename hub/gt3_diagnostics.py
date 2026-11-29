@@ -44,6 +44,24 @@ class ResultProgress:
     membership_locked: bool = True
 
 
+@dataclass(frozen=True)
+class PeerResultObservation:
+    peer: int
+    candidate: object = None
+    rejection: str | None = None
+
+
+def sample_peer_results(clients, provider):
+    """Keep peer-specific diagnostic refusals; never authorize completion."""
+    rows = []
+    for i, client in enumerate(clients):
+        try:
+            rows.append(PeerResultObservation(i, provider(client)))
+        except ValueError as exc:
+            rows.append(PeerResultObservation(i, rejection=str(exc)))
+    return tuple(rows)
+
+
 def _result_state(r):
     if r.first_goal and r.result_started and r.board_running:
         if r.board_animation_done:
@@ -74,6 +92,13 @@ class ResultMonitor:
         self.key = self.sequences = self.stamp = None
         self.next = -math.inf
         self.latest = None
+        self.rejections = ()
+        self.rejected_at = None
+
+    def rejection_snapshot(self):
+        if self.rejected_at is None or not 0 <= self.clock()-self.rejected_at <= self.max_age:
+            return ()
+        return self.rejections
 
     def snapshot(self):
         if self.stamp is None or not 0 <= self.clock()-self.stamp <= self.max_age:
@@ -101,7 +126,14 @@ class ResultMonitor:
             self.sequences = sequences
             return self.latest
         try:
-            candidates = tuple(self.provider(p) for p in clients)
+            rows = sample_peer_results(clients, self.provider)
+            rejected = tuple((r.peer, r.rejection) for r in rows if r.rejection is not None)
+            if rejected:
+                self.invalidate()
+                if 0 <= self.clock()-now <= self.max_age:
+                    self.rejections, self.rejected_at = rejected, now
+                return None
+            candidates = tuple(r.candidate for r in rows)
             key = (t.generation, tuple((r.organization, r.race) for r in candidates))
             states = tuple(_result_state(r) for r in candidates)
             end = self.clock()
@@ -111,6 +143,7 @@ class ResultMonitor:
         except Exception:
             self.invalidate()
             return None
+        self.rejections, self.rejected_at = (), None
         self.key, self.sequences, self.stamp = key, sequences, now
         self.next = now+self.interval
         self.latest = ResultProgress(states[0] if len(set(states)) == 1 else 'mixed-candidates', states)

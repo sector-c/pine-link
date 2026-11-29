@@ -80,6 +80,26 @@ class ResultTests(unittest.TestCase):
         with patch.object(r,'_read',side_effect=(a,b)):
             with self.assertRaisesRegex(ValueError,'changed'): self.probe()
 
+    def test_native_timer_domains_and_field_specific_rejection(self):
+        # Original update functions do not clamp these clocks at +/-120 s.
+        self.words[self.result+0x94c] = floatword(-300.)
+        self.words[self.result+0x944] = floatword(-400.)
+        self.words[self.result+0x910] = floatword(200.)
+        a = self.probe()
+        self.assertEqual((a.wait_timer, a.end_timer, a.board_time), (-300., -400., 200.))
+        self.assertFalse(a.completed)
+        self.assertTrue(a.membership_locked)
+        for offset, field, value in ((0x94c, 'wait_timer', 21.),
+                                     (0x944, 'end_timer', float('inf')),
+                                     (0x910, 'board_time', -1.),
+                                     (0x91c, 'board_end_time', float('nan'))):
+            with self.subTest(field=field):
+                good = self.words[self.result+offset]
+                self.words[self.result+offset] = floatword(value)
+                with self.assertRaisesRegex(ValueError, f'{field}: raw=0x'):
+                    self.probe()
+                self.words[self.result+offset] = good
+
     def test_nonmatching_core_rejected(self):
         with self.assertRaisesRegex(ValueError,'digest'): r.verify_core(b'')
 

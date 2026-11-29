@@ -35,6 +35,13 @@ ANCHORS = {
     0x00184E34: 0xAE630000,  # RaceLinkBattle vptr
     0x00184EC4: 0x344299F8,  # embedded result offset
     0x00184F08: 0xAE020008,  # result vptr
+    0x0017648C: 0x3C0141A0,  # initialize both countdowns to 20.0
+    0x0017649C: 0xE6000944,  # initialize end timer
+    0x001764E4: 0x46010001,  # decrement wait timer
+    0x001764F4: 0xE600094C,  # store even when below zero
+    0x0017654C: 0x2604000C,  # embedded board at result + 0xc
+    0x001B1FA4: 0x46010000,  # increment board clock
+    0x001B1FB0: 0xE6000904,  # store board clock without clamp
     0x00176494: 0xAE000950,  # start clears first-goal flag
     0x00176498: 0xE600094C,  # wait timer initialization
     0x001765D8: 0xAC820950,  # goal sets first-goal flag
@@ -81,10 +88,11 @@ def _pointer(value, size):
     return type(value) is int and value % 4 == 0 and 0x00500000 <= value <= 0x02000000-size
 
 
-def _float(value):
+def _timer(name, value, *, minimum=None, maximum=None):
     x, = struct.unpack('<f', struct.pack('<I', value))
-    if not math.isfinite(x) or not -120.0 <= x <= 120.0:
-        raise ValueError('invalid result timer')
+    if (not math.isfinite(x) or (minimum is not None and x < minimum)
+            or (maximum is not None and x > maximum)):
+        raise ValueError(f'invalid result timer {name}: raw=0x{value:08x}, value={x!r}')
     return x
 
 
@@ -117,10 +125,18 @@ def _read(peer):
         race, race+4, race+0x34FB4, result+8, result, result+0x950,
         result+0x940, result+0x918, result+0x94C, result+0x944,
         result+0x910, result+0x91C))
-    if (rv != RACE_VTABLE or back != org or view != 0 or result_vt != RESULT_VTABLE or
+    if (rv != RACE_VTABLE or back != org or result_vt != RESULT_VTABLE or
             any(type(x) is not int or x not in (0,1) for x in (done,started,finished,running))):
         raise ValueError('linked driver/result identity or flag mismatch')
-    wait, timer, bt, end = map(_float, (wait,timer,bt,end))
+    if view != 0:
+        raise ValueError(f'unqualified non-driver result view: {view}')
+    # Native linked countdowns initialize to 20 and decrement without a
+    # lower clamp. The running board clock increases without an upper clamp.
+    # These ranges are diagnostic only, never evidence of completion.
+    wait = _timer('wait_timer', wait, maximum=20.)
+    timer = _timer('end_timer', timer, maximum=20.)
+    bt = _timer('board_time', bt, minimum=0.)
+    end = _timer('board_end_time', end, minimum=0.)
     return ResultCandidate(org,race,bool(started),bool(done),bool(finished),bool(running),
                            bool(running and bt > end),wait,timer,bt,end)
 

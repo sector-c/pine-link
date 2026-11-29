@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock
 
-from hub.gt3_diagnostics import ResultMonitor
+from hub.gt3_diagnostics import ResultMonitor, sample_peer_results
 from hub.gt3_monitor import MenuMonitor
 from hub.gt3_phase import PhaseTracker, PhaseObservation, NativePhaseObservation
 from hub.gt3_menu import MenuEvidence, IDENTITY
@@ -99,6 +99,20 @@ class ResultProgressTests(unittest.TestCase):
         self.provider.side_effect = OSError('lost')
         self.assertIsNone(self.poll('frame-history'))
         self.assertIsNone(self.monitor.snapshot())
+
+    def test_peer_rejection_retains_valid_driver_without_authorizing(self):
+        self.provider.side_effect = (ValueError('invalid result timer board_time: raw=0xdeadbeef'), self.base)
+        rows = sample_peer_results(('a','b'), self.provider)
+        self.assertEqual(rows[0].peer, 0)
+        self.assertIn('board_time', rows[0].rejection)
+        self.assertEqual(rows[1].candidate, self.base)
+        self.provider.side_effect = (self.base, ValueError('unqualified non-driver result view: 1'))
+        self.assertIsNone(self.poll())
+        self.assertEqual(self.monitor.rejection_snapshot(), ((1, 'unqualified non-driver result view: 1'),))
+        self.assertIsNone(self.monitor.snapshot())
+        self.now += 2
+        self.assertEqual(self.monitor.rejection_snapshot(), ())
+        self.assertIsNone(self.poll('frame-history'))
 
     def test_monitor_integrates_optional_result_provider(self):
         provider = Mock(return_value=row('',layout=0,seq=10))

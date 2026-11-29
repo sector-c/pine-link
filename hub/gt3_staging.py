@@ -26,6 +26,21 @@ class ResumeStatus:
         return self.state == 'ready-to-resume'
 
 
+@dataclass(frozen=True)
+class PostFrameAudit:
+    """Paused drain evidence, not proof of race completion or permission."""
+    session: int
+    generation: int
+    menu_peers: tuple
+    host_idle: bool
+    guest_drained: bool
+    native_sequences: tuple
+    native_topologies: tuple
+    lane_states: tuple
+    reasons: tuple
+    membership_locked: bool = True
+
+
 class StageDriver:
     def __init__(self, owner, factory, identity_provider, *, gate=None):
         self.owner, self.factory = owner, factory
@@ -288,6 +303,7 @@ class Gt3Staging:
         Results never authorize membership or signal a completed race.
         """
         from research.gt3.result_observe import sample_result_candidate
+        from .gt3_diagnostics import sample_peer_results
         snapshot = self.menu_snapshot(session)
         obs = snapshot.observation
         if (obs is None or obs.transport.phase != 'frame-exchange' or
@@ -298,11 +314,47 @@ class Gt3Staging:
         if (sid != session or leased is None or leased.driver is not driver or
                 not all(self.hub.lease_current(sid, t) for t in leased.tokens)):
             raise ValueError('current resident lease required for result probe')
-        rows = tuple(sample_result_candidate(n.peer) for n in driver.nodes)
+        rows = sample_peer_results((n.peer for n in driver.nodes), sample_result_candidate)
         if (not all(self.hub.lease_current(sid, t) for t in leased.tokens) or
                 self.menu_snapshot(sid).observation is not obs):
             raise ValueError('result probe exceeded current lease or freshness')
         return rows
+
+    def post_frame_audit(self, session):
+        """Explicit paused, read-only investigation after PFIS history.
+
+        Native result events and migration are still unqualified. A quiet
+        host and drained guest are necessary evidence, not an authorization.
+        """
+        from research.gt3.resident_transition import observe_boundary
+        hub = self.hub
+        if hub.closed or hub.cleanup_failed or hub._session_cleanup_uncertain or hub._reset_requested.is_set():
+            raise ValueError('hub reset, shutdown or cleanup uncertainty')
+        snapshot = self.menu_snapshot(session)
+        obs = snapshot.observation
+        if (obs is None or obs.transport.phase != 'frame-history'
+                or not obs.transport.frame_history or obs.menu.phase == 'unknown'):
+            raise ValueError('fresh quiet post-frame observation required')
+        sid, driver = self.active
+        leased = hub._sessions.get(sid)
+        if (sid != session or leased is None or leased.driver is not driver
+                or not all(hub.lease_current(sid, t) for t in leased.tokens)):
+            raise ValueError('current resident lease required for post-frame audit')
+        # The native boundary routine verifies ownership, actual pause,
+        # original adapter integrity and two identical native samples.
+        boundary = observe_boundary(driver.cohort)
+        if (boundary.generation != obs.transport.generation
+                or len(boundary.nodes) != len(leased.tokens)
+                or hub._reset_requested.is_set() or hub.cleanup_failed or hub._session_cleanup_uncertain
+                or not all(hub.lease_current(sid, t) for t in leased.tokens)
+                or self.menu_snapshot(sid).observation is not obs):
+            raise ValueError('post-frame audit lost lease, generation or freshness')
+        return PostFrameAudit(sid, boundary.generation, obs.menu.peers,
+                              boundary.host_idle, boundary.guest_drained,
+                              tuple(n.watches[2] for n in boundary.nodes),
+                              tuple(n.watches[3:] for n in boundary.nodes),
+                              tuple((n.pfim[0], n.pfis[0], n.event[0]) for n in boundary.nodes),
+                              boundary.reasons)
 
     def check_membership(self, endpoints, *, operator_confirmed=False):
         """Explicit read-only preflight, never an admission/resize operation."""

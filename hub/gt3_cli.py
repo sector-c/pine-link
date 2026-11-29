@@ -91,6 +91,12 @@ class Launcher:
             print('RESULT CANDIDATES (NOT COMPLETION)',
                   self.staging.result_candidates(self.staging.active[0]), flush=True)
             return True
+        if op == 'post-frame-audit' and not values:
+            if self.staging.active is None:
+                raise ValueError('active GT3 session required')
+            print('POST-FRAME AUDIT (NOT AUTHORIZATION)',
+                  self.staging.post_frame_audit(self.staging.active[0]), flush=True)
+            return True
         if op == 'reset' and not values:
             self.staging.autostaging.cancel()
             self.hub.reset_protocol()
@@ -144,7 +150,7 @@ class Launcher:
             print('NATIVE RESIZE PENDING ACK', transition, flush=True)
             return True
         if op not in ('launch', 'stage', 'connect', 'check', 'stop') or not values:
-            raise ValueError('commands: launch N, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, end, stop N, stop all, reset, status, quit')
+            raise ValueError('commands: launch N, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, post-frame-audit, end, stop N, stop all, reset, status, quit')
         indices = tuple(int(v)-1 for v in values)
         if any(not 0 <= i < len(self.slots) for i in indices) or len(set(indices)) != len(indices):
             raise ValueError('invalid or duplicate slot')
@@ -223,7 +229,7 @@ def main(argv=None):
                                  menu_provider=sample_menu,
                                  result_provider=sample_result_candidate if args.observe_results else None)
             launcher = Launcher(hub, staging, exe, iso, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, autostage N CONFIRM, autostage status, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, resume-status, result-probe, post-frame-audit, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
                 while not shutdown.is_set():
