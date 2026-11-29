@@ -107,5 +107,28 @@ class TestCabinetMigration(unittest.TestCase):
         self.assertFalse((self.root/'pine_migrated').exists())
 
 
+    @unittest.skipUnless(os.name == 'nt', 'native Windows ACL evidence')
+    def test_native_private_roots_and_source_dacl_unchanged(self):
+        from platforms.windows_cohort import check_private_profile
+        from platforms.windows_profile import inspect_dacl
+        self.prepared()
+        roots = [self.output, *(self.output/name for name in cm.CABINETS)]
+        original = [inspect_dacl(path) for path in roots]
+        self.migrate()
+        target = self.root/'pine_migrated'
+        for path in [target, *(target/name for name in cm.CABINETS)]:
+            check_private_profile(path)
+        self.assertEqual([inspect_dacl(path) for path in roots], original)
+
+    def test_relocated_chd_with_missing_original_path(self):
+        self.prepared()
+        new_media = self.root/'moved.chd'
+        self.chd.rename(new_media)
+        target = self.root/'pine_migrated'
+        with patch.object(cl, 'load_table', return_value=self.table):
+            cm.migrate(self.output, target, self.elf, new_media, confirmed=True)
+            self.assertEqual(cl.launch_plans(target, self.elf)[0], 'jp')
+
+
 if __name__ == '__main__':
     unittest.main()
