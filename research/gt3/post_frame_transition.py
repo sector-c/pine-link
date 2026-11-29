@@ -15,6 +15,8 @@ from hub.gt3_menu import classify_menus, IDENTITY
 from research.gt3 import managed_install as m
 from research.gt3.lobby_transition import STATUS_BLOCK
 from research.gt3.mailbox_host import MAGIC
+from research.gt3.post_frame_faults import (PostFrameFault, classify_requests,
+                                            classify_native_sample, report_faults)
 from research.gt3.menu_observe import sample_menu
 from research.gt3.resident_transition import observe_boundary, NodeObservation, _sample
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
@@ -33,20 +35,33 @@ class PostFrameControlBus(RpcBus):
         self.generation = generation
         super()._reset(-1)
         self.control_generation = self.generation
+        self.native_acknowledged = False
+        self.first_faults = ()
+
+    def _reject(self, faults):
+        # Publish the *classified* first fault before disposal can hide it.
+        # Keep the tuple for offline examination; never retry the request.
+        if not self.first_faults:
+            self.first_faults = tuple(faults)
+            report_faults(self.first_faults, acknowledged=self.native_acknowledged)
+        reason = self.first_faults[0].kind
+        label = ('PFIS' if reason == 'fresh-PFIS-request' else
+                 'unexpected RESET' if reason == 'native-RESET-request' else
+                 'generation mismatch')
+        self.abandon()
+        raise RuntimeError(f'post-frame control epoch rejects {label}: '
+                           f'first={self.first_faults[0]!r}, '
+                           f'fault_count={len(self.first_faults)}')
+
+    def preflight_requests(self, requests):
+        """Deny all bad native requests in the SAME batch before submission."""
+        faults = classify_requests(requests, self.generation, self.control_generation)
+        if faults:
+            self._reject(faults)
 
     def submit(self, i, request_id, service, value, payload=b''):
-        reason = None
-        if self.generation != self.control_generation:
-            reason = 'generation mismatch'
-        elif service == PFIS:
-            reason = 'PFIS'
-        elif service == PFIM and value >> 30 == 1:
-            reason = 'unexpected RESET'
-        if reason is not None:
-            self.abandon()
-            raise RuntimeError(f'post-frame control epoch rejects {reason}: '
-                               f'peer={i}, request={request_id}, selector={value:#010x}, '
-                               f'generation={self.generation}')
+        # Enforce the guard for callers outside MailboxHost's batch preflight.
+        self.preflight_requests(((i, int(service == PFIS), request_id >> 1, value),))
         return super().submit(i, request_id, service, value, payload)
 
 
@@ -240,16 +255,29 @@ class PostFrameControlTransition:
                 or h.callback_generation != self.plan.target_generation
                 or not math.isfinite(self.deadline)
                 or (not self.acknowledged and time.monotonic() >= self.deadline)):
+            reason = ('generation-mismatch' if h.bus.generation != self.plan.target_generation
+                      else 'ack-timeout' if (not self.acknowledged and math.isfinite(self.deadline)
+                                            and time.monotonic() >= self.deadline)
+                      else 'transition-ownership-invalid')
+            report_faults((PostFrameFault('transition-safety', reason, -1, h.bus.generation),),
+                          acknowledged=self.acknowledged)
             raise m.InstallRejected('post-frame control ownership, generation or acknowledgement timeout')
         if (len(cohort.host.items) != len(self.plan.peers)
                 or h.bus.guids != tuple(p.guid for p in self.plan.peers)):
             raise m.InstallRejected('post-frame control cohort changed')
+        faults = []
         for i, (item, p) in enumerate(zip(cohort.host.items, self.plan.peers)):
             n = _sample(item)
-            if (n.watches[0] != 0 or n.watches[2] not in (0,p.native_sequence)
-                    or n.pfis != p.pfis_header or n.pfis[0] != 0
-                    or h._traffic[i]['pfis_requests'] != p.pfis_requests):
-                raise m.InstallRejected('PFIS activity during post-frame control acknowledgement')
+            faults.extend(classify_native_sample(
+                i, h.bus.generation, state=n.watches[0], sequence=n.watches[2],
+                expected_sequence=p.native_sequence, header=n.pfis,
+                expected_header=p.pfis_header,
+                pfis_requests=h._traffic[i]['pfis_requests'],
+                expected_requests=p.pfis_requests))
+        if faults:
+            report_faults(faults, acknowledged=self.acknowledged)
+            raise m.InstallRejected('PFIS activity during post-frame control acknowledgement: '
+                                    + ','.join(f.kind for f in faults))
 
     def check(self, cohort):
         """Require a new STATUS publication AND native consumption/readback."""
@@ -265,6 +293,7 @@ class PostFrameControlTransition:
             self.acknowledged = self.plan.check_ack(h.bus.generation, samples)
             if self.acknowledged:
                 self.ack_samples = samples
+                h.bus.native_acknowledged = True
             return self.acknowledged
         except BaseException:
             cohort.dispose()
