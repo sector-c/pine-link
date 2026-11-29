@@ -65,8 +65,15 @@ Experimental guest relay writes require both `--relay` and
 research**, not certified cooperative gameplay. A valid native-ready Cobra
 session and independent state are still required.
 
+For a stopped, trusted schema-2 cabinet snapshot that needs fresh Windows
+permissions, `python cabinet_migrate.py --help` describes the experimental
+copy-only migration workflow. The source remains intact; the destination
+must be new, and the external CHD must match the recorded SHA-256. Native
+cross-volume/account and gameplay qualification remain open.
+
 See [preparation](docs/cabinet-manager-preparation.md),
 [portable relocation](docs/cabinet-manager-portability.md),
+[copy-only migration](docs/cabinet-manager-migration.md),
 [Windows launch](docs/cabinet-manager-portable-launch.md), and the
 [repository-wide portability review](docs/portable-first-project-audit.md).
 The older Windows profile-group tools and Linux GT3 managed launchers are

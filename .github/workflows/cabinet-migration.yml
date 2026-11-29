@@ -1,6 +1,13 @@
 name: Cabinet migration verification
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'cabinet_*.py'
+      - 'platforms/windows_*.py'
+      - 'tests/test_cabinet*.py'
+      - '.github/workflows/cabinet-migration.yml'
   pull_request:
     paths:
       - 'cabinet_*.py'

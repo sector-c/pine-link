@@ -129,6 +129,42 @@ class TestCabinetMigration(unittest.TestCase):
             cm.migrate(self.output, target, self.elf, new_media, confirmed=True)
             self.assertEqual(cl.launch_plans(target, self.elf)[0], 'jp')
 
+    def test_embedded_chd_refused(self):
+        self.prepared()
+        (self.output/'pine_cabinet_pcb1'/'extra.CHD').write_bytes(b'MComprHDextra')
+        with self.assertRaisesRegex(ValueError, 'CHD must remain external'):
+            self.migrate()
+        self.assertFalse((self.root/'pine_migrated').exists())
+
+    def test_final_validation_failure_leaves_pending_marker(self):
+        self.prepared()
+        original = cm.launch_plans
+        def fail_destination(group, *args, **kwargs):
+            if group != self.output:
+                self.assertNotIn('media_override', kwargs)
+                raise ValueError('simulated final validation failure')
+            return original(group, *args, **kwargs)
+        with patch.object(cm, 'launch_plans', side_effect=fail_destination):
+            with self.assertRaisesRegex(ValueError, 'final validation failure'):
+                self.migrate()
+        target = self.root/'pine_migrated'
+        self.assertTrue((target/cm.PENDING).exists())
+        self.assertTrue((target/cm.METADATA).exists())
+
+    def test_source_changes_during_copy_leave_pending_marker(self):
+        self.prepared()
+        original = cm.copy_checked
+        def mutate_after_copy(source, target, expected):
+            original(source, target, expected)
+            if source.name == 'pine_sram_pcb1.bin':
+                source.write_bytes(source.read_bytes() + b'changed')
+        with patch.object(cm, 'copy_checked', side_effect=mutate_after_copy):
+            with self.assertRaisesRegex(RuntimeError, 'source changed'):
+                self.migrate()
+        target = self.root/'pine_migrated'
+        self.assertTrue((target/cm.PENDING).exists())
+        self.assertFalse((target/cm.METADATA).exists())
+
 
 if __name__ == '__main__':
     unittest.main()

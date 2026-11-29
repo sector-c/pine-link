@@ -52,6 +52,8 @@ def check_source(entries):
             raise ValueError(f'unrecognized group entry: {relative}')
         if len(relative.parts) == 1 and directory != (relative.name in CABINETS):
             raise ValueError(f'unexpected group entry type: {relative}')
+        if not directory and relative.suffix.casefold() == '.chd':
+            raise ValueError(f'CHD must remain external to cabinet snapshot: {relative}')
         if len(relative.parts) > 1 and relative.name.casefold() in (PENDING, GROUP_LOCK, PROFILE_LOCK):
             if not (len(relative.parts) == 2 and relative.name == PROFILE_LOCK and not directory):
                 raise ValueError(f'unexpected nested control marker: {relative}')
@@ -160,7 +162,8 @@ def migrate(source, destination, cbrload, media, *, confirmed=False):
     # appears. Leave it present on every failure until validation succeeds.
     write_new(destination / METADATA, json.dumps(metadata, indent=2).encode('utf-8'))
     scan_tree(destination)
-    dest_revision, _ = launch_plans(destination, cbrload, media_override=media_path)
+    # Validate the persisted locator, not an override that could hide a bad rebind.
+    dest_revision, _ = launch_plans(destination, cbrload)
     if dest_revision != revision or inventory(source) != entries:
         raise RuntimeError('migration validation failed; incomplete destination retained')
     if os.name == 'nt':
