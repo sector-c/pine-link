@@ -1,0 +1,18 @@
+name: GT3 offline speed testbench
+on:
+  push:
+    branches: [research/gt3-speed-testbench]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paced-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Virtual-clock pacing experiments (not live)
+        run: python -m unittest -v tests.test_gt3_speed_bench
