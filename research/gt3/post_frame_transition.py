@@ -271,7 +271,7 @@ class PostFrameControlTransition:
             faults.extend(classify_native_sample(
                 i, h.bus.generation, state=n.watches[0], sequence=n.watches[2],
                 expected_sequence=p.native_sequence, header=n.pfis,
-                expected_header=p.pfis_header,
+                expected_header=p.pfis_header, control_header=n.pfim,
                 pfis_requests=h._traffic[i]['pfis_requests'],
                 expected_requests=p.pfis_requests))
         if faults:
