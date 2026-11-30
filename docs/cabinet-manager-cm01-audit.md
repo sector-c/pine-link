@@ -86,3 +86,19 @@ PCSX2x6 VMManager.cpp:1350–1487 resolves subdir from manifest parent (default 
 
 ### Updated CM01 status
 Source inspection complete for the supplied PCSX2 2.9.129 command parser (CM01.04). Source-level portable precedence and explicit paths established for both supplied builds; binary correspondence and native traces pending. CM01.05–.08 remain partial until supported-build scope, native behavior and manifest handling are confirmed. CM01.09–.10 remain partial; filesystem tracing and cold-boot lifecycle tests are outstanding. CM01.11 matrix is provisional; other forks/builds must be marked unsupported/unqualified until evidence exists. No runtime changes or emulator execution in this commit.
+
+## Entry-point audit extension
+
+- `tools/windows_cabinets.py:15–63` exposes init (optional copy), register (copy-free), run, recover. Native registration is already a real CLI entry point, not merely an unused helper.
+- `platforms/windows_persistent_profiles.py:217–277` runs a QualificationCohort with registered profiles and rejects automatic port changes for registered groups. The existing pending marker is closed only after confirmed cohort disposal. Reuse supervision and ownership concepts, but a pending-run marker alone cannot restore temporary settings.
+- `hub/gt3_cli.py:45,161–217` supports explicit executable/ISO/profile paths or generated cabinet group, requires --disposable, and launches via -datapath. Its TemporaryDirectory contains per-node runtime/socket directories, not copies of the emulator. Keep ephemeral IPC isolation.
+- `cabinet_gt3.py:143–211` checks generated group schema, fixed profile names, flat INI, explicit BIOS, PINE settings, disabled patches/cheats, ISO hashes and a pending marker. The group lease explicitly guards cooperating PiNE.LINK processes, not independent manually launched emulators. Existing native cabinets need a distinct validator and stronger inactivity checks.
+- `pine_go.py`, `pine_link.py`, and `hub/cli.py` did not contain direct copy/provision calls in this targeted scan. A full repository call graph and native filesystem inventory remain open.
+
+### New regression requirements
+1. Reject effective data-root mismatches; test both historical flat-root behavior (only for qualified builds) and current appended-root behavior.
+2. Resolve debugger folders relative to Settings, not DataRoot.
+3. Native portable mode must not combine -datapath with markers; retain the source executable and its own existing data directory.
+4. Verify separately resolved NVRAM and SRAM ownership, including aliases.
+5. Keep graceful emulator shutdown distinct from forced process disposal. A terminated process is not proof that pending gameplay progress was flushed. Native recovery must not claim preservation after forced termination.
+6. Keep per-node temporary IPC directories; remove only unnecessary persistent asset duplication.
