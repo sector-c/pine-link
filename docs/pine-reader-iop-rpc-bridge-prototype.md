@@ -52,6 +52,21 @@ python -m tools.build_iop_rpc_bridge --output /tmp/pine-iop-bridge-offline --ori
 
 **28/28 isolated tests pass:** 8 TX history tests, 13 mailbox tests, 2 real MIPS toolchain build/refusal tests, and 5 native C callback execution tests using the same source compiled for the host. The latter validate original init+ENQ byte sequence, callback return contracts, stale-token fail-closed behavior, TX backpressure and RX 255+1 splitting. LLVM compiled the shim at two independent hypothetical IOP origins; both linked without undefined symbols or runtime dependencies. The updated three-entry-point binary size is **984 bytes** at hypothetical origin 0x100000. These tests are independent of a real patched or stock emulator running the new shim.
 
+## Original YACardEmu reader over simulated mailbox: PASS
+
+An additional test used the **original YACardEmu C1231BR C++ reader implementation** compiled as a separate child process with only unrelated host integrations stubbed. The process opened a real Linux PTY connected through PiNE's original Unix-domain socket/PTY transport. The candidate Python mailbox model produced Cobra's actual `init_rw` sequence, including the **0x05 ENQ**. The real C++ backend replied:
+
+```text
+Reader response: 06 02 06 10 A1 30 33 03 B7
+Simulated original RPC 0x14 response: 09 06 02 06 10 A1 30 33 03 B7
+```
+
+The `09` is the single-byte payload length that Cobra expects from the `rx_rw` callback. The native reader's response frame passed the original Sanwa checksum decoder. The result demonstrates actual external reader logic and PTY transport can be joined to the *simulated* mailbox API. **It does not run the new MIPS shim inside a real emulator, nor is it a full YACardEmu executable or actual service-menu PASS**.
+
+`tests/test_iop_real_reader_optional.py` runs this end-to-end-subsystem test when `PINE_READER_YACARDEMU_MODEL_BIN` points to an existing, separately built original C1231BR harness; otherwise the test skips, so the public suite requires no proprietary or third-party executable.
+
+The latest test runs: **29/29 pass with the supplied reader-model harness**, and **28 pass + 1 deliberate skip** without it.
+
 ## Required live qualification gates
 
 1. Confirm correct active SIF RPC server descriptor ownership. The `test_th` descriptors are stack-local and registered by `sceSifRegisterRpc`; their actual active process/thread generation and lifetime must be verified rather than inferred.
