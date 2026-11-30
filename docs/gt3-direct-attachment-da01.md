@@ -553,3 +553,28 @@ callback identity/acknowledgement, qualify duplicate-delivery exclusion and
 non-owning failure recovery, and separately solve safe loading and cache
 coherency. Do not infer exactly-once execution from a single successful
 idempotent status update.
+
+
+## DA02 stock generation/STATUS acknowledgement trial completed
+
+The previously pending live acknowledgement and replay experiment succeeded on
+stock PCSX2 2.9.129 with the experimental opt-in 2,736-byte handoff variant.
+Two different 76-byte STATUS callbacks were independently acknowledged after
+their native handler effects, with returned IDs 1 and 2 and matching nonzero
+generation 3200796699. Reusing sequence 2 with a different third payload
+caused guest fault 4, left the prior returned ID unchanged, and did not
+alter the native status block. All observations were made on one owned,
+disposable test VM; the second console's topology was synthetic. No OOM.
+The existing owned cleanup required forced exit -9. The full retained
+suite passed 1,018/1,035, with 17 skips and zero errors/failures.
+No source change or automatic writable path was made.
+
+Full reproducibility, hashes, counterexample limits and remaining
+qualification gates: [GT3 DA02 live acknowledgement report](
+../reports/gt3-da02-ack-live-20261130.md).
+
+The narrow STATUS acknowledgement/replay target is now live-qualified
+for this experimental configuration. DA02 as a whole is not complete:
+a build-time generation label is not a trusted reset epoch, and independent
+installation/cache coherence, non-owning cleanup and reattachment are
+still unqualified. Keep this branch experimental and draft.
