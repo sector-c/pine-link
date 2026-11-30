@@ -80,7 +80,7 @@ def main(argv=None):
     try:
         with ShutdownController(shutdown):
             try:
-                print('PiNE.LINK persistent hub (' + ('experimental Cobra EX auto' if admission else 'discovery only') + ')', flush=True)
+                print('PiNE.LINK persistent hub (' + ('experimental Cobra auto' if admission else 'discovery only') + ')', flush=True)
                 for node in hub.snapshot():
                     print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
                 if sys.stdin.isatty():
