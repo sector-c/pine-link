@@ -38,3 +38,22 @@ These are live execution and IPC observations, not merely synthetic tests or suc
 ### Evidence files
 
 The same-turn downloadable evidence bundle includes the exact research scripts `verify_cpu_thread_pine.py`, `disposable_pine_write_under_stop.py`, `verify_tracer_exit_recovery.py`, JSON results, and the unmodified emulator's test log. No BIOS, disc image or emulator binary is included.
+
+
+## Follow-up: verified native-heap reservation / stage / complete rollback under the acknowledged EE stop
+
+A **separate newly launched stock PCSX2 2.9.129 / original GT3 USA 1.10** owned/disposable VM (PID **1317**, CPU TID **1320**) tested a deliberately restricted alternative to the occupied receive-frame buffer. The tested research script copied the **audited `native_heap_general.py` split constraints**, rejecting invalid allocator object fields, nonreciprocal address/free links, incorrect alignment and changing snapshots.
+
+Under `PTRACE_SEIZE` + `PTRACE_INTERRUPT` with a **confirmed stopped EE CPU thread** and live PINE IPC:
+
+1. The original GT3 native allocator object at `0x004A9EC0` and its free-list Rep passed audited structural checks; the first eligible free block was selected.
+2. An aligned 32 KiB candidate at **`0x00FCF840`** was reserved with **11 structural allocator-word edits transmitted via PINE**, with readback after the split.
+3. PINE transferred a **1,024-byte distinctive inert data pattern** into that reserved block, and full readback matched.
+4. The **entire 1 KiB original content** was restored and checked, followed by **all 11 original allocator words** restored and checked in reverse order, **before** `PTRACE_DETACH`. CPU scheduling time advanced **0 ns** throughout the transaction.
+5. GT3 resumed in the **same emulator process**; a fresh PINE client reconnected and verified **14/14 original integration-hook instructions**, original PFWE descriptor handler **`0x0026E5C0`**, the original malloc entry **`0xFFB00000`**, the original native allocator head **`0x00FCF800`**, and original i.LINK incoming-frame anchor. All verified. The owned test VM then exited normally via SIGTERM.
+
+**Newly established:** stock PINE can stage and fully reverse experimental native-heap metadata and 1 KiB content **without any borrowed driver-frame/code cave**, while the OS EE CPU thread is positively stopped and PINE remains responsive. This removes the fixed receive-buffer storage dependency for a **pre-execution staging/abort candidate** under tightly contained conditions.
+
+**Still not established:** this was a **host-synthesized free-list split**, not a native `memalign` call; no staged bytes were executed, no temporary executable hook was installed, no adapter committed, no JIT transition tested, and no production installation permitted. This does not yet prove native allocation can survive resumed guest use or be safely returned after executed bootstrap code; active-adapter cleanup and reset coordination also remain unqualified. The 14 PFWE integration hooks were **not touched**, and existing guest STATUS ACK and replay code was unchanged.
+
+**Decision:** Prioritize relocating the small bootstrap into a **verifiably reserved native block**, and qualify guest execution/JIT, failure recovery and block reclamation in controlled owned VMs before enabling anything on arbitrary user-owned VMs. Keep PR #38 draft.
