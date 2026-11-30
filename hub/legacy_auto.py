@@ -1,0 +1,104 @@
+"""Hub-owned automatic pairing for the established two-node retail engines.
+
+Protocol selection does not grant memory-write authority: only the two
+historically auto-admitted retail engines can be leased here. All guest memory
+changes remain owned by their original engines and their cleanup contracts.
+"""
+import threading
+import time
+
+from engines.ee_ring_relay import RingRelay
+from engines.ee_ss2_ring_relay import SS2RingRelay
+
+RETAIL_ENGINES = {
+    'ee-ring-relay-v1': RingRelay,
+    'ee-ss2-ring-relay-v1': SS2RingRelay,
+}
+
+
+class RetailPairDriver:
+    """One bounded worker for a hub-pinned pair; never reopen the transport."""
+    def __init__(self, profile, engine, *, deadline=float('inf')):
+        self.profile = profile
+        self.engine = engine
+        self.deadline = deadline
+        self.stop = threading.Event()
+        self.worker = None
+        self.error = None
+        self.may_have_written = False
+        self._closing = False
+
+    def _work(self, clients):
+        try:
+            if not self.engine.ready(*clients):
+                return  # no memory writes occurred; retry when observed traffic changes
+            if self.stop.is_set() or time.monotonic() >= self.deadline:
+                return
+            self.may_have_written = True
+            self.engine.run(*clients, self.stop, self.deadline)
+            if self.stop.is_set() and not self._closing:
+                raise RuntimeError('retail relay requested termination; cleanup may be uncertain')
+        except BaseException as exc:
+            self.error = exc
+
+    def poll(self, clients):
+        if self.worker is None:
+            self.worker = threading.Thread(target=self._work, args=(clients,), daemon=False)
+            self.worker.start()
+        if self.error is not None:
+            raise RuntimeError('retail relay: ' + str(self.error)) from self.error
+        return self.worker.is_alive()
+
+    @property
+    def unquiesced(self):
+        return self.worker is not None and self.worker.is_alive()
+
+    def close(self, clients):
+        self._closing = True
+        self.stop.set()
+        if self.worker is not None:
+            self.worker.join(timeout=8)
+            if self.worker.is_alive():
+                raise RuntimeError('retail relay cleanup timed out; emulator restart required')
+        if self.error is not None and self.may_have_written:
+            raise RuntimeError('retail relay cleanup unconfirmed; emulator restart required') from self.error
+
+
+class RetailPairAdmission:
+    """Attach any compatible two idle retail nodes, regardless of empty slots."""
+    def __init__(self, hub, registry_provider, *, deadline=float('inf'), engines=None):
+        self.hub = hub
+        self.registry_provider = registry_provider
+        self.deadline = deadline
+        self.engines = RETAIL_ENGINES if engines is None else engines
+
+    def advance(self):
+        if self.hub.closed or self.hub.cleanup_failed or time.monotonic() >= self.deadline:
+            return None
+        selection = self.hub.protocol_snapshot()
+        if selection is None or selection.blocked or selection.selected is None:
+            return None
+        selected = selection.selected
+        if (selected.engine not in self.engines or selected.capabilities.attachment != 'legacy-auto-pair'
+                or selected.nodes != 2):
+            return None
+        rows = self.hub.snapshot()
+        if any(row.session for row in rows):
+            return None
+        eligible = sorted((row for row in rows if row.protocol_relation == 'selected'
+                           and row.vm_state == 'running' and not row.quarantined
+                           and not row.discovery_issue and row.match == 'recognized'), key=lambda row: row.slot)
+        if len(eligible) < 2:
+            return None
+        profile = self.registry_provider().entries.get(selected.identity)
+        if (profile is None or profile.id != selected.id or profile.engine != selected.engine
+                or profile.nodes != 2):
+            return None
+        pair = eligible[:2]
+        driver = RetailPairDriver(profile, self.engines[selected.engine](profile), deadline=self.deadline)
+        try:
+            return self.hub.start_session(tuple(row.endpoint for row in pair), driver,
+                                          expected_tokens=tuple(row.token for row in pair))
+        except (ValueError, RuntimeError):
+            # The hub owns lease authorization and may invalidate a peer during admission.
+            return None
