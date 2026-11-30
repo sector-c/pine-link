@@ -1,6 +1,6 @@
 import struct
 import unittest
-from pine_go import Pine
+from pine_sol import Pine
 
 
 class FakePine(Pine):

@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 
-from pine_go import Pine
+from pine_sol import Pine
 from platforms.linux import LinuxBackend
 from research.gt3.observe_stock import EXPECTED_IDENTITY, SIGNATURES, WATCHES
 

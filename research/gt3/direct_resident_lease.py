@@ -146,7 +146,7 @@ def main(argv=None):
     import time
     from pathlib import Path
 
-    from pine_go import Pine
+    from pine_sol import Pine
     from platforms.linux import LinuxBackend
     from research.gt3.direct_attachment import _Pinned
 

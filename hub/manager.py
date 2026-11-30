@@ -12,7 +12,7 @@ import struct
 import threading
 import time
 
-from pine_go import Pine, discover
+from pine_sol import Pine, discover
 from platforms import get_backend
 from arcade_profiles import is_arcade
 from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
@@ -401,7 +401,6 @@ class HubManager:
             elif info is not None and info != previous:
                 self._emit('endpoint_changed', name, detail=str(info))
             self._match(name, entry, result)
-
 
     def observe_gt3_direct(self, endpoint, *, expected_token):
         """Observe a selected, non-owned GT3 node without starting a session.

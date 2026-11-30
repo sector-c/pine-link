@@ -14,7 +14,7 @@ import threading
 
 from arcade_profiles import EX, JP, ee_address as A
 from cobra_direct import ReadOnlyPeer, pinned_pair
-from pine_go import Pine, W
+from pine_sol import Pine, W
 from platforms import get_backend
 from research.cobra_continuous_session import Startup
 from research.cobra_continuous_ex_jp_candidate import run

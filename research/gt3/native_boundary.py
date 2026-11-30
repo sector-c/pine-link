@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import struct
 
-from pine_go import Pine
+from pine_sol import Pine
 from platforms.linux import LinuxBackend
 from research.gt3.direct_attachment import _Pinned, _observe, DirectRejected
 

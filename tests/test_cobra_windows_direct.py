@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from unittest.mock import Mock, patch
 
 from cobra_windows_direct import WindowsReadOnlyPeer, check_windows_pair
-from pine_go import Pine
+from pine_sol import Pine
 from platforms.process import ProcessIdentity
 from platforms.windows import WindowsBackend
 from tests.test_cobra_direct import Clock, Startup

@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from arcade_profiles import EX, ee_address as A
 from cobra_direct_session import RestartRequired
 from cobra_windows_session import WindowsStore, qualify, main
-from pine_go import W
+from pine_sol import W
 from platforms.process import ProcessIdentity
 from platforms.windows import WindowsBackend
 from platforms.windows_profile import inspect_dacl

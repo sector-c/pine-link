@@ -11,7 +11,7 @@ on:
       - 'hub/cobra_direct.py'
       - 'hub/manager.py'
       - 'hub/cli.py'
-      - 'pine_go.py'
+      - 'pine_sol.py'
       - 'platforms/windows*.py'
       - 'platforms/transport.py'
       - 'tests/test_cobra_windows_direct.py'

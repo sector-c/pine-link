@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from engines.ee_rpc_relay import NODES
-from pine_go import Pine
+from pine_sol import Pine
 from platforms import get_backend
 from research.gt3.managed_install import ManagedGt3Installation
 from research.gt3.observe_stock import EXPECTED_IDENTITY
