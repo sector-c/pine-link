@@ -935,3 +935,49 @@ execution/JIT/IOP and reset-generation proof, non-owning partial-failure
 cleanup and pending RPC reconciliation, then actual **two** physical GT3
 emulators through PiNE.LINK. Keep PR #38 **draft**, existing PFWE/ACK/replay
 and mainline managed path unchanged. No automatic writable installation.
+
+
+## DA02: CPU-thread hook admission and reset recovery after staging failure (2026-11-30)
+
+**New live qualification:** The separate 14-hook VSync activation phase has
+been made *conditionally one-shot* in the research-only
+`pnach_vsync_activation.py` generator (commit `303c338`). At the actual
+stock PCSX2 2.9.129 EE CPU-thread VSync patch point, **106 halfword guards**
+verify stage marker 5, original PFWE handler, native heap metadata, original
+14 GT3 hooks, original executable/pre-link anchors and selected linked
+code words. All 14 hooks are written consecutively, with the separate
+activation marker written **last**. The patch generator itself performs
+no PINE writes, file writes, emulator controls or native publication.
+
+A deliberate false PFWE condition on a fresh original GT3 VM left the
+entire already-staged arena intact, **all 14 hooks original**, activation
+marker zero, and PCSX2 running. A separately launched disposable stock
+VM with correct conditions completed activation, entered original Arcade >
+i.LINK Battle, registered the native adapter, advanced heartbeat 33 to
+111, returned generation-bound **PFWE STATUS ACK ID 1**, and produced the
+exact 76-byte GT3 native status effect. An independent PINE connection
+then observed the same worker at heartbeat 238 while PCSX2 was alive.
+Six focused tests passed; exact new source/test blob IDs match GitHub.
+
+**Recovery qualification:** another two live disposable GT3 trials
+performed normal **F8 guest VM reset** after (1) a chain refusal at stage
+2/5, before heap metadata edits and hook activation, and (2) all 695
+stage words plus 11 native heap metadata edits but a deliberately
+refused 14-hook activation. Both resets erased old staging and allowed
+the original pre-link driver and registered original PFWE handler to
+return, with the **same PCSX2 PID and PINE Unix socket inode**. Fresh
+PINE observers connected and disconnected without terminating the
+emulator. The owning scratch research harness separately shut down all
+test processes normally afterward.
+
+This proves a **manual/reset-based recovery boundary**, not native
+heap hot-free, rollback of an in-flight activation, preserving current
+gameplay, trustable savestate epoch, guest allocator exclusivity or
+production non-owned automatic installation. All previous PFWE
+acknowledgement and replay-rejection code remains unchanged.
+
+Full source, emulator logs, hashes, opt-in reproductions and remaining
+risks: [DA02 VSync admission and F8 recovery](
+../reports/gt3-da02-vsync-activation-reset-recovery-20261130.md).
+The research branch remains a **draft**; independent native
+multiplayer and safe guest-owned installation are still open.
