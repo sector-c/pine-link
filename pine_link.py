@@ -7,7 +7,7 @@ import threading
 import time
 from pine_go import Pine, discover
 from protocol_registry import scan
-from arcade_profiles import PROFILES as ARCADE_PROFILES, is_arcade
+from arcade_profiles import PROFILES as ARCADE_PROFILES, EX, is_arcade
 from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
 from engines.ee_ss2_ring_relay import SS2RingRelay, SS2SessionUncertain, ENGINE as SS2_ENGINE
@@ -30,7 +30,7 @@ def select_protocol(a,b,registry):
     return registry.entries[a[0]],'Compatible pair detected'
 
 
-def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS):
+def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS, *, cobra_auto=False):
     last = None; last_registry = None; waiting = False; exit_status = 0
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
@@ -53,8 +53,14 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                     print('PCB 1:',(a,b)[arcade.order[0]].endpoint,
                           'PCB 2:',(a,b)[arcade.order[1]].endpoint,flush=True)
                     print('Experimental relay:',arcade.profile.relay_engine or 'unqualified',
-                          '(no automatic writes)',flush=True)
+                          '(automatic direct opt-in)' if cobra_auto and arcade.profile is EX
+                          else '(no automatic writes)',flush=True)
                 last=key;waiting=False
+            if cobra_auto and arcade.profile is EX:
+                from cobra_auto import eligible, connect_pair
+                if eligible(a, b):
+                    # Terminal handoff: do not retry an armed or uncertain session.
+                    return connect_pair(a, b, shutdown, deadline)
             if arcade.profile:
                 try:
                     rows=observe_pair(a,b,arcade,ENGINES[arcade.engine])
@@ -136,7 +142,7 @@ def main(argv=None):
     deadline=time.monotonic()+args.seconds if args.seconds is not None else float('inf')
     a,b=Pine(args.a),Pine(args.b)
     try:
-        return supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
+        return supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir, cobra_auto=args.cobra_auto)
     finally:
         a.close()
         b.close()
