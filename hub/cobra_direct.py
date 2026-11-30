@@ -1,4 +1,4 @@
-"""Opt-in EX direct leases in the common hub; no emulator process ownership."""
+"""Opt-in Cobra direct leases in the common hub; no emulator process ownership."""
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ import threading
 import time
 
 from arcade_discovery import select_arcade_pair
-from arcade_profiles import EX
+from arcade_profiles import EX, JP
 from cobra_auto import EvidenceRetention
 from cobra_direct_session import DirectPeer, Cancelled, run_pinned
 from research.cobra_continuous_ex_jp_candidate import run
@@ -15,6 +15,7 @@ from platforms.windows import WindowsBackend
 from .arbitration import ProtocolChoice
 
 CHOICE = ProtocolChoice.from_arcade(EX)
+JP_CHOICE = ProtocolChoice.from_arcade(JP)
 
 
 def supported(backend):
@@ -39,11 +40,15 @@ class DirectCobraDriver:
         self.clients = self.peers = self.order = self.worker = None
         self.error = None
         self.state = 'waiting'
+        self.profile = None
 
     def bind(self, names, clients, tokens, selected):
-        if self.clients is not None or selected != CHOICE or len(clients) != 2 or len(tokens) != 2:
-            raise ValueError('exact EX pair required')
+        if self.clients is not None or selected not in (CHOICE, JP_CHOICE) or len(clients) != 2 or len(tokens) != 2:
+            raise ValueError('exact matching Cobra pair required')
         windows = self.windows_store is not None
+        profile = EX if selected == CHOICE else JP
+        if windows and profile is not EX:
+            raise ValueError('Windows qualification is EX only')
         backend_ok = (windows_supported(self.backend) and type(self.windows_store) is WindowsStore
                       if windows else supported(self.backend))
         if not backend_ok or any(t.process_owned for t in tokens):
@@ -65,10 +70,11 @@ class DirectCobraDriver:
                 peer.check()
             info = tuple(p.info() for p in peers)
             if any(row[1] != 0 for row in info):
-                raise RuntimeError('running EX cabinets required')
+                raise RuntimeError('running Cobra cabinets required')
             decision = select_arcade_pair(*peers, *info)
-            if decision is None or decision.profile is not EX:
-                raise RuntimeError(decision.message if decision else 'EX fingerprint required')
+            if decision is None or decision.profile is not profile:
+                raise RuntimeError(decision.message if decision else 'Cobra fingerprint required')
+            self.profile = profile
             self.order = decision.order
             self.clients, self.peers = tuple(clients), peers
             watches.pop_all()  # driver owns watches until confirmed worker shutdown
@@ -97,13 +103,13 @@ class DirectCobraDriver:
 
             def relay(*args, **kwargs):
                 self.state = 'relaying'
-                return run(*args, **kwargs, phase89_policy='budgeted', bounded_trace=True)
+                return run(*args, **kwargs, phase89_policy='budgeted' if self.profile is EX else None, bounded_trace=True)
 
             options = {} if self.windows_store is None else {'claim': self.windows_store.claim}
             try:
                 self.runner(self.peers, health, lambda: 130, None if self.windows_store is None else 1800,
                             evidence, stop=self.stop, relay=relay, on_arm=arm,
-                            expected_order=self.order, **options)
+                            expected_order=self.order, profile=self.profile, **options)
             finally:
                 if self.windows_store is not None:
                     (evidence / 'peer-timing.json').write_text(
@@ -147,7 +153,7 @@ class DirectCobraDriver:
 
 
 class DirectCobraAdmission:
-    """Owner-thread automatic coordinator; exactly two selected EX members."""
+    """Owner-thread automatic coordinator; exactly two selected matching Cobra members."""
     def __init__(self, hub, *, retention=None, driver_factory=DirectCobraDriver, windows_store=None):
         self.hub = hub
         self.retention = EvidenceRetention() if retention is None else retention
@@ -168,7 +174,7 @@ class DirectCobraAdmission:
             return self.session
         self.session = None
         selection = self.hub.protocol_snapshot()
-        if selection is None or selection.blocked or selection.selected != CHOICE:
+        if selection is None or selection.blocked or selection.selected not in ((CHOICE,) if windows else (CHOICE, JP_CHOICE)):
             return None
         candidates = tuple(s for s in rows if s.protocol_relation == 'selected'
                            and s.vm_state == 'running' and not s.quarantined
