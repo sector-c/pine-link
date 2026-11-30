@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from arcade_profiles import EX, JP
-from cobra_auto import connect_pair, eligible
+from cobra_auto import connect_pair, eligible, EvidenceRetention, observed_generations
 from pine_config import parse_args
 from pine_link import main, supervise
 from platforms.base import Capabilities
@@ -22,6 +22,7 @@ PROTOCOLS = Path(__file__).resolve().parents[1] / 'protocols'
 class AutoTests(unittest.TestCase):
     def setUp(self):
         self.stop = threading.Event()
+        self.generations = ('generation-a', 'generation-b')
         self.backend = SimpleNamespace(capabilities=Capabilities(
             unix_discovery=True, process_identity=True, peer_identity=True,
             private_file_permissions=True))
@@ -44,6 +45,7 @@ class AutoTests(unittest.TestCase):
     def route(self, a=None, b=None, *, enabled=True, supported=True, result=0):
         a, b = a or self.a, b or self.b
         with patch('cobra_auto.eligible', return_value=supported), \
+             patch('cobra_auto.observed_generations', return_value=self.generations), \
              patch('cobra_auto.connect_pair', return_value=result) as connect, \
              patch.object(self.stop, 'wait', side_effect=lambda _: self.stop.set()), \
              contextlib.redirect_stdout(io.StringIO()):
@@ -56,7 +58,7 @@ class AutoTests(unittest.TestCase):
         connect.assert_called_once()
         self.assertEqual(connect.call_args.args[:2],(self.a,self.b))
 
-    def test_failed_session_terminal_no_retry(self):
+    def test_failed_session_waits_no_retry(self):
         status, connect = self.route(result=1)
         self.assertEqual(status,1)
         connect.assert_called_once()
@@ -87,25 +89,55 @@ class AutoTests(unittest.TestCase):
         self.assertFalse(eligible(self.a,self.b,backend=SimpleNamespace(capabilities=Capabilities())))
 
     def test_handoff_closes_discovery_and_uses_budgeted_policy(self):
-        def direct(endpoints,timeout,seconds,evidence,*,backend,stop,relay):
+        def direct(endpoints,timeout,seconds,evidence,*,backend,stop,relay,expected_generations):
             self.assertTrue(self.a.closed and self.b.closed)
             self.assertEqual(endpoints,('/a','/b'))
-            self.assertEqual(seconds,1800)
+            self.assertIsNone(seconds)
+            self.assertEqual(expected_generations,self.generations)
             self.assertTrue(1<=timeout<=130)
             self.assertEqual(evidence.parent.stat().st_mode & 0o777,0o700)
-            self.assertEqual(relay.keywords,{'phase89_policy':'budgeted'})
+            self.assertEqual(relay.keywords,{'phase89_policy':'budgeted','bounded_trace':True})
             self.assertFalse(stop.is_set())
             self.stop.set()
             self.assertTrue(stop.is_set())
             return 130
         root=self.root/'private';root.mkdir(mode=0o700)
         with patch('cobra_auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(connect_pair(self.a,self.b,self.stop,float('inf'),backend=self.backend,session_factory=direct),0)
+            self.assertEqual(connect_pair(self.a,self.b,self.stop,float('inf'),backend=self.backend,session_factory=direct,generations=self.generations,retention=EvidenceRetention()),0)
 
     def test_expired_deadline_never_connects(self):
         direct=Mock()
-        self.assertEqual(connect_pair(self.a,self.b,self.stop,time.monotonic()-1,backend=self.backend,session_factory=direct),0)
+        self.assertEqual(connect_pair(self.a,self.b,self.stop,time.monotonic()-1,backend=self.backend,session_factory=direct,generations=self.generations,retention=EvidenceRetention()),0)
         direct.assert_not_called()
+
+    def test_waits_for_both_new_generations_and_reconnects(self):
+        old=self.generations
+        partial=('new-a',old[1]);fresh=('new-a','new-b')
+        observations=iter([old,old,None,partial,old[::-1],fresh,fresh])
+        def connect(*args,**kwargs):
+            if kwargs['generations']==fresh:
+                self.stop.set()
+                return 0
+            return 1
+        with patch('cobra_auto.eligible',return_value=True),              patch('cobra_auto.observed_generations',side_effect=lambda *a:next(observations)),              patch('cobra_auto.connect_pair',side_effect=connect) as handoff,              contextlib.redirect_stdout(io.StringIO()):
+            status=supervise(self.a,self.b,self.stop,time.monotonic()+2,.001,PROTOCOLS,cobra_auto=True)
+        self.assertEqual(status,1)  # earlier fault remains visible on eventual exit
+        self.assertEqual([c.kwargs['generations'] for c in handoff.call_args_list],[old,fresh])
+
+    def test_unverified_generation_never_hands_off(self):
+        with patch('cobra_auto.eligible',return_value=True),              patch('cobra_auto.observed_generations',return_value=None),              patch('cobra_auto.connect_pair') as connect,              patch.object(self.stop,'wait',side_effect=lambda _:self.stop.set()),              contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(supervise(self.a,self.b,self.stop,time.monotonic()+1,.001,PROTOCOLS,cobra_auto=True),0)
+        connect.assert_not_called()
+
+    def test_retention_prunes_only_own_oldest(self):
+        unrelated=self.root/'unrelated';unrelated.mkdir()
+        retention=EvidenceRetention()
+        original=tempfile.mkdtemp
+        with patch('cobra_auto.tempfile.mkdtemp',side_effect=lambda **kw:original(dir=self.root,**kw)):
+            paths=[retention.new().parent for _ in range(5)]
+        self.assertFalse(paths[0].exists() or paths[1].exists())
+        self.assertTrue(all(p.exists() for p in paths[2:]))
+        self.assertTrue(unrelated.exists())
 
     def test_cli_propagates_opt_in(self):
         with patch('pine_link.Pine',side_effect=[self.a,self.b]), patch('pine_link.supervise',return_value=0) as supervisor:
