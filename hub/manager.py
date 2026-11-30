@@ -12,7 +12,7 @@ import struct
 import threading
 import time
 
-from pine_go import Pine, discover
+from pine_sol import Pine, discover
 from platforms import get_backend
 from arcade_profiles import is_arcade
 from .discovery import DIR_PREFIX, normalize_endpoint, resolve_endpoint
