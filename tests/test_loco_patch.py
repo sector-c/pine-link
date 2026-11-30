@@ -18,6 +18,7 @@ class PatchTests(unittest.TestCase):
         with self.assertRaises(ValueError): build_changes(SAMPLE.replace('NM00001','NM12345'))
         self.assertIn('PINE_LOCO_COBRA_ENDPOINT', build_changes(SAMPLE))
         self.assertIn('std::make_unique<PiNELoCo::ExternalUART>', build_changes(SAMPLE))
+        self.assertIn('s_device.reset()', build_changes(SAMPLE))
         self.assertRaises(ValueError, build_changes, build_changes(SAMPLE))
     def test_read_only_default_and_explicit_apply(self):
         with tempfile.TemporaryDirectory() as td:
