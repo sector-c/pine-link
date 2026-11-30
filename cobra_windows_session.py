@@ -17,7 +17,7 @@ import uuid
 from arcade_profiles import EX
 from cobra_direct_session import Cancelled, DirectWriteContract, RestartRequired, run_pinned
 from cobra_windows_direct import WindowsReadOnlyPeer, pinned_windows_pair
-from pine_go import Pine
+from pine_sol import Pine
 from hub.console import ShutdownController
 from platforms import get_backend
 from platforms.windows_cohort import check_private_profile

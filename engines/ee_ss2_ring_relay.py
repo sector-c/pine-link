@@ -4,7 +4,7 @@ No instruction patches, IOP replacement, EUI-64 edits, or native socket emulatio
 import struct
 import time
 from types import MappingProxyType
-from pine_go import P, W
+from pine_sol import P, W
 from virtual_nodes import endpoint_key
 
 ENGINE = 'ee-ss2-ring-relay-v1'
