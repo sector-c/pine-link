@@ -97,6 +97,9 @@ def main(argv=None):
     if argv[:1] == ['--gt3-windows-preflight']:
         from research.gt3.windows_preflight import main as gt3_windows_cli
         return gt3_windows_cli(argv[1:])
+    if argv[:1] == ['--gt3-windows-experimental']:
+        from research.gt3.windows_managed import main as gt3_windows_native_cli
+        return gt3_windows_native_cli(argv[1:])
     if argv[:1] == ['--cobra-managed']:
         from research.cobra_managed import main as cobra_cli
         return cobra_cli(argv[1:])
