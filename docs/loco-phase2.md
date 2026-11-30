@@ -8,7 +8,7 @@ Linux usage: run python -m loco.pty_bridge --socket /tmp/cobra-player1.sock. The
 
 Windows concept: configure YACardEmu-imas as a named-pipe server and set the emulator endpoint to its matching Windows named-pipe name. Windows native behavior has not yet been compiled or tested; its overlapped I/O and cancellation still require review.
 
-The patch helper emulator/patch_pcsx2x6_loco.py checks original source structure, defaults to read-only, and requires --apply --confirm-disposable-copy to modify only a disposable PCSX2x6 clone while making a backup. The C++ shim is separately MIT licensed, with no YACardEmu GPL source copied.
+The patch helper emulator/patch_pcsx2x6_loco.py checks original source structure, defaults to read-only, and requires --apply --confirm-disposable-copy to modify only a disposable PCSX2x6 clone while making a backup. The C++ shim is separately MIT licensed, with no YACardEmu GPL source copied. The device preserves immediate guest TX briefly (at most 500 ms before initial connection) to prevent an observed lost-cold-boot-init race, and discards stale pending TX if the reader stays absent.
 
 Synthetic evidence: the Phase 1 tests, five PTY bridge tests, two patch tests and native C++ to PTY roundtrip test total 16 passing local tests. Additionally a compiled standalone C++ shim confirmed receive interrupts and reset. These tests use fake readers or stubs, not PCSX2x6 gameplay.
 
