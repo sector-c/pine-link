@@ -7,9 +7,9 @@ should eventually attach to independently booted stock PCSX2 instances using
 the same automatic discovery and eight-slot connection model as other games.
 The native game owns menus, configuration, saves and process lifecycle.
 The Cabinet Manager remains optional provisioning and disposable test tooling
-until the direct path is qualified. This branch is independent of Cobra PR #37;
-reuse its qualified non-owning lifecycle primitives later rather than coupling
-two experimental changes.
+until the direct path is qualified. The branch incorporates merged Cobra PR #37 and reuses the common hub's
+existing discovery, slot assignment, protocol arbitration and process evidence.
+GT3-specific writes remain separate from the existing Cobra path.
 
 ## Initial implementation
 
@@ -27,8 +27,22 @@ never authorizes installation, including when paused. It closes only its own
 connections. It does not launch, terminate, pause or resume a VM, modify game
 memory or touch persistent game files.
 
-This is an explicit diagnostic, not normal automatic discovery or a playable
-GT3 connection. No waiting/retry before pinning in this initial revision.
+The standalone diagnostic requires currently available endpoints. The common
+hub now also supports automatic repeated read-only observations:
+
+    python pine_link.py --hub --gt3-direct-observe /absolute/socket-a /absolute/socket-b
+
+The usual eight hub slots and configured unix-dir:PATH slots are reused.
+Start the hub before or after the independently configured PCSX2 instances.
+No second IPC client is opened by the observer: it briefly pins the existing
+hub connection after exact profile selection and checks the current node token,
+Unix socket identity and process generation before sampling. It releases the
+pin on success or rejection. It reports changes in observed state and clears
+stale observations when the node or protocol disappears. The hub's discovery
+backoff handles absent endpoints; there is no retry inside a pinned observation.
+The observer does not create gameplay sessions and never authorizes installation.
+Only Linux local Unix sockets are eligible; numeric TCP slots cannot provide
+this Linux peer evidence. The existing managed GT3 path is unchanged.
 Metadata, PID and socket checks are continuity evidence, not proof of exclusive
 storage or native execution quiescence. Stock PINE has no atomic snapshot,
 compare-and-swap, continuous pause lease or guaranteed EE JIT invalidation.
@@ -50,8 +64,9 @@ registration until an independent direct lifecycle is qualified.
   diagnostic and synthetic coverage.
 - [ ] Execute focused and full regression suites; qualify real Linux stock
   running/paused observations and same-process reset detection.
-- [ ] Integrate read-only automatic hub discovery, pre-pin bounded acquisition
-  and shared non-owning identity/lease primitives after Cobra direct work.
+- [x] Integrate opt-in read-only observation with ordinary eight-slot hub discovery,
+  arbitration, pre-pin discovery retry and non-owning transport evidence.
+  Integration tests added; execution and live qualification pending.
 - [ ] Audit native menu/allocator boundary and choose a qualified installation
   mechanism; establish exclusive execution boundary and cache coherency.
   No guessed heap locations or rollback after guest execution.
@@ -70,6 +85,17 @@ registration until an independent direct lifecycle is qualified.
 
 ## Verification status
 
-14 synthetic test cases added; not executed in this turn because both local
-execution interfaces were unavailable. No live tests, no full regression,
-no writable direct session. Review CI and repeat on the actual checkout.
+14 standalone and 11 common-hub synthetic test cases are present. Local GitHub
+clone was blocked by DNS resolution in the execution container. No tests have
+been executed in this pass; full checkout and CI results are needed. No live
+GT3 session, writable direct attachment, or release qualification is claimed.
+
+## Next implementation gate
+
+Audit native adapter installation separately from process ownership. The first
+writable candidate must establish a safe guest execution boundary, qualified
+allocation and instruction-cache coherency, and a failure contract that does not
+terminate external emulators. Do not activate the protocol merely because all
+slots report prelink-candidate. Retain the working managed relay as a test path
+until a non-owning resident adapter has passed native gameplay and disconnect
+qualification.
