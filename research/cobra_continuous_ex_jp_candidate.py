@@ -3,6 +3,8 @@ Requires explicit initialized roles and verified original scheduler and inactive
 PINE batches are not transactions; no guest-side ownership lock is provided.
 """
 import struct,hashlib,time,json,os
+from collections import deque
+from research.cobra_trace import BoundedTrace
 from arcade_profiles import JP,EX,ee_address as A
 from engines.cobra_packet import encode,decode,check_receipt
 from engines.system2x6_frame_relay import commands
@@ -12,9 +14,29 @@ def make_runner(profile):
  m=LiveMap(profile)
  return m
 
-def run(clients,root,seconds=12,*,profile=JP,cold=False):
+def phase89_sequence_allowed(expected, sequence, *, strict=False):
+ # Original EX receive handler increments a mismatch counter for every
+ # nonmatching sequence; at eight it sets state bit 0x8. The previous
+ # expected-1 allowance may exhaust that budget while the gate holds TX.
+ return sequence == expected or (not strict and sequence == (expected-1)&255)
+
+def phase89_release_sequence_allowed(expected, sequence, mismatches):
+ # One original preceding sequence may be dispatched by native EX below
+ # the eight-mismatch limit. Keep one count of margin; never edit sequence.
+ return (0 <= mismatches < 8 and
+         (sequence == expected or (mismatches <= 6 and sequence == (expected-1)&255)))
+
+def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,bounded_trace=False):
+ if seconds is None and not (bounded_trace and cold and ((profile is EX and phase89_policy == 'budgeted') or (profile is JP and phase89_policy is None))):
+  raise ValueError('unbounded relay requires bounded diagnostics and a supported cold revision policy')
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
  phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
+ phase89_strict = phase89_barrier and os.environ.get('COBRA_EXPERIMENT_PHASE89_STRICT_SEQUENCE') == '1'
+ phase89_budgeted = phase89_strict and os.environ.get('COBRA_EXPERIMENT_PHASE89_BUDGETED_RELEASE') == '1'
+ if phase89_policy is not None:
+  if phase89_policy != 'budgeted' or profile is not EX or not cold:
+   raise ValueError('budgeted phase89 policy requires cold EX')
+  phase89_barrier=phase89_strict=phase89_budgeted=True
  phase89_released=False
  phase89_started=None
  def native89(x):
@@ -29,9 +51,11 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
  bases=[0x200 if cold else 0x600,(0x200 if cold else 0x600)+(0x100 if mirrors[1] else 0)]
  def base(s,i):return bases[i] | (s['state']&0x400 if cold else 0)
  linked=[False,False]
- pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=[];reasons={};last_sample=start
- with (root/'relay.jsonl').open('w') as f:
-  def emit(kind,**kw):f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
+ pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=deque(maxlen=256) if bounded_trace else [];reasons={};last_sample=start
+ with (BoundedTrace(root/'relay.jsonl') if bounded_trace else (root/'relay.jsonl').open('w')) as f:
+  def emit(kind,**kw):
+   if bounded_trace:kw.pop('source_payload',None)
+   f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
   def reject(i,reason):
    k=f'{i+1}:{reason}';reasons[k]=reasons.get(k,0)+1
   last_native=start
@@ -56,7 +80,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
   def clear(s):return s['rx_header']&65535==0
   def valid(s,i):return stable(s,i) and s['mode'] in ((2,3) if cold else (3,)) and s['state'] in ((base(s,i),base(s,i)|1,base(s,i)|2) if cold else (base(s,i),base(s,i)|2))
   try:
-   while time.monotonic()-start<seconds:
+   while seconds is None or time.monotonic()-start<seconds:
     now=time.monotonic();gap=now-last_tick;max_gap=max(max_gap,gap);last_tick=now
     if gap>.02:gaps.append(gap)
     obs=[state(p) for p in clients]
@@ -102,7 +126,9 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
        if not (s['rx_cursor']==RX or s['state']==base(s,i)):break
        peer,src=cached[1-i]
        src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
-       if src[6] not in (s['expected'],(s['expected']-1)&255):reject(i,'phase89_sequence');break
+       allowed = (phase89_release_sequence_allowed(s['expected'],src[6],s['seqword']&255)
+                  if phase89_budgeted else phase89_sequence_allowed(s['expected'],src[6],strict=phase89_strict))
+       if not allowed:reject(i,'phase89_sequence');break
        repeated=src_key==last_src[i]
        if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'phase89_repeat');break
        live_peer=state(clients[1-i])
@@ -123,7 +149,9 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
        for i,p,s,src,peer,src_key,repeated,skew,data in staged:
         p.call(commands(RX+4,data[4:])+commands(RX,data[:4]))
         emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
-       emit('phase89_gate_released',source_counters=[x[4]['counter'] for x in staged])
+       emit('phase89_gate_released',source_counters=[x[4]['counter'] for x in staged],
+            expected=[x[2]['expected'] for x in staged], sequences=[x[3][6] for x in staged],
+            mismatches=[x[2]['seqword']&255 for x in staged], budgeted=phase89_budgeted)
        phase89_released=True
        continue
     for i,p in enumerate(clients):
@@ -134,7 +162,8 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
      if not valid(s,i) or not clear(s) or s['counter']==last_dest[i]:continue
      if not (s['rx_cursor']==RX or s['state']==base(s,i)):continue
      peer,src=cached[1-i];src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
-     if src[6] not in (s['expected'],(s['expected']-1)&255):reject(i,'sequence');continue
+     strict = phase89_strict and phase89_started is not None and not phase89_released
+     if not phase89_sequence_allowed(s['expected'],src[6],strict=strict):reject(i,'phase89_hold_sequence' if strict else 'sequence');continue
      repeated=src_key==last_src[i]
      if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'repeat_limit');continue
      live_peer=state(clients[1-i]);skew=((s['counter']-peer['counter']+32768)&65535)-32768
@@ -155,7 +184,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
      if [guard(p,i) for i,p in enumerate(clients)]!=initial:raise RuntimeError('identity changed')
      last_check=time.monotonic();f.flush()
     time.sleep(.0005)
-   emit('summary',accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=gaps)
+   emit('summary',accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=list(gaps))
   except BaseException as e:
-   emit('stop',error=str(e),accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=gaps);raise
+   emit('stop',error=str(e),accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=list(gaps));raise
   finally:print('continuous result',accepted,published,expired,states,'max_gap',max_gap,flush=True)
