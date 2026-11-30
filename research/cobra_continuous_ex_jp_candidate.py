@@ -18,10 +18,17 @@ def phase89_sequence_allowed(expected, sequence, *, strict=False):
  # expected-1 allowance may exhaust that budget while the gate holds TX.
  return sequence == expected or (not strict and sequence == (expected-1)&255)
 
+def phase89_release_sequence_allowed(expected, sequence, mismatches):
+ # One original preceding sequence may be dispatched by native EX below
+ # the eight-mismatch limit. Keep one count of margin; never edit sequence.
+ return (0 <= mismatches < 8 and
+         (sequence == expected or (mismatches <= 6 and sequence == (expected-1)&255)))
+
 def run(clients,root,seconds=12,*,profile=JP,cold=False):
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
  phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
  phase89_strict = phase89_barrier and os.environ.get('COBRA_EXPERIMENT_PHASE89_STRICT_SEQUENCE') == '1'
+ phase89_budgeted = phase89_strict and os.environ.get('COBRA_EXPERIMENT_PHASE89_BUDGETED_RELEASE') == '1'
  phase89_released=False
  phase89_started=None
  def native89(x):
@@ -109,7 +116,9 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
        if not (s['rx_cursor']==RX or s['state']==base(s,i)):break
        peer,src=cached[1-i]
        src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
-       if not phase89_sequence_allowed(s['expected'],src[6],strict=phase89_strict):reject(i,'phase89_sequence');break
+       allowed = (phase89_release_sequence_allowed(s['expected'],src[6],s['seqword']&255)
+                  if phase89_budgeted else phase89_sequence_allowed(s['expected'],src[6],strict=phase89_strict))
+       if not allowed:reject(i,'phase89_sequence');break
        repeated=src_key==last_src[i]
        if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'phase89_repeat');break
        live_peer=state(clients[1-i])
@@ -130,7 +139,9 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
        for i,p,s,src,peer,src_key,repeated,skew,data in staged:
         p.call(commands(RX+4,data[4:])+commands(RX,data[:4]))
         emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
-       emit('phase89_gate_released',source_counters=[x[4]['counter'] for x in staged])
+       emit('phase89_gate_released',source_counters=[x[4]['counter'] for x in staged],
+            expected=[x[2]['expected'] for x in staged], sequences=[x[3][6] for x in staged],
+            mismatches=[x[2]['seqword']&255 for x in staged], budgeted=phase89_budgeted)
        phase89_released=True
        continue
     for i,p in enumerate(clients):
