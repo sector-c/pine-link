@@ -120,6 +120,7 @@ pine_link.ini                   editable defaults
 pine_config.py                  INI loading and CLI overrides
 pine_lan/                       PiNE.LAN configuration/interface foundation (no transport)
 pine_sol.py                      PiNE.SOL: local PINE transport and identity queries
+pine_reader.py                   PiNE.READER: opt-in Linux Sanwa/YACardEmu lifecycle (experimental; standalone)
 pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup
 virtual_nodes.py                session-local virtual bus allocation
