@@ -1,6 +1,6 @@
 """DA01 read-only admission check for independently launched Cobra cabinets.
 
-Linux Unix sockets only for this first experimental gate. Never launches,
+Linux Unix sockets or native Windows numeric loopback ports. Never launches,
 terminates, initializes or writes to a VM. A successful check is an observation,
 not authorization for later writes.
 """
@@ -161,15 +161,24 @@ def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('endpoints', nargs=2, help='absolute local Unix socket paths')
+    parser.add_argument('endpoints', nargs=2, help='absolute local Unix socket paths or Windows numeric localhost PINE ports')
     parser.add_argument('--startup-timeout', type=int, default=130)
     args = parser.parse_args(argv)
     from platforms import get_backend
     from pine_go import Pine
     from research.cobra_continuous_session import Startup
     try:
-        result = check_pair(args.endpoints, args.startup_timeout, backend=get_backend(),
-                            client_factory=Pine, startup_factory=Startup)
+        backend = get_backend()
+        if sys.platform == 'win32':
+            from cobra_windows_direct import check_windows_pair
+            from arcade_profiles import EX
+            result = check_windows_pair(args.endpoints, args.startup_timeout, backend=backend,
+                                        client_factory=Pine, startup_factory=lambda peers: Startup(peers, profile=EX))
+            for row in result['peer_check_timing']:
+                print('Windows peer checks:', row, flush=True)
+        else:
+            result = check_pair(args.endpoints, args.startup_timeout, backend=backend,
+                                client_factory=Pine, startup_factory=Startup)
         print('Cobra:', result['revision'], flush=True)
         print('Native PCB1 / PCB2:', *result['cabinet_endpoints'], flush=True)
         print('Cold readiness observed; no relay started, no VM writes. '
