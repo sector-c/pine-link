@@ -1023,3 +1023,28 @@ lease. Trusted savestate/reset identity, safe resident deinstallation,
 in-flight RPC reconciliation and two actual GT3 physical emulator
 instances remain to qualify. Keep PR #38 **draft**; preserve the
 verified PFWE/ACK/replay implementation unchanged.
+
+
+### DA02: F8 guest reset after game-owned PFWE adapter execution
+
+A further independent disposable **stock PCSX2 2.9.129** original
+GT3 v1.10 live trial repeated the complete guest-owned 32KiB
+allocation and original-byte temporary-bootstrap restoration,
+then entered i.LINK Battle, acknowledged PFWE STATUS ID 1 with exact
+76-byte native game effects, and survived observer reconnection.
+**Native F8 VM reset** erased the old resident code/generation and
+both installation markers while retaining the same **PCSX2 PID 30686**
+and **PINE socket inode 1325609**. The original GT3 malloc hook,
+PFWE handler, full prelink state and all-zero former bootstrap region
+returned; a new independent PINE client discovered that original
+reset guest without terminating PCSX2. The owned test VM/hub/Xvfb
+then exited normally (0/0/0).
+
+Exact logs and bounded harness are archived as
+`gt3_da02_game_owned_native_reset_recovery_20261130.zip` (SHA256
+`95a673f7190b91052f8d3891ec30d82bfab4c8db1b5b178ba1bfa9f16aaf4a69`);
+the [guest-owned bootstrap report](
+../reports/gt3-da02-guest-owned-adapter-boot-restoration-20261130.md)
+contains reproducibility hashes. This proves a **destructive guest reset
+recovery** without emulator relaunch, not undisturbed multiplayer
+rejoin or an authenticated VM epoch. Keep PR #38 draft.
