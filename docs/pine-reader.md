@@ -65,18 +65,23 @@ this reader supervisor still require a complete compatible PCSX2x6 build.
   in standby and do not launch a reader.
 - A recognized Cobra EX/JP profile starts one local YACardEmu backend per
   cabinet. The status is `backend-started`, **not** a claim of working card I/O.
-- If the game disappears, changes revision or the operator requests shutdown,
-  the manager queries `GET /api/v1/hasCard` locally. If a card is reported
-  inserted, or the status endpoint is unreachable, it **does not unload** the
-  backend. An ejected/absent card is required for a short quiet interval.
+- If the game disappears, changes revision or shutdown is requested,
+  the **default controller now blocks automatic unload**: the supplied
+  original YACardEmu BR/LR C++ sources do not maintain the API's `hasCard`
+  field as a trustworthy measure of card occupancy. A response of `false`
+  therefore **does not prove that the device is empty or idle**.
+  Only an explicitly injected, independently validated status provider
+  (currently used by tests) can authorize a timed card-free release.
+  A future backend should report both reader occupancy and pending writes.
 - The first Ctrl+C requests graceful drain and keeps polling while card state
   is uncertain. SIGTERM also requests a graceful drain. A **second Ctrl+C explicitly forces termination** and may risk
   in-flight card data. Use only as an operator recovery action.
 - Card files are not deleted on backend shutdown. Runtime configuration/logs
   are retained for diagnosis. The upstream YACardEmu implementation controls
   when a card image is actually written and whether it has backups.
-- This prototype's empty-card status and grace period cannot prove durable
-  filesystem writes or protocol-level completion. Do not claim safe ejection,
+- Upstream `GET /api/v1/hasCard` remains diagnostic only and is **not**
+  used by the default shutdown path. Tests explicitly guard against a
+  stale false value triggering unload. Do not claim safe ejection,
   power-loss safety, reader READY, or persistent game progress until confirmed
   using a real updated emulator and YACardEmu backend.
 
@@ -96,6 +101,20 @@ and 0 RX bytes. This is a reproducible negative control, not a card PASS.
 See [Cobra service-reader qualification](cobra-service-reader-qualification.md)
 and the read-only `python -m tools.cobra_service_trace` checker for the
 precise procedure and next acceptance criteria. Five focused parser tests pass.
+
+### Native model and persistence verification
+
+The source-only native qualification exercised actual PCSX2x6 UART C++
+translation units, the PiNE bridge and original YACardEmu BR/LR models.
+With correct post-init insertion sequencing, each model successfully read
+a synthetic 207-byte three-track card, including across reader restart.
+Five two-cabinet parallel rounds produced 10/10 correct card save/reload
+cycles with different card data per cabinet. These fixtures do not run
+a complete patched PCSX2x6 executable or prove a passing in-game menu.
+
+See [native model qualification](pine-reader-native-model-roundtrip.md)
+for commands, evidence, limitations and the newly identified unsafe
+legacy `hasCard` status signal.
 
 ### Remaining integration
 
