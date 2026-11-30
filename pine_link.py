@@ -94,6 +94,9 @@ def main(argv=None):
     if argv[:1] == ['--gt3-managed']:
         from research.gt3.managed_cli import main as gt3_cli
         return gt3_cli(argv[1:])
+    if argv[:1] == ['--cobra-direct-session']:
+        from cobra_direct_session import main as cobra_session
+        return cobra_session(argv[1:])
     if argv[:1] == ['--cobra-direct-check']:
         from cobra_direct import main as cobra_check
         return cobra_check(argv[1:])
