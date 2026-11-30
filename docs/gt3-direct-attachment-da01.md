@@ -778,3 +778,41 @@ Two additional **live** disposable stock PCSX2 2.9.129 / GT3 USA 1.10 experiment
 The exact locally tested guard renderer and four focused regressions are committed at **603bf426** under `research/gt3/pnach_vsync_stage.py` and `tests/test_gt3_pnach_vsync_stage.py`. They only generate candidate patch text; they do **not** write emulator files, launch/stop VMs, authorize installation or publish callbacks. Full original live scripts, emulator logs and limitations: [CPU-thread guarded staging report](../reports/gt3-da02-pnach-vsync-guard-live-20261130.md).
 
 **Do not ignore the separate counterexample:** an earlier raw F9 two-phase test showed all memory and hook readbacks matching, but PCSX2 logged EE TLB faults and GT3 never started its native worker (see [hotpatch counterexample](../reports/gt3-da02-live-hotpatch-counterexample-20261130.md)). Even the new on-CPU-thread checks and one-shot sentinel are not a complete guest heap quiescence/rollback guarantee. Keep PR #38 draft, no production non-owning automatic writes.
+
+
+## DA02 continued: stock native guarded staging and activation (2026-11-30)
+
+A reproducible live stock-PCSX2 **unguarded** F9 installation counterexample
+read back all 695 staged words and all 14 hooks, but GT3 stalled before the
+worker started; PCSX2 recorded 50 EE TLB misses. Readback alone is **not**
+a reliable installation admission criterion. Details:
+[stock hotpatch counterexample](../reports/gt3-da02-live-hotpatch-counterexample-20261130.md).
+
+The research guard candidate uses PCSX2's built-in EE VSync conditional
+extended patch commands to check original code, allocator metadata,
+unlinked i.LINK watches and a one-shot code sentinel **on the EE CPU
+thread**. **Live negative tests** showed an intentionally mismatched
+staging sentinel prevented all 695 stage writes, and a later intentionally
+mismatched native image prevented all 14 original hook replacements.
+The test restored each inert sentinel through stock F9 before retrying.
+
+A **live positive test** then staged the full 2,736-byte experimental
+adapter and activated 14 guarded hooks without PINE guest installation
+writes. GT3's actual i.LINK Battle registered the adapter (handoff=1,
+ready=1, native thread 24), its heartbeat advanced 33 to 111, and a
+post-install native STATUS returned ACK ID 1, correct generation
+409904306, fault 0 and exact 76-byte GT3 status effects. A fresh PINE
+client reobserved the same resident after disconnection; PCSX2 continued
+running. The owned disposable harness cleaned up emulator/hub/Xvfb
+with exits 0/0/0. Evidence archive SHA-256
+`f258e69113820411b401e4cad9808c2cfb165ba078e3acb1f489324935ac27c0`.
+
+[Full guarded stage/hook live report](
+../reports/gt3-da02-native-guarded-pnach-live-20261130.md).
+
+**Still not qualified:** guest allocator ownership across external
+preflight and multi-VSync staging, atomic lifecycle commit and rollback,
+trusted VM reset/save-state epoch, safe non-owning partial-failure
+recovery, in-flight callback reconciliation or two physical GT3 peers.
+The PFWE/ACK/replay baseline and managed implementation remain unchanged.
+Keep PR #38 draft; guarded stock patching is still opt-in research.
