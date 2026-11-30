@@ -7,7 +7,7 @@ import threading
 import time
 from pine_go import Pine, discover
 from protocol_registry import scan
-from arcade_profiles import PROFILES as ARCADE_PROFILES, EX, is_arcade
+from arcade_profiles import PROFILES as ARCADE_PROFILES, EX, JP, is_arcade
 from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
 from engines.ee_ss2_ring_relay import SS2RingRelay, SS2SessionUncertain, ENGINE as SS2_ENGINE
@@ -50,7 +50,7 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
             generations = observed_generations(a,b) if ia is not None and ib is not None else None
             if generations is None or any(g in blocked for g in generations):
                 if not restart_waiting:
-                    print('COBRA EX: waiting for both fresh emulator process generations; no writes',flush=True)
+                    print('COBRA: waiting for both fresh emulator process generations; no writes',flush=True)
                     restart_waiting=True
                 shutdown.wait(interval)
                 continue
@@ -66,17 +66,17 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                     print('PCB 1:',(a,b)[arcade.order[0]].endpoint,
                           'PCB 2:',(a,b)[arcade.order[1]].endpoint,flush=True)
                     print('Experimental relay:',arcade.profile.relay_engine or 'unqualified',
-                          '(automatic direct opt-in)' if cobra_auto and arcade.profile is EX
+                          '(automatic direct opt-in)' if cobra_auto and arcade.profile in (EX, JP)
                           else '(no automatic writes)',flush=True)
                 last=key;waiting=False
-            if cobra_auto and arcade.profile is EX:
+            if cobra_auto and arcade.profile in (EX, JP):
                 if eligible(a, b):
                     generations = observed_generations(a,b)
                     if generations is not None:
                         # Conservative: even failed admission requires fresh processes.
                         # The pinned session also checks this exact ordered pair.
                         blocked = generations
-                        status = connect_pair(a,b,shutdown,deadline,generations=generations,retention=retention)
+                        status = connect_pair(a,b,shutdown,deadline,generations=generations,retention=retention,profile=arcade.profile)
                         if status: exit_status=1
                         last=None;waiting=False
                     shutdown.wait(interval)
