@@ -14,6 +14,7 @@ import sys
 import threading
 import uuid
 
+from arcade_profiles import EX
 from cobra_direct_session import Cancelled, DirectWriteContract, RestartRequired, run_pinned
 from cobra_windows_direct import WindowsReadOnlyPeer, pinned_windows_pair
 from pine_go import Pine
@@ -28,6 +29,10 @@ from research.cobra_continuous_ex_jp_candidate import run
 
 class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
     """Qualification-only EX peer; retains the full Windows continuity checks."""
+    def arm(self, role, pair_health, *, profile=EX):
+        if profile is not EX:
+            raise ValueError('Windows qualification is EX only')
+        return super().arm(role, pair_health, profile=profile)
 
 
 class WindowsStore:
