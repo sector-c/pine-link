@@ -1,5 +1,7 @@
 # CM01: Launch-in-place capability audit (initial)
 
+**Scope update (roadmap revision 3):** [Local multiplayer roadmap](../LOCAL_MULTIPLAYER_ROADMAP.md) supersedes any assumption that managed launching is mandatory for Cobra. CM01 remains necessary for safe managed GT3 launch and optional Cabinet Manager functionality; Cobra direct attachment is an independent P0 track. Existing source and experimental findings below are retained.
+
 ## Objective
 Standalone play → complete emulator shutdown → PiNE.LINK preparation and cold boot → multiplayer → complete shutdown and cleanup → normal standalone cold boot. Preserve the same authoritative persistent storage and legitimate progress. No live mode switching.
 
