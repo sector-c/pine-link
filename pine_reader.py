@@ -59,7 +59,14 @@ def main(argv=None):
     signals = {'count':0}
     def stop_requested(_sig, _frame):
         signals['count'] += 1
-    previous = signal.signal(signal.SIGINT, stop_requested)
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    def request_shutdown(sig, frame):
+        if sig == signal.SIGINT:
+            stop_requested(sig, frame)
+        else:
+            signals['count'] = max(1, signals['count'])  # TERM requests graceful drain only
+    for sig in previous:
+        signal.signal(sig, request_shutdown)
     try:
         last = None
         while True:
@@ -80,7 +87,8 @@ def main(argv=None):
                 last = serial
             time.sleep(args.interval)
     finally:
-        signal.signal(signal.SIGINT, previous)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
         # Do not claim a graceful backend shutdown when the reader still has
         # a card. Force is an explicit, operator-controlled action only.
 
