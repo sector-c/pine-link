@@ -9,7 +9,7 @@ Actual original Cobra EX `rw.c` IRX MIPS disassembly registers four SIF RPC call
 | RPC | Handler | Original contract |
 |---|---|---|
 | 0x11 | `init_uart` | Configure underlying serial adapter |
-| 0x12 | `init_rw` | Send reader initialization sequence |
+| 0x12 | `init_rw` | Compute BCC and send **9-byte initialization frame followed by 0x05 ENQ**, bypassing tx_rw; return NULL |
 | 0x13 | `tx_rw` | Forward guest-supplied bytes to `UartWriteSeq`, return RPC buffer pointer |
 | 0x14 | `rx_rw` | `acUartRead(sbuf, 256)`, return one byte of count followed by received data, return RPC buffer pointer |
 
@@ -37,7 +37,7 @@ The Python model validates magic, version, generation, token and unsigned counte
 
 ## Real MIPS-I guest handler code: `research/loco/iop_rpc_bridge.c`
 
-A freestanding little-endian MIPS-I/R3000 candidate exports `pine_tx_rpc` and `pine_rx_rpc` with the original callback signature and returns the original request/reply pointer. When the mailbox pointer, generation, token or header do not match, it returns without consuming any queue. The three loader-owned globals default to zero so an uninitialized binary is fail closed. Fault bits detect TX overflow and impossible RX counter differences.
+A freestanding little-endian MIPS-I/R3000 candidate exports `pine_init_rw_rpc`, `pine_tx_rpc` and `pine_rx_rpc` with the original callback signature. The init callback queues the original ten bytes **02 07 10 00 00 00 31 03 25 05** and returns NULL as Cobra's original init_rw does. The TX/RX callbacks return the original request/reply pointer. Only intercepting 0x13 and 0x14 is insufficient because init_rw bypasses tx_rw. When the mailbox pointer, generation, token or header do not match, it returns without consuming any queue. The three loader-owned globals default to zero so an uninitialized binary is fail closed. Fault bits detect TX overflow and impossible RX counter differences.
 
 `tools/build_iop_rpc_bridge.py` cross-compiles and links the original **project-authored** C source with Clang/LLD as a MIPS-I binary, requiring `-G0` to eliminate IOP global-pointer assumptions and refusing unresolved relocations or unsupported origins. The linker origin is a **hypothetical test address**, not memory reserved in a stock process. No build output is auto-installed.
 
@@ -50,7 +50,7 @@ python -m unittest -v tests.test_iop_ring tests.test_iop_bridge_build tests.test
 python -m tools.build_iop_rpc_bridge --output /tmp/pine-iop-bridge-offline --origin 0x100000
 ```
 
-**23/23 isolated tests pass:** 8 TX history tests, 13 mailbox tests, and 2 real MIPS toolchain build/refusal tests. LLVM compiled the shim at two independent hypothetical IOP origins; both linked without undefined symbols or runtime dependencies. The binary size is **680 bytes**. These tests are independent of a real patched or stock emulator running the new shim.
+**28/28 isolated tests pass:** 8 TX history tests, 13 mailbox tests, 2 real MIPS toolchain build/refusal tests, and 5 native C callback execution tests using the same source compiled for the host. The latter validate original init+ENQ byte sequence, callback return contracts, stale-token fail-closed behavior, TX backpressure and RX 255+1 splitting. LLVM compiled the shim at two independent hypothetical IOP origins; both linked without undefined symbols or runtime dependencies. The updated three-entry-point binary size is **984 bytes** at hypothetical origin 0x100000. These tests are independent of a real patched or stock emulator running the new shim.
 
 ## Required live qualification gates
 
