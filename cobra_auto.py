@@ -1,4 +1,4 @@
-"""Opt-in automatic EX routing for the ordinary two-endpoint supervisor.
+"""Opt-in automatic Cobra routing for the ordinary two-endpoint supervisor.
 
 Only verified local Unix peer generations. Does not own or launch emulators.
 After handoff, the supervisor requires two fresh process generations
@@ -13,6 +13,7 @@ import tempfile
 import time
 from functools import partial
 
+from arcade_profiles import EX, JP
 from platforms import get_backend
 from cobra_direct import ReadOnlyPeer
 from cobra_direct_session import session
@@ -62,10 +63,12 @@ class StopAtDeadline:
 
 
 def connect_pair(a, b, shutdown, deadline, *, generations, retention,
-                 backend=None, session_factory=session):
+                 backend=None, session_factory=session, profile=EX):
+    if profile is not EX and profile is not JP:
+        raise ValueError('built-in Cobra revision required')
     backend = get_backend() if backend is None else backend
     if not eligible(a, b, backend=backend):
-        raise ValueError('automatic Cobra EX requires verified local Unix sockets')
+        raise ValueError('automatic Cobra requires verified local Unix sockets')
     stop = StopAtDeadline(shutdown, deadline)
     if stop.is_set():
         return 0
@@ -82,13 +85,13 @@ def connect_pair(a, b, shutdown, deadline, *, generations, retention,
         if stop.is_set():
             return 0
         evidence = retention.new()
-        print('COBRA EX AUTO: experimental direct session; evidence:', evidence, flush=True)
+        print('COBRA AUTO:', profile.id, 'experimental direct session; evidence:', evidence, flush=True)
         result = session_factory((a.endpoint, b.endpoint), timeout, None, evidence,
-                                 backend=backend, stop=stop, expected_generations=generations,
-                                 relay=partial(run, phase89_policy='budgeted', bounded_trace=True))
+                                 backend=backend, stop=stop, expected_generations=generations, profile=profile,
+                                 relay=partial(run, phase89_policy='budgeted' if profile is EX else None, bounded_trace=True))
         if result == 130 and stop.is_set():
             return 0
         return result
     except (OSError, EOFError, RuntimeError, ValueError, struct.error) as exc:
-        print('COBRA EX AUTO STOPPED:', exc, '; waiting for fresh emulator processes', flush=True)
+        print('COBRA AUTO STOPPED:', exc, '; waiting for fresh emulator processes', flush=True)
         return 1
