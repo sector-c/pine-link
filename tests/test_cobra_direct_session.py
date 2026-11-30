@@ -9,7 +9,7 @@ from cobra_direct_session import (DirectPeer, RestartRequired, claim_generations
                                   session)
 from pine_go import W
 from research.cobra_live_profile import LiveMap
-from test_cobra_direct import Backend, Client
+from tests.test_cobra_direct import Backend, Client
 
 
 class SessionTests(unittest.TestCase):
