@@ -129,8 +129,9 @@ class DirectPeer(ReadOnlyPeer):
 
 def session(endpoints, timeout, seconds, evidence, *, backend, stop,
             client_factory=Pine, startup_factory=Startup, relay=run,
-            claim=claim_generations):
-    if type(seconds) is not int or not 1 <= seconds <= 1800:
+            claim=claim_generations, expected_generations=None):
+    if not (seconds is None and expected_generations is not None) and (
+            type(seconds) is not int or not 1 <= seconds <= 1800):
         raise ValueError('relay duration must be 1-1800 seconds')
     if not backend.capabilities.private_file_permissions:
         raise ValueError('verified private evidence permissions required')
@@ -146,6 +147,8 @@ def session(endpoints, timeout, seconds, evidence, *, backend, stop,
         with pinned_pair(endpoints, timeout, backend=backend,
                          client_factory=client_factory, peer_factory=DirectPeer,
                          cancel=cancel) as (peers, readiness_health, remaining):
+            if expected_generations is not None and tuple(p.identity for p in peers) != tuple(expected_generations):
+                raise RuntimeError('automatic discovery generations changed before pin')
             for peer in peers:
                 peer.cancel = cancel
 
