@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from protocol_registry import scan, load
 from pine_link import select_protocol, supervise
-from pine_go import parse_info, discover
+from pine_sol import parse_info, discover
 from engines.ee_ring_relay import RingRelay
 from engines.node_binding import NodeSession
 

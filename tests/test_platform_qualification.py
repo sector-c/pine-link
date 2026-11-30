@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from platforms import get_backend
 from platforms.base import UnsupportedPlatformError
 from hub.manager import HubManager
-from pine_go import receive
+from pine_sol import receive
 
 
 class QualificationTests(unittest.TestCase):
