@@ -728,3 +728,37 @@ recovery. Therefore **do not expose non-owned automatic writable
 attachment**. Next live priority: same-process F8 reset, fresh
 generation/restaging, then independent lifecycle and two-real-VM
 qualification. PR #38 remains draft.
+
+
+## DA02 live reset-and-restage qualification, stock PCSX2
+
+A further **single-process, two-generation** live experiment reset the
+guest through native F8 after its first generation-bound STATUS ACK,
+without terminating or relaunching the independently launched stock
+PCSX2. The original adapter vanished although process PID **19280**
+and PINE socket inode **1317528** remained stable. A fresh PINE client
+waited for the original GT3 complete native prelink state before
+performing a **new read-only native heap preflight**.
+
+The first adapter occupied **0x00AFC440**, generation **4230482382**.
+The reset game selected a **different** heap address **0x0098EF00** and
+new generation **929183406**. Its second native adapter was installed
+through the same **two stock F9 patch-loader phases**, with **no PINE
+guest writes during either installation**, and executed the original
+game's native i.LINK Battle PFWE worker. The second valid STATUS event
+produced the expected ACK ID **1** and exact native 76-byte status.
+A deliberately **old-generation** callback using sequence 2 was
+rejected with guest fault **4**, preserved the last acknowledged ID,
+and did not alter native status. The emulator stayed running across
+all observer disconnections. All three disposable research processes
+ultimately exited 0; no OOM.
+
+[Full live same-process reset/restage/replay evidence](
+../reports/gt3-da02-same-process-reset-restage-20261130.md).
+
+This now demonstrates **explicit recovery after a known guest VM reset in
+the same unmodified emulator process**. It still does **not** establish
+a reliable authenticated reset epoch, atomic native allocation/hooks,
+safe rollback on partial failure, restoration of arbitrary in-flight
+PFIM/PFIS traffic, or safe unattended production attachment to a
+non-owned emulator. PR #38 remains **draft**.
