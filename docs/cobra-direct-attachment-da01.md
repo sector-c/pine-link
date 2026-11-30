@@ -322,3 +322,28 @@ Local Linux regression: 913 discovered, 897 passed, 16 skipped, zero failures/er
 - tests/test_cobra_windows_direct.py ca6918db855bc24c185079a29aa2d69e3a9bf6f4
 
 Added .github/workflows/cobra-windows-direct.yml for native Windows loopback/process-watch tests using harmless Python child servers, no game files. Native Windows runtime unavailable in current Linux container; no Wine installed. No native workflow result available at time of this report. This is partial DA05 implementation, not native emulator qualification. Next: verify native CI, run read-only readiness and measure timing on two independent stock Windows EX cabinets, then design/qualify a narrow direct writable lease and per-user protected restart/evidence storage. Preserve observation-only default and existing managed qualification gates; Windows automatic writes remain unqualified. DA01–04 Linux provisional status unchanged.
+
+
+## DA05b: explicit Windows writable qualification and common hub candidate
+
+Implemented the remaining platform-specific candidate code without claiming native Windows qualification. The ordinary Windows backend and ordinary --cobra-auto remain observation-only. Two explicitly authorized, bounded qualification routes use the same EX Startup and relay as Linux:
+
+- Standalone: `python pine_link.py --cobra-windows-direct-session 28011 28012 --confirm-disposable --seconds 90`
+- Common hub: `python pine_link.py --hub --cobra-windows-qualification --confirm-disposable --seconds 90 28011 28012`
+
+Use the actual distinct numeric loopback PINE ports, independent disposable EX installations with complementary native PCB identities, no competing PINE client, reset or savestate load. Both commands refuse non-Windows hosts. The hub requires the separate qualification flag, explicit confirmation and global runtime 1..1800 s. The experimental Windows hub path is not enabled by the ordinary config opt-in. It uses the existing selected EX protocol, exactly two eligible non-owned peers, exact captured node tokens, pinned transport epochs and retained query-only process watches. The dedicated trusted driver is the only Windows qualification exception to the hub observation-only gate; generic/owned/other arcade admission is unchanged. Watches are released after confirmed worker quiescence; bind failures release acquired watches and pins without arming. Normal fresh-pair gating and fail-closed cleanup remain in place. No changes to EX packet semantics, Linux write contract, native emulator ownership or persistent cabinet configuration.
+
+Both qualification routes share the per-account cooperative restart store at %LOCALAPPDATA%/PiNE-LINK-Cobra-Direct. The LocalAppData parent must be trusted, local and free of reparse points; the existing native protected-DACL directory creation and verifier are reused, existing root must pass verification, no permissive root is repaired. Generation markers are exclusive-created and flushed before initialization, are not removed after uncertain writes, and the same root is used across standalone/hub invocations. Existing marker objects block rearm. This is not a defense against administrators, tampering by the same account or changing the environment/parent directory, nor a guarantee against power-loss durability of directory metadata. Evidence is in a fresh protected session subdirectory, bounded 2x4 MiB scalar trace plus initialization and peer timing; prior Windows evidence/markers retained for qualification, no cross-run pruning. Standalone uses existing native console shutdown controller, no emulator termination. Full TCP-table and retained-handle checks remain around reads and writes; their cost during real Windows native relay is unresolved. No generic capability promotion.
+
+Exact local Linux regression: 929 discovered, 912 passed, 17 skipped, zero failures/errors. Windows-focused suite: 31 discovered, 29 passed, two native Windows tests skipped. Six new synthetic hub tests and nine new synthetic session tests cover protected-storage policy, persistent generation markers, cancellation, uncertain first write, shared contract, duplicate roles, retained-watch cleanup, default deny, EX-only qualification and fresh-pair rearm. Added native ACL smoke test and expanded Windows CI workflow (no game media); no workflow run result returned at time of review. Both native-only CLI commands explicitly refused on Linux. No actual Windows emulator, native API run or gameplay timing measured here. Local tested source/test hashes verified against branch:
+- cobra_direct_session.py 781da1dac782f4d600ed7196ec9e9a56f12b3cb8
+- cobra_windows_direct.py baf35007ea009df4c3426de9d5238d9ff59f22b8
+- cobra_windows_session.py 9be4a99c23a25a55a01747186e1f34fc7c0a48f9
+- pine_link.py 36b088c97e99848d74faa8501b77c6c9ca3d1d41
+- hub/cobra_direct.py 906f40278b4eba1fca62b864f117ec86b25c37d2
+- hub/manager.py a21633927beffa9f347d66cfa5502f9d038abd00
+- hub/cli.py ae17e5b0335a1831121a1e6b3b8abd5b4b94d921
+- tests/test_cobra_windows_session.py 637132e27b619356a94e42df9483f2fa09559002
+- tests/test_hub_cobra_windows_direct.py 016b2d57b2e8824c75231d9ed9404f6d5114cf21
+
+DA05 candidate implementation is available for native qualification. Remaining release gates: native CI, stock Windows EX read-only readiness and timing, native writable handshake and repeat/restart, verify actual private ACLs and independent native data persistence, qualify phase89 and gameplay as downstream tests. Do not mark Windows production support complete, remove qualification bounds, enable ordinary auto writes or claim native Windows gameplay before those results. Linux EX provisional status remains unchanged.
