@@ -70,7 +70,7 @@ this reader supervisor still require a complete compatible PCSX2x6 build.
   inserted, or the status endpoint is unreachable, it **does not unload** the
   backend. An ejected/absent card is required for a short quiet interval.
 - The first Ctrl+C requests graceful drain and keeps polling while card state
-  is uncertain. A **second Ctrl+C explicitly forces termination** and may risk
+  is uncertain. SIGTERM also requests a graceful drain. A **second Ctrl+C explicitly forces termination** and may risk
   in-flight card data. Use only as an operator recovery action.
 - Card files are not deleted on backend shutdown. Runtime configuration/logs
   are retained for diagnosis. The upstream YACardEmu implementation controls
