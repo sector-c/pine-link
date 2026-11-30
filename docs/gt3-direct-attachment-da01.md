@@ -650,3 +650,46 @@ gate decisions:
 PR #38 must remain draft. Preserve the previously verified PFWE STATUS
 acknowledgement/replay implementation; do not enable independent writes
 before execution/coherency and non-owning recovery are demonstrated.
+
+
+## DA02 live execution/cache and supported native patch alternative (2026-11-30)
+
+Source and stock-emulator experiments found no authenticated atomic pause or
+reset epoch in the original PINE interface. A real F8 VM reset erased staged
+native code while retaining PCSX2 PID and PINE socket inode. The committed
+reset-aware `ResidentNode` guard rejected the observed stale adapter; the
+original process continued until the disposable research harness cleaned it up.
+
+Two narrowly scoped, controlled live EE-execution experiments now passed on
+stock Linux PCSX2 2.9.129 / original GT3 USA 1.10, with the existing PFWE
+STATUS-ACK candidate:
+
+1. After the resident worker had already executed in native i.LINK Battle,
+   paused stock PINE changed one instruction from increment-by-one to
+   increment-by-two. The resumed worker's observed heartbeat parity followed
+   the changed instruction, and native STATUS acknowledgement still worked.
+   This does not prove a general cache-coherence or exclusive-pause contract.
+2. A separate stock VM used the supported **per-game `.pnach` + F9 Reload
+   Patches** mechanism instead of PINE code writes for the same *already
+   executing* instruction. Native reloader changed +1 to +2, confirmed in
+   RAM and all 24 subsequent heartbeat parity samples, then **explicitly**
+   restored +1 using a second F9 reload, confirmed by 36 samples containing
+   both parities. The patch file was removed after explicit restoration.
+   Native PFWE STATUS callback again returned a matching generation-bound
+   acknowledgement; native reset then erased the worker and the guard
+   rejected it even though process/socket were unchanged. The emulator,
+   hub and Xvfb exited 0, with no OOM.
+
+This is live evidence for a **supported stock-emulator code-patch execution
+path**, not a full independent adapter installation. Initial 32 KiB
+allocation, guest-owned quiescence, atomic hook activation, reset
+authentication, writable reconnection and real two-console GT3 remain
+unqualified. The live tests still started with the existing **disposable
+research installer** and never enabled an automatic writable path.
+
+[Exact stock F9 executable patch and restore report](
+../reports/gt3-da02-pnach-hot-executable-live-20261130.md).
+Next experiment: opt-in small guest bootstrap applied by PCSX2's native
+game-start patch loader, followed by guest-owned allocation/generation
+and resident activation. Keep PR #38 draft and preserve the working
+managed and PFWE callback paths.
