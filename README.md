@@ -253,3 +253,9 @@ PH-05 introduces the opt-in `hub.gt3_admission.Gt3Admission` owner-thread coordi
 PH-05 continuation adds opt-in independent paused resident node staging and one-time fresh cohort attachment (`research/gt3/resident_nodes.py`). The staged factory has live two-console installation and native i.LINK settings/control-exchange evidence; live topology changes and automatic per-slot staging remain unsupported. See [PH-05 evidence and limitations](docs/persistent-hub-ph05.md).
 
 PH-05 now also includes the explicit Linux `--gt3-hub` launcher, independent staging leases and fresh-cohort handoff. The hub stays alive between managed cohorts. Active native host resizing and reattachment are still unqualified; use fresh owned VMs for each changed cohort. See the [PH-05 guide](docs/persistent-hub-ph05.md).
+
+## License
+
+PiNE.LINK is licensed under the **GNU General Public License, version 3.0 only** (`GPL-3.0-only`). See [LICENSE](LICENSE) for the complete license text. Copyright belongs to the respective contributors.
+
+Optional emulators and peripheral backends are separate projects and retain **their own licenses**. In particular, YACardEmu and its iDOLM@STER fork are licensed under GNU GPL version 2 or later; they are not automatically relicensed by PiNE.LINK. See [third-party distribution guidance](docs/licensing.md) before bundling external tools or binaries.
