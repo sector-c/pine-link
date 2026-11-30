@@ -117,6 +117,9 @@ def main(argv=None):
     # Explicit research mode, never auto-selected from a writable .protocol.
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
+    if argv[:1] == ['--gt3-direct-prepare']:
+        from research.gt3.direct_preflight import main as gt3_prepare
+        return gt3_prepare(argv[1:])
     if argv[:1] == ['--gt3-managed']:
         from research.gt3.managed_cli import main as gt3_cli
         return gt3_cli(argv[1:])
