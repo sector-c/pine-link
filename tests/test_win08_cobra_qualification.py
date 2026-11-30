@@ -160,7 +160,7 @@ class QualificationTests(unittest.TestCase):
         process = self.cohort.cabinet_process(28011)
         client = ReadOnlyOwnedPine(process, self.backend)
         client.check = Mock()
-        with patch('pine_go.Pine.call', return_value=b'') as call:
+        with patch('pine_sol.Pine.call', return_value=b'') as call:
             with self.assertRaisesRegex(RuntimeError, 'non-read'):
                 client.call(bytes((6,))+bytes(8))
             call.assert_not_called()
