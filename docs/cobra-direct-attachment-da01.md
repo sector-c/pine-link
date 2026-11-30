@@ -65,3 +65,24 @@ For all three successful observations: exact EX anchor and scheduler hash checks
 - Current check fails immediately when sockets are absent or metadata is not yet available; the startup timeout does not cover this initial acquisition. Ordinary discovery should wait/retry read-only acquisition before pinning, within a bounded policy, while keeping post-pin continuity failures terminal. Add tests for the distinction.
 - Staggered manual launch avoided the observed GS allocation race in this trial; do not claim a universal fix.
 - DA01.02/.05/.06/.07/.10/.12 advance partially. Full exact-checkout Startup/Pine/CLI live verification, repeated independent cold boots, storage trace, writable session cancellation, Pair Play, JP, Windows and full regression remain open. No runtime change or automatic writable discovery in this evidence commit.
+
+
+## Bounded pre-pin waiting implementation and repeat live EX check
+
+The explicit read-only command now retries transient absent sockets, refused/reset connections and unavailable game metadata before pinning either peer. Both candidate clients are closed before each retry; no reconnection/retry after pinning begins. One monotonic deadline covers acquisition and readiness. The underlying transport's per-request timeout may extend wall-clock completion slightly; this is not a hard real-time timeout. A valid Cobra arcade metadata tuple has an empty version field (observed nm00021 / 00000000 / empty); only require a nonempty serial and valid running/paused status at acquisition, leaving revision, role and cold-state validation to Startup.
+
+Focused synthetic suite: 15/15 passed, including original 11 and four acquisition tests (missing sockets and unavailable metadata, timeout, post-pin loss without retry, shared deadline). Locally tested files matched branch Git blobs:
+- cobra_direct.py: 2dd30329ead8137e6c59498c1c4788f06e9fd832
+- tests/test_cobra_direct.py: 5f91d03967acfdd8fefcd3ba1f64606d439b9761
+
+Repeat live EX check reused the two independently stopped test installations from the previous trial. No offline role rewrite between runs. Stock Linux PCSX2x6 0.2.22, staggered launches, same original read-only CHD, separate writable cabinet data. The new exact admission module was invoked through the same instrumented reconstructed transport and EX predicate described in the preceding report; full exact-checkout/production Startup/CLI qualification is still pending.
+
+| Case | Result | Wall duration | Read-only IPC requests |
+| --- | --- | --- | --- |
+| Neither VM started, timeout 1 s | Expected acquisition timeout, all candidate clients closed | 1.00 s | 0 |
+| Start check before either VM; launch both after check begins | EX readiness, PCB1/PCB2 correct, both VMs still alive | 35.04 s | 27,120 |
+| Late check, reversed endpoint order | EX readiness, correct PCB order, both VMs still alive | 0.01 s | 40 |
+
+The early successful result reported counters 436/406; later 615/580; both had mode 2, state 0x201, flags 1/1, mirrors 0/0 and length 55/55. The harness enforced metadata/read-only IPC and counted 27,160 requests total, zero initialization writes. All clients closed. Both emulators exited 0 after separate harness shutdown; both sockets removed. No observed cgroup OOM kill. This demonstrates one invocation can wait from before launch to native readiness and that repeated read-only attachment is possible across cold restarts in this Linux EX test scope.
+
+No normal automatic discovery changes, writable direct relay, JP/Windows qualification, or gameplay test in this pass. Exact full checkout remains blocked by local GitHub DNS resolution. Next: exact production transport and Startup integration test, then explicitly authorized writable session design with cancellation and no disposal of external VMs. Do not enable ordinary writable discovery yet.
