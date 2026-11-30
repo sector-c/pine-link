@@ -847,3 +847,42 @@ research harness and raw emulator/log evidence are also archived as
 `gt3_da02_pine_payload_guarded_activation_20261130.zip` with SHA-256
 `6fab702165136025f5aef1d6b7663adcb58b6079efadfd2a4ce4713924eb79fd`.
 Keep PR #38 draft pending a guest-owned atomic reservation/commit path.
+
+
+## DA02 live failure injection: prevent false completion after a skipped patch chunk
+
+A **new stock PCSX2 failure-injection run** invalidated the previous
+independent-chunk one-shot stage marker: forcing only the *third* guarded
+VSync chunk to refuse left **446 adapter bytes unwritten**, but later
+chunks still applied all 11 native heap edits and the first-instruction
+completion sentinel. The 14 original hooks stayed unchanged, but this
+is **not a complete install**. Do not use the old single-sentinel
+generator for staging or admission.
+
+The research generator is corrected in commit `b683ddc`: an unused
+staging word at `guest_base+0xFFC` is checked and incremented from 0
+through 5, committed **last in each chunk**. The next chunk requires
+the previous marker, so a failed middle chunk cannot unlock final heap
+edits, the first adapter instruction or the final completion marker.
+
+**Live repaired failure test:** intentionally reject the third chunk;
+the repaired marker stopped at 2/5, first instruction stayed zero, 969
+bytes of adapter code remained absent, native heap metadata and all 14
+hooks stayed original, PCSX2 kept running, and the incomplete arena was
+not reused. **Live repaired success test:** five chained chunks applied
+all 695 code/heap writes without PINE installation writes, followed by
+the original 14 hooks. GT3 entered its real i.LINK Battle, activated the
+native PFWE worker (heartbeat 33 -> 111), accepted a STATUS callback with
+generation-bound ACK and exact game-side 76-byte effects, then remained
+alive through a PINE observer disconnect/reconnect (heartbeat 238).
+Both experiments ended with normal owned test cleanup.
+
+Six focused tests pass; the exact tested source/test blobs match the
+commit. Full record and failure-injection logs:
+[DA02 chained VSync stage](../reports/gt3-da02-pnach-chained-guard-failure-injection-20261130.md).
+
+This closes the **specific premature-completion defect** only. It does
+NOT establish guest allocator ownership, IOP quiescence, atomic multiword
+commit, rollback, trusted reset epoch or production non-owning attachment.
+The previous raw F9/TLB counterexample also remains valid. Preserve
+native PFWE/ACK/replay code. PR #38 remains draft.
