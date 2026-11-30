@@ -372,3 +372,97 @@ under controlled conditions before enabling writable direct attachment.
 The present audit identifies the mismatch; it does not resolve it or
 change the callback descriptor. No production activation, executable
 adapter change or custom-emulator dependency was introduced.
+
+
+## DA02 continuation: guest-synchronized PFWE handoff
+
+Implementation commit 1c4f1f242b7375d6832ea9492eb52fcac0650351.
+The previous ownership audit showed that late staging leaves the already
+registered PFWE handler unchanged. This continuation adds a separate
+experimental guest build and an offline handoff reference model. The
+normal adapter build and managed runtime selection remain unchanged.
+
+### Exact revision audit and candidate
+
+The original user-supplied USA 1.10 CORE.GT3 was extracted locally and
+its recorded SHA-256 and embedded payload signature checked. Disassembly
+of the exact original executable confirmed the queue-pop routine sets
+active before dispatch and clears it on an empty poll, the server
+dispatch reads the registered handler, and the native server loop
+calls dispatch before polling again. The same native interrupt-exclusion
+helpers surround queue-pop operations. The original disable helper
+returns the prior enable state; the enable helper must not be called
+when the prior state was disabled. Five original function ranges are
+fingerprinted for the candidate's read-only primitive audit.
+
+The optional candidate worker uses a guest-side interrupt-excluded
+critical section to check the registered PFWE descriptor, native
+client/queue state, and empty/inactive queue before changing the
+registered handler to the existing suppression routine. Busy work
+defers the attempt, with a bounded retry/yield policy outside the
+critical section. The worker publishes a separate guest handoff result
+and cannot advertise readiness or begin its callback pump before a
+successful transfer. Invalid state or retry exhaustion poisons readiness
+instead. No automatic rollback, detach, or restoration is claimed.
+This is guest-local synchronization, NOT an exclusive host/VM execution
+barrier for loading the adapter, and not proof against competing host
+writes, resets, savestate loads, cached executable instructions, or
+physical traffic arriving later.
+
+The reference model exercises native dispatch, pending-work deferral,
+handoff, worker readiness, one-slot publication, stale IDs/generations,
+drain and fault. Its transitions are atomic by construction and its
+generation/receipt semantics are model-only; they are not evidence that
+the existing guest or host implements the entire lifecycle. Bounded
+exploration to 11 steps with at most two native and two resident events
+visited 346 states and accepted 985 transitions without violating the
+checked invariants.
+
+### Local regression and live experiment
+
+Six changed source/test blob hashes match the committed tree. Sixteen
+new tests passed; full local regression discovered 1010, passed 993,
+skipped 17, zero failures/errors. Candidate builds at two relocated
+addresses were deterministic, passed the existing fourteen-site
+integration and PFIM audits, and checked the worker entry and native
+critical-section call/store ordering. The default late adapter retained
+its 1792-byte build fingerprint at the test relocation.
+
+Three separate owned disposable stock PCSX2 2.9.129 Linux GT3 USA 1.10
+trials used software rendering, fresh isolated profiles and disabled
+memory cards. Each passed both native primitive hash samples, staged
+the 2384-byte candidate using the existing ResidentNode safeguards, and
+confirmed the original handler was still registered before resume.
+The first trial timed out during menu navigation. The second selected
+Single Race due to wrong PCSX2 directional binding names and was
+stopped. Correcting the bindings in the third trial allowed ordinary
+controller input to enter Arcade Mode and i.LINK Battle.
+
+On the third trial the genuine native menu transition to ar/connect
+triggered the resident worker. The registered handler changed from
+the original 0x0026e5c0 to the exact relocated suppression routine
+0x00afc788. The guest's handoff result was 1, readiness was 1,
+heartbeat was 7 and worker thread ID was 21, with PINE status running.
+No host callback was published; the experiment observed activation
+and the registration handoff, not actual physical callback suppression
+or two-console delivery. The owned test emulator required the existing
+forced-stop fallback (exit -9); hub/Xvfb exited 0, and cgroup OOM
+and OOM-kill counters remained zero. All test processes were cleaned up.
+No direct writable installation or ordinary user-VM shutdown was
+qualified.
+
+Harness log SHA-256: first
+2d90d6a5eb4fd93feb577637eab86072c68127c7024d424e5191ee9d40f415d9;
+second c99347f9014d36e9a28307cf3f4202f716410f838fb60a300ea1ed0657e385d9;
+third f93f56bf960472b8cb1dc1d0783e310afa9f3c9dfd41af9b76bc7bed3c7a8f37.
+No proprietary binaries or game media are included.
+
+### Remaining gate
+
+Qualify real callback delivery with both peers and separate physical
+and virtual dispatch observations; test active native work deferral,
+bounded failure, generation/reset invalidation, and ownership loss.
+The experimental build must not be selected automatically. Real
+non-owning loading/executable-cache synchronization and recovery remain
+unqualified. No custom emulator dependency or production activation
+change has been introduced.
