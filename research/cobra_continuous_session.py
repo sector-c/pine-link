@@ -13,7 +13,7 @@ import sys
 import time
 
 from arcade_profiles import EX, JP, identify, ee_address as A
-from pine_go import Pine
+from pine_sol import Pine
 from virtual_nodes import endpoint_key
 from research.cobra_live_profile import LiveMap
 from research.cobra_continuous_ex_jp_candidate import run

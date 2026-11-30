@@ -5,7 +5,7 @@ import hashlib
 import struct
 from functools import lru_cache
 from arcade_profiles import EX, JP, ee_address as A
-from pine_go import P, W
+from pine_sol import P, W
 
 SCHEDULERS = {EX.id:(0x25d870,'6f5161d8fceb524fe4efaa1df3256bc728982d0724d24233a16146321615d09a'),
               JP.id:(0x25d9f0,'6196b6c754a79536ea3cd0aa5f6d08e74f0d35784f8ee2233720e96ff5d679e2')}
