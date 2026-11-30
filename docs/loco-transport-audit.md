@@ -6,6 +6,8 @@ Scope: source-only feasibility finding. No live card-reader or Windows named-pip
 
 **Maintained PCSX2x6** (PS2Homebrew-arcade/pcsx2x6, master):
 
+- `pcsx2/DEV9/ACJV.cpp` has `ACJV::SetGameId`, called on game boot, which invokes `ACUART::SetupGameHandler(gameid)`; therefore registering `NM00021` reaches the intended in-emulator call path. This is source verification, not a compiled build.
+
 - pcsx2/DEV9/ACUART.cpp has actual 16550 UART register emulation, calls
   ACUARTDevice::TxByte for writes and ACUARTDevice::RxByte for reads,
   reports HasData in its line-status register and supports interrupt delivery.
