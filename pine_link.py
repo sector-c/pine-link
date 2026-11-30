@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PiNE.LINK v0.3.2: runtime-discovered protocol profiles and two-console supervisor."""
+"""PiNE.LINK: automatic eight-node discovery with a compatible legacy pair mode."""
 import signal
 import struct
 import sys
@@ -141,6 +141,17 @@ def main(argv=None):
     if argv[:1] == ['--hub']:
         from hub.cli import main as hub_cli
         return hub_cli(argv[1:])
+    # The persistent hub is the default. Preserve explicit pair/legacy and
+    # unfinished LAN commands, including their existing safety checks.
+    legacy_flags = {'--legacy-pair', '--pine', '--local', '--lan', '--host', '--join',
+                    '--bind', '--port', '--list-protocols'}
+    legacy = any(arg in legacy_flags for arg in argv) or any(not arg.startswith('-')
+             for arg in argv[:1])
+    if not legacy:
+        from hub.cli import main as hub_cli
+        return hub_cli(argv)
+    if '--legacy-pair' in argv:
+        argv.remove('--legacy-pair')
     args=parse_args(argv)
     if args.check_config:
         print(describe(args))

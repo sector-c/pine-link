@@ -1,4 +1,4 @@
-"""Opt-in PH-04B discovery hub. No automatic guest installation or relay."""
+"""Persistent discovery hub; no automatic guest installation."""
 import argparse
 import configparser
 import math
@@ -26,7 +26,10 @@ def reset_key():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('endpoints', nargs='*', help='up to eight local ports, Unix sockets or unix-dir:PATH slots')
+    parser.add_argument('endpoints', nargs='*', help='legacy explicit endpoints (up to eight)')
+    slots = parser.add_mutually_exclusive_group()
+    slots.add_argument('--slot', type=int, metavar='A1', help='base port for eight consecutive slots (default 7651)')
+    slots.add_argument('--slots', nargs='+', metavar='PORT', help='explicit ordered ports or Unix sockets (up to eight)')
     parser.add_argument('--config', type=Path)
     parser.add_argument('--protocol-dir', type=Path)
     parser.add_argument('--scan-interval', type=float)
@@ -52,9 +55,13 @@ def main(argv=None):
             parser.error('Windows qualification requires --confirm-disposable and --seconds 1..1800')
     elif args.confirm_disposable:
         parser.error('--confirm-disposable is only for Windows Cobra qualification')
+    if args.endpoints and (args.slot is not None or args.slots is not None):
+        parser.error('positional endpoints cannot be combined with --slot or --slots')
     windows_store = None
     try:
-        settings = read_settings(args.config or DEFAULT_CONFIG, endpoints=args.endpoints,
+        settings = read_settings(args.config or DEFAULT_CONFIG,
+                                 endpoints=args.slots if args.slots is not None else args.endpoints,
+                                 base_slot=args.slot,
                                  interval=args.scan_interval, retry_initial=args.retry_initial,
                                  retry_max=args.retry_max, protocol_dir=args.protocol_dir,
                                  required=args.config is not None, protocol_grace=args.protocol_grace,
@@ -72,6 +79,10 @@ def main(argv=None):
                          windows_cobra_qualification=args.cobra_windows_qualification)
     except (ValueError, OSError, KeyError, configparser.Error) as exc:
         parser.error(str(exc))
+    from .legacy_auto import RetailPairAdmission
+    retail_admission = RetailPairAdmission(hub, lambda: scan(settings.protocol_dir),
+                                           deadline=(time.monotonic() + args.seconds
+                                                     if args.seconds is not None else float('inf')))
     admission = None
     if settings.cobra_auto or windows_store is not None:
         from .cobra_direct import DirectCobraAdmission
@@ -80,7 +91,7 @@ def main(argv=None):
     try:
         with ShutdownController(shutdown):
             try:
-                print('PiNE.LINK persistent hub (' + ('experimental Cobra auto' if admission else 'discovery only') + ')', flush=True)
+                print('PiNE.LINK automatic hub (' + ('experimental Cobra auto enabled' if admission else 'retail auto / arcade discovery') + ')', flush=True)
                 for node in hub.snapshot():
                     print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
                 if sys.stdin.isatty():
@@ -90,8 +101,10 @@ def main(argv=None):
                         print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)
                     if not hub.closed and reset_key():
                         hub.request_protocol_reset()
-                    elif not hub.closed and not shutdown.is_set() and time.monotonic() < deadline and admission:
-                        admission.advance()
+                    elif not hub.closed and not shutdown.is_set() and time.monotonic() < deadline:
+                        retail_admission.advance()
+                        if admission:
+                            admission.advance()
                 deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
                 return hub.run(shutdown, deadline, report)
             finally:

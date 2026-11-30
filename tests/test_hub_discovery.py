@@ -42,7 +42,7 @@ class SettingsTests(unittest.TestCase):
     def test_default_slots_and_explicit_overrides(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'hub.ini'
-            self.assertEqual(read_settings(path).endpoints, tuple(str(i) for i in range(28011, 28019)))
+            self.assertEqual(read_settings(path).endpoints, tuple(str(i) for i in range(7651, 7659)))
             path.write_text('[PiNE.HUB]\nnode_1 = unix-dir:vm1/run\nnode_2 = vm2/pcsx2.sock\nnode_3 =\n'
                             'scan_interval = 2\nretry_initial = 3\nretry_max = 9\nprotocol_dir = games\n')
             s = read_settings(path)

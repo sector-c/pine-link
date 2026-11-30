@@ -23,18 +23,52 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 | Gran Turismo 3: A-Spec | **PBPX-95503** |
 
-## Quick start
+## Quick start (automatic hub)
 
-Requires Python 3.10+ (standard library only). On Windows, enable PINE in two independent PCSX2 instances and configure slots 28011 and 28012. Use separate emulator profiles. On Linux, PINE uses Unix-domain sockets; pass their actual paths as positional arguments. Do not expose PINE ports to a network.
+Requires Python 3.10+ (standard library only). PiNE.LINK now starts the persistent
+8-slot hub automatically; no saved cabinet group, profile launcher, or `--hub` flag
+is needed. On Windows, set each emulator's PINE TCP port to the appropriate slot;
+PCSX2's own default remains **28011**, so choose `--slot 28011` if the emulators
+have not been reconfigured. Only loopback local PINE connections are used.
 
 ```text
-python pine_link.py --list-protocols
 python pine_link.py
-python pine_link.py 28011 28012
-python pine_link.py /path/to/pcsx2.sock /path/to/pcsx2.sock.28012
+python pine_link.py --slot 28011
+python pine_link.py --slots 7651 7654 7658
+python pine_link.py --check-config
+python pine_link.py --list-protocols
 ```
 
-The first command validates installed profiles without connecting to any emulator. By default, the bridge runs continuously until Ctrl+C. `--protocol-dir PATH` selects an alternative trusted local directory. `--seconds N` provides a bounded diagnostic run. `--scan-interval N` sets the idle discovery interval in seconds.
+The first command scans `7651` through `7658`; `--slot` generates eight consecutive
+slots, while `--slots` scans only the listed endpoints, in the supplied order.
+Disconnected or missing middle slots are harmless. The eight positions are hub
+node labels, not native player/cabinet IDs or proof of a compatible game. CLI
+values override the optional `[PiNE.HUB] base_slot` setting in `pine_link.ini`.
+
+**Linux:** Stock PCSX2 often exposes PINE through Unix sockets, not numeric
+TCP ports. Use actual sockets with `--slots /path/to/pcsx2.sock ...`, or set
+`node_1 = unix-dir:vm1/run` etc. in `[PiNE.HUB]`. A numeric slot is a loopback
+TCP endpoint even on Linux; no global Unix-socket enumeration is implied.
+
+On Linux, supported retail TC2/TC3/SS2 two-console relays are admitted by the
+hub when two compatible running VMs are present. The existing signature,
+readiness, identity and rollback checks remain mandatory. GT3 stays
+managed-only and Cobra stays discovery-only unless `--cobra-auto` is explicitly
+selected for verified eligible local cabinets. On Windows, the hub remains
+observation-only for generic game-memory writes until its TCP process ownership
+qualification is complete. The historical two-client supervisor is still
+accessible via `--legacy-pair` or two positional endpoints:
+
+```text
+python pine_link.py --legacy-pair
+python pine_link.py 28011 28012
+python pine_link.py /path/to/pcb1.sock /path/to/pcb2.sock
+```
+
+For diagnostics, `--seconds N` limits runtime and `--scan-interval N` adjusts
+hub discovery. `--protocol-dir PATH` selects trusted game protocol definitions.
+`--check-config` never opens a PINE connection. Never expose PINE ports to
+untrusted networks. See [automatic slot discovery](docs/automatic-slot-discovery.md).
 
 For the included NTSC-U and experimental NTSC-J Time Crisis 3 profiles, navigate both games to Arcade mode and wait for LINK to become available. Select LINK on both, then select Story Mode on the first console. No lightgun or controller configuration is performed by PiNE.LINK.
 
@@ -47,7 +81,7 @@ For experimental Silent Scope 2 (USA), use two independent emulator profiles wit
 On Linux, matching Cobra EX (CBR2) or JP (CBR1) cabinets can connect without the Cabinet Manager. Start two independently configured stock PCSX2x6 instances with distinct PINE Unix sockets, independent persistent data, and complementary native PCB identities. Start PiNE.LINK before or close to the two cold boots. Use disposable test profiles for now.
 
 ```text
-python pine_link.py --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
+python pine_link.py --cobra-auto --slots /path/to/pcb1.sock /path/to/pcb2.sock
 python pine_link.py --hub --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
 ```
 
@@ -102,9 +136,19 @@ Native gameplay qualification remains pending.
 
 ## Configuration file
 
-Edit `pine_link.ini` beside `pine_link.py` to save local PINE endpoints, protocol directory and discovery interval. Run `python pine_link.py` as before; explicit CLI options override INI values. Use `--config PATH` for alternate installations, `--check-config` to print effective settings without connecting, and `--local` to override a saved LAN mode. Relative INI paths resolve against the INI directory; explicit CLI paths keep their normal working-directory meaning. Missing implicit INI uses built-in defaults; an explicitly missing file or invalid configuration is an error.
+No configuration file is required for automatic discovery. The optional
+`pine_link.ini` holds `[PiNE.HUB] base_slot = 7651`, scan intervals, protocol
+lookup and Cobra's explicit opt-in. Override the base with `--slot`; override
+the entire candidate list with `--slots`. If using native Linux Unix sockets,
+`node_1` ... `node_8` in `[PiNE.HUB]` can still specify individual locations.
+`--check-config` prints the resolved hub settings without opening connections.
+`--config PATH` selects another INI (an explicitly missing path is an error).
 
-**PiNE.LAN is a configuration/interface foundation only.** Its reserved INI section defines role, bind address (loopback by default), peer address, port and future auto-connect. The planned commands `--lan --host` and `--lan --join HOST --port 7777` now parse, but attempting LAN mode exits with a clear error before opening either PINE or network sockets. `--check-config` works in both modes. No automatic networking or discovery is implemented. Never forward PINE ports.
+Legacy `[PiNE.LINK] pine_slot` and `second_pine_slot` keys are read only by
+`--legacy-pair` or the historical positional pair route, which still has the
+old `28011`/`28012` fallback. They do not override the new eight-slot range.
+PiNE.LAN host/join remains unimplemented and its legacy CLI still exits safely
+without launching a network transport.
 
 ## Persistent PINE transport (v0.3.2)
 
@@ -115,12 +159,13 @@ The client keeps one synchronized connection per emulator instead of opening a n
 **PiNE.SOL (Socket Object Localizer)** is the local emulator access library (`pine_sol.py`): persistent PINE IPC, memory reads/writes and identity queries. Existing scripts importing the old `pine_client` public API continue to work through a compatibility shim. This is a component rename, not a new transport or a change to PCSX2's PINE protocol.
 
 ```text
-pine_link.py                    discovery and session supervision
+pine_link.py                    automatic hub entry point; legacy pair compatibility
 pine_link.ini                   editable defaults
-pine_config.py                  INI loading and CLI overrides
+pine_config.py                  legacy two-peer and reserved LAN configuration
 pine_lan/                       PiNE.LAN configuration/interface foundation (no transport)
 pine_sol.py                      PiNE.SOL: local PINE transport and identity queries
-pine_reader.py                   PiNE.READER: opt-in Linux Sanwa/YACardEmu lifecycle (experimental; standalone)
+pine_reader.py                   PiNE.READER: experimental Sanwa card reader (standalone, opt-in)
+hub/                           eight-slot discovery, arbitration and retail admission
 pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup
 virtual_nodes.py                session-local virtual bus allocation
@@ -137,13 +182,13 @@ reports/                        evidence and test logs
 tests/                          automated regression tests
 ```
 
-The program scans `protocols/*.protocol` on every idle discovery cycle. It builds the supported-game registry from validated file content, not filenames or a hardcoded game list. Both console identities (serial, executable CRC, revision) must match the same entry, and both VMs must be running. A mismatch, missing endpoint or unsupported revision causes the supervisor to keep waiting without writing game memory. The selected profile is an immutable session snapshot: edits or additions take effect when discovery resumes, not midway through gameplay. Duplicate valid identity tuples or protocol IDs are disabled rather than resolved by filename order.
+The hub scans `protocols/*.protocol` on every idle discovery cycle. It builds the supported-game registry from validated file content, not filenames or a hardcoded game list. Both console identities (serial, executable CRC, revision) must match the same entry, and both VMs must be running. A mismatch, missing endpoint or unsupported revision causes the supervisor to keep waiting without writing game memory. The selected profile is an immutable session snapshot: edits or additions take effect when discovery resumes, not midway through gameplay. Duplicate valid identity tuples or protocol IDs are disabled rather than resolved by filename order.
 
 Each `.protocol` is plain UTF-8 JSON. The profile defines engine selection, signatures, memory locations, packet framing and checksum, node assignment, timing and non-executable research notes. See `PROTOCOL_FORMAT.md` for field definitions and extension procedure. No executable scripts or arbitrary import names are loaded from profiles. Only known engines are supported. A title that uses another transport or queue lifecycle may need a new shared engine or schema revision. There is no claim that every i.LINK game uses TC3's packet format.
 
 ## Virtual nodes
 
-Node allocation is independent of the game. Schema 2 profiles specify a sequential allocation and an explicit identity binding; schema 1 profiles remain readable. The virtual bus reserves physical ID 63 for broadcast and supports allocation of up to 63 unique nodes in memory, but the CLI and ring engine still support exactly two consoles. Node assignments are fixed for the lifetime of a session; no live renumbering or hardware bus reset is implemented. The binding verifies all peers before writing, waits for native publication of the assigned identities, checks for drift during relay, and restores attempted patches after the relay workers stop. Virtual bus addresses are descriptive, not an implementation of the IEEE 1394 hardware.
+Node allocation is independent of the game. Schema 2 profiles specify a sequential allocation and an explicit identity binding; schema 1 profiles remain readable. The virtual bus reserves physical ID 63 for broadcast and supports allocation of up to 63 unique nodes in memory, but each retail ring relay still supports exactly two consoles; the hub can discover eight. Node assignments are fixed for the lifetime of a session; no live renumbering or hardware bus reset is implemented. The binding verifies all peers before writing, waits for native publication of the assigned identities, checks for drift during relay, and restores attempted patches after the relay workers stop. Virtual bus addresses are descriptive, not an implementation of the IEEE 1394 hardware.
 
 ## Time Crisis 3 Japanese support
 
@@ -239,7 +284,7 @@ All trademarks and game titles belong to their respective owners.
 
 ## Persistent hub alpha (PH-05 initial integration)
 
-The opt-in `python pine_link.py --hub` discovery mode remains running with no connected emulators and uses eight configured slots (default localhost ports 28011–28018). Linux users can configure actual Unix socket paths or `unix-dir:PATH` slots, each watching a dedicated directory for a single PCSX2 socket. The hub matches exact game identities against the protocol registry and applies per-slot retry backoff. By default this remains discovery-only; the newer opt-in Cobra direct path is described above. The existing CLI and managed GT3 launcher are unchanged. See [PH-02 setup and verification](docs/persistent-hub-ph02.md).
+The persistent hub is now the standard entry point (`python pine_link.py`), using `7651–7658` by default. Its `--hub` alias is retained for older scripts. It remains available even with no connected emulators, matches exact game identities against the trusted registry and backs off disconnected slots independently. The established two-node retail relays are admitted only for recognized compatible running pairs. Cobra remains explicitly opt-in for direct linking, while GT3's native managed admission and Windows' generic write restrictions remain unchanged. Historical `--legacy-pair` stays available during qualification. See [automatic slot discovery](docs/automatic-slot-discovery.md) and [PH-02 setup](docs/persistent-hub-ph02.md).
 
 PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission was disabled at that milestone. See [PH-03 lifecycle verification](docs/persistent-hub-ph03.md).
 
