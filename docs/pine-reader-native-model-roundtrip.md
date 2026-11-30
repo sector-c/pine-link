@@ -1,0 +1,74 @@
+# PiNE.READER: native C++ model / real UART source card lifecycle qualification
+
+Date: 2026-11-30. This is an **offline, isolated subsystem experiment**, **not a complete patched PCSX2x6 emulator run**.
+
+## Source provenance and assembly
+
+The user's nested Cobra research archive supplies:
+- **PCSX2x6 v0.2.22 actual** `pcsx2/DEV9/ACUART.cpp` and `ACUART_GLUE.cpp`, with the opt-in PiNE LoCo `ACUART_LOCO.h` adapter applied to a disposable source tree.
+- YACardEmu's **original upstream `Includes/CardIo.cpp` and `Includes/C1231BR.cpp`** (GPL-2.0-or-later).
+- PiNE's Linux Unix-socket/PTY bridge.
+- The original stock EX/JP Cobra initialization `02 07 10 00 00 00 31 03 25` and eject `02 06 80 00 00 00 03 85` frames.
+
+The actual emulator UART translation units were linked into a standalone native harness with only unrelated emulator-wide host services stubbed. The **actual YACardEmu card state machine and disk I/O** were linked into a separate child process with only printer, logging and INI host services stubbed. Real AF_UNIX sockets and PTY reads/writes connected the processes. **YACardEmu's production `main.cpp`, HTTP host, and libserialport layer are not part of this test.** All cards were generated from deterministic synthetic bytes in private temporary directories. No game ISO, BIOS, CHD, security dongle or save was modified.
+
+## Extended exchange: PASS
+
+The native UART client sent Cobra's captured init and eject frames, status and enquiries to original YACardEmu C1231BR source and validated all frame BCCs:
+
+| Stage | Response from original reader model |
+| --- | --- |
+| Init 0x10 | ACK `06`, then `02 06 10 A1 30 33 03 B7` |
+| Eject 0x80 | ACK `06`, then **four** running frames `02 06 80 A0 30 33 03 26` |
+| Eject completion | Fifth frame `02 06 80 A0 30 30 03 25` |
+| Status 0x20 | ACK `06`, `02 06 20 A0 30 30 03 85` |
+| Deliberately invalid XOR BCC | NAK `15` |
+| Fresh correct status after the NAK | ACK and correct framed status, no stuck parser |
+| UART IRQ | Generated via actual `ACUART::s_device->Tick()` **while RX data was pending** |
+
+The first extended test incorrectly attempted to assert an IRQ after draining RX and returned code 11. That was a test timing error. We corrected the harness to invoke Tick while RX was pending and reran both revision-equivalent sequences successfully. The original C++ sources and LoCo bridge were not changed to satisfy the test.
+
+## Full synthetic card cycle: PASS
+
+Against the original YACardEmu C1231BR implementation:
+1. Send `0xB0` to dispense a blank *virtual* card.
+2. Send `0x53` with **three synthetic 69-byte tracks** (207 bytes total).
+3. Send `0x33` to read all three tracks through the actual UART; receive all 207 matching bytes in valid length/XOR-framed packets.
+4. Send Cobra's captured `0x80` eject command and poll until status reports completion.
+5. Confirm the model wrote a `card.bin` of **exactly 207 bytes** equal byte-for-byte to the generated contents.
+6. Stop the reader process and Unix/PTY bridge, create an entirely new process and bridge, reinsert the card through YACardEmu's original model, and re-read all 207 bytes.
+7. Verify the card on disk remains unchanged after that restart and readback.
+
+A sequential EX-labeled and JP-labeled run both passed. **They run the same test-generated commands** because the original EX and JP boots emitted the same init packet; they are *not* claims of actual JP/EX game-side read/write execution.
+
+For the initial deterministic seed the saved card SHA-256 was:
+
+`2e30becb2a2535339fdf0d5c571bcd3b4beca05f18a7b044af5485c6abe71cbd`
+
+## Two-cabinet concurrency: PASS
+
+Five rounds used two separate simultaneous native UART client processes, separate YACardEmu model processes, distinct LoCo sockets, isolated PTYs and private card directories. Each card carried a **different** synthetic data seed; therefore the files had different hashes and could expose accidental cross-cabinet mixing.
+
+- **10 / 10** card issue/write/read/eject and restart/reinsert/re-read cycles passed.
+- **20** fresh reader processes and corresponding separate serial transports started successfully.
+- **0** incorrect byte comparisons; **0** wrong-length files; **0** mismatched card hashes across reload.
+- Within every round the two cards' SHA-256 values were distinct, as intended.
+
+Reproducibility: the source-only **PiNE-READER-native-card-qualification.zip** testbench includes original test harness sources, compilation scripts, minimal host stubs and a machine-readable 10-case summary. It requires the user-supplied patched PCSX2x6 sources, YACardEmu sources and the PiNE repository. It distributes none of those upstream binaries, game assets or card files. The archive's test runner was separately run successfully from a clean source-only reconstruction.
+
+## Other regression tests
+
+The repository's earlier **16** PiNE LoCo tests, **8** PiNE.READER controller tests and **5** Cobra service-log parsing tests were rerun successfully: **29 / 29** total. Expected command-line argument error messages from refusal tests are not test failures.
+
+## What remains unqualified
+
+**This is not yet an in-game service test passing.** Stock full PCSX2x6 v0.2.22 EX produced **CARD R/W LINK ERROR**, as expected with no NM00021 UART handler. The full *patched* emulator executable could not be built from the supplied offline SDK because SDL3 and other development dependencies are missing. In addition, the isolated YACardEmu model process does not exercise the upstream app's web API, serial-port host code or printer.
+
+Before allowing PiNE.READER to advertise READY or automatically attach by default:
+- Build and cold-boot a full patched PCSX2x6 executable; verify original game-side RX, timing and **CARD READER-WRITER TEST -> READ/WRITE TEST** result for EX and JP.
+- Test an actual complete YACardEmu executable on the serial backend, not just its unmodified C++ model.
+- Qualify native game-issued 0x53/0x33 payloads, card format, service output, save/eject and cold-restart persistence with disposable media.
+- Qualify Windows named-pipe behavior, fault containment and at least two real simultaneous Cobra game cabinets.
+- Keep PR39 draft until live game-side bidirectional communication and the service-menu result are verified.
+
+Related: [service-menu stock negative control](cobra-service-reader-qualification.md), [LoCo transport audit](loco-transport-audit.md), [reader architecture](pine-reader.md).
