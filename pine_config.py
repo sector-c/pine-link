@@ -29,6 +29,11 @@ def parse_args(argv=None, default_config=DEFAULT_CONFIG):
     p.add_argument('--list-protocols', action='store_true', help='validate and list profiles; no emulator connection')
     p.add_argument('--check-config', action='store_true', help='print resolved settings; no connections')
     p.add_argument('--scan-interval', type=float)
+    cobra = p.add_mutually_exclusive_group()
+    cobra.add_argument('--cobra-auto', dest='cobra_auto', action='store_true', default=None,
+                       help='opt in to experimental automatic local Cobra EX/JP direct linking')
+    cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false',
+                       help='disable automatic Cobra writes')
     p.add_argument('--seconds', type=float, help='optional test runtime limit; default unlimited')
     args = p.parse_args(argv)
     path = args.config if args.config is not None else Path(default_config)
@@ -40,7 +45,7 @@ def parse_args(argv=None, default_config=DEFAULT_CONFIG):
         if cfg.defaults():
             raise ValueError('DEFAULT section is not supported')
         sections = {
-            'PiNE.LINK': {'mode', 'pine_slot', 'second_pine_slot', 'protocol_dir', 'scan_interval', 'seconds'},
+            'PiNE.LINK': {'mode', 'pine_slot', 'second_pine_slot', 'protocol_dir', 'scan_interval', 'seconds', 'cobra_auto'},
             'PiNE.LAN': {'role', 'bind', 'peer', 'port', 'auto_connect'},
             'PiNE.HUB': HUB_KEYS,
         }
@@ -58,6 +63,8 @@ def parse_args(argv=None, default_config=DEFAULT_CONFIG):
         local = 'PiNE.LINK'
         network = 'PiNE.LAN'
         args.mode = args.mode or ('lan' if args.host or args.join is not None else get(local, 'mode', 'local'))
+        if args.cobra_auto is None:
+            args.cobra_auto = cfg.getboolean(local, 'cobra_auto', fallback=False)
         if args.mode not in ('local', 'lan'):
             raise ValueError('mode must be local or lan')
         if args.a is not None and args.pine is not None:
@@ -112,6 +119,7 @@ def describe(args):
               f'Runtime limit: {args.seconds}']
     if args.mode == 'local':
         result.append(f'Second local PINE: {args.b}')
+        result.append(f'Cobra EX/JP automatic direct linking (experimental): {args.cobra_auto}')
     else:
         settings = args.lan_settings
         result.extend([f'LAN role: {settings.role}', f'LAN bind: {settings.bind}',

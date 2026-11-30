@@ -9,7 +9,7 @@ from .discovery import DIR_PREFIX, normalize_endpoint
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / 'pine_link.ini'
 SLOT_KEYS = tuple(f'node_{i}' for i in range(1, 9))
-HUB_KEYS = frozenset((*SLOT_KEYS, 'scan_interval', 'retry_initial', 'retry_max', 'protocol_dir', 'protocol_grace'))
+HUB_KEYS = frozenset((*SLOT_KEYS, 'scan_interval', 'retry_initial', 'retry_max', 'protocol_dir', 'protocol_grace', 'cobra_auto'))
 
 
 @dataclass(frozen=True)
@@ -21,10 +21,11 @@ class HubSettings:
     protocol_dir: Path
     slot_ids: tuple
     protocol_grace: float
+    cobra_auto: bool = False
 
 
 def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_initial=None,
-                  retry_max=None, protocol_dir=None, required=False, protocol_grace=None):
+                  retry_max=None, protocol_dir=None, required=False, protocol_grace=None, cobra_auto=None):
     path = Path(path)
     cfg = configparser.ConfigParser(interpolation=None)
     if path.exists() or required:
@@ -69,4 +70,6 @@ def read_settings(path=DEFAULT_CONFIG, *, endpoints=(), interval=None, retry_ini
     if protocol_dir is None:
         configured = get('protocol_dir', cfg.get('PiNE.LINK', 'protocol_dir', fallback=None))
         protocol_dir = ROOT / 'protocols' if configured is None else path.parent / configured
-    return HubSettings(names, interval, retry_initial, retry_max, Path(protocol_dir).resolve(), slot_ids, protocol_grace)
+    if cobra_auto is None:
+        cobra_auto = cfg.getboolean(section, 'cobra_auto', fallback=False)
+    return HubSettings(names, interval, retry_initial, retry_max, Path(protocol_dir).resolve(), slot_ids, protocol_grace, cobra_auto)

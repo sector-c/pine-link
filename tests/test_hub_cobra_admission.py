@@ -14,7 +14,7 @@ from arcade_profiles import EX, JP, ee_address
 from hub.cobra_admission import CobraAdmission
 from hub.manager import HubManager
 from hub.node import ProcessIdentity
-from pine_go import Pine
+from pine_sol import Pine
 from tests.test_cobra_managed import Proc
 
 META = ('nm00021', '00000000', '')
@@ -263,7 +263,7 @@ class CobraAdmissionTests(unittest.TestCase):
 _STUB = """
 import socket, struct, sys
 from arcade_profiles import EX, JP, ee_address
-from pine_go import receive
+from pine_sol import receive
 path, revision, role = sys.argv[1:]
 profile = {'cobra.ex': EX, 'cobra.jp': JP}[revision]
 memory = {ee_address(a): w for a, w in profile.signatures}

@@ -11,7 +11,7 @@ from hub.config import read_settings
 from hub.manager import HubManager
 from tests.hub_synthetic_backend import SyntheticHubBackend
 from hub.node import ProcessIdentity, process_identity
-from pine_go import Pine, receive
+from pine_sol import Pine, receive
 from protocol_registry import scan
 
 GT3 = (('pbpx-95503', '8aa991b0', '1.10'), 0)

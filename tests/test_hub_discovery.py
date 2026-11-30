@@ -15,7 +15,7 @@ from hub.config import read_settings
 from hub.discovery import normalize_endpoint, resolve_endpoint
 from hub.manager import HubManager
 from pine_config import parse_args
-from pine_go import receive
+from pine_sol import receive
 from protocol_registry import scan
 
 GT3 = (('pbpx-95503', '8aa991b0', '1.10'), 0)

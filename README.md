@@ -42,6 +42,19 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
+## Cobra direct connection (experimental EX/JP)
+
+On Linux, matching Cobra EX (CBR2) or JP (CBR1) cabinets can connect without the Cabinet Manager. Start two independently configured stock PCSX2x6 instances with distinct PINE Unix sockets, independent persistent data, and complementary native PCB identities. Start PiNE.LINK before or close to the two cold boots. Use disposable test profiles for now.
+
+```text
+python pine_link.py --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
+python pine_link.py --hub --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
+```
+
+The same opt-in can be set with `cobra_auto = true` in the relevant `[PiNE.LINK]` or `[PiNE.HUB]` section of the INI. The shipped default remains read-only. Native EX and JP handshakes and persistent hub restart behavior have been live-tested on Linux; extended rendered gameplay on the current direct implementation remains unqualified. Mixed revisions are rejected. Stop other PINE clients before attaching, do not reset or load savestates during a session, and fully restart both emulator processes before a new writable session. PiNE.LINK does not launch or terminate them or prepare their persistent role data.
+
+Windows has an explicitly authorized, bounded EX qualification candidate, not a certified Windows relay. Ordinary Windows automatic linking remains read-only; native Windows execution, timing and JP support remain outstanding. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
+
 ## Portable Cobra Cabinet Manager (experimental Windows qualification)
 
 The optional Cobra Cabinet Manager is separate from the ordinary two-console
@@ -99,14 +112,14 @@ The client keeps one synchronized connection per emulator instead of opening a n
 
 ## Architecture
 
-**PiNE_GO** is the local emulator access library (`pine_go.py`): persistent PINE IPC, memory reads/writes and identity queries. Existing scripts importing the old `pine_client` public API continue to work through a compatibility shim. This is a component rename, not a new transport or a change to PCSX2's PINE protocol.
+**PiNE.SOL (Socket Object Localizer)** is the local emulator access library (`pine_sol.py`): persistent PINE IPC, memory reads/writes and identity queries. Existing scripts importing the old `pine_client` public API continue to work through a compatibility shim. This is a component rename, not a new transport or a change to PCSX2's PINE protocol.
 
 ```text
 pine_link.py                    discovery and session supervision
 pine_link.ini                   editable defaults
 pine_config.py                  INI loading and CLI overrides
 pine_lan/                       PiNE.LAN configuration/interface foundation (no transport)
-pine_go.py                      PiNE_GO: local PINE transport and identity queries
+pine_sol.py                      PiNE.SOL: local PINE transport and identity queries
 pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup
 virtual_nodes.py                session-local virtual bus allocation
@@ -203,7 +216,7 @@ The experimental library now requires the previously restored native Lady role b
 
 ### Automatic arcade detection and engine routing (EXP-LINK-005)
 
-Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). The supervisor reserves the Namco NMxxxxx arcade serial namespace before retail profile lookup, fingerprints the loaded CBRLOAD, rejects unknown/mixed revisions, and orders matching arcade endpoints by native PCB ID. It automatically selects `system2x6-observe-v1` for `cobra.ex` or `cobra.jp`, with no guest writes. `--list-protocols` lists the built-in arcade profiles separately; `--arcade-probe` now auto-identifies EX/JP even with one endpoint. The EX experimental relay is automatically selected **only by explicit library opt-in**: `from arcade_discovery import open_experimental_relay; relay = open_experimental_relay(a, b)`. The factory preflights and returns an engine in PCB1/PCB2 order; it does not write or advance frames. Caller supplies a qualified paused frame driver, existing role initialization and disposable paired checkpoints to `relay.exchange_bounded(advance)`. JP relay remains unsupported. 50 local tests, both original live fingerprints, mixed revision rejection, reversed EX pair selection and 16 live opt-in exchanges verified. No general standalone arcade frame driver or real-time CLI yet. [Report](reports/cobra-arcade-discovery.md).
+Run the ordinary `python pine_link.py 28011 28012` (or two local Unix sockets). The supervisor reserves the Namco NMxxxxx arcade serial namespace before retail profile lookup, fingerprints the loaded CBRLOAD, rejects unknown/mixed revisions, and orders matching arcade endpoints by native PCB ID. By default it selects `system2x6-observe-v1` for `cobra.ex` or `cobra.jp`, with no guest writes. The newer direct relay is separately opt-in as described above. `--list-protocols` lists the built-in arcade profiles separately; `--arcade-probe` now auto-identifies EX/JP even with one endpoint. The older paused EX frame relay is available through an explicit library factory: `from arcade_discovery import open_experimental_relay; relay = open_experimental_relay(a, b)`. The factory preflights and returns an engine in PCB1/PCB2 order; it does not write or advance frames. Caller supplies a qualified paused frame driver, existing role initialization and disposable paired checkpoints to `relay.exchange_bounded(advance)`. JP is not supported by that paused-frame factory. At EXP-LINK-005, 50 local tests, both original live fingerprints, mixed revision rejection, reversed EX pair selection and 16 live opt-in exchanges verified. At that milestone, no general standalone arcade frame driver or real-time CLI was available. [Report](reports/cobra-arcade-discovery.md).
 
 ## Acknowledgements
 
@@ -225,18 +238,24 @@ All trademarks and game titles belong to their respective owners.
 
 ## Persistent hub alpha (PH-05 initial integration)
 
-The opt-in `python pine_link.py --hub` discovery mode remains running with no connected emulators and uses eight configured slots (default localhost ports 28011–28018). Linux users can configure actual Unix socket paths or `unix-dir:PATH` slots, each watching a dedicated directory for a single PCSX2 socket. The hub matches exact game identities against the protocol registry and applies per-slot retry backoff. This remains discovery-only; it does not automatically attach or relay games. The existing CLI and managed GT3 launcher are unchanged. See [PH-02 setup and verification](docs/persistent-hub-ph02.md).
+The opt-in `python pine_link.py --hub` discovery mode remains running with no connected emulators and uses eight configured slots (default localhost ports 28011–28018). Linux users can configure actual Unix socket paths or `unix-dir:PATH` slots, each watching a dedicated directory for a single PCSX2 socket. The hub matches exact game identities against the protocol registry and applies per-slot retry backoff. By default this remains discovery-only; the newer opt-in Cobra direct path is described above. The existing CLI and managed GT3 launcher are unchanged. See [PH-02 setup and verification](docs/persistent-hub-ph02.md).
 
-PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission remains disabled. See [PH-03 lifecycle verification](docs/persistent-hub-ph03.md).
+PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission was disabled at that milestone. See [PH-03 lifecycle verification](docs/persistent-hub-ph03.md).
 
 PH-04 adds the independently tested `hub.topology.DynamicRpcBus` host model: zero to eight logical members, immutable route generations, preserved survivor GUIDs, fresh per-generation RPC queues, and explicit race membership locks. The discovery CLI and fixed managed GT3 launcher do not yet use this model for live admission or hot-plug. See [PH-04 topology contract and test evidence](docs/persistent-hub-ph04.md).
 
-PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission yet. See [PH-04A arbitration](docs/persistent-hub-ph04a.md).
+PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission was enabled at that milestone. See [PH-04A arbitration](docs/persistent-hub-ph04a.md).
 
-PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection is observation-only; no arcade session lease or automatic relay is enabled in the persistent hub. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/persistent-hub-ph04b.md).
+PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection remains observation-only by default; the later direct Cobra integration adds an explicitly opted-in session lease and automatic relay. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/persistent-hub-ph04b.md).
 
 PH-05 introduces the opt-in `hub.gt3_admission.Gt3Admission` owner-thread coordinator, bridging selected GT3 metadata and generation-pinned endpoint leases to the unchanged managed installer. A trusted launcher explicitly authorizes its disposable process handles and arms a fixed cohort; the coordinator waits for matching Linux peer process identity and paused VM observations. The first live two-console resident installation and disposal through this API succeeded. The public discovery CLI still does not automatically install adapters; native dynamic membership and resident reattachment are not yet qualified. See [PH-05 initial integration](docs/persistent-hub-ph05.md).
 
 PH-05 continuation adds opt-in independent paused resident node staging and one-time fresh cohort attachment (`research/gt3/resident_nodes.py`). The staged factory has live two-console installation and native i.LINK settings/control-exchange evidence; live topology changes and automatic per-slot staging remain unsupported. See [PH-05 evidence and limitations](docs/persistent-hub-ph05.md).
 
 PH-05 now also includes the explicit Linux `--gt3-hub` launcher, independent staging leases and fresh-cohort handoff. The hub stays alive between managed cohorts. Active native host resizing and reattachment are still unqualified; use fresh owned VMs for each changed cohort. See the [PH-05 guide](docs/persistent-hub-ph05.md).
+
+## License
+
+PiNE.LINK is licensed under the **GNU General Public License, version 3.0 only** (`GPL-3.0-only`). See [LICENSE](LICENSE) for the complete license text. Copyright belongs to the respective contributors.
+
+Optional emulators and peripheral backends are separate projects and retain **their own licenses**. In particular, YACardEmu and its iDOLM@STER fork are licensed under GNU GPL version 2 or later; they are not automatically relicensed by PiNE.LINK. See [third-party distribution guidance](docs/licensing.md) before bundling external tools or binaries.

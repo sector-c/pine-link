@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ''):
     sys.path.insert(0, str(ROOT))
 from engines.ee_ss2_ring_relay import SS2RingRelay, valid_group, message_key
-from pine_go import Pine
+from pine_sol import Pine
 from protocol_registry import load
 
 

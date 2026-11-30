@@ -67,7 +67,7 @@ def main(argv=None):
     paths = [Path(x).resolve() for x in args.sockets]
     if any(not path.is_socket() for path in paths):
         parser.error('each endpoint must be an existing local Unix socket')
-    from pine_go import Pine
+    from pine_sol import Pine
     plan = json.loads(Path(__file__).with_name('native-patch-plan.json').read_text())
     expected = targets(plan)
     try:

@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from pine_go import Pine
+from pine_sol import Pine
 from platforms import get_backend
 from platforms.process import stop_owned_processes
 from research.cobra_continuous_session import Startup

@@ -61,10 +61,10 @@ def main():
     if a.expect and len(a.expect) != len(a.ports):
         p.error('provide one --expect tuple per port')
     repo = a.repo.resolve()
-    if not (repo / 'pine_go.py').is_file():
-        p.error('--repo must contain pine_go.py')
+    if not (repo / 'pine_sol.py').is_file():
+        p.error('--repo must contain pine_sol.py')
     sys.path.insert(0, str(repo))
-    from pine_go import Pine
+    from pine_sol import Pine
     expected = [tuple(s.lower() for s in row) for row in a.expect] if a.expect else [None] * len(a.ports)
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(a.ports)) as pool:
         jobs = [pool.submit(sample, Pine(port), a.samples, exp, a.interval) for port, exp in zip(a.ports, expected)]

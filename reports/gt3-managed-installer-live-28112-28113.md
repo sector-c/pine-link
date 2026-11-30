@@ -6,7 +6,7 @@
 
 The uploaded complete branch ZIP passed its integrity test and identifies commit b1383b1c2a69c421d929d424dd8337707984f50e. Python 3.13.5 full unittest discovery passed 309 tests. The exact committed managed installer, including all four orchestration tests, was available. The actual managed guest builder produced identical ELFs on repeat builds at two distinct candidate arenas; each code segment was 1792 bytes and each late-PFIM integration plan contained 14 hooks.
 
-The checkout lacked Pine.words()/write_words(), although the installer and resident host require them. Imported the existing implementation and seven batch tests from feature/gt3-research-integration rather than inventing another client. Verified local Git blob hashes cc79e976ec8b0b369e0fa7b6c1be1ad6a2ea1105 (pine_go.py) and deaa5af2f7274133286bc8196ee60d62e3679999 (tests/test_pine_word_batches.py), matching the remote integration source. Full local unittest discovery after reconciliation: 316 passed in 1.539 s. Research-only source snapshot, not merged-main qualification or GitHub Actions CI.
+The checkout lacked Pine.words()/write_words(), although the installer and resident host require them. Imported the existing implementation and seven batch tests from feature/gt3-research-integration rather than inventing another client. Verified local Git blob hashes cc79e976ec8b0b369e0fa7b6c1be1ad6a2ea1105 (pine_sol.py) and deaa5af2f7274133286bc8196ee60d62e3679999 (tests/test_pine_word_batches.py), matching the remote integration source. Full local unittest discovery after reconciliation: 316 passed in 1.539 s. Research-only source snapshot, not merged-main qualification or GitHub Actions CI.
 
 ## Live trial through the committed installer
 
