@@ -2,6 +2,7 @@
 import argparse
 import configparser
 import math
+import os
 from pathlib import Path
 import sys
 import threading
@@ -35,11 +36,23 @@ def main(argv=None):
     cobra = parser.add_mutually_exclusive_group()
     cobra.add_argument('--cobra-auto', dest='cobra_auto', action='store_true', default=None)
     cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false')
+    cobra.add_argument('--cobra-windows-qualification', action='store_true',
+                       help='explicit experimental Windows EX direct hub session')
+    parser.add_argument('--confirm-disposable', action='store_true',
+                        help='independent EX test cabinets; required for Windows qualification')
     parser.add_argument('--seconds', type=float, help='optional bounded run')
     parser.add_argument('--check-config', action='store_true', help='show resolved hub configuration without IPC')
     args = parser.parse_args(argv)
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
+    if args.cobra_windows_qualification:
+        if sys.platform != 'win32':
+            parser.error('Cobra Windows qualification requires native Windows')
+        if not args.confirm_disposable or args.seconds is None or not 1 <= args.seconds <= 1800:
+            parser.error('Windows qualification requires --confirm-disposable and --seconds 1..1800')
+    elif args.confirm_disposable:
+        parser.error('--confirm-disposable is only for Windows Cobra qualification')
+    windows_store = None
     try:
         settings = read_settings(args.config or DEFAULT_CONFIG, endpoints=args.endpoints,
                                  interval=args.scan_interval, retry_initial=args.retry_initial,
@@ -49,16 +62,20 @@ def main(argv=None):
         if args.check_config:
             print(settings)
             return 0
+        if args.cobra_windows_qualification:
+            from cobra_windows_session import WindowsStore
+            windows_store = WindowsStore(Path(os.environ['LOCALAPPDATA']))
         hub = HubManager(settings.endpoints, interval=settings.interval,
                          retry_initial=settings.retry_initial, retry_max=settings.retry_max,
                          registry_provider=lambda: scan(settings.protocol_dir),
-                         slot_ids=settings.slot_ids, protocol_grace=settings.protocol_grace)
-    except (ValueError, OSError, configparser.Error) as exc:
+                         slot_ids=settings.slot_ids, protocol_grace=settings.protocol_grace,
+                         windows_cobra_qualification=args.cobra_windows_qualification)
+    except (ValueError, OSError, KeyError, configparser.Error) as exc:
         parser.error(str(exc))
     admission = None
-    if settings.cobra_auto:
+    if settings.cobra_auto or windows_store is not None:
         from .cobra_direct import DirectCobraAdmission
-        admission = DirectCobraAdmission(hub)
+        admission = DirectCobraAdmission(hub, windows_store=windows_store)
     shutdown = threading.Event()
     try:
         with ShutdownController(shutdown):
