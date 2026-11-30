@@ -101,6 +101,34 @@ def _observe(peer):
     return Observation(peer.endpoint, peer.pid, status, state, dict(zip(names, after)))
 
 
+def observe_discovered(client, endpoint, backend, *, epoch, process, socket_key):
+    """Borrow a hub-owned IPC connection for one read-only observation.
+
+    The hub owner thread retains the client. Pin/unpin only this observation;
+    never close, launch, stop or adopt the emulator. Reject stale transport
+    evidence before reading. This is not a writable session or pause lease.
+    """
+    if epoch is None or process is None or socket_key is None:
+        raise DirectRejected('verified Unix peer generation required')
+    if client.connection_snapshot() != (epoch, process.pid):
+        raise DirectRejected('discovered transport changed')
+    peer = _Pinned.__new__(_Pinned)
+    peer.endpoint, peer.backend, peer.client = endpoint, backend, client
+    peer.key, peer.epoch, peer.pid = socket_key, epoch, process.pid
+    peer.identity = process
+    client.pin_connection(epoch)
+    try:
+        peer.verify()
+        peer.initial = client.info()
+        peer.verify()
+        if (peer.initial[0] != EXPECTED_IDENTITY or
+                peer.initial[1] not in (0, 1)):
+            raise DirectRejected('unsupported GT3 revision or VM status')
+        return _observe(peer)
+    finally:
+        client.unpin_connection(epoch)
+
+
 def check_endpoints(endpoints, *, backend=None, factory=Pine):
     """Observe 1..8 explicitly configured Unix endpoints; close only own clients.
 
