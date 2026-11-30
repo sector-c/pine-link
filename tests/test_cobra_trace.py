@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from arcade_profiles import EX
+from arcade_profiles import EX, JP
 from research.cobra_trace import BoundedTrace
 from research.cobra_continuous_ex_jp_candidate import run
 
@@ -25,6 +25,15 @@ class TraceTests(unittest.TestCase):
     def test_unbounded_requires_explicit_bounded_ex_mode(self):
         with self.assertRaises(ValueError):run([],None,None)
         with self.assertRaises(ValueError):run([],None,None,profile=EX,cold=True,phase89_policy='budgeted')
+
+    def test_jp_bounded_diagnostics_do_not_enable_ex_barrier(self):
+        with self.assertRaisesRegex(ValueError,'supported cold revision policy'):
+            run([],None,None,profile=JP,cold=True,phase89_policy='budgeted',bounded_trace=True)
+        with self.assertRaisesRegex(ValueError,'budgeted phase89 policy requires cold EX'):
+            run([],None,1,profile=JP,cold=True,phase89_policy='budgeted',bounded_trace=True)
+        with patch('research.cobra_continuous_ex_jp_candidate.make_runner',side_effect=RuntimeError('runner sentinel')):
+            with self.assertRaisesRegex(RuntimeError,'runner sentinel'):
+                run([],None,None,profile=JP,cold=True,bounded_trace=True)
 
     def test_unbounded_mode_still_runs_after_old_thirty_minute_cap(self):
         from types import SimpleNamespace
