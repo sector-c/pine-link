@@ -1,5 +1,5 @@
 import unittest
-from research.cobra_continuous_ex_jp_candidate import phase89_sequence_allowed
+from research.cobra_continuous_ex_jp_candidate import phase89_sequence_allowed, phase89_release_sequence_allowed
 
 
 class Phase89SequenceTests(unittest.TestCase):
@@ -16,3 +16,13 @@ class Phase89SequenceTests(unittest.TestCase):
         self.assertTrue(phase89_sequence_allowed(79, 78))
         self.assertTrue(phase89_sequence_allowed(0, 255))
         self.assertFalse(phase89_sequence_allowed(79, 77))
+
+    def test_budgeted_release_uses_only_original_current_or_previous_sequence(self):
+        for expected in (0, 40, 255):
+            for count in range(7):
+                self.assertTrue(phase89_release_sequence_allowed(expected, expected, count))
+                self.assertTrue(phase89_release_sequence_allowed(expected, (expected-1)&255, count))
+                self.assertFalse(phase89_release_sequence_allowed(expected, (expected-2)&255, count))
+            self.assertFalse(phase89_release_sequence_allowed(expected, (expected-1)&255, 7))
+            self.assertTrue(phase89_release_sequence_allowed(expected, expected, 7))
+            self.assertFalse(phase89_release_sequence_allowed(expected, expected, 8))
