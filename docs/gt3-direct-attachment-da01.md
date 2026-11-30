@@ -466,3 +466,34 @@ The experimental build must not be selected automatically. Real
 non-owning loading/executable-cache synchronization and recovery remain
 unqualified. No custom emulator dependency or production activation
 change has been introduced.
+
+
+## DA02 continuation: runtime ownership and callback retirement model
+
+Added `research/gt3/pfwe_runtime_gate.py`, an offline-only evidence model
+for the separate experimental PFWE handoff candidate. Requires a nonzero
+allocation-generation token, stable worker identity and handler ownership,
+completed handoff and advancing heartbeat before reporting observed
+readiness. Paused or unchanged heartbeats are not counted as ready. Lost
+generation, replaced thread, regressed handoff/heartbeat, unexpected
+mailbox state and stop/fault are fail-closed and sticky. An explicitly
+observed occupied callback slot may later be recorded as retired, but
+retirement is not proof of native handler effects or exclusive delivery.
+Unobserved publications cannot be counted, and stale event identifiers
+cannot be replayed in the model. Pending retirement evidence is preserved
+on fault.
+
+No live relay path imports this module. It cannot publish callbacks,
+install code or authorize writes. The current experimental guest does not
+establish a nonzero allocation-generation marker; the model assumes a
+future qualified provider rather than manufacturing one. Matching sampled
+values also cannot prove continuous execution ownership or same-process
+reset exclusion. Actual callback consumption/native effects and physical
+versus virtual duplicate-delivery qualification remain pending.
+
+Verification: 13/13 new focused tests passed, full retained local checkout
+1023 discovered, 1006 passed, 17 skipped, zero failures/errors. Exact new
+source/test blobs checked against local hashes. The previously recorded
+stock handoff experiment remains valid; no new live emulator run or
+callback publication was undertaken in this continuation. Existing managed
+relay, guest build and protocol activation unchanged.
