@@ -7,6 +7,7 @@ from research.gt3.adapter_preparation import build_late_guest
 from research.gt3.direct_attachment import DirectRejected
 from research.gt3.direct_preflight import check_endpoint
 from research.gt3.native_heap_experiment import OBJECT
+from research.gt3.native_boundary import _CONTEXT, _FIELDS, _QUEUE, _SERVER
 from research.gt3.observe_stock import SIGNATURES, WATCHES
 from research.gt3.full_driver_plan import INTEGRATION
 from tests.test_gt3_direct_attachment import Backend, Client
@@ -61,6 +62,20 @@ class DirectPreflightTests(unittest.TestCase):
         self.assertGreater(row.code_bytes, 0)
         self.assertEqual(len(row.code_sha256), 64)
         self.assertFalse(row.installation_allowed)
+
+    @unittest.skipUnless(shutil.which('clang') and shutil.which('ld.lld'), 'cross tools required')
+    def test_original_registration_is_reported_not_authorized(self):
+        fields = dict(magic0=0xac1dcafe, magic1=0xdeadbeaf,
+                      recv_buffer=0x004aaf40, send_buffer=0x004aaf00,
+                      server_id=0x45574650, server_handler=0x0026e5c0,
+                      server_buffer=0x004aaf40, server_queue=_QUEUE,
+                      queue_registered=_SERVER, control_server=1, frame_server=2)
+        self.client.memory.update({_CONTEXT+_FIELDS[k]: v for k, v in fields.items()})
+        report = self.check()
+        self.assertEqual(report.native_sif_state, 'native-sif-registered-and-bound')
+        self.assertTrue(report.original_pfwe_registered)
+        self.assertTrue(report.native_clients_bound)
+        self.assertFalse(report.installation_allowed)
 
     @unittest.skipUnless(shutil.which('clang') and shutil.which('ld.lld'), 'cross tools required')
     def test_pause_lost_during_build(self):

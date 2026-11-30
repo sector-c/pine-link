@@ -17,6 +17,7 @@ from platforms.linux import LinuxBackend
 from research.gt3.adapter_preparation import _preflight, _original, build_late_guest
 from research.gt3.direct_attachment import _Pinned, _observe, DirectRejected
 from research.gt3.native_heap_general import prepare_general
+from research.gt3.native_boundary import observe_boundary
 from research.gt3.paused_pfim_bridge import verified_pfim_entry
 
 
@@ -29,6 +30,9 @@ class PreparationReport:
     code_bytes: int
     code_sha256: str
     hook_count: int
+    native_sif_state: str
+    original_pfwe_registered: bool
+    native_clients_bound: bool
     heap_revalidated: bool = True
     continuous_pause_proven: bool = False
     cache_coherency_proven: bool = False
@@ -52,9 +56,13 @@ def prepare_observed(peer, *, builder=build_late_guest):
     after = _observe(peer)
     if after != before:
         raise DirectRejected('native prelink observation changed during preparation')
+    boundary = observe_boundary(peer)
+    if not boundary.sample_consistent or boundary.native_state != before.state:
+        raise DirectRejected('native SIF observation changed during preparation')
     return PreparationReport(peer.endpoint, peer.pid, 'prepared-observation',
                              0x8000, len(plan.code), hashlib.sha256(plan.code).hexdigest(),
-                             len(plan.hooks))
+                             len(plan.hooks), boundary.sif_state,
+                             boundary.original_pfwe_registered, boundary.native_clients_bound)
 
 
 def check_endpoint(endpoint, *, backend=None, factory=Pine, builder=build_late_guest):
