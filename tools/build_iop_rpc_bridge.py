@@ -16,7 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'research/loco/iop_rpc_bridge.c'
 LINKER = ROOT / 'research/loco/iop_rpc_bridge.ld'
-REQUIRED = ('pine_tx_rpc', 'pine_rx_rpc', 'pine_mailbox_ptr',
+REQUIRED = ('pine_init_rw_rpc', 'pine_tx_rpc', 'pine_rx_rpc', 'pine_mailbox_ptr',
             'pine_expected_generation', 'pine_expected_token')
 
 

@@ -50,6 +50,36 @@ static volatile struct pine_iop_mailbox *checked_mailbox(void)
     return m;
 }
 
+/* The original Cobra 0x12 init_rw callback bypasses tx_rw completely:
+ * it computes the BCC of init_data then transmits nine init bytes and the
+ * one-byte enq_data (0x05) via UartWriteSeq. Intercepting only 0x13 misses
+ * this mandatory initialization. The original init_rw callback returns 0.
+ */
+void *pine_init_rw_rpc(int fno, void *rpc_buffer, unsigned int request_length)
+{
+    (void)fno;
+    (void)rpc_buffer;
+    (void)request_length;
+    static const uint8_t initial_commands[10] = {
+        0x02, 0x07, 0x10, 0x00, 0x00, 0x00, 0x31, 0x03, 0x25, 0x05
+    };
+    volatile struct pine_iop_mailbox *m = checked_mailbox();
+    if (m) {
+        uint32_t head = m->tx_head;
+        uint32_t tail = m->tx_tail;
+        uint32_t queued = head - tail;
+        if (queued > PIRD_CAPACITY || sizeof(initial_commands) > PIRD_CAPACITY - queued) {
+            m->faults |= PIRD_TX_FULL;
+        } else {
+            for (unsigned int i = 0; i < sizeof(initial_commands); ++i)
+                m->tx_data[(head + i) & (PIRD_CAPACITY - 1)] = initial_commands[i];
+            __asm__ volatile ("" ::: "memory");
+            m->tx_head = head + sizeof(initial_commands);
+        }
+    }
+    return (void *)0; /* original 0x12 callback return contract */
+}
+
 void *pine_tx_rpc(int fno, void *rpc_buffer, unsigned int request_length)
 {
     (void)fno;
