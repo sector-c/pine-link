@@ -347,3 +347,31 @@ Exact local Linux regression: 929 discovered, 912 passed, 17 skipped, zero failu
 - tests/test_hub_cobra_windows_direct.py 016b2d57b2e8824c75231d9ed9404f6d5114cf21
 
 DA05 candidate implementation is available for native qualification. Remaining release gates: native CI, stock Windows EX read-only readiness and timing, native writable handshake and repeat/restart, verify actual private ACLs and independent native data persistence, qualify phase89 and gameplay as downstream tests. Do not mark Windows production support complete, remove qualification bounds, enable ordinary auto writes or claim native Windows gameplay before those results. Linux EX provisional status remains unchanged.
+
+
+## DA06: revision-aware Linux JP direct connectivity (2026-11-30)
+
+The earlier CBRLOAD-free research report established bounded native mode-3 relays on both original EX and JP revisions but did not qualify full JP cooperative gameplay. DA06 extends the shared non-owning direct session and Linux auto/hub admission to the already independently traced built-in CBR1 JP profile. No new guessed memory map or packet algorithm. Startup must detect exactly the expected built-in revision on both pinned peers; native PCB order and scheduler/ownership checks remain in effect. The write contract retains the selected revision's LiveMap for initialization and RX publication. EX initialization/RX batches are rejected on a JP-bound peer. Mixed revisions remain rejected. EX retains the opt-in budgeted phase89 gate; JP uses its existing ordinary J1 packet path, with no EX gate or invented JP phase handling. Automatic bounded diagnostics and indefinite lifecycle are supported for either revision. The explicit Linux direct-session command now accepts --revision jp (default ex unchanged). The existing cobra_auto=true opt-in now covers matching EX or matching JP pairs on verified local Unix sockets; shipped default stays false. The common hub leases exactly two selected eligible same-revision members in native role order. Windows qualification remains EX-only, including the Windows peer arm guard. No generic arcade-write capability promotion, emulator ownership, persistent role preparation, or changes to managed routes.
+
+Exact local regression: 935 discovered, 918 passed, 17 skipped, zero failures/errors (6 net additional tests). New tests cover JP route selection and handoff policy, revision-bound initialization and RX validation, JP hub lease with unrelated EX node, and rejection of EX-specific phase89 policy on JP. Existing EX and Windows synthetic regressions retained. Tested changed runtime and test Git blobs verified against branch:
+- cobra_direct_session.py faa05306e7889a1d79d2542490070fd58f9ed533
+- cobra_windows_session.py b9e0f52365feef3593aed0cdcb022163d2bbbb3d
+- cobra_auto.py 0c29c3bb72b6fc4f7b4d497c5da682d386f8affc
+- pine_link.py 537f5363d53a17c435d1fd492e8b36664ce7cbb5
+- pine_config.py 90c0d37eab478f217f7f6382658f536a0c83e354
+- pine_link.ini 19fc7d733ba544286b187c6811103735f3f5a6b2
+- hub/cli.py 6290f3168f10532ba946060e8fe2435bd08153f6
+- hub/cobra_direct.py 06de686a836dd04b08735a594998ac1537ef58c1
+- research/cobra_continuous_ex_jp_candidate.py 81ade1788b7f8ee25ff48b1d88894cd4b16264fc
+- tests/test_cobra_auto.py 3cfd8356415761960685779fa1433b6d139a2535
+- tests/test_cobra_direct_session.py 0b4d3371a61e892ad0cec073d0089c9c3849a1aa
+- tests/test_hub_cobra_direct.py 5172305613e3b1ceaeadc69ba636da47135f32ea
+- tests/test_hub_cobra_windows_direct.py 8f2b480c418105c38497beb22aa3a5ea903eca60
+- tests/test_cobra_trace.py c1447723f87ad01a3a70c5d83c09000a65544839
+
+### Live Linux JP qualification
+Stock PCSX2x6 v0.2.22, original CBR1 JP dongles and shared original CHD, separate disposable profiles, native checksum table obtained from the original JP dongle with production dongle_table, original SRAM verified then copied with complementary PCB assignments offline for test setup only. No changes to original uploads or PiNE.LINK ownership of the emulators. Null renderer, lean Python, memory guard, staggered launches ~1 s. No EX phase89 flags.
+
+Trial A: ordinary explicit --cobra-direct-session with --revision jp, reversed socket order, started before both VMs. Both mode3 and good 32/32 observed at harness t=45.000 s; relay t=9.482 s at cancellation. Native receipts 558/544 (1102), publications 559/547, expired 0/2. SIGINT exit 130, both emulators alive and answered fresh running metadata, external shutdown exits 0/0, checksum-valid SRAM PCB1/PCB2. Peak total 3549.09 MiB, non-cache 3300.41 MiB, relay PSS 14.63 MiB. This explicit trial preceded the auto/hub routing edits; the selected direct contract is unchanged, final relay edit only expands the unbounded guard, so bounded JP behavior is unchanged. Explicit research raw trace retained privately, not committed.
+
+Trial B: same ordinary --hub persistent configuration with cobra_auto=true, logical slot 2 PCB2 and slot 7 PCB1. New copies of stopped JP cabinets, no role rewrites. Hub started before either VM, fingerprint-pending and duplicate roles (0,0) observed without arming. First active pair t=44.833 s, 624 verified receipts (319/305), 630 publications, 4 expired, relay 5.452 s. External PCB1 shutdown led to PINE rejected command and session end; surviving PCB2 remained alive. External shutdown of survivor followed by fresh boots at t=50.760/51.762 s. Same hub PID 13672 automatically reached second active pair at t=92.983 s, 688 receipts (352/336), 698 publications, 8 expired, relay 6.171 s. Both final samples mode3/3, good 32/32, native states 0x200/0x300. Hub SIGINT exit 0, both replacement VMs alive and responsive; all four VM exits 0. Both final SRAM roles/checksums validated. Bounded hub traces contained no raw source payload or phase89 events. Peak total 3563.46 MiB, non-cache 3288.50 MiB, hub PSS 16.90 MiB. All three sessions together 2414 verified receipts, six clean emulator exits, unchanged cgroup oom/oom_kill 7/1, /dev/shm empty after cleanup. No full gameplay, rendered cooperative selection, JP phase handoff or long-session qualification. No new live EX trial after revision refactor; synthetic regression passed. Ordinary two-endpoint JP auto routing is tested synthetically; common hub and explicit route tested live. Do not claim native Windows JP or production default-on support.
