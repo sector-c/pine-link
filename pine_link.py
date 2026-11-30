@@ -7,7 +7,7 @@ import threading
 import time
 from pine_go import Pine, discover
 from protocol_registry import scan
-from arcade_profiles import PROFILES as ARCADE_PROFILES, is_arcade
+from arcade_profiles import PROFILES as ARCADE_PROFILES, EX, JP, is_arcade
 from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
 from engines.ee_ss2_ring_relay import SS2RingRelay, SS2SessionUncertain, ENGINE as SS2_ENGINE
@@ -30,8 +30,12 @@ def select_protocol(a,b,registry):
     return registry.entries[a[0]],'Compatible pair detected'
 
 
-def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS):
+def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS, *, cobra_auto=False):
     last = None; last_registry = None; waiting = False; exit_status = 0
+    blocked = (); restart_waiting = False
+    if cobra_auto:
+        from cobra_auto import eligible, connect_pair, observed_generations, EvidenceRetention
+        retention = EvidenceRetention()
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
         registry = scan(protocol_dir)
@@ -42,6 +46,15 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
             for issue in registry.issues: print('PROTOCOL REJECTED:',issue,flush=True)
             last_registry=summary
         ia,ib=discover(a),discover(b)
+        if blocked:
+            generations = observed_generations(a,b) if ia is not None and ib is not None else None
+            if generations is None or any(g in blocked for g in generations):
+                if not restart_waiting:
+                    print('COBRA: waiting for both fresh emulator process generations; no writes',flush=True)
+                    restart_waiting=True
+                shutdown.wait(interval)
+                continue
+            blocked=();restart_waiting=False;last=None;waiting=False
         arcade=select_arcade_pair(a,b,ia,ib)
         if arcade is not None:
             key=('arcade',ia,ib,arcade)
@@ -53,8 +66,21 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                     print('PCB 1:',(a,b)[arcade.order[0]].endpoint,
                           'PCB 2:',(a,b)[arcade.order[1]].endpoint,flush=True)
                     print('Experimental relay:',arcade.profile.relay_engine or 'unqualified',
-                          '(no automatic writes)',flush=True)
+                          '(automatic direct opt-in)' if cobra_auto and arcade.profile in (EX, JP)
+                          else '(no automatic writes)',flush=True)
                 last=key;waiting=False
+            if cobra_auto and arcade.profile in (EX, JP):
+                if eligible(a, b):
+                    generations = observed_generations(a,b)
+                    if generations is not None:
+                        # Conservative: even failed admission requires fresh processes.
+                        # The pinned session also checks this exact ordered pair.
+                        blocked = generations
+                        status = connect_pair(a,b,shutdown,deadline,generations=generations,retention=retention,profile=arcade.profile)
+                        if status: exit_status=1
+                        last=None;waiting=False
+                    shutdown.wait(interval)
+                    continue
             if arcade.profile:
                 try:
                     rows=observe_pair(a,b,arcade,ENGINES[arcade.engine])
@@ -94,6 +120,15 @@ def main(argv=None):
     if argv[:1] == ['--gt3-managed']:
         from research.gt3.managed_cli import main as gt3_cli
         return gt3_cli(argv[1:])
+    if argv[:1] == ['--cobra-windows-direct-session']:
+        from cobra_windows_session import main as windows_session
+        return windows_session(argv[1:])
+    if argv[:1] == ['--cobra-direct-session']:
+        from cobra_direct_session import main as cobra_session
+        return cobra_session(argv[1:])
+    if argv[:1] == ['--cobra-direct-check']:
+        from cobra_direct import main as cobra_check
+        return cobra_check(argv[1:])
     if argv[:1] == ['--cobra-managed']:
         from research.cobra_managed import main as cobra_cli
         return cobra_cli(argv[1:])
@@ -130,7 +165,7 @@ def main(argv=None):
     deadline=time.monotonic()+args.seconds if args.seconds is not None else float('inf')
     a,b=Pine(args.a),Pine(args.b)
     try:
-        return supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir)
+        return supervise(a,b,shutdown,deadline,args.scan_interval,args.protocol_dir, cobra_auto=args.cobra_auto)
     finally:
         a.close()
         b.close()

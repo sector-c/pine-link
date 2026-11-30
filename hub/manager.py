@@ -100,6 +100,7 @@ class _Endpoint:
     observed_identity: tuple | None = None
     identification_issue: str = ''
     process_owned: bool = False
+    cleanup_pending: bool = False
 
     def token(self):
         return NodeToken(self.slot, self.generation, self.connection_epoch, self.process, self.process_owned)
@@ -117,7 +118,8 @@ class HubManager:
     def __init__(self, endpoints=(), *, client_factory=None, probe=discover,
                  interval=.5, event_limit=256, retry_initial=0.0, retry_max=8.0,
                  clock=time.monotonic, resolver=None, registry_provider=None,
-                 slot_ids=None, identity_provider=None, protocol_grace=5.0, backend=None):
+                 slot_ids=None, identity_provider=None, protocol_grace=5.0, backend=None,
+                 windows_cobra_qualification=False):
         backend = get_backend() if backend is None else backend
         if client_factory is None:
             client_factory = lambda endpoint: Pine(endpoint, backend=backend)
@@ -140,6 +142,7 @@ class HubManager:
                 or any(type(s) is not int or not 1 <= s <= 8 for s in slots)):
             raise ValueError('invalid logical slot IDs')
         self._backend = backend
+        self._windows_cobra_qualification = windows_cobra_qualification is True
         self._identity_provider = identity_provider
         self._endpoints = {}
         self._sessions = {}
@@ -412,7 +415,20 @@ class HubManager:
             raise ValueError('Cobra admission requires captured node tokens')
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens, cobra=True)
 
-    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False):
+    def start_direct_cobra_session(self, endpoints, driver, *, expected_tokens):
+        """Narrow non-owning EX admission; never a generic arcade bypass."""
+        from .cobra_direct import DirectCobraDriver, supported, windows_supported
+        from cobra_windows_session import WindowsStore
+        if type(driver) is not DirectCobraDriver or expected_tokens is None:
+            raise ValueError('explicit direct Cobra driver and tokens required')
+        windows = (self._windows_cobra_qualification and windows_supported(self._backend)
+                   and type(driver.windows_store) is WindowsStore)
+        if not windows and (driver.windows_store is not None or not supported(self._backend)):
+            raise ValueError('verified local Unix or explicit Windows Cobra qualification required')
+        return self._start_session(endpoints, driver, expected_tokens=expected_tokens,
+                                   cobra=True, direct_windows=windows)
+
+    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False):
         self._require_open()
         names = tuple(normalize_endpoint(e) for e in endpoints)
         if not names or len(set(names)) != len(names):
@@ -434,7 +450,7 @@ class HubManager:
                 raise ValueError('endpoint does not match selected protocol')
             if sum(len(s.endpoints) for s in self._sessions.values()) + len(names) > selected.nodes:
                 raise ValueError('selected protocol capacity exceeded')
-        if getattr(self._backend, 'observation_only', False) is True:
+        if getattr(self._backend, 'observation_only', False) is True and not direct_windows:
             raise RuntimeError('qualification backend is observation-only')
         if getattr(self._backend, 'cobra_qualification_only', False) is True and not cobra:
             raise RuntimeError('Cobra qualification backend refuses generic admission')
@@ -442,6 +458,8 @@ class HubManager:
         if (getattr(self._backend, 'cobra_qualification_only', False) is True and
                 any(not token.process_owned for token in tokens)):
             raise RuntimeError('Cobra qualification requires owned process generations')
+        if direct_windows and (not cobra or any(t.process_owned for t in tokens)):
+            raise ValueError('Windows direct qualification requires non-owned Cobra peers')
         if expected_tokens is not None and tuple(expected_tokens) != tokens:
             raise ValueError('stale node generation')
         if any(t.process_owned and not is_process_owned(self._backend, t.process) for t in tokens):
@@ -635,12 +653,15 @@ class HubManager:
             for name, token in zip(session.endpoints, session.tokens):
                 entry = self._endpoints[name]
                 if token.connection_epoch is not None:
-                    try:
-                        entry.client.close()
-                        entry.client.unpin_connection(token.connection_epoch)
-                    except Exception as exc:
-                        error = error or exc
-                        self.cleanup_failed = True
+                    if error is not None and getattr(session.driver, 'unquiesced', False):
+                        entry.cleanup_pending = True
+                    else:
+                        try:
+                            entry.client.close()
+                            entry.client.unpin_connection(token.connection_epoch)
+                        except Exception as exc:
+                            error = error or exc
+                            self.cleanup_failed = True
                 entry.connection_epoch = None
                 entry.process = None
                 entry.process_owned = False
@@ -713,7 +734,7 @@ class HubManager:
             self.stop_session(sid)
         for name, entry in self._endpoints.items():
             try:
-                if entry.client is not None:
+                if entry.client is not None and not entry.cleanup_pending:
                     entry.client.close()
             except Exception as exc:
                 self.cleanup_failed = True
