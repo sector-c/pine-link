@@ -96,6 +96,14 @@ while True:
         self.assertFalse(m.shutdown())
         self.assertIn(1,m._sessions)
 
+    def test_rejects_symlink_state_directory(self):
+        alias = self.base / 'symlink-data'
+        alias.symlink_to(self.base)
+        with self.assertRaisesRegex(ValueError, 'symbolic-link'):
+            ReaderController([Cabinet(1,'pine1')], state_dir=alias,
+                yacardemu=self.exe, pine_factory=lambda _:None,
+                fingerprint=lambda _:None)
+
     def test_two_cabinets_isolated(self):
         m=self.make(Cabinet(1,'pine1'),Cabinet(2,'pine2'))
         self.assertEqual([s.state for s in m.advance()],['backend-started','standby'])
