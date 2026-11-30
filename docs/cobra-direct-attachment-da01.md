@@ -86,3 +86,21 @@ Repeat live EX check reused the two independently stopped test installations fro
 The early successful result reported counters 436/406; later 615/580; both had mode 2, state 0x201, flags 1/1, mirrors 0/0 and length 55/55. The harness enforced metadata/read-only IPC and counted 27,160 requests total, zero initialization writes. All clients closed. Both emulators exited 0 after separate harness shutdown; both sockets removed. No observed cgroup OOM kill. This demonstrates one invocation can wait from before launch to native readiness and that repeated read-only attachment is possible across cold restarts in this Linux EX test scope.
 
 No normal automatic discovery changes, writable direct relay, JP/Windows qualification, or gameplay test in this pass. Exact full checkout remains blocked by local GitHub DNS resolution. Next: exact production transport and Startup integration test, then explicitly authorized writable session design with cancellation and no disposal of external VMs. Do not enable ordinary writable discovery yet.
+
+
+## Exact uploaded branch qualification (2026-11-30)
+
+User supplied GitHub branch ZIP with archive comment `ea060618b6d2806965dbf27ba9a916bf52cf9105`, SHA-256 `a3ab9e2e6f64a636a36f8bda434195485b16e6c4eb5f19f7ffba983845686c90`. Extracted full snapshot; verified admission and focused test Git blob hashes against the previous commit evidence. No source modifications or reconstructed dependencies in these runs. `python -m unittest discover -s tests -p test_cobra_direct.py`: 15/15 passed. Full `python -m unittest discover -s tests`: 856 discovered, 841 passed, 15 skipped, zero failures/errors, exit 0 (5.336 s reported). Native Windows and skipped scenarios are not qualified by this result.
+
+### Exact production CLI live EX retest
+Ran the actual uploaded `pine_link.py --cobra-direct-check` as a separate process, importing production Pine, LinuxBackend, Startup and LiveMap, against the same independent sacrificial EX installations, stock extracted PCSX2x6 0.2.22 and original shared CHD. No role rewrite between experiments. Separate external harness launched emulators one second apart, with private HOME/runtime and LP_NUM_THREADS=2, and later shut them down; PiNE.LINK did not launch or dispose them. Xvfb/Openbox, 4 GiB cgroup.
+
+| Attempt | CLI exit | Wall time including Python startup | Result |
+| --- | --- | --- | --- |
+| Neither VM running; startup-timeout 1 | 1 | 2.01 s | Expected acquisition timeout, no initialization attempted |
+| Start CLI before either VM; startup-timeout 75 | 0 | 32.45 s | cobra.ex, correct native PCB order, both emulator processes alive after return |
+| Later check with reversed endpoints; startup-timeout 20 | 0 | 1.22 s | cobra.ex, same correct native PCB order, both processes alive after return |
+
+Both positive CLI outputs: "Cold readiness observed; no relay started, no VM writes. Emulators remain user-owned." Emulator logs independently show disconnect after each check and reconnection for the later check. Both external harness shutdown exit codes 0; logs record native ACSRAM saves; sockets removed. Production `cobra_dongle.dongle_table` and `cobra_sram.inspect` verified both post-exit 32768-byte SRAM files with valid native records and roles PCB1/PCB2. No observed OOM kill. This run did not instrument IPC packets; zero writes is the intended enforced read-only code path plus successful check-only result, not a new measured wire-level count. Previous instrumented reconstructed tests remain separate evidence. No game progression or new score preservation test.
+
+The exact snapshot regression and actual production Linux EX read-only CLI gates are now passed. This does not qualify arbitrary late attach, JP, Windows, writable direct relay, cooperative gameplay, filesystem-write tracing or automatic ordinary discovery. The next implementation step is explicit authorized writable session design, including cancellation, bounded join/cleanup, no external process disposal, and cold-restart requirement after uncertain state. Existing managed gates remain unchanged.
