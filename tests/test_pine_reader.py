@@ -104,6 +104,27 @@ while True:
                 yacardemu=self.exe, pine_factory=lambda _:None,
                 fingerprint=lambda _:None)
 
+    def test_default_reader_never_unloads_from_stale_yacardemu_card_flag(self):
+        # Original YACardEmu C1231BR does not update its hasCard HTTP field.
+        # Even an API response of false is not a verified safe card ejection.
+        m = ReaderController([Cabinet(1, 'pine1')],
+            state_dir=self.base/'unverified-state', yacardemu=self.exe,
+            pine_factory=lambda ep: SimpleNamespace(endpoint=ep, close=lambda:None),
+            fingerprint=lambda c: SimpleNamespace(id=self.names[1]),
+            clock=lambda: self.time[0], quiet_seconds=0)
+        self.controller = m
+        self.assertEqual(m.advance()[0].state, 'backend-started')
+        self.names[1] = None
+        row, = m.advance()
+        self.assertEqual(row.state, 'shutdown-blocked')
+        self.assertIn('automatic unload disabled', row.detail)
+        self.time[0] += 120
+        self.assertEqual(m.advance()[0].state, 'shutdown-blocked')
+        self.assertFalse(m.shutdown())
+        self.assertIn(1, m._sessions)
+        self.assertTrue(m.shutdown(force=True))
+        self.assertTrue(m._closed)
+
     def test_two_cabinets_isolated(self):
         m=self.make(Cabinet(1,'pine1'),Cabinet(2,'pine2'))
         self.assertEqual([s.state for s in m.advance()],['backend-started','standby'])
