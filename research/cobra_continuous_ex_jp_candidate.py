@@ -24,11 +24,15 @@ def phase89_release_sequence_allowed(expected, sequence, mismatches):
  return (0 <= mismatches < 8 and
          (sequence == expected or (mismatches <= 6 and sequence == (expected-1)&255)))
 
-def run(clients,root,seconds=12,*,profile=JP,cold=False):
+def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None):
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
  phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
  phase89_strict = phase89_barrier and os.environ.get('COBRA_EXPERIMENT_PHASE89_STRICT_SEQUENCE') == '1'
  phase89_budgeted = phase89_strict and os.environ.get('COBRA_EXPERIMENT_PHASE89_BUDGETED_RELEASE') == '1'
+ if phase89_policy is not None:
+  if phase89_policy != 'budgeted' or profile is not EX or not cold:
+   raise ValueError('budgeted phase89 policy requires cold EX')
+  phase89_barrier=phase89_strict=phase89_budgeted=True
  phase89_released=False
  phase89_started=None
  def native89(x):
