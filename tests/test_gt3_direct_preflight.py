@@ -72,6 +72,20 @@ class DirectPreflightTests(unittest.TestCase):
             self.check(builder=builder)
 
     @unittest.skipUnless(shutil.which('clang') and shutil.which('ld.lld'), 'cross tools required')
+    def test_unobserved_resume_pause_does_not_authorize_installation(self):
+        # The real stock emulator reproduced this gap in sampled PINE status.
+        def builder(arena):
+            result = build_late_guest(arena)
+            self.client.status = 0
+            self.client.status = 1
+            return result
+        row = self.check(builder=builder)
+        self.assertTrue(row.heap_revalidated)
+        self.assertFalse(row.continuous_pause_proven)
+        self.assertFalse(row.cache_coherency_proven)
+        self.assertFalse(row.installation_allowed)
+
+    @unittest.skipUnless(shutil.which('clang') and shutil.which('ld.lld'), 'cross tools required')
     def test_candidate_revalidation_rejects_changed_observation(self):
         from research.gt3.native_heap_general import prepare_general
         from dataclasses import replace

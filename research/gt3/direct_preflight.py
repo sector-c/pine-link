@@ -30,6 +30,8 @@ class PreparationReport:
     code_sha256: str
     hook_count: int
     heap_revalidated: bool = True
+    continuous_pause_proven: bool = False
+    cache_coherency_proven: bool = False
     installation_allowed: bool = False
 
 
