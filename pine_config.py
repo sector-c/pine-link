@@ -31,7 +31,7 @@ def parse_args(argv=None, default_config=DEFAULT_CONFIG):
     p.add_argument('--scan-interval', type=float)
     cobra = p.add_mutually_exclusive_group()
     cobra.add_argument('--cobra-auto', dest='cobra_auto', action='store_true', default=None,
-                       help='opt in to experimental automatic local Cobra EX direct linking')
+                       help='opt in to experimental automatic local Cobra EX/JP direct linking')
     cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false',
                        help='disable automatic Cobra writes')
     p.add_argument('--seconds', type=float, help='optional test runtime limit; default unlimited')
@@ -119,7 +119,7 @@ def describe(args):
               f'Runtime limit: {args.seconds}']
     if args.mode == 'local':
         result.append(f'Second local PINE: {args.b}')
-        result.append(f'Cobra EX automatic direct linking (experimental): {args.cobra_auto}')
+        result.append(f'Cobra EX/JP automatic direct linking (experimental): {args.cobra_auto}')
     else:
         settings = args.lan_settings
         result.extend([f'LAN role: {settings.role}', f'LAN bind: {settings.bind}',
