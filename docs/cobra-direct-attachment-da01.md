@@ -235,3 +235,31 @@ Following review of the current direct session and relay against the previously 
 | 96.155 | 3992.66 | 3758.53 | 14.59 |
 
 Previous lean trial stopped at 71.511 s, peak total 4022.37 and estimated non-cache 3780.85 MiB; this trial stopped at 96.155 s, peak total 3992.66 and estimated non-cache 3758.53 MiB. Not a matched single-variable A/B: input timing, cache residency, allocator/thread settings and reached native stage differ. Observed attract at ~53 s, tracked GS VRAM 3.4 MB per cabinet; menu screenshot 10/18 MB; difficulty screenshot 11/11 MB. This overlay is not full process graphics/driver memory accounting. Anonymous memory rose from 2561.45 MiB at 60 s to 2798.41 MiB at guard; shmem stable 827.15 MiB. Guard PSS PCB1/2 1530.31/1590.90 MiB; relay 14.59 MiB. Relay publications 2860/2819, receipts 2847/2812, expired 12/6. Both emulators and display processes exit 0, relay exit 130, no new oom/oom_kill (7/1 unchanged), /dev/shm empty. Combined settings did not prevent approach to memory ceiling. No causal attribution to any single setting, no full-playthrough result, no runtime code changes. Retain provisional EX development disposition.
+
+
+## DA02: automatic Cobra EX through the normal supervisor
+
+The ordinary two-endpoint entry point now offers persistent opt-in automatic EX linking. Configure actual absolute, local Linux Unix socket paths (not numeric TCP slots), and independent disposable test cabinets with complementary native roles:
+
+```ini
+[PiNE.LINK]
+mode = local
+pine_slot = /absolute/cabinet1/runtime/pcsx2.sock.28181
+second_pine_slot = /absolute/cabinet2/runtime/pcsx2.sock.28182
+cobra_auto = true
+```
+
+Run `python pine_link.py` normally (or `--config PATH` for a separate INI). `--cobra-auto` opts in for one launch; `--cobra-observe-only` overrides the persistent setting. The shipped default remains false because EX is provisionally qualified; ordinary discovery remains read-only on JP, unsupported transports, unknown/mixed revisions and invalid roles. No game selection or separate Cobra session command after opt-in. The operator is responsible for private independent data, no other PINE client, no reset/save-state during linking, and a complete restart of both cabinets before another writable session.
+
+The normal supervisor polls read-only until compatible EX with complementary IDs, closes discovery clients before fresh pinned acquisition, and invokes the existing direct session. Startup repeats fingerprint/native role/readiness checks on the pinned connections before arming. No emulator launch, process termination, persistent-data preparation or arbitrary profile-driven writes. Auto routing explicitly selects the already implemented budgeted phase89 policy without mutating the process environment; existing explicit research paths retain their prior flag semantics. No automatic retry following a handoff; success, cancellation or failure returns from this supervisor invocation. A subsequent invocation with the same armed process generations is still subject to the direct-session interlock. The existing 1800-second maximum active relay duration remains; ordinary --seconds is also respected through cooperative deadline checks. A normal supervisor deadline or user cancellation returns 0; unexpected session failure returns nonzero. Private evidence retained in a new temporary directory; no automatic trace cleanup yet. This is opt-in experimental local EX support, not automatic Windows TCP/JP support, eight-node hub integration or production gameplay certification.
+
+Exact local tests: 880 discovered, 865 passed, 15 skipped, zero failures/errors; 10 new routing/configuration/handoff tests passed. Existing read-only, retail and managed paths retained their regression results. Local changed Git blob hashes matched committed branch hashes:
+- pine_config.py 0cd8c8d7f2469bbd384d34fdfdfeb40671590daa
+- pine_link.ini fbbd6dd0cb131d9cd63ad5ccf47557d9035928d0
+- pine_link.py 5ffc9f3c07dd91e299a075eec25b1c22d6260fcd
+- research/cobra_continuous_ex_jp_candidate.py 0af4899484d25faa664057f7a75e048ae41f0eca
+- cobra_auto.py c3ab591fd9269a133e0da29b706f786882f481fc
+- tests/test_cobra_auto.py 1bfe3fc5889c90851752bd9bfa84cee931166d9b
+
+### Live ordinary CLI smoke test A
+Stock PCSX2x6 0.2.22 EX, two fresh copies of stopped test cabinet data, original shared CHD, null renderer to isolate native communication rather than gameplay, lean system Python, memory guard. Started ordinary `pine_link.py SOCKET_B SOCKET_A --cobra-auto --seconds 58` before either emulator, with all phase89 experiment environment flags removed. Observed no endpoints, one endpoint, both metadata before fingerprint readiness, and temporary duplicate native roles (0,0) all handled read-only. Then compatible EX detected, native order corrected, fresh direct acquisition and initialization succeeded. Native relay ran 25.54 s, both modes 3, good counts 32/32, last states 0x200/0x300. Attempted publications 1510/1494 (one in-flight attempt not recorded as a completed publication), verified receipts 1507/1492, expired observations 2/1. Global deadline caused cooperative cancellation, normal CLI exit 0. Both VMs independently answered running metadata after relay exit, then external harness shutdown 0/0; both native SRAM checksums and complementary roles verified. Peak cgroup 3506.22 MiB, estimated non-cache peak 3271.16 MiB; OOM counters unchanged (7/1). No game inputs, rendered combat or new phase89 trial; this qualifies the automatic entry and link handshake only.
