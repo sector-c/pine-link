@@ -34,7 +34,7 @@ Before launch: confirm cabinet inactive, resolve canonical writable paths, acqui
 - [ ] CM01.01 Complete source audit (initial core modules inspected; entry-point call graph pending).
 - [ ] CM01.02 Exhaustive copy inventory (initial major paths identified; repository-wide scan pending).
 - [ ] CM01.03 Exhaustive scratch dependencies (initial validators identified; call graph pending).
-- [ ] CM01.04 Inspect upstream PCSX2 source at exact supported revisions.
+- [x] CM01.04 Inspect supplied PCSX2 2.9.129 command-line and path source (other revisions unqualified).
 - [ ] CM01.05 Inspect exact PCSX2x6 and derivative sources.
 - [ ] CM01.06 Verify portable marker and command-line precedence against actual builds.
 - [ ] CM01.07 Verify version-specific -datapath and -gamecfg.
@@ -44,3 +44,45 @@ Before launch: confirm cabinet inactive, resolve canonical writable paths, acqui
 - [ ] CM01.11 Finalize capability matrix with version, source revision and test evidence.
 
 No runtime code changed. No live tests performed. Do not merge as completed CM01 or enable in-place writes on the basis of this initial audit.
+
+
+## Exact supplied emulator source audit (2026-11-30)
+
+Source distributions recovered from project archives, not downloaded from an assumed upstream revision:
+- PCSX2 2.9.129 ZIP SHA-256: `623107a631e5d1b4571875146991e8bc91334164cdc2231fabf89e2b0548586a`.
+- PCSX2x6 0.2.22 tar.gz SHA-256: `0485682591a5463d2c0ad14a68588da988c6d29bb9c5c5ef0ad351762365d308`.
+
+The archive hashes identify the inspected source snapshots, not any independently verified executable build.
+
+| Capability | PCSX2 2.9.129 | PCSX2x6 0.2.22 | Other builds |
+| --- | --- | --- | --- |
+| -datapath | Supported; appends PCSX2 | Supported; appends PCSX2x6 | Unqualified |
+| -portable / portable.ini / portable.txt | All enable portable mode | Same | Unqualified |
+| Portable precedence | Overrides custom path | Same | Unqualified |
+| Non-AppImage portable root | AppRoot plus trimmed portable.txt contents, empty if absent | Same | Unqualified |
+| Linux AppImage fallback | Directory containing APPIMAGE plus PCSX2 | Directory containing APPIMAGE plus PCSX2x6 | Unqualified |
+| -gamecfg | Present; selects game settings file | Not implemented in Qt parser | Unqualified |
+| Global INI | DataRoot/inis/PCSX2.ini | Same | Unqualified |
+
+Evidence: standard `pcsx2/Pcsx2Config.cpp:2203–2298`, `pcsx2-qt/QtHost.cpp:2141–2145,2222–2225,2258–2262,1363`, `pcsx2/VMManager.cpp:820–832,1496`; arcade `pcsx2/Pcsx2Config.cpp:2213–2308`, `pcsx2-qt/QtHost.cpp:2089–2090,2169–2172,1317`, `pcsx2/VMManager.cpp:853–862`. Source-level only; native execution remains pending.
+
+Default nonportable paths are Documents/application on Windows, XDG_CONFIG_HOME/application or HOME/.config/application on Linux, and HOME/Library/Application Support/application on macOS. AppImage portable behavior is a fallback branch, not a claim that every AppImage defaults to portable. Do not change portable markers to force redirection.
+
+### Existing manager mismatches
+1. `platforms/windows_launch.py:60–150` accounts for the arcade suffix but assumes a flat root for standard PCSX2. This is incompatible with supplied 2.9.129 source. Do not change historical build behavior blindly: introduce explicit, qualified version-specific adapters.
+2. `cabinet_preflight.py:50–62` approximates non-AppImage portable paths; its restrictive path containment checks are manager safety policy, not a complete emulator implementation. AppImage needs separate resolution.
+3. Both source trees resolve relative DebuggerLayouts and DebuggerSettings against Settings (DataRoot/inis), unlike the current preflight's common data-root base. Absolute folder settings are accepted by LoadPathFromSettings. Evidence: standard Pcsx2Config.cpp:2319–2345; arcade Pcsx2Config.cpp:2329–2355.
+4. A game settings override is not a replacement for the base configuration or independent writable data root.
+
+### Arcade manifest and storage source verification
+PCSX2x6 VMManager.cpp:1350–1487 resolves subdir from manifest parent (default gameid), ELF and SRAM from that base, and dongle/card from configured MemoryCards. It updates base Slot1/Slot2_Filename and USB1/USB2 Type; configuration transactions must consider emulator-side changes and distinguish temporary overrides from legitimate settings. ACATA.cpp:435–441 explicitly supports absolute mediasrc; relative media resolves from basedir. ACATA_IO_CHD.cpp:17 opens CHD read-only; ACATA_IO.cpp:164–167 can open other images read/write. Only verified read-only media may be shared. common/FileSystem.cpp:848–862 concatenates Path::Combine operands rather than replacing the base with an absolute second operand; do not generalize absolute media support to other manifest fields.
+
+### Persistent write and shutdown evidence
+- Both Pcsx2Config.cpp LoadConfig/EnsureFoldersExist enumerate all configured folder roots; creation is not evidence that every folder is written each session. Include inis, per-game settings, input profiles, cards, caches, logs, captures and debugger paths in runtime tracing.
+- Standard CDVD/CDVD.cpp:160–162,207–240 derives writable .nvm beside the selected BIOS and saves it; also inspect MEC creation. Sharing one BIOS pathname may share NVRAM even when data roots differ.
+- Arcade VMManager.cpp:1674 reads SRAM at startup; 1972 writes it during shutdown alongside NVRAM. DEV9/ACSRAM.cpp:17–39,42–78 uses whole-buffer read/write. Its failed-read branch resets LockSave to false before returning, despite the earlier protection comment. Existing short/unreadable SRAM must be rejected rather than relying on emulator protection. Never run a destructive malformed-save test on real data.
+- PINE enable/slot can be reinitialized in VMManager.cpp:3800–3808 (standard), 4048–4056 (arcade). Cold boot is a PiNE.LINK transaction policy, not a claim PINE settings are inherently immutable while running.
+- Keep configuration and SRAM modifications outside emulator lifetime. Actual exit and completed writes are required before cleanup.
+
+### Updated CM01 status
+Source inspection complete for the supplied PCSX2 2.9.129 command parser (CM01.04). Source-level portable precedence and explicit paths established for both supplied builds; binary correspondence and native traces pending. CM01.05–.08 remain partial until supported-build scope, native behavior and manifest handling are confirmed. CM01.09–.10 remain partial; filesystem tracing and cold-boot lifecycle tests are outstanding. CM01.11 matrix is provisional; other forks/builds must be marked unsupported/unqualified until evidence exists. No runtime changes or emulator execution in this commit.
