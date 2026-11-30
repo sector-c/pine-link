@@ -102,3 +102,27 @@ Source inspection complete for the supplied PCSX2 2.9.129 command parser (CM01.0
 4. Verify separately resolved NVRAM and SRAM ownership, including aliases.
 5. Keep graceful emulator shutdown distinct from forced process disposal. A terminated process is not proof that pending gameplay progress was flushed. Native recovery must not claim preservation after forced termination.
 6. Keep per-node temporary IPC directories; remove only unnecessary persistent asset duplication.
+
+## Native Linux binary experiments (2026-11-30)
+Extracted original project AppImages, using their unmodified extracted AppRun binaries, an isolated HOME/XDG_CONFIG_HOME/XDG_RUNTIME_DIR, Xvfb/Openbox and private test data. These are not native Windows results. Binary SHA-256 (outer AppImage):
+- PCSX2 2.9.129: b7ca976bd5c560151304ec66d602d9ea755fd4b4ef9744d98250f7e74c5b249d
+- PCSX2x6 0.2.22: a28e9354046804e9f3d658b63856f7b2d3d53aefd9f141f053ac9926c08c255d
+
+### Configuration initialization
+13 of 14 attempted cases completed as expected. Both binaries exited 0 with -testconfig for two separate explicit data paths, default XDG path, -portable overriding -datapath with APPIMAGE environment, native portable.ini, native portable.txt with trimmed relative path. Explicit roots were <argument>/PCSX2 and <argument>/PCSX2x6 respectively. For marker tests APPIMAGE was unset and markers placed beside the extracted executable. The standard -gamecfg argument was accepted with -testconfig; actual game settings application was not tested. Arcade -gamecfg attempt timed out after 15 seconds (source lacks option); leftover process and Xvfb were terminated. Do not classify it as a successful rejection test. No game loaded in these 14 cases.
+
+### Actual game boot, explicit data path
+GT3 US 1.10 (serial PBPX-95503, CRC 8AA991B0) and Cobra EX (NM00021, boot ELF CRC FA6CFC70) each executed native ELF, connected to local PINE UNIX socket and exited 0 on repeat run with null audio. Original game ISO and shared absolute CHD used in place. First attempts produced host audio errors; GT3 first shutdown recorded NVRAM saved, Cobra first harness timed out and is not a clean-exit result. Repeat yielded clean exit and socket removal for each. No linked gameplay. Private data only, no production cabinet writes.
+
+### Native portable cold-boot lifecycle smoke tests
+Using one unchanged executable per emulator, a private portable.txt root beside the extracted executable (APPIMAGE unset) and the same cabinet files through three phases, with no -datapath supplied. Test harness edited only EnablePINE and PINESlot between complete emulator exits. No manager transaction code involved. Results:
+
+| Game | Standalone before | PINE enabled | Standalone after |
+| --- | --- | --- | --- |
+| GT3 | ELF executed, correct root, no PINE, exit 0 | ELF executed, correct root, PINE reachable, exit 0 | ELF executed, correct root, no PINE, exit 0 |
+| Cobra EX | ELF executed, correct root, no PINE, exit 0 | ELF executed, correct root, PINE reachable, exit 0 | ELF executed, correct root, no PINE, exit 0 |
+
+GT3 first phase used graceful SIGINT fallback; remaining phases used GUI window close. All sockets absent after exit. In each phase the before/after SHA-256 snapshots of cabinet files showed no removals and only INI, playtime.dat and log content changes. GT3 memory cards and BIOS sidecars, Cobra SRAM/dongle/BIOS sidecars, original executable and shared game media retained content; executable and game image hashes were checked before/after the three phases. No gameplay-generated scores or saves were created; this demonstrates cold-boot configuration/persistence of existing files, not multiplayer progress preservation. Hash snapshots do not prove all filesystem write locations; unchanged bytes may still be rewritten.
+
+### Qualification implications
+For supplied Linux binaries, actual path selection and original-executable game boot are confirmed. Version-specific native and redirected launch strategies are feasible. CM01.04 complete for pinned source. CM01.05 source and Linux behavior verified for stock 0.2.22 only; derivative forks unqualified. CM01.06–.07 Linux cases confirmed within stated scope, Windows still pending. CM01.08 EX runtime resolution of absolute CHD, private SRAM and dongle verified. CM01.09–.10 partial: observed writes, clean exit and cold-boot toggling, but exhaustive filesystem traces, actual role-field restoration and save-generating linked sessions pending. CM01.11 matrix still provisional by platform. No production code modified.
