@@ -140,3 +140,73 @@ class DirectCheckTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Clock:
+    def __init__(self): self.now = 0
+    def __call__(self): return self.now
+    def sleep(self, seconds): self.now += seconds
+
+
+class AcquisitionTests(unittest.TestCase):
+    setUp = DirectCheckTests.setUp
+    client = DirectCheckTests.client
+    def test_waits_for_missing_socket_and_metadata(self):
+        clock = Clock()
+        original = self.backend.socket_key
+        def key(name):
+            if clock.now < .2: raise FileNotFoundError(name)
+            return original(name)
+        self.backend.socket_key = key
+        def factory(name, backend):
+            c = self.client(name, backend)
+            def info():
+                if clock.now < .4: raise RuntimeError('PINE rejected command')
+                return ('nm00021', '00000000', ''), 0
+            c.info = info
+            return c
+        result = check_pair(('/a', '/b'), 2, backend=self.backend,
+                            client_factory=factory, startup_factory=Startup,
+                            clock=clock, sleep=clock.sleep)
+        self.assertTrue(result['check_only'])
+        self.assertGreaterEqual(clock.now, .4)
+        self.assertTrue(all(c.closed for c in self.clients))
+        self.assertTrue(all(not c.pinned for c in self.clients[:-2]))
+
+    def test_missing_socket_timeout(self):
+        clock = Clock()
+        def absent(name): raise FileNotFoundError(name)
+        self.backend.socket_key = absent
+        with self.assertRaisesRegex(RuntimeError, 'acquisition timeout'):
+            check_pair(('/a', '/b'), 1, backend=self.backend,
+                       client_factory=self.client, startup_factory=Startup,
+                       clock=clock, sleep=clock.sleep)
+        self.assertEqual(clock.now, 1)
+        self.assertTrue(all(c.closed and not c.pinned for c in self.clients))
+
+    def test_post_pin_loss_is_terminal(self):
+        clock = Clock()
+        outer = self
+        class Broken(Startup):
+            def initialize(self, timeout, *, check_only, health, before_write):
+                outer.clients[1].epoch += 1
+                health()
+        with self.assertRaisesRegex(RuntimeError, 'changed'):
+            check_pair(('/a', '/b'), 2, backend=self.backend,
+                       client_factory=self.client, startup_factory=Broken,
+                       clock=clock, sleep=clock.sleep)
+        self.assertEqual(len(self.clients), 2)
+        self.assertEqual(clock.now, 0)
+        self.assertTrue(all(c.closed for c in self.clients))
+
+    def test_acquisition_and_readiness_share_deadline(self):
+        clock = Clock()
+        class Slow(Startup):
+            def initialize(self, timeout, *, check_only, health, before_write):
+                clock.sleep(2)
+                health()
+        with self.assertRaisesRegex(RuntimeError, 'readiness timeout'):
+            check_pair(('/a', '/b'), 1, backend=self.backend,
+                       client_factory=self.client, startup_factory=Slow,
+                       clock=clock, sleep=clock.sleep)
+        self.assertTrue(all(c.closed for c in self.clients))
