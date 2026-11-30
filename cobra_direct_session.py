@@ -127,6 +127,54 @@ class DirectPeer(ReadOnlyPeer):
         return result
 
 
+def run_pinned(peers, readiness_health, remaining, seconds, evidence, *, stop,
+               startup_factory=Startup, relay=run, claim=claim_generations,
+               on_arm=lambda: None, expected_order=None):
+    """Run on exclusively leased pinned peers; caller owns connection cleanup."""
+    def cancel():
+        if stop.is_set():
+            raise Cancelled('direct session cancelled')
+
+    for peer in peers:
+        peer.cancel = cancel
+
+    def health():
+        cancel()
+        for peer in peers:
+            peer.check()
+
+    claim(peers, reserve=False)
+    startup = startup_factory(peers, profile=EX)
+    if expected_order is not None:
+        startup.order = expected_order
+
+    attempted = False
+
+    def arm():
+        nonlocal attempted
+        readiness_health()
+        if startup.detected_profile is not EX or set(startup.order or ()) != {0, 1}:
+            raise RuntimeError('EX native role admission required')
+        claim(peers, reserve=True)
+        attempted = True
+        on_arm()
+        for i, peer in enumerate(startup.clients):
+            peer.arm(i, health)
+        health()
+
+    result = startup.initialize(remaining(), health=readiness_health, before_write=arm)
+    if not attempted or not startup.attempted or result.get('revision') != EX.id:
+        raise RuntimeError('unexpected direct initialization result')
+    health()
+    for peer in peers:
+        peer.enable_relay()
+    (evidence / 'initialization.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+    print('Experimental Cobra EX direct relay active; restart both VMs after stop.', flush=True)
+    relay(startup.clients, evidence, seconds, profile=EX, cold=True)
+    health()
+    return 0
+
+
 def session(endpoints, timeout, seconds, evidence, *, backend, stop,
             client_factory=Pine, startup_factory=Startup, relay=run,
             claim=claim_generations, expected_generations=None):
@@ -149,39 +197,12 @@ def session(endpoints, timeout, seconds, evidence, *, backend, stop,
                          cancel=cancel) as (peers, readiness_health, remaining):
             if expected_generations is not None and tuple(p.identity for p in peers) != tuple(expected_generations):
                 raise RuntimeError('automatic discovery generations changed before pin')
-            for peer in peers:
-                peer.cancel = cancel
-
-            def health():
-                cancel()
-                for peer in peers:
-                    peer.check()
-
-            claim(peers, reserve=False)
-            startup = startup_factory(peers, profile=EX)
-
-            def arm():
+            def on_arm():
                 nonlocal attempted
-                readiness_health()
-                if startup.detected_profile is not EX or set(startup.order or ()) != {0, 1}:
-                    raise RuntimeError('EX native role admission required')
-                claim(peers, reserve=True)
                 attempted = True
-                for i, peer in enumerate(startup.clients):
-                    peer.arm(i, health)
-                health()
-
-            result = startup.initialize(remaining(), health=readiness_health, before_write=arm)
-            if not attempted or not startup.attempted or result.get('revision') != EX.id:
-                raise RuntimeError('unexpected direct initialization result')
-            health()
-            for peer in peers:
-                peer.enable_relay()
-            (evidence / 'initialization.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
-            print('Experimental Cobra EX direct relay active; restart both VMs after stop.', flush=True)
-            relay(startup.clients, evidence, seconds, profile=EX, cold=True)
-            health()
-            return 0
+            return run_pinned(peers, readiness_health, remaining, seconds, evidence,
+                              stop=stop, startup_factory=startup_factory, relay=relay,
+                              claim=claim, on_arm=on_arm)
     except Cancelled:
         return 130
     finally:
