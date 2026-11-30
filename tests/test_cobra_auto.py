@@ -73,9 +73,14 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(status,0)
         connect.assert_not_called()
 
-    def test_jp_mixed_duplicate_roles_and_missing_stay_read_only(self):
-        for a,b in ((Client('/a',JP),Client('/b',JP,1)),
-                    (self.a,Client('/b',JP)),
+    def test_jp_routes_matching_pair(self):
+        status, connect = self.route(Client('/a',JP), Client('/b',JP,1))
+        self.assertEqual(status,0)
+        connect.assert_called_once()
+        self.assertIs(connect.call_args.kwargs['profile'], JP)
+
+    def test_mixed_duplicate_roles_and_missing_stay_read_only(self):
+        for a,b in ((self.a,Client('/b',JP)),
                     (self.a,Client('/b',role=1)),
                     (self.a,Client('/a',role=0)),
                     (self.a,Client('/b',identity=('', '', '')))):
@@ -89,7 +94,7 @@ class AutoTests(unittest.TestCase):
         self.assertFalse(eligible(self.a,self.b,backend=SimpleNamespace(capabilities=Capabilities())))
 
     def test_handoff_closes_discovery_and_uses_budgeted_policy(self):
-        def direct(endpoints,timeout,seconds,evidence,*,backend,stop,relay,expected_generations):
+        def direct(endpoints,timeout,seconds,evidence,*,backend,stop,relay,expected_generations,profile):
             self.assertTrue(self.a.closed and self.b.closed)
             self.assertEqual(endpoints,('/a','/b'))
             self.assertIsNone(seconds)
@@ -104,6 +109,15 @@ class AutoTests(unittest.TestCase):
         root=self.root/'private';root.mkdir(mode=0o700)
         with patch('cobra_auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(connect_pair(self.a,self.b,self.stop,float('inf'),backend=self.backend,session_factory=direct,generations=self.generations,retention=EvidenceRetention()),0)
+
+    def test_jp_handoff_uses_no_ex_phase89_policy(self):
+        direct=Mock(return_value=0)
+        root=self.root/'private';root.mkdir(mode=0o700)
+        with patch('cobra_auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(connect_pair(self.a,self.b,self.stop,float('inf'),backend=self.backend,
+                             session_factory=direct,generations=self.generations,retention=EvidenceRetention(),profile=JP),0)
+        self.assertIs(direct.call_args.kwargs['profile'], JP)
+        self.assertEqual(direct.call_args.kwargs['relay'].keywords,{'phase89_policy':None,'bounded_trace':True})
 
     def test_expired_deadline_never_connects(self):
         direct=Mock()
