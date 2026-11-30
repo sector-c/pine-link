@@ -119,15 +119,34 @@ class AutoTests(unittest.TestCase):
                 self.stop.set()
                 return 0
             return 1
-        with patch('cobra_auto.eligible',return_value=True),              patch('cobra_auto.observed_generations',side_effect=lambda *a:next(observations)),              patch('cobra_auto.connect_pair',side_effect=connect) as handoff,              contextlib.redirect_stdout(io.StringIO()):
+        with patch('cobra_auto.eligible',return_value=True), \
+             patch('cobra_auto.observed_generations',side_effect=lambda *a:next(observations)), \
+             patch('cobra_auto.connect_pair',side_effect=connect) as handoff, \
+             contextlib.redirect_stdout(io.StringIO()):
             status=supervise(self.a,self.b,self.stop,time.monotonic()+2,.001,PROTOCOLS,cobra_auto=True)
         self.assertEqual(status,1)  # earlier fault remains visible on eventual exit
         self.assertEqual([c.kwargs['generations'] for c in handoff.call_args_list],[old,fresh])
 
     def test_unverified_generation_never_hands_off(self):
-        with patch('cobra_auto.eligible',return_value=True),              patch('cobra_auto.observed_generations',return_value=None),              patch('cobra_auto.connect_pair') as connect,              patch.object(self.stop,'wait',side_effect=lambda _:self.stop.set()),              contextlib.redirect_stdout(io.StringIO()):
+        with patch('cobra_auto.eligible',return_value=True), \
+             patch('cobra_auto.observed_generations',return_value=None), \
+             patch('cobra_auto.connect_pair') as connect, \
+             patch.object(self.stop,'wait',side_effect=lambda _:self.stop.set()), \
+             contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(supervise(self.a,self.b,self.stop,time.monotonic()+1,.001,PROTOCOLS,cobra_auto=True),0)
         connect.assert_not_called()
+
+    def test_observed_generations_reads_distinct_verified_peers(self):
+        from tests.test_cobra_direct import Backend, Client as DirectClient
+        backend=Backend()
+        a,b=DirectClient('/a',backend),DirectClient('/b',backend)
+        self.assertEqual(observed_generations(a,b,backend=backend),tuple(backend.ids.values()))
+        self.assertFalse(a.pinned or b.pinned or a.calls or b.calls)
+        b.pid=a.pid
+        self.assertIsNone(observed_generations(a,b,backend=backend))
+        b.pid=12
+        del backend.ids[12]
+        self.assertIsNone(observed_generations(a,b,backend=backend))
 
     def test_retention_prunes_only_own_oldest(self):
         unrelated=self.root/'unrelated';unrelated.mkdir()
