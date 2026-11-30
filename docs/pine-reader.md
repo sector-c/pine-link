@@ -52,8 +52,10 @@ port or reader process failure is a fault, not silently treated as READY.
 
 ### Reader model and game compatibility
 
-`C1231BR`, `9600` baud, and `even` parity are **research candidates** for Cobra,
-not verified EX/JP operating values. Flags `--model`, `--baud`, and `--parity`
+`C1231LR`, `9600` baud, and `even` parity are **experimental defaults** for Cobra.
+A real stock EX service test now accepts the LR link, whereas BR stalled during
+initialization. JP and full card save/read are not qualified. See
+[stock EX live link test](pine-reader-stock-live-rx-link.md). Flags `--model`, `--baud`, and `--parity`
 are provided for controlled comparison. No automatic creation of meaningful
 Psychogun Card contents is included in this milestone. The game and reader
 must perform their own genuine exchange. The prior external UART shim and

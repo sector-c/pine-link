@@ -65,7 +65,7 @@ while True:
         session=manager._sessions[1]
         self.assertTrue((session.work/'config.ini').exists())
         config=(session.work/'config.ini').read_text()
-        self.assertIn('targetdevice = C1231BR',config)
+        self.assertIn('targetdevice = C1231LR',config)
         self.assertIn('apihost = 127.0.0.1',config)
         self.assertIn('serialparity = even',config)
         self.assertIn('basepath = '+str(self.base/'data/cards/slot-01'),config)

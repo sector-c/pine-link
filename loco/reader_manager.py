@@ -46,7 +46,7 @@ class ReaderController:
     adapter pointing at the matching, deterministic socket path.  An ordinary
     stock PCSX2x6 process cannot magically acquire this interface.
     """
-    def __init__(self, cabinets, *, state_dir, yacardemu, model='C1231BR',
+    def __init__(self, cabinets, *, state_dir, yacardemu, model='C1231LR',
                  baud=9600, parity='even', api_base=19120, quiet_seconds=1.0,
                  pine_factory=None, fingerprint=None, bridge_factory=None,
                  process_factory=None, card_probe=None, clock=None):

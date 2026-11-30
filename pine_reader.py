@@ -29,7 +29,7 @@ def main(argv=None):
                         help='explicit path to a locally installed YACardEmu executable')
     parser.add_argument('--state-dir', type=Path,
                         default=Path.home() / '.local/share/pine-link/reader')
-    parser.add_argument('--model', default='C1231BR', choices=['C1231BR','C1231LR','S31R'])
+    parser.add_argument('--model', default='C1231LR', choices=['C1231BR','C1231LR','S31R'])
     parser.add_argument('--baud', type=int, default=9600)
     parser.add_argument('--parity', default='even', choices=['none', 'even', 'odd'])
     parser.add_argument('--api-base', type=int, default=19120)
