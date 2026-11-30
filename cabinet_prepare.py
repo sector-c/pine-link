@@ -14,7 +14,7 @@ from cabinet_settings import EXTRA_TUNING, settings_inventory
 from cobra_sram import load_table, prepare as prepare_sram
 from cobra_dongle import dongle_table
 
-RUNTIME_DIRS = ('resources', 'platforms', 'imageformats', 'styles', 'translations',
+RUNTIME_DIRS = ('resources', 'platforms', 'QTPlugins', 'imageformats', 'styles', 'translations',
                 'iconengines', 'tls', 'multimedia', 'networkinformation', 'generic',
                 'sqldrivers', 'audio', 'bearer', 'mediaservice')
 SETTINGS = {'UI', 'EmuCore/GS', 'SPU2/Output', 'InputSources', 'Hotkeys', 'Pad',
@@ -97,6 +97,12 @@ def runtime_files(exe):
     """Copy selected program files only, not the original installation's state."""
     root = exe.parent
     yield exe, Path(exe.name)
+    # Qt6 uses qt.conf to locate its plugin tree. PCSX2x6 Windows packages
+    # commonly keep qwindows.dll under QTPlugins/platforms, not platforms/.
+    # Keep both together, without rewriting paths or touching source files.
+    qt_config = root / 'qt.conf'
+    if qt_config.exists() or qt_config.is_symlink():
+        yield checked(qt_config), Path(qt_config.name)
     for path in sorted(root.iterdir()):
         if path.suffix.casefold() == '.dll':
             yield checked(path), Path(path.name)
