@@ -578,3 +578,36 @@ for this experimental configuration. DA02 as a whole is not complete:
 a build-time generation label is not a trusted reset epoch, and independent
 installation/cache coherence, non-owning cleanup and reattachment are
 still unqualified. Keep this branch experimental and draft.
+
+
+## DA02 continuation: non-owning resident reobservation (2026-11-30)
+
+The research branch adds `DirectResidentLease`, a **read-only,
+fail-closed monitor** for an already-staged experimental worker. It checks
+pinned local PINE identity, handler registration, generation, worker
+thread/readiness, advancing heartbeat, fault and acknowledgement
+monotonicity. Stale, replaced or disconnected observed resident
+generations are rejected without replay, VM termination or rollback.
+The optional CLI monitors existing stock-emulator evidence but never
+grants write permission.
+
+**Actual stock Linux PCSX2 2.9.129 live test:** independently launched
+GT3 USA 1.10 reached i.LINK Battle after the existing disposable staging
+research path. The first pinned connection observed heartbeat 10 -> 303.
+It was closed without stopping PCSX2. A new pinned client observed the
+same native worker/handler/generation with heartbeat 303 -> 596; the old
+monitor rejected use after connection closure, while a third fresh client
+could still discover the running original game. No OOM. The separately
+owned test emulator was subsequently terminated by the old disposal
+fallback. No writable reattachment or reset recovery was performed.
+
+14 new unit tests; the exact tested source/test blobs match GitHub commit
+`30deaf7`. Full retained unittest suite: 1,049 discovered, 1,032 passed,
+17 skipped, zero failures/errors. Details and reproduction caveats:
+[GT3 DA02 resident reobservation](
+../reports/gt3-da02-direct-resident-reobserve-20261130.md).
+
+This closes **read-only reobservation following IPC disconnection**,
+not independent installation or safe restoration of an old virtual bus.
+Stock PINE does not attest a continuous VM reset epoch, execution lock
+or JIT coherency. DA02 stays incomplete and this PR stays draft.
