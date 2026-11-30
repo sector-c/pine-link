@@ -61,11 +61,26 @@ class SessionTests(unittest.TestCase):
         self.relay_calls.append(clients)
         clients[0].call(W(A(self.map.rx+4), 1)+W(A(self.map.rx), 2))
 
-    def run_session(self, name='evidence', **kwargs):
+    def run_session(self, name='evidence', seconds=1, **kwargs):
         options = dict(backend=self.backend, stop=self.stop, client_factory=self.factory,
                        startup_factory=self.startup, relay=self.relay, claim=self.claim)
         options.update(kwargs)
-        return session(('/a','/b'), 1, 1, self.root/name, **options)
+        return session(('/a','/b'), 1, seconds, self.root/name, **options)
+
+    def test_changed_discovery_generation_refuses_before_arm(self):
+        expected=tuple(self.backend.ids.values())
+        self.backend.ids[12]=SimpleNamespace(pid=12,start_ticks=2,boot_id='boot')
+        with self.assertRaisesRegex(RuntimeError,'generations changed'):
+            self.run_session(expected_generations=expected)
+        self.assertFalse(self.claimed or any(c.calls for c in self.clients))
+        self.assertTrue(all(c.closed for c in self.clients))
+
+    def test_only_bound_auto_session_can_be_unlimited(self):
+        with self.assertRaises(ValueError):self.run_session(seconds=None)
+        def relay(clients,evidence,seconds,**kw):
+            self.assertIsNone(seconds)
+            self.stop.set()
+        self.assertEqual(self.run_session(seconds=None,expected_generations=tuple(self.backend.ids.values()),relay=relay),130)
 
     def test_success_native_order_and_disconnect(self):
         self.assertEqual(self.run_session(), 0)
