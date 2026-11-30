@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from arcade_profiles import EX, JP, ee_address as A
 from cobra_direct_session import (DirectPeer, RestartRequired, claim_generations,
                                   session)
-from pine_go import W
+from pine_sol import W
 from research.cobra_live_profile import LiveMap
 from tests.test_cobra_direct import Backend, Client
 
