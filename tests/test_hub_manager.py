@@ -133,7 +133,7 @@ class RealTransportTests(unittest.TestCase):
                 conn, _ = listener.accept()
                 with conn:
                     conn.settimeout(3)
-                    from pine_go import receive
+                    from pine_sol import receive
                     request = receive(conn, 8)
                     if request != struct.pack('<I', 8) + bytes((12, 13, 14, 15)):
                         raise AssertionError('unexpected discovery command')

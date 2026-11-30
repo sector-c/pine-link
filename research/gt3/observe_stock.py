@@ -96,7 +96,7 @@ def main(argv=None):
     paths = [Path(p).resolve() for p in args.sockets]
     if any(not p.is_socket() for p in paths):
         parser.error('each endpoint must be an existing local Unix PINE socket')
-    from pine_go import Pine
+    from pine_sol import Pine
     clients = [Pine(str(p)) for p in paths]
     try:
         for step in range(args.samples):

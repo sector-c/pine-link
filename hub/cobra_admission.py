@@ -9,7 +9,7 @@ from pathlib import Path
 
 from arcade_discovery import select_arcade_pair
 from arcade_profiles import EX, JP
-from pine_go import Pine
+from pine_sol import Pine
 from platforms import get_backend
 from research.cobra_continuous_session import Startup
 from research.cobra_managed import ManagedDriver, OwnedPair, socket_key

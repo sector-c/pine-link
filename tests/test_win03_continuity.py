@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from hub.manager import HubManager
-from pine_go import Pine
+from pine_sol import Pine
 from platforms.windows_native import process_identity
 from platforms.windows_process import open_process_watch
 from tests.test_win03_process_watch import FakeKernel

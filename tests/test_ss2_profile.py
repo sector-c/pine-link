@@ -7,7 +7,7 @@ import time
 import unittest
 from engines.ee_ss2_ring_relay import SS2RingRelay, IDENTITY, MEMORY, valid_group, SS2SessionUncertain
 from protocol_registry import load
-from pine_go import W
+from pine_sol import W
 
 PROFILE = Path(__file__).resolve().parents[1] / 'protocols' / 'ss2.u.protocol'
 

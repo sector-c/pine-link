@@ -165,7 +165,7 @@ def main(argv=None):
     parser.add_argument('--startup-timeout', type=int, default=130)
     args = parser.parse_args(argv)
     from platforms import get_backend
-    from pine_go import Pine
+    from pine_sol import Pine
     from research.cobra_continuous_session import Startup
     try:
         backend = get_backend()

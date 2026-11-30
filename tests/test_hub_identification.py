@@ -11,7 +11,7 @@ import arcade_profiles as arcade
 from hub.arbitration import ProtocolChoice
 from hub.manager import HubManager
 from tests.hub_synthetic_backend import SyntheticHubBackend
-from pine_go import receive
+from pine_sol import receive
 from protocol_registry import scan
 
 ROOT = Path(__file__).resolve().parents[1]

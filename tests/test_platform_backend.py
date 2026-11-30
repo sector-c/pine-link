@@ -29,7 +29,7 @@ class BackendTests(unittest.TestCase):
 
     def test_pine_injected_backend(self):
         from unittest.mock import Mock
-        from pine_go import Pine
+        from pine_sol import Pine
         backend = Mock()
         backend.peer_pid.return_value = 123
         pine = Pine('28011', backend=backend)
