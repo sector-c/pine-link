@@ -87,7 +87,7 @@ class GuestCommitBuildTests(unittest.TestCase):
         self.assertNotEqual(checksum, self.checksum)
 
     def test_bootstrap_exact_1k_code_cave(self):
-        raw = build_bootstrap()
+        raw = build_bootstrap(confirm_disposable=True)
         phoff = struct.unpack_from('<I', raw, 28)[0]
         typ, off, va, pa, filesz, memsz, flags, align = struct.unpack_from(
             '<8I', raw, phoff)

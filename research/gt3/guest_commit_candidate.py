@@ -94,12 +94,17 @@ def build_commit(arena, generation, *, clang='clang', linker='ld.lld'):
     return raw, code, hooks, symbols, checksum
 
 
-def build_bootstrap(*, clang='clang', linker='ld.lld'):
+def build_bootstrap(*, confirm_disposable=False, clang='clang', linker='ld.lld'):
     """Build the disposable-only 1KiB malloc interception proof; no writes.
 
     Uses fixed unowned GT3 code cave and original function entry. This is
     NOT a safe bootstrap on user-owned running VMs or a supported API.
     """
+    if confirm_disposable is not True:
+        raise ValueError('unsafe historical bootstrap overlaps GT3 receive frames; only disposable research VMs')
+    # Profile receive_frames=0x0049ED40 and send_frame=0x0049F140:
+    # the entire 0x400-byte bootstrap is live native receive-frame storage.
+    # NEVER use for a real multi-console session or automatic installation.
     guest = ROOT / 'guest'
     with tempfile.TemporaryDirectory(prefix='gt3-commit-bootstrap-') as tmp:
         tmp = Path(tmp)
