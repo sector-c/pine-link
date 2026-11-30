@@ -230,3 +230,93 @@ with bounded failure recovery. A paused-status polling loop is insufficient,
 as demonstrated above. Do not enable independent staging until the chosen
 mechanism is implemented and qualified. No requirement for a custom emulator
 has been adopted at this point.
+
+
+## DA02 continuation: native SIF registration boundary
+
+Implementation commit 7ecf590ea7eaa2b0918d84224d2706e41f150c32. Added
+`research/gt3/native_boundary.py` and integrated its observations into the
+existing `--gt3-direct-prepare` report. The standalone read-only diagnostic:
+
+    python -m research.gt3.native_boundary /absolute/pcsx2.sock
+
+uses the existing original revision checks, pinned local Unix endpoint
+and two fixed-address context samples bracketed by native-state checks.
+It does not follow guest-provided pointers or expose a write operation.
+Changing samples are not accepted as stable registration evidence. The
+preflight now also rejects inconsistent SIF samples; a stable sample never
+authorizes installation. Nonzero packet/queue markers are only observed
+activity indicators, not a definitive classification of all in-flight work;
+absence of markers is not proof of quiescence.
+
+### Source interpretation and consequence
+
+Reviewed the reference 1.00 decompilation:
+- [pdi1394_rpc.c](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/engine/pdi/pdi1394_rpc.c)
+  and [internal context layout](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/engine/pdi/pdi1394_rpc_internal.h).
+- [SIF RPC implementation](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/sdk/libkernl/sifrpc.c)
+  and [structures](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/include/sif.h).
+
+The native driver starts a PFWE server thread before binding PFIM/PFIS.
+The registration operation stores its handler in the actual server
+descriptor, not just in the registration instructions. Native synchronous
+RPC also waits on a semaphore which is signalled by its completion handler;
+PFWE processing updates queues under a lock and wakes waiting threads.
+Consequently, copying payload buffers alone is not a demonstrated
+replacement for native completion/callback semantics. The 1.10 fields
+below corroborate the reference layout but do not independently establish
+all 1.10 function semantics or rule out every possible data-only design.
+
+The existing full_driver_plan.py changes two instructions used during
+native PFWE registration and the earlier worker binding call. A late
+PFIM worker entry already accommodates the latter having run. The prior
+prelink predicate alone did not establish whether PFWE registration had
+already happened. Patching its earlier registration instructions at that
+boundary does not prove the existing registered descriptor has been
+replaced. This is a newly documented direct-activation gate, not a claim
+that previous managed gameplay failed or that physical PFWE events were
+actually observed after an adapter was installed.
+
+### Live evidence
+
+Two separate fresh stock PCSX2 2.9.129 Linux processes, original USA
+1.10 ISO, independent test profiles, null renderer, no memory cards,
+external harness and common read-only hub. The hub was stopped before
+each standalone test. In both instances the exact new boundary observer
+reported native-sif-registered-and-bound during running, native UI pause,
+and native UI resume. All six samples were prelink-candidate with matching
+double reads, original PFWE handler registered in the native descriptor,
+both RPC clients bound, no sampled packet/queue activity markers, and
+installation_allowed=false. The original callback address, server
+identifier, receive buffer, registered server link and queue backlink
+matched the reference context layout. Both VMs remained alive and exited
+normally (0/0), with hub/Xvfb cleanup also exit 0 and no new OOM events.
+
+The second run also exercised the exact updated CLI while paused:
+exit 0, prepared-observation, 32768 candidate arena bytes, 1792 code
+bytes, 14 hook sites, heap_revalidated=true, native_clients_bound=true,
+original_pfwe_registered=true, continuous_pause_proven=false,
+cache_coherency_proven=false, installation_allowed=false. Normal native
+resume and shutdown followed. No guest writes or executable hooks were
+performed by either test. Log SHA-256:
+- First: 8dd7a9a8f2984f8e32487067aecc476e4ace0f54e28c26e4ca36d2474506fb76.
+- Second: 5b9db37168d0604e111a8be756896b334b7baccd09ce46b33436787285e89847.
+
+Nine additional synthetic tests passed; full suite 985 discovered,
+968 passed, 17 skipped, zero failures/errors. Focused native-boundary
+and direct-preflight suite 16/16. All four changed local source/test
+blob hashes match the implementation commit. No managed installer,
+relay or activation changes.
+
+### Remaining gate
+
+Direct activation requires a qualified execution boundary and a
+verified strategy for already-registered PFWE server ownership, including
+no outstanding native callbacks and no double delivery when the resident
+worker is active. A native menu/readiness observation is not that boundary.
+Investigate native registration/dispatch semantics and cache coherency
+under controlled research before proposing a writable route. If a supported
+stock interface cannot supply the necessary guarantees, evaluate a scoped
+emulator-side integration as a separate design decision; do not make a
+custom build mandatory without evidence. Non-owning failure recovery and
+live independent installation remain unqualified.
