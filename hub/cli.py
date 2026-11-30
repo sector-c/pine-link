@@ -101,7 +101,7 @@ def main(argv=None):
                         print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)
                     if not hub.closed and reset_key():
                         hub.request_protocol_reset()
-                    if not hub.closed and not shutdown.is_set() and time.monotonic() < deadline:
+                    elif not hub.closed and not shutdown.is_set() and time.monotonic() < deadline:
                         retail_admission.advance()
                         if admission:
                             admission.advance()
