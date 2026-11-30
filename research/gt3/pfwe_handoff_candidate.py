@@ -36,18 +36,25 @@ def verify_native_primitives(peer):
     _paused(peer)
 
 
-def build_handoff_guest(arena, *, clang='clang', linker='ld.lld'):
+def build_handoff_guest(arena, *, clang='clang', linker='ld.lld', generation=None):
     """Offline separate build for late registration, never selected by default."""
+    flags = []
+    if generation is not None:
+        if type(generation) is not int or not 0 < generation <= 0xffffffff:
+            raise ValueError('nonzero u32 experimental generation required')
+        flags = ['-DGT3_EXPERIMENTAL_PFWE_ACK=1',
+                 f'-DGT3_GENERATION_HI={generation >> 16:#x}',
+                 f'-DGT3_GENERATION_LO={generation & 0xffff:#x}']
     guest = Path(__file__).with_name('guest')
     with tempfile.TemporaryDirectory(prefix='gt3-pfwe-handoff-') as directory:
         src, obj, elf = (Path(directory) / name for name in ('combined.S', 'native.o', 'native.elf'))
         src.write_text('\n'.join((guest / name).read_text() for name in (
             'native_adapter.S', 'rpc_passthrough.inc.S', 'pfwe_handoff.inc.S',
-            'late_worker_pfim.inc.S')))
+            'pfwe_ack.inc.S', 'late_worker_pfim.inc.S')))
         mb = arena.mailbox
         subprocess.run([clang, '-target', 'mipsel-none-elf', '-march=mips3',
                         '-mabi=32', '-mno-abicalls', '-fno-pic',
-                        '-DGT3_COOPERATIVE_STOP=1', '-DGT3_EXPERIMENTAL_PFWE_HANDOFF=1',
+                        '-DGT3_COOPERATIVE_STOP=1', '-DGT3_EXPERIMENTAL_PFWE_HANDOFF=1', *flags,
                         f'-DMAILBOX_HI={mb >> 16:#x}', f'-DMAILBOX_LO={mb & 0xffff:#x}',
                         '-c', str(src), '-o', str(obj)], check=True)
         subprocess.run([linker, '-m', 'elf32ltsmip', f'--defsym=GUEST_BASE={arena.base:#x}',
