@@ -3,7 +3,7 @@ import argparse, json, socket, struct, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from research.gt3 import mailbox_host as m
-from pine_go import parse_info
+from pine_sol import parse_info
 
 GT3_IDENTITY=('pbpx-95503','8aa991b0','1.10')
 
