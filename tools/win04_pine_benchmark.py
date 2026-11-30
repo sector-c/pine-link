@@ -11,7 +11,7 @@ import time
 import statistics
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pine_go import Pine
+from pine_sol import Pine
 from platforms.windows import WindowsBackend
 from platforms.windows_peer import observe_peer
 
