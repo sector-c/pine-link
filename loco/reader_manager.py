@@ -16,7 +16,6 @@ import time
 import urllib.error
 import urllib.request
 
-from .pty_bridge import LoCoPTYBridge
 
 
 @dataclass(frozen=True)
@@ -49,7 +48,7 @@ class ReaderController:
     """
     def __init__(self, cabinets, *, state_dir, yacardemu, model='C1231BR',
                  baud=9600, parity='even', api_base=19120, quiet_seconds=1.0,
-                 pine_factory=None, fingerprint=None, bridge_factory=LoCoPTYBridge,
+                 pine_factory=None, fingerprint=None, bridge_factory=None,
                  process_factory=None, card_probe=None, clock=None):
         cabinets = tuple(cabinets)
         if not 1 <= len(cabinets) <= 8 or len({c.slot for c in cabinets}) != len(cabinets):
@@ -64,6 +63,9 @@ class ReaderController:
             raise ValueError('invalid local API port range')
         if not 0 <= quiet_seconds <= 30:
             raise ValueError('invalid quiet interval')
+        if bridge_factory is None:
+            from .pty_bridge import LoCoPTYBridge
+            bridge_factory = LoCoPTYBridge
         if pine_factory is None:
             from pine_sol import Pine
             pine_factory = Pine
