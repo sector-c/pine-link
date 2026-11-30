@@ -27,8 +27,8 @@ def phase89_release_sequence_allowed(expected, sequence, mismatches):
          (sequence == expected or (mismatches <= 6 and sequence == (expected-1)&255)))
 
 def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,bounded_trace=False):
- if seconds is None and not (bounded_trace and profile is EX and cold and phase89_policy == 'budgeted'):
-  raise ValueError('unbounded relay requires bounded diagnostics and cold EX policy')
+ if seconds is None and not (bounded_trace and cold and ((profile is EX and phase89_policy == 'budgeted') or (profile is JP and phase89_policy is None))):
+  raise ValueError('unbounded relay requires bounded diagnostics and a supported cold revision policy')
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
  phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
  phase89_strict = phase89_barrier and os.environ.get('COBRA_EXPERIMENT_PHASE89_STRICT_SEQUENCE') == '1'
