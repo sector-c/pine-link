@@ -693,3 +693,38 @@ Next experiment: opt-in small guest bootstrap applied by PCSX2's native
 game-start patch loader, followed by guest-owned allocation/generation
 and resident activation. Keep PR #38 draft and preserve the working
 managed and PFWE callback paths.
+
+
+## DA02 breakthrough: entire adapter staged through stock PCSX2 patches
+
+A controlled **independently launched disposable** PCSX2 2.9.129 GT3 USA 1.10
+test successfully installed the unchanged 2,736-byte experimental
+native PFWE/STATUS-ACK adapter using **only the emulator's built-in F9
+per-game patch loader for installation**: 695 first-phase native
+heap/code words, then 14 original hook words, with exact readbacks
+between phases and after disabling both temporary patch files.
+The test deliberately made PINE guest writes raise exceptions during
+installation.
+
+The real game subsequently entered i.LINK Battle, registered the
+resident PFWE handler, started thread 21, and advanced its heartbeat
+33 -> 111. A separately published test STATUS callback produced a
+valid generation-bound guest acknowledgement and exact native 76-byte
+status. **That post-install callback publication used PINE writes**;
+installation did not. After both patch files were removed, a new read-only
+PINE IPC client reobserved the same running handler/generation with
+heartbeat 235, and PCSX2 remained alive after disconnections. All
+disposable test processes then exited 0, no OOM.
+
+Reproduction and source execution-context audit:
+[Stock two-phase native install](../reports/gt3-da02-pnach-two-phase-native-install-20261130.md).
+
+This materially improves the stock-emulator viability of DA02, but the
+patch-loader writes are **not an authenticated atomic installer**.
+The loader reapplies patch=1 commands at VSync until removed; neither
+the game native heap allocation nor 14-hook activation has a reliable
+guest-owned commit/rollback transaction, reset generation or crash
+recovery. Therefore **do not expose non-owned automatic writable
+attachment**. Next live priority: same-process F8 reset, fresh
+generation/restaging, then independent lifecycle and two-real-VM
+qualification. PR #38 remains draft.
