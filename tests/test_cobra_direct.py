@@ -138,10 +138,6 @@ class DirectCheckTests(unittest.TestCase):
         self.assertFalse(self.clients)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class Clock:
     def __init__(self): self.now = 0
     def __call__(self): return self.now
@@ -210,3 +206,7 @@ class AcquisitionTests(unittest.TestCase):
                        client_factory=self.client, startup_factory=Slow,
                        clock=clock, sleep=clock.sleep)
         self.assertTrue(all(c.closed for c in self.clients))
+
+
+if __name__ == '__main__':
+    unittest.main()
