@@ -56,6 +56,19 @@ Five rounds used two separate simultaneous native UART client processes, separat
 
 Reproducibility: the source-only **PiNE-READER-native-card-qualification.zip** testbench includes original test harness sources, compilation scripts, minimal host stubs and a machine-readable 10-case summary. It requires the user-supplied patched PCSX2x6 sources, YACardEmu sources and the PiNE repository. It distributes none of those upstream binaries, game assets or card files. The archive's test runner was separately run successfully from a clean source-only reconstruction.
 
+## BR versus LR and accurate card-insertion timing
+
+Because Cobra's original 0x10 init and 0x80 eject packets are understood by **both** YACardEmu C1231BR and C1231LR, the early handshake by itself does **not** establish the original reader's model. An additional native source-level A/B test compiled unmodified `C1231LR.cpp` in the separate reader process alongside the previously tested BR implementation and transmitted the same captured Cobra requests through the same native PCSX2x6 UART path.
+
+- **BR initial response:** `02 06 10 A1 30 33 03 B7`; no-card status uses position byte `A0`.
+- **LR initial response:** `02 06 10 30 30 30 03 25`; no-card status uses position byte `30`.
+- Both produced valid BCC-framed eject/status sequences and NAKed a deliberately bad checksum. This is **not** evidence of which position byte Cobra accepts.
+- An initial LR "reload" fixture incorrectly marked a card inserted *before* reader initialization and reported WAITING_FOR_CARD. A second fixture inserted after init but while the BR reader remained at its ejected position, also produced no card data. These are sequencing problems in the **test fixture**, not proof of failed storage.
+- The corrected fixture first completes a `0x20` status enquiry after initialization to clear the eject position, **then** signals a new synthetic card insertion into the reader model. With that ordering, **both BR and LR** reread all 207 persisted bytes after restarting the reader process. The saved file hash remained unchanged.
+- The final five-round, two-cabinet stress suite was rerun with this more accurate **post-initialization insertion** sequence, and again passed 10/10 cycles (20 reader processes, no cross-cabinet card mixups).
+
+**Product implication:** Card insertion must follow the reader's actual ready/no-card lifecycle, not merely the launcher starting the YACardEmu process. Model selection must be qualified by actual Cobra EX/JP serial response handling and the original READ/WRITE TEST result, rather than by assuming BR based on a single successful initialization command.
+
 ## Other regression tests
 
 The repository's earlier **16** PiNE LoCo tests, **8** PiNE.READER controller tests and **5** Cobra service-log parsing tests were rerun successfully: **29 / 29** total. Expected command-line argument error messages from refusal tests are not test failures.
