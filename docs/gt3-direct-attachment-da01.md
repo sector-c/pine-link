@@ -111,3 +111,25 @@ The exact committed CLI `python pine_link.py --hub --gt3-direct-observe` was sta
 The hub stopped on SIGINT with exit 0. Both emulator processes remained alive. The exact standalone module then opened fresh connections to both sockets, exited 0, and reported both running prelink candidates: driver_pointer=9753904, node_count=0, node_mask=0, sequence=0, session_state=0, installation_allowed=false. Both native emulator logs independently recorded hub disconnect and later standalone connection/disconnect. The test harness separately terminated its own emulators, both exited 0; sockets disappeared. No cgroup OOM or OOM kill occurred. Hub log SHA-256 4d0e6826a3c4b051411f504660800b07bd9933f9f7d27ec20760f276aaf0fcfd; harness result log SHA-256 eab2fd1e217f298270eb7dc1aa3d5b2f537df1445aa0280c078e09a77d8866a8.
 
 Scope: one successful two-VM running read-only trial, not rendered gameplay, not paused-state or same-process reset qualification, not installation safety or writable linking. The prelink predicate is an observation, not permission to install. GT3-DA02 remains gated on safe native allocation/execution/cache-coherency and an independent adapter lifecycle. Managed GT3 behavior and activation are unchanged.
+
+
+## DA02: separate adapter planning from process ownership
+
+Implementation commit 2550257e38393bac24678820ff53331a997bf2e4. Extracted the existing read-only planning/build functions into `research/gt3/adapter_preparation.py` and retained the existing managed installer interfaces as compatibility imports. Managed process disposal, staging, activation policy and relay behavior are unchanged.
+
+A separate non-owning diagnostic can now evaluate an independently running GT3 instance which the user has paused at the original initialized prelink boundary:
+
+    python pine_link.py --gt3-direct-prepare /absolute/pcsx2.sock
+
+This uses the existing pinned read-only facade, checks the native prelink observation, prepares the candidate allocator geometry, builds the existing adapter with local clang/LLD, validates the original hook inventory and PFIM entry, and repeats the heap, hook and native-state checks. It returns a summary only; no prepared plan or live write authorization is returned. It never pauses, resumes, launches or stops the VM. Running VM, changing status, unsuitable native state, stale candidate and invalid original code must reject rather than relax the checks. A repeated paused observation still cannot establish a continuous pause lease or instruction-cache coherency. No guest allocation, executable installation or hook activation occurs.
+
+Local verification on the user ZIP plus the five exact committed changed source/test blobs: six new tests passed; full unittest discovery 966 discovered, 949 passed, 17 skipped, zero errors/failures. Real cross-compiled adapter build exercised in synthetic and live read-only preparation. All five local Git blob hashes matched the committed tree.
+
+### Live stock PCSX2 preflight (2026-11-30)
+
+Used the previously recovered original USA 1.10 ISO and stock PCSX2 2.9.129 Linux, isolated test profile, null renderer, disabled memory cards and independently owned test harness. Three attempts:
+- First reached running prelink, then X11 client authentication failed before pause; all processes exited normally.
+- Second corrected X11 authentication but an audio-error modal prevented the configured pause hotkey from taking effect. The actual new CLI rejected the running VM (exit 2), and the emulator remained responsive.
+- Third dismissed that modal, used the normal emulator pause hotkey from the external harness and observed PINE status 1. The exact new CLI returned exit 0, `prepared-observation`, 32768 candidate arena bytes, 1792 adapter code bytes, 14 verified original integration sites, `heap_revalidated=true`, `installation_allowed=false`. Adapter code SHA-256 a01b241e9753410f6587ea363ef5d2e0b55d837bdba40dcae5bc657a9963d559. The VM remained alive; external harness resumed via the normal hotkey (PINE status 0), then shut down normally (exit 0). Hub and Xvfb also exited 0. No OOM or OOM-kill count increase. Final harness log SHA-256 6da7d9a6e122d0e889a0dc3d2fd03f68fc1a726c563679e600845b28effd1513.
+
+This is a single-console stock, user-pause-equivalent read-only adapter preparation proof, not writable direct attachment or gameplay. No production activation change. The diagnostic is explicit and requires local compiler tools; automatic preparation/installation has not been enabled. Next gate is a qualified exclusive execution/allocator boundary and cache-coherency mechanism, with a non-owning failure/recovery contract before attempting direct installation. In particular a snapshot of VM status 1 does not confer control of the pause state, and the GUI pause used by the independent test harness is not a production synchronization mechanism.
