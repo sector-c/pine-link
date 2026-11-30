@@ -125,10 +125,17 @@ class StockUartBridge:
         if distance>224:
             raise BridgeRejected("TX advanced beyond bounded single-cycle window")
         if distance:
-            # One PINE batch for all 256 bytes. Guest writes continue between
-            # samples, so this is still NOT an atomic RAM snapshot.
-            raw=struct.pack('<64I',*self.peer.words(range(IOP+TX_BUF,IOP+TX_BUF+TX_CAP,4)))
-            data=bytes(raw[(self.tx_cursor+i)%TX_CAP] for i in range(distance))
+            # Read only new words, not all 256 bytes. Stock PINE reads are
+            # serialized guest accesses; a full-ring scan can last long enough
+            # for the game to overwrite older bytes mid-sample.
+            offsets=[(self.tx_cursor+i)%TX_CAP for i in range(distance)]
+            word_offsets=sorted(set(offset & ~3 for offset in offsets))
+            word_values=self.peer.words(IOP+TX_BUF+offset for offset in word_offsets)
+            if len(word_values)!=len(word_offsets):
+                raise BridgeRejected("short TX ring read")
+            raw=dict(zip(word_offsets,word_values))
+            data=bytes((raw[offset & ~3] >> (8*(offset & 3))) & 255
+                       for offset in offsets)
             self.reader.sendall(data)
             self.tx_cursor=m['tx_prod']
             self.tx_bytes+=len(data)
