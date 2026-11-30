@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import time
 import math
+from contextlib import contextmanager
 
 
 class AcquisitionPending(RuntimeError):
@@ -86,8 +87,10 @@ class ReadOnlyPeer:
         return self._read(self.client.call, command)
 
 
-def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
-               clock=time.monotonic, sleep=time.sleep):
+@contextmanager
+def pinned_pair(endpoints, timeout, *, backend, client_factory,
+                peer_factory=ReadOnlyPeer, cancel=lambda: None,
+                clock=time.monotonic, sleep=time.sleep):
     names = tuple(map(str, endpoints))
     if (len(names) != 2 or any(not Path(n).is_absolute() for n in names) or
             len({os.path.realpath(n) for n in names}) != 2):
@@ -102,10 +105,11 @@ def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
     reason = 'not yet available'
     try:
         while clock() < deadline:
+            cancel()
             try:
                 for name in names:
                     clients.append(client_factory(name, backend=backend))
-                peers = tuple(ReadOnlyPeer(client, backend, pin=False) for client in clients)
+                peers = tuple(peer_factory(client, backend, pin=False) for client in clients)
             except AcquisitionPending as exc:
                 reason = str(exc)
                 for client in reversed(clients):
@@ -120,31 +124,39 @@ def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
             raise RuntimeError(f'attachment acquisition timeout; no initialization attempted ({reason})')
         if clock() >= deadline:
             raise RuntimeError('attachment acquisition timeout; no initialization attempted')
+        cancel()
         for peer in peers:
             peer.pin()
 
         def health():
+            cancel()
             if clock() >= deadline:
                 raise RuntimeError('attachment readiness timeout; no initialization attempted')
             for peer in peers:
                 peer.check()
 
+        yield peers, health, lambda: max(1, math.ceil(deadline - clock()))
+    finally:
+        # Connections are exclusively ours; processes are not. No disposal.
+        for client in reversed(clients):
+            client.close()
+
+
+def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
+               clock=time.monotonic, sleep=time.sleep):
+    with pinned_pair(endpoints, timeout, backend=backend,
+                     client_factory=client_factory, clock=clock, sleep=sleep) as (peers, health, remaining):
         def reject_write():
             raise RuntimeError('direct check cannot initialize a VM')
 
         startup = startup_factory(peers)
         health()
-        result = startup.initialize(max(1, math.ceil(deadline - clock())),
-                                    check_only=True, health=health,
+        result = startup.initialize(remaining(), check_only=True, health=health,
                                     before_write=reject_write)
         health()
         if result.get('check_only') is not True or startup.attempted:
             raise RuntimeError('unexpected readiness result')
         return result
-    finally:
-        # Connections are exclusively ours; processes are not. No disposal.
-        for client in reversed(clients):
-            client.close()
 
 
 def main(argv=None):
