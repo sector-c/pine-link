@@ -1101,3 +1101,54 @@ SHA-256 `8354e73006bc31cb86fe65d595cf9fb7f9a56497b4d5c72d6595b26e2e76973d`.
 The next actual supported-integration task is replacing the **one
 unsafe initial bootstrap instruction** with a proven GT3/stock PCSX2
 execution safe point, and then qualifying mid-commit reset and hot-free.
+
+
+## DA02 follow-up: receive-frame alias and supported stock boot boundary (2026-11-30)
+
+**Safety correction:** The previous 1KiB guest bootstrap at `0x0049ED40`
+overlaps the **entire GT3 native i.LINK receive-frame buffer** from the
+original project protocol manifest (`receive_frames=0x0049ED40`,
+`send_frame=0x0049F140`). It was **not** an exclusively owned code cave.
+Previously successful disposable prelink experiments do **not** establish
+that storing executable code there is safe during true multiplayer.
+The historical bootstrap builder now **rejects by default** and only
+permits explicit disposable-research invocation; it is not an automatic
+installer. The production PFWE and managed paths are unchanged.
+
+**Stock emulator boot alternative:** PCSX2 2.9.129's supported `-elf`
+option successfully launched the **original GT3 ISO** with its
+unchanged extracted ELF, preserving retail identity. A strict-hash,
+research-only ELF override generator now adds a **dedicated executable
+PT_LOAD at `0x01050000` and separate writable handshake PT_LOAD at
+`0x01052000`**. With its entrypoint in the new ELF-owned code, a
+live stock emulator executed a bounded guest rendezvous; PINE wrote
+**only a data command**, and original GT3 initialized normally. A
+separate live **no-host** run verified bounded timeout resumes original
+GT3 with **no PINE writes**. Both disposable VM/Xvfb process pairs
+exited 0. There was no .pnach, F9, Cabinet Manager or hot guest
+executable write. The compiler-generated research ELF reproduced the
+live image byte-for-byte. Focused tests **15/15** passed (six new
+boot/collision tests plus nine retained native-commit builder tests).
+
+**Important limitation:** The added high ELF regions are **overwritten
+during GT3's native core startup**, and modified ELF CRC
+(`1bc5bcda`) differs from original retail CRC (`8aa991b0`).
+Thus this closes the *initial executable entrypoint and data-command
+boundary in a controlled boot-override workflow*, **not** the persistent
+game-native allocator handoff, automatic hot attachment, or two-emulator
+native link. A separate read-only stock Linux experiment verified that
+an OS debugger can stop PCSX2's EE `CPU Thread` while PINE Server
+still answers, but that is not a portable PINE execution lease.
+
+**See** [DA02 stock ELF boot boundary report](
+../reports/gt3-da02-stock-elf-boot-boundary-20261130.md). Raw code,
+synthetic tests, test harnesses and native logs (no game/BIOS/ELF
+binary): `gt3_da02_boot_boundary_evidence_20261130.zip`,
+SHA-256 `645daec6d32adb1e38a63cf53996184269b694955935c4d68cf99ff787fcb9fe`.
+
+**Still unresolved:** persistently transition from the supported
+ELF-owned startup routine to native GT3 memalign and the already
+verified 14-hook guest-owned commit *after core initialization*, while
+preserving reset, IOP/JIT and partial-failure safety. Existing
+PFWE/ACK/replay work is retained untouched. PR #38 **stays draft**,
+without unattended executable PINE writes.
