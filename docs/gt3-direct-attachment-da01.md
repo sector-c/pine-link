@@ -816,3 +816,34 @@ trusted VM reset/save-state epoch, safe non-owning partial-failure
 recovery, in-flight callback reconciliation or two physical GT3 peers.
 The PFWE/ACK/replay baseline and managed implementation remain unchanged.
 Keep PR #38 draft; guarded stock patching is still opt-in research.
+
+
+## DA02: PINE-native payload staging demonstrated (2026-11-30)
+
+Controlled **stock PCSX2 2.9.129** live run: PINE transferred the complete
+**2,736-byte** experimental GT3 PFWE/STATUS-ACK executable payload to unused
+guest memory with VM paused, exact chunk/full readback, **no heap metadata
+or hook changes** during transfer. After resume, **native CPU-thread F9**
+guarded patches applied **only 11 heap edits and 14 hooks** in two passes,
+with 176 halfword preconditions per pass; both sets were verified and the
+patches disabled. GT3 reached real i.LINK Battle; PFWE guest handler handoff,
+readiness and heartbeat **33 → 111** passed. Native STATUS callback ACK
+**ID 1**, correct generation and exact **76-byte** GT3 status side effects
+passed. An independent PINE observer reconnected while the same PCSX2
+emulator and resident remained running; owned trial processes subsequently
+exited 0. No mandatory Cabinet Manager, no production protocol edits.
+
+This is the **first controlled PINE-payload + stock emulator-activation**
+integration demonstration. It does **not** qualify independent automatic
+native installation: the guest lacked an exclusive pause/IOP-heap lease,
+the 11+14 patch edits were not a single transaction, and partial failure,
+hot-free, trusted reset epoch, JIT invalidation for arbitrary PINE hot-code
+writes, and two physical peers remain unresolved. **No production writable
+direct attachment was enabled.**
+
+See [PINE payload live native activation report](
+../reports/gt3-da02-pine-payload-native-activation-20261130.md). The bounded
+research harness and raw emulator/log evidence are also archived as
+`gt3_da02_pine_payload_guarded_activation_20261130.zip` with SHA-256
+`6fab702165136025f5aef1d6b7663adcb58b6079efadfd2a4ce4713924eb79fd`.
+Keep PR #38 draft pending a guest-owned atomic reservation/commit path.
