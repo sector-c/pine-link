@@ -12,9 +12,16 @@ def make_runner(profile):
  m=LiveMap(profile)
  return m
 
+def phase89_sequence_allowed(expected, sequence, *, strict=False):
+ # Original EX receive handler increments a mismatch counter for every
+ # nonmatching sequence; at eight it sets state bit 0x8. The previous
+ # expected-1 allowance may exhaust that budget while the gate holds TX.
+ return sequence == expected or (not strict and sequence == (expected-1)&255)
+
 def run(clients,root,seconds=12,*,profile=JP,cold=False):
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
  phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
+ phase89_strict = phase89_barrier and os.environ.get('COBRA_EXPERIMENT_PHASE89_STRICT_SEQUENCE') == '1'
  phase89_released=False
  phase89_started=None
  def native89(x):
@@ -102,7 +109,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
        if not (s['rx_cursor']==RX or s['state']==base(s,i)):break
        peer,src=cached[1-i]
        src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
-       if src[6] not in (s['expected'],(s['expected']-1)&255):reject(i,'phase89_sequence');break
+       if not phase89_sequence_allowed(s['expected'],src[6],strict=phase89_strict):reject(i,'phase89_sequence');break
        repeated=src_key==last_src[i]
        if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'phase89_repeat');break
        live_peer=state(clients[1-i])
@@ -134,7 +141,8 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False):
      if not valid(s,i) or not clear(s) or s['counter']==last_dest[i]:continue
      if not (s['rx_cursor']==RX or s['state']==base(s,i)):continue
      peer,src=cached[1-i];src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
-     if src[6] not in (s['expected'],(s['expected']-1)&255):reject(i,'sequence');continue
+     strict = phase89_strict and phase89_started is not None and not phase89_released
+     if not phase89_sequence_allowed(s['expected'],src[6],strict=strict):reject(i,'phase89_hold_sequence' if strict else 'sequence');continue
      repeated=src_key==last_src[i]
      if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'repeat_limit');continue
      live_peer=state(clients[1-i]);skew=((s['counter']-peer['counter']+32768)&65535)-32768
