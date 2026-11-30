@@ -8,17 +8,34 @@ import argparse
 import os
 from pathlib import Path
 import sys
+import time
+import math
+
+
+class AcquisitionPending(RuntimeError):
+    """Transient pre-pin availability problem; retry with fresh connections."""
 
 
 class ReadOnlyPeer:
     """One pinned connection and observed process generation, not ownership."""
-    def __init__(self, client, backend):
+    def __init__(self, client, backend, *, pin=True):
         self.client, self.backend = client, backend
         self.endpoint = client.endpoint
         if not Path(self.endpoint).is_absolute():
             raise ValueError('absolute local Unix socket required')
-        self.key = backend.socket_key(self.endpoint)
-        client.info()
+        try:
+            self.key = backend.socket_key(self.endpoint)
+            info = client.info()
+        except (FileNotFoundError, ConnectionRefusedError, ConnectionResetError,
+                BrokenPipeError, TimeoutError, EOFError) as exc:
+            raise AcquisitionPending(str(exc)) from exc
+        except RuntimeError as exc:
+            if str(exc) != 'PINE rejected command':
+                raise
+            raise AcquisitionPending('game metadata not yet available') from exc
+        identity, status = info
+        if len(identity) != 3 or not identity[0] or status not in (0, 1):
+            raise AcquisitionPending('waiting for loaded game metadata')
         snapshot = client.connection_snapshot()
         if snapshot is None or snapshot[1] is None:
             raise RuntimeError('peer PID unavailable')
@@ -26,7 +43,16 @@ class ReadOnlyPeer:
         self.identity = backend.process_identity(pid)
         if self.identity is None:
             raise RuntimeError('peer process generation unavailable')
-        client.pin_connection(self.epoch)
+        if pin:
+            self.pin()
+
+    def pin(self):
+        # From the first pin attempt onward, any failure is terminal.
+        if (self.backend.socket_key(self.endpoint) != self.key or
+                self.client.connection_snapshot() != (self.epoch, self.identity.pid) or
+                self.backend.process_identity(self.identity.pid) != self.identity):
+            raise RuntimeError('direct attachment peer changed before pin')
+        self.client.pin_connection(self.epoch)
         self.check()
 
     def check(self):
@@ -60,7 +86,8 @@ class ReadOnlyPeer:
         return self._read(self.client.call, command)
 
 
-def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory):
+def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
+               clock=time.monotonic, sleep=time.sleep):
     names = tuple(map(str, endpoints))
     if (len(names) != 2 or any(not Path(n).is_absolute() for n in names) or
             len({os.path.realpath(n) for n in names}) != 2):
@@ -70,15 +97,35 @@ def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory):
     if not (backend.capabilities.unix_discovery and backend.capabilities.peer_identity
             and backend.capabilities.process_identity):
         raise ValueError('verified local Unix peer evidence required')
+    deadline = clock() + timeout
     clients = []
+    reason = 'not yet available'
     try:
-        for name in names:
-            clients.append(client_factory(name, backend=backend))
-        peers = tuple(ReadOnlyPeer(client, backend) for client in clients)
-        if peers[0].identity == peers[1].identity or peers[0].key == peers[1].key:
-            raise ValueError('distinct emulator processes and sockets required')
+        while clock() < deadline:
+            try:
+                for name in names:
+                    clients.append(client_factory(name, backend=backend))
+                peers = tuple(ReadOnlyPeer(client, backend, pin=False) for client in clients)
+            except AcquisitionPending as exc:
+                reason = str(exc)
+                for client in reversed(clients):
+                    client.close()
+                clients.clear()
+                sleep(min(.1, max(0, deadline - clock())))
+                continue
+            if peers[0].identity == peers[1].identity or peers[0].key == peers[1].key:
+                raise ValueError('distinct emulator processes and sockets required')
+            break
+        else:
+            raise RuntimeError(f'attachment acquisition timeout; no initialization attempted ({reason})')
+        if clock() >= deadline:
+            raise RuntimeError('attachment acquisition timeout; no initialization attempted')
+        for peer in peers:
+            peer.pin()
 
         def health():
+            if clock() >= deadline:
+                raise RuntimeError('attachment readiness timeout; no initialization attempted')
             for peer in peers:
                 peer.check()
 
@@ -86,7 +133,9 @@ def check_pair(endpoints, timeout, *, backend, client_factory, startup_factory):
             raise RuntimeError('direct check cannot initialize a VM')
 
         startup = startup_factory(peers)
-        result = startup.initialize(timeout, check_only=True, health=health,
+        health()
+        result = startup.initialize(max(1, math.ceil(deadline - clock())),
+                                    check_only=True, health=health,
                                     before_write=reject_write)
         health()
         if result.get('check_only') is not True or startup.attempted:
