@@ -611,3 +611,42 @@ This closes **read-only reobservation following IPC disconnection**,
 not independent installation or safe restoration of an old virtual bus.
 Stock PINE does not attest a continuous VM reset epoch, execution lock
 or JIT coherency. DA02 stays incomplete and this PR stays draft.
+
+
+## DA02 stock installation/lifecycle boundary (2026-11-30)
+
+**Live verified:** a stock PCSX2 VM reset preserves the independent emulator
+process and Unix PINE socket but erases the staged native adapter and its
+generation/worker markers. Previous `ResidentNode._check()` mistakenly
+accepted the stale process/socket after reset. Commit `939b1b2` now
+checks staged resident code and all fourteen hook sites; the corrected
+guard was subsequently confirmed to reject stale resident evidence on
+a separate actual stock emulator reset. Both emulator trials shut down
+normally (0), with no OOM.
+
+**Alternative supported stock mechanism investigated live:** PCSX2's
+per-game `.pnach` loader applies/reloads an inert EE memory marker
+through its emulator CPU-thread patch machinery, with no PINE writes and
+no Cabinet Manager ownership. F9 reload changed the running marker from
+`0x13579BDF` to `0x2468ACE0`; new PINE connections observed it without
+terminating the VM. A separate F8 reset reloaded the patch, as independently
+confirmed by PCSX2's ELF and recompiler-reset logs. Deleting the patch
+file and pressing F9 **did not restore the old RAM**; an explicit restore
+patch set the inert marker to zero, without terminating PCSX2.
+
+**Still not qualified:** the attempted already-executed worker JIT
+instruction experiment stopped before code modification because of an
+initial signature mismatch and later game-menu navigation failure.
+There is no live hot-code coherency result. The patch-loader success
+tests **data writes**, not atomic 2736-byte executable staging, allocation
+ownership or a trustworthy reset epoch. Safe non-owning code removal,
+rejoin of outstanding RPCs, and two live GT3 consoles remain pending.
+
+Full stock source audit, experiment hashes, reproduced results and
+gate decisions:
+[GT3 DA02 stock installation/reset/patch report](
+../reports/gt3-da02-stock-boundary-reset-pnach-20261130.md).
+
+PR #38 must remain draft. Preserve the previously verified PFWE STATUS
+acknowledgement/replay implementation; do not enable independent writes
+before execution/coherency and non-owning recovery are demonstrated.
