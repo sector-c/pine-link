@@ -5,10 +5,19 @@ on:
     paths:
       - 'cobra_direct.py'
       - 'cobra_windows_direct.py'
+      - 'cobra_windows_session.py'
+      - 'cobra_direct_session.py'
+      - 'pine_link.py'
+      - 'hub/cobra_direct.py'
+      - 'hub/manager.py'
+      - 'hub/cli.py'
       - 'pine_go.py'
       - 'platforms/windows*.py'
       - 'platforms/transport.py'
       - 'tests/test_cobra_windows_direct.py'
+      - 'tests/test_cobra_windows_session.py'
+      - 'tests/test_hub_cobra_windows_direct.py'
+      - 'tests/test_windows_profile.py'
       - 'tests/test_windows_peer.py'
       - 'tests/test_win03_process_watch.py'
       - '.github/workflows/cobra-windows-direct.yml'
@@ -26,5 +35,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Native loopback and process watch tests (no game media)
-        run: python -m unittest -v tests.test_cobra_windows_direct tests.test_windows_peer tests.test_win03_process_watch
+      - name: Native loopback, process watch, ACL and synthetic hub tests (no game media)
+        run: python -m unittest -v tests.test_cobra_windows_direct tests.test_cobra_windows_session tests.test_hub_cobra_windows_direct tests.test_windows_peer tests.test_win03_process_watch tests.test_windows_profile
