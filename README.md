@@ -112,14 +112,14 @@ The client keeps one synchronized connection per emulator instead of opening a n
 
 ## Architecture
 
-**PiNE_SOL** is the local emulator access library (`pine_sol.py`): persistent PINE IPC, memory reads/writes and identity queries. Existing scripts importing the old `pine_client` public API continue to work through a compatibility shim. This is a component rename, not a new transport or a change to PCSX2's PINE protocol.
+**PiNE.SOL (Socket Object Localizer)** is the local emulator access library (`pine_sol.py`): persistent PINE IPC, memory reads/writes and identity queries. Existing scripts importing the old `pine_client` public API continue to work through a compatibility shim. This is a component rename, not a new transport or a change to PCSX2's PINE protocol.
 
 ```text
 pine_link.py                    discovery and session supervision
 pine_link.ini                   editable defaults
 pine_config.py                  INI loading and CLI overrides
 pine_lan/                       PiNE.LAN configuration/interface foundation (no transport)
-pine_sol.py                      PiNE_SOL: local PINE transport and identity queries
+pine_sol.py                      PiNE.SOL: local PINE transport and identity queries
 pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup
 virtual_nodes.py                session-local virtual bus allocation
