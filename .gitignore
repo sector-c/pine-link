@@ -11,3 +11,6 @@ logs/
 
 # Generated GT3 cabinet groups (private user assets)
 /pine_gt3*/
+
+# Numbered saved cabinet slots contain private emulator and game assets.
+/profiles/

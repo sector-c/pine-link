@@ -42,6 +42,16 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
+## Saved four-light profile slots (initial Cobra EX/JP CLI)
+
+`python pine_link.py profile list` displays 15 available slots, with `00`
+reserved for automatic discovery (four LEDs off).
+`python pine_link.py profile create 01 --game cobra-ex --emulators PCB1.exe PCB2.exe --manifest COBRA.acgame --preview`
+validates the game assets without reserving a slot. Add `--confirm-inactive`
+in place of `--preview` to prepare and save an isolated cabinet group under
+`profiles/01/pine_cobra_ex`. This does **not** launch emulators or qualify
+Windows multiplayer. See [profile slots](docs/profile-slots.md).
+
 ## Portable Cobra Cabinet Manager (experimental Windows qualification)
 
 The optional Cobra Cabinet Manager is separate from the ordinary two-console

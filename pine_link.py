@@ -88,6 +88,9 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ['profile']:
+        from profile_slots import main as profile_cli
+        return profile_cli(argv[1:])
     # Explicit research mode, never auto-selected from a writable .protocol.
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
