@@ -35,6 +35,6 @@ The official GT3 product page advertises six racing players. The US manual speci
 - Preserve experimental source and research-only profile; do not auto-register GT3 or silently patch live games.
 - Qualify packaged launcher/build workflow, callback queue fairness, reset/disconnect behavior, normal guest error paths and timing.
 - Complete races, collision synchronization, pause/restart and multi-node role mixes on adequately provisioned hosts; test six consoles and Windows separately.
-- Integrate with PiNE_GO/supervisor only after the safe installation and lifecycle strategy are resolved.
+- Integrate with PiNE.SOL/supervisor only after the safe installation and lifecycle strategy are resolved.
 
 References: [official product page](https://www.gran-turismo.com/gb/products/gt3/), [US manual](https://manualmachine.com/gamesps2/granturismo3/1116585-user-manual/), [static report and source references](gt3-us-110-static.md).
