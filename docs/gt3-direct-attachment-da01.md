@@ -320,3 +320,55 @@ stock interface cannot supply the necessary guarantees, evaluate a scoped
 emulator-side integration as a separate design decision; do not make a
 custom build mandatory without evidence. Non-owning failure recovery and
 live independent installation remain unqualified.
+
+
+## DA02 continuation: audit actual PFWE handler after staging
+
+Implementation commit b840373c69de981d3f1808979202ae7cb6f861f4.
+The new research-only `pfwe_ownership.inspect_staged(node)` audits a
+fresh paused, already-staged ResidentNode. It repeats existing staged
+verification around two native descriptor/worker samples, reconstructs
+the existing audited integration manifest, checks the linked suppression
+routine's actual return/zero instructions, and distinguishes original,
+suppression, unexpected, unverified or changing registration. No native
+pointer obtained from the guest is followed. It is not a runtime
+publication guard and does not modify the existing managed relay.
+Even an observed suppression handler is not proof that earlier native
+callbacks have drained. Publication authorization remains false.
+
+### Live counterexample
+
+Stock PCSX2 2.9.129 Linux, original USA 1.10, fresh isolated profile,
+null renderer, memory cards disabled, external disposable research harness
+and normal UI pause. Used the existing ResidentNode.prepare().stage()
+path, not a non-owning installer. Before staging, native PFWE handler
+was 0x0026e5c0. Existing staging transaction reported VERIFIED, and
+verify_staged() passed. The new exact diagnostic then reported
+original-handler-registered, consistent=true, registered_handler=2549184
+(0x0026e5c0), worker_not_started=true, activity_observed=false,
+suppression_observed=false, exclusive_delivery_proven=false,
+publication_allowed=false. Thus staged registration-site instructions
+did not replace the already-registered original descriptor. The native
+worker was not started, and neither physical PFWE delivery nor duplicate
+delivery was observed. No claim is made about later game execution or
+actual previous managed session failures.
+
+The VM was still paused and alive after inspection. No new guest writes
+were introduced by the diagnostic; the existing disposable staging
+operation did perform writes. The test deliberately did not resume the
+staged guest. Existing owned disposal needed its kill fallback (exit -9);
+hub/Xvfb exited 0; no new cgroup OOM event or OOM kill. Harness exit 0.
+Live log SHA-256 6f2cbca3f317e0963d29f3266c82c8a4f20f418260ab970dd37f1608e3d87ef8.
+
+Nine additional synthetic tests passed (including real offline adapter
+build), full local suite 994 discovered, 977 passed, 17 skipped,
+zero failures/errors. Both new source/test Git blob hashes match the
+implementation commit. The live trial and local regression used the
+retained workspace; no fresh full-tree Git checkout was made.
+
+Next: establish a supported synchronized handoff of callback ownership,
+including outstanding native work, and qualify actual native dispatch
+under controlled conditions before enabling writable direct attachment.
+The present audit identifies the mismatch; it does not resolve it or
+change the callback descriptor. No production activation, executable
+adapter change or custom-emulator dependency was introduced.
