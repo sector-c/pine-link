@@ -75,15 +75,15 @@ def claim_generations(peers, root=None, *, reserve=True):
         os.close(fd)
 
 
-class DirectPeer(ReadOnlyPeer):
+class DirectWriteContract:
     """Read-only until explicitly armed; only the existing EX write contract."""
-    def __init__(self, client, backend, *, pin=True):
+    def __init__(self, *args, **kwargs):
         self.initial_plan = None
         self.initial_sent = False
         self.relay_enabled = False
         self.cancel = lambda: None
         self.pair_health = lambda: None
-        super().__init__(client, backend, pin=pin)
+        super().__init__(*args, **kwargs)
 
     def check(self):
         self.cancel()
@@ -125,6 +125,10 @@ class DirectPeer(ReadOnlyPeer):
         if result:
             raise RuntimeError('unexpected direct write reply')
         return result
+
+
+class DirectPeer(DirectWriteContract, ReadOnlyPeer):
+    """Linux direct peer using the shared EX write contract."""
 
 
 def run_pinned(peers, readiness_health, remaining, seconds, evidence, *, stop,
