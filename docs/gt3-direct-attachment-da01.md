@@ -981,3 +981,45 @@ risks: [DA02 VSync admission and F8 recovery](
 ../reports/gt3-da02-vsync-activation-reset-recovery-20261130.md).
 The research branch remains a **draft**; independent native
 multiplayer and safe guest-owned installation are still open.
+
+
+## DA02 stock native guest-owned allocation and temporary bootstrap restoration
+
+**Major live result, 2026-11-30:** Original GT3 USA v1.10 on unmodified
+PCSX2 2.9.129 successfully called its **own native
+memalign(64,32768)** through an opt-in post-initialization stock F9
+allocator bootstrap. The returned guest-owned 32 KiB block at
+`0x00AC4140` was zero-initialized by the emulator's supported
+CPU-thread EXTENDED bulk-fill, received the existing 2,736-byte
+PFWE/STATUS-ACK resident via five chained F9 code patches, and
+activated all 14 original hooks through the guarded CPU-thread
+hook phase. **Neither PINE nor a host-forged native free-list edit
+was used to install the resident.** GT3's actual i.LINK Battle
+registered the relocated PFWE callback, acknowledged STATUS
+ID 1 under the correct generation, changed the original 76-byte
+status block exactly, and survived an observer disconnect/reconnect.
+The owning research harness shut down its disposable VM only after
+the callback test.
+
+A second stock live trial **also restored the entire temporary
+borrowed 1 KiB allocator code cave** (originally all zero) and the
+single temporary native malloc hook to original bytes via F9
+*before* the relocated PFWE resident was activated. Exactly three
+intermediate words had changed during execution, all known
+bootstrap self-state (phase, pointer, call counter). After the
+guarded F9 cleanup, full 1 KiB readback was original zero and
+the game-owned 32 KiB allocated Rep flags remained intact.
+The second native PFWE handoff, STATUS ACK, exact game status
+and independent PINE reconnection passed on the cleaned VM.
+No PINE installation writes in either experiment.
+
+[Full game-owned native installation and bootstrap restoration report](
+../reports/gt3-da02-guest-owned-adapter-boot-restoration-20261130.md)
+and its separately exported exact scripts and native emulator logs
+are available. **Still not production-safe non-owning hot attach:**
+the temporary bootstrap region is **borrowed during its execution**,
+so post-call restoration does not prove a full execution/quiescence
+lease. Trusted savestate/reset identity, safe resident deinstallation,
+in-flight RPC reconciliation and two actual GT3 physical emulator
+instances remain to qualify. Keep PR #38 **draft**; preserve the
+verified PFWE/ACK/replay implementation unchanged.
