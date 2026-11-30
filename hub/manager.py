@@ -100,6 +100,7 @@ class _Endpoint:
     observed_identity: tuple | None = None
     identification_issue: str = ''
     process_owned: bool = False
+    cleanup_pending: bool = False
 
     def token(self):
         return NodeToken(self.slot, self.generation, self.connection_epoch, self.process, self.process_owned)
@@ -412,6 +413,15 @@ class HubManager:
             raise ValueError('Cobra admission requires captured node tokens')
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens, cobra=True)
 
+    def start_direct_cobra_session(self, endpoints, driver, *, expected_tokens):
+        """Narrow non-owning EX admission; never a generic arcade bypass."""
+        from .cobra_direct import DirectCobraDriver, supported
+        if type(driver) is not DirectCobraDriver or expected_tokens is None:
+            raise ValueError('explicit direct Cobra driver and tokens required')
+        if not supported(self._backend):
+            raise ValueError('verified local Unix direct Cobra backend required')
+        return self._start_session(endpoints, driver, expected_tokens=expected_tokens, cobra=True)
+
     def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False):
         self._require_open()
         names = tuple(normalize_endpoint(e) for e in endpoints)
@@ -635,12 +645,15 @@ class HubManager:
             for name, token in zip(session.endpoints, session.tokens):
                 entry = self._endpoints[name]
                 if token.connection_epoch is not None:
-                    try:
-                        entry.client.close()
-                        entry.client.unpin_connection(token.connection_epoch)
-                    except Exception as exc:
-                        error = error or exc
-                        self.cleanup_failed = True
+                    if error is not None and getattr(session.driver, 'unquiesced', False):
+                        entry.cleanup_pending = True
+                    else:
+                        try:
+                            entry.client.close()
+                            entry.client.unpin_connection(token.connection_epoch)
+                        except Exception as exc:
+                            error = error or exc
+                            self.cleanup_failed = True
                 entry.connection_epoch = None
                 entry.process = None
                 entry.process_owned = False
@@ -713,7 +726,7 @@ class HubManager:
             self.stop_session(sid)
         for name, entry in self._endpoints.items():
             try:
-                if entry.client is not None:
+                if entry.client is not None and not entry.cleanup_pending:
                     entry.client.close()
             except Exception as exc:
                 self.cleanup_failed = True
