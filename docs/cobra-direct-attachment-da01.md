@@ -104,3 +104,31 @@ Ran the actual uploaded `pine_link.py --cobra-direct-check` as a separate proces
 Both positive CLI outputs: "Cold readiness observed; no relay started, no VM writes. Emulators remain user-owned." Emulator logs independently show disconnect after each check and reconnection for the later check. Both external harness shutdown exit codes 0; logs record native ACSRAM saves; sockets removed. Production `cobra_dongle.dongle_table` and `cobra_sram.inspect` verified both post-exit 32768-byte SRAM files with valid native records and roles PCB1/PCB2. No observed OOM kill. This run did not instrument IPC packets; zero writes is the intended enforced read-only code path plus successful check-only result, not a new measured wire-level count. Previous instrumented reconstructed tests remain separate evidence. No game progression or new score preservation test.
 
 The exact snapshot regression and actual production Linux EX read-only CLI gates are now passed. This does not qualify arbitrary late attach, JP, Windows, writable direct relay, cooperative gameplay, filesystem-write tracing or automatic ordinary discovery. The next implementation step is explicit authorized writable session design, including cancellation, bounded join/cleanup, no external process disposal, and cold-restart requirement after uncertain state. Existing managed gates remain unchanged.
+
+
+## Explicit writable EX direct-session implementation (2026-11-30)
+
+`python pine_link.py --cobra-direct-session /absolute/socket-a /absolute/socket-b --evidence NEW_DIRECTORY --confirm-disposable [--startup-timeout 130] [--seconds 180]`
+
+Linux Unix sockets, EX only. This is an experimental bounded test mode, not ordinary automatic discovery. The operator must supply independently configured disposable cabinets with private writable data, complementary native roles and the same original EX revision, no other PINE client, no reset or save-state load during the session, and a new evidence directory outside cabinet data. The command does not verify storage independence or the directory's relation to cabinet paths. The existing EX phase-89 environment opt-in is preserved; no change to the relay engine or owned process disposal.
+
+- Share the existing pinned acquisition context between the check and session. The read-only check remains read-only.
+- Run the existing EX Startup and relay synchronously in the foreground. No process launch or disposal, no separate relay worker, no guest reinitialization retry.
+- Before any initialization attempt, create exclusive process-generation markers in a private per-UID directory under /tmp. Check before readiness and reserve before arm. A partial claim is conservative. Neither successful nor cancelled sessions remove markers. This is a cooperative local interlock, not a tamper-proof durable recovery journal; deleting the directory, temporary-directory cleanup or using another tool can bypass it. Marker cleanup/retention policy is pending.
+- Allow only the exact native initialization batch for the detected role, once, then the existing contiguous EX RX-body/header-last write contract. No arbitrary memory-write API or remote input. Existing engine verifies source packet/state; the wrapper does not independently prove packet semantics or atomic publication.
+- Check cancellation and peer identity/connection continuity around IPC, and both peers before writes. SIGINT/SIGTERM request cancellation rather than interrupting a request in flight. Synchronous socket operations may delay cancellation; this is not a hard real-time guarantee. No claim of atomic write or clean native transport restoration.
+- Stop closes IPC only. Both externally started VMs remain user-owned; require complete restart before further writable sessions. A native game may remain in linked or pending state; do not promise seamless return to standalone play without restart.
+
+### Exact code regression
+Modified the user-supplied complete branch snapshot ea060618b6d2806965dbf27ba9a916bf52cf9105; subsequent 6003db5 changed documentation only. Focused discovery: 25/25 passed (15 existing plus 10 new). Full unittest discovery: 866 discovered, 851 passed, 15 skipped, zero failures/errors, 5.158 s. Tested local blobs equal remote branch blobs:
+- cobra_direct.py fe7ad5e9a7caee8f7f0d0bbac2b4d908f4780df9
+- cobra_direct_session.py a01492e3ea1348a1b37bfd9c5e77233bfc6b9c5f
+- pine_link.py b4a24fe1e7f70eeb53ac17d956f0e5531031f670
+- tests/test_cobra_direct_session.py 3ed934c6df67f34a6ec06cca713846c06ab9cd4f
+
+### First live writable EX trial: cancel
+Actual production CLI, Pine, LinuxBackend, Startup, LiveMap and unchanged continuous relay. Original stock Linux 0.2.22 AppImage binary extracted, original EX, shared CHD and separate existing sacrificial cabinet data, no offline role rewrite. External harness starts both VMs one second apart with separate runtime/HOME, null audio, Xvfb/Openbox, LP_NUM_THREADS=2; command started before either emulator. Explicit EX phase89 environment opt-in set, but no gameplay selection/phase89 transition tested.
+
+Initialization file appeared 33.62 s after harness start. Native flags read back 0x61/0x69, mode 2/state 0x201. At 6.00 s of relay, SIGINT produced exit 130; 0.266 s from signal to process exit. PCB1/2: publications 349/347; receipts 347/345; expired 1/1. Last sample: mode 3 on both, good 32/32, native states 0x200/0x300, pending both true. No attempt to restore or clear native pending state. Both VMs alive after relay exit, and both answered independent production Pine.info calls reporting running. Same-process second writable invocation rejected explicitly by interlock (exit 1). External harness then shut both down normally (exit 0/0, sockets removed). Post-exit production dongle_table/inspect validated both 32 KiB SRAM files and native roles 1/2. No OOM kill observed.
+
+No gameplay, high-score or progress-generation test. Packet receipts and active mode are handshake/transport evidence, not cooperative combat or full Pair Play. No independent wire-level accounting of all guest writes or filesystem writes. Windows, JP and automatic writable discovery remain unqualified.
