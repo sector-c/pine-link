@@ -762,3 +762,10 @@ a reliable authenticated reset epoch, atomic native allocation/hooks,
 safe rollback on partial failure, restoration of arbitrary in-flight
 PFIM/PFIS traffic, or safe unattended production attachment to a
 non-owned emulator. PR #38 remains **draft**.
+
+
+## DA02: same-process F8 reset and stock native restaging
+
+Live stock PCSX2 2.9.129 GT3 USA 1.10 experiment: a scratch/disposable independent emulator completed one original native PFWE generation, handled a verified STATUS callback, then F8-reset the guest **without replacing the PCSX2 PID or PINE socket**. The adapter disappeared. After closing and reopening the local PINE connection, the host **waited for the complete original driver pre-link tuple** before doing a fresh strict native heap preflight. Two F9 `.pnach` phases reinstalled a newly built 2,736-byte adapter at a *different* game heap base, again without PINE installation writes. The second native worker handled a fresh-generation STATUS event; a deliberately injected callback with the obsolete first-generation token faulted 4 without changing the native status. The final PINE client closed while PCSX2 remained alive; owned disposable cleanup then exited all test processes 0.
+
+Exact live evidence: [same-process two-generation reset/restage report](../reports/gt3-da02-pnach-same-process-reset-restage-20261130.md), plus portable script/PCSX2 logs archived separately. This qualifies the **observable reset-and-restage path on one owned research VM**, not safe unattended installation into a non-owned VM. Stock PCSX2 F9 uses its emulation-thread patch/VSync path, but PINE-to-F9 preflight is not atomic; partial allocation/activation, IOP-side concurrency, save-state epochs and pending traffic recovery are still unresolved. DA02 remains experimental and PR #38 stays draft.
