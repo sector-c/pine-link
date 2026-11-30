@@ -146,6 +146,37 @@ class SessionTests(unittest.TestCase):
             self.run_session(startup_factory=startup)
         self.assertFalse(self.claimed or any(c.calls for c in self.clients))
 
+    def test_jp_session_uses_only_jp_map(self):
+        m = LiveMap(JP)
+        def startup(peers, profile):
+            self.assertIs(profile, JP)
+            class Fixture:
+                detected_profile = JP
+                order = (1,0)
+                clients = peers[::-1]
+                attempted = False
+                def initialize(self, timeout, *, health, before_write):
+                    health(); before_write(); self.attempted = True
+                    for i, peer in enumerate(self.clients):
+                        peer.call(W(A(m.mirror),i)+W(A(m.flags),0x61+8*i))
+                    return {'revision':JP.id}
+            return Fixture()
+        def relay(peers, evidence, seconds, *, profile, cold):
+            self.assertIs(profile, JP); self.assertTrue(cold)
+            peers[0].call(W(A(m.rx+4),1)+W(A(m.rx),2))
+            with self.assertRaisesRegex(RuntimeError,'RX write contract'):
+                peers[0].call(W(A(self.map.rx+4),1)+W(A(self.map.rx),2))
+        self.assertEqual(self.run_session(profile=JP,startup_factory=startup,relay=relay),0)
+        self.assertEqual([len(c.calls) for c in self.clients],[1,2])
+        self.assertTrue(all(c.closed for c in self.clients))
+
+    def test_jp_arm_rejects_ex_initialization(self):
+        peer=DirectPeer(self.factory('/a',self.backend),self.backend)
+        peer.arm(0,lambda:None,profile=JP)
+        with self.assertRaisesRegex(RuntimeError,'unapproved'):
+            peer.call(W(A(self.map.mirror),0)+W(A(self.map.flags),0x61))
+        self.assertFalse(peer.client.calls)
+
     def test_write_contract_and_single_init(self):
         peer = DirectPeer(self.factory('/a', self.backend), self.backend)
         plan = W(A(self.map.mirror),0)+W(A(self.map.flags),0x61)
