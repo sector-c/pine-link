@@ -36,3 +36,45 @@ The source and protocol implementation of the previously verified PFWE callback,
 - Restored bootstrap and full second native success: gt3_da02_guest_owned_bootstrap_restoration_20261130.zip; SHA256 **524312373d01d7b834e665df679981b7e49610184cb79e9b4a11a40f343c9ee8**. Successful script SHA256 5dea1db45eefabab6154e63ed5467c37b4f0c1f20f34b5af14e4a333e73e28e9; stdout acd1a93c5f08d3b897555db98db3f4293b9c146d0fe09545a527cfc1351eaf87; stock emulator log de3fc5924d1ed5b42acd8ee432c33e101c05ecb48e15d0282dce26b4bc5bf1c3.
 
 Both archives contain scripts and logs only, **no game ISO, BIOS or emulator executable**.
+
+
+## Additional live original guest reset after native PFWE activity
+
+A separate third stock PCSX2 2.9.129 scratch-profile VM repeated the
+**full guest-native allocation** and cleaned-bootstrap F9 path:
+memalign(64,32768) at 0x00AC4140, native Rep flags allocated,
+1KiB temporary hook/borrowed code restored to originals, full 32KiB
+allocated region zeroed through native F9, 2,736-byte unchanged native
+adapter image staged via chained VSync, all 14 original GT3 hooks
+conditionally activated. **No PINE guest installation writes**.
+Original GT3 i.LINK Battle completed native handoff to PFWE target
+0x00AC4490, ready=1, thread 21, generation **969396712**.
+A PFWE STATUS callback returned ACK ID1 and exact original 76-byte
+GT3 status effect. A fresh PINE observer rediscovered the same active
+worker at heartbeat 114.
+
+While the original PCSX2 process remained alive, the harness issued
+the normal **F8 VM reset**. Strict read-only observations then
+confirmed both guest code and generation were erased, stage/activation
+markers returned to zero, the original malloc hook and PFWE handler
+returned, the full original native prelink tuple reinitialized, and
+the entire 1KiB temporary bootstrap region remained its original
+zero bytes. **PCSX2 PID 30686 and Unix PINE socket inode 1325609 did
+not change.** A *new* independently opened PINE client recognized
+the reset GT3 executable and original PFWE handler; closing it did
+not stop PCSX2. Only after that final observation did the disposable
+test owner shut down VM, hub and Xvfb (exit **0/0/0**).
+
+This extends the earlier reset tests from externally synthesized
+heap metadata to the **new genuinely game-owned adapter**. It
+demonstrates controlled game reset without emulator process restart,
+**not** automatic host reconciliation, authenticated savestate epoch,
+restoration of active gameplay, guest native hot-free, or seamless
+multiplayer rejoin. PR #38 remains draft.
+
+The exact test script and logs are in
+`gt3_da02_game_owned_native_reset_recovery_20261130.zip` SHA256
+`95a673f7190b91052f8d3891ec30d82bfab4c8db1b5b178ba1bfa9f16aaf4a69`.
+Script SHA256 `782bbb8ab245e7d4feb480cc7eb4047dea1eb8c582800fc1de083bf84c8074db`;
+stdout SHA256 `9ea293e80ff4d3213b242fc6e88e54e77f5a2202ce28fb08871e93b3f1547650`;
+stock PCSX2 log SHA256 `296e17dfd5891f5542072eb56e12e7a4eab948f5c5c1730fb23177ed0e5a7077`.
