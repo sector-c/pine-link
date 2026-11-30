@@ -1,17 +1,20 @@
 """Opt-in automatic EX routing for the ordinary two-endpoint supervisor.
 
 Only verified local Unix peer generations. Does not own or launch emulators.
-A direct handoff is terminal for this supervisor invocation; restart both VMs
+After handoff, the supervisor requires two fresh process generations
 before a new writable session. Not a production release qualification.
 """
 import math
 from pathlib import Path
 import struct
+import shutil
+from collections import deque
 import tempfile
 import time
 from functools import partial
 
 from platforms import get_backend
+from cobra_direct import ReadOnlyPeer
 from cobra_direct_session import session
 from research.cobra_continuous_ex_jp_candidate import run
 
@@ -24,6 +27,32 @@ def eligible(a, b, *, backend=None):
             and all(Path(p.endpoint).is_absolute() for p in (a, b)))
 
 
+def observed_generations(a, b, *, backend=None):
+    """Observe two distinct process generations without pinning discovery clients."""
+    backend = get_backend() if backend is None else backend
+    try:
+        peers = tuple(ReadOnlyPeer(p, backend, pin=False) for p in (a, b))
+        if peers[0].key == peers[1].key or peers[0].identity == peers[1].identity:
+            return None
+        return tuple(p.identity for p in peers)
+    except (OSError, EOFError, RuntimeError, ValueError, struct.error):
+        return None
+
+
+class EvidenceRetention:
+    """Keep the last three attempts made by this supervisor, never other runs."""
+    def __init__(self):
+        self.roots = deque()
+
+    def new(self):
+        root = Path(tempfile.mkdtemp(prefix='pine-link-cobra-auto-'))
+        self.roots.append(root)
+        while len(self.roots) > 3:
+            shutil.rmtree(self.roots[0])
+            self.roots.popleft()
+        return root / 'session'
+
+
 class StopAtDeadline:
     def __init__(self, stop, deadline):
         self.stop, self.deadline = stop, deadline
@@ -32,7 +61,8 @@ class StopAtDeadline:
         return self.stop.is_set() or time.monotonic() >= self.deadline
 
 
-def connect_pair(a, b, shutdown, deadline, *, backend=None, session_factory=session):
+def connect_pair(a, b, shutdown, deadline, *, generations, retention,
+                 backend=None, session_factory=session):
     backend = get_backend() if backend is None else backend
     if not eligible(a, b, backend=backend):
         raise ValueError('automatic Cobra EX requires verified local Unix sockets')
@@ -51,14 +81,14 @@ def connect_pair(a, b, shutdown, deadline, *, backend=None, session_factory=sess
         timeout = 130 if math.isinf(left) else max(1, min(130, math.ceil(left)))
         if stop.is_set():
             return 0
-        root = Path(tempfile.mkdtemp(prefix='pine-link-cobra-auto-'))
-        print('COBRA EX AUTO: experimental direct session; evidence:', root / 'session', flush=True)
-        result = session_factory((a.endpoint, b.endpoint), timeout, 1800, root / 'session',
-                                 backend=backend, stop=stop,
-                                 relay=partial(run, phase89_policy='budgeted'))
+        evidence = retention.new()
+        print('COBRA EX AUTO: experimental direct session; evidence:', evidence, flush=True)
+        result = session_factory((a.endpoint, b.endpoint), timeout, None, evidence,
+                                 backend=backend, stop=stop, expected_generations=generations,
+                                 relay=partial(run, phase89_policy='budgeted', bounded_trace=True))
         if result == 130 and stop.is_set():
             return 0
         return result
     except (OSError, EOFError, RuntimeError, ValueError, struct.error) as exc:
-        print('COBRA EX AUTO STOPPED:', exc, '; no automatic retry', flush=True)
+        print('COBRA EX AUTO STOPPED:', exc, '; waiting for fresh emulator processes', flush=True)
         return 1
