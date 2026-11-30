@@ -31,7 +31,7 @@ On the original unmodified stock EX:
 
 ### Tested bridge and safeguards
 
-The first slow byte-at-a-time TX polling prototype fell behind on Cobra's larger `0x7A` font/print command. A corrected prototype uses one batch of 64 PINE Read32 operations to sample the 256-byte TX ring, batches guest RX Write8 operations before publication and handles the queue's modular index wrapping. The bounded live EX run then reached service-menu TEST START and advanced into the original dispenser operation.
+The first slow byte-at-a-time TX polling prototype fell behind on Cobra's larger `0x7A` font/print command. A corrected prototype initially used one batch of 64 PINE Read32 operations to sample the full 256-byte TX ring; this reached service-menu TEST START and advanced into the dispenser operation. A **subsequent optimized version** samples only the newly available aligned TX words, to reduce copying/races. This last optimization passed all 14 focused regression tests, but **the full live service-menu run has not yet been repeated with this exact optimized version**. Guest RX Write8 operations remain staged before a final producer-index write.
 
 New source `research/loco/stock_uart_bridge.py` is **opt-in** and performs checks before writing:
 1. Explicit `--experimental-guest-writes`, Linux local Unix socket and exactly supported original Cobra EX/JP executable fingerprint.
