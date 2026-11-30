@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30  
 **Platform:** unmodified stock PCSX2 2.9.129 Linux, original Gran Turismo 3 USA v1.10 (CRC `8AA991B0`), independent disposable scratch profiles, no Cabinet Manager launch.  
-**Status:** partial live qualification only. **No independent writable resident installation or EE JIT code-coherency proof.**
+**Status:** partial live qualification only. **No independent writable resident installation or general EE JIT coherency guarantee.**
 
 ## Objective and implementation
 
@@ -68,7 +68,7 @@ A third fresh stock trial observed:
 
 Restoring this inert marker is **not equivalent to safely restoring code hooks**, retiring a running native thread, freeing a resident allocation, or quiescing PFWE traffic. The experiment deliberately did not touch executable memory or active adapter hooks.
 
-## Executable code/cache probe: not yet qualified
+## Earlier executable code/cache probes (superseded by bounded follow-up)
 
 A separate bounded research probe identified the already-used resident worker heartbeat increment sequence (unique three-word original code sequence `8D8D0B08 / 25AD0001 / AD8D0B08`, offset `0x480` in the experimental candidate). Its intended test was to change `addiu ...,+1` to `+2` after the worker had executed, then inspect heartbeat deltas and re-test native STATUS acknowledgement.
 
@@ -92,11 +92,75 @@ Local retained research harnesses and logs, intentionally not containing commerc
 
 All these trials used one original GT3 emulator at a time; no synthetic topology was presented as two live consoles. Final cgroup `oom=0`, `oom_kill=0`. The live fixed-guard test was run against the exact locally committed `ResidentNode._check` blob.
 
+
+## Live trial D: already-executing resident EE instruction hot-patch (follow-up)
+
+After the earlier inconclusive code probe, a **separate successful** stock
+PCSX2 2.9.129 run resumed the same original GT3 USA 1.10 game and the
+existing opt-in generation-bound PFWE/STATUS-ACK adapter. It was staged with
+the *unchanged disposable research installer* into a freshly paused scratch
+VM, then resumed and reached native **Arcade > i.LINK Battle** using the
+actual game menus (not a synthetic worker). The guest completed PFWE handler
+handoff, reported thread ID 24 and an advancing heartbeat.
+
+The test identified the existing resident worker's heartbeat increment
+instruction at address `0x00AFC8C0` (`0x25AD0001`, ADDIU +1), by exact
+three-instruction signature in the linked adapter image. **This code had
+already executed**: five baseline live heartbeat samples were
+`[7, 36, 66, 95, 124]`. The external harness requested the normal
+PCSX2 pause hotkey, observed PINE VM status 1, wrote **one four-byte
+instruction** through the stock PINE connection (`0x25AD0002`, ADDIU +2),
+and read the changed RAM word back. It then resumed through the normal
+hotkey and observed VM status 0.
+
+Twelve heartbeat samples after resume:
+`[879, 931, 977, 1023, 1069, 1121, 1165, 1211, 1257, 1305, 1355, 1401]`.
+All twelve were odd, consistent with increment-by-two in the existing
+worker; the changed instruction word remained `0x25AD0002`. The same
+running experimental guest subsequently handled one real native STATUS
+callback and published a valid generation-bound ACK
+(`generation=2051590537, returned_id=1, fault=0, event_state=0`).
+The harness compared the **actual native 76-byte GT3 status block** to
+the published test topology and it matched exactly. The known-good native
+PFWE callback semantics therefore survived this local instruction change.
+
+Finally, the external harness requested the normal F8 VM reset. Original
+adapter RAM was erased, the guest generation and worker proof returned
+zero, while the process and Unix socket inode remained unchanged. The
+**committed** `ResidentNode._check(paused=False)` rejected the former
+staged guest with `resident guest lost after VM reset or code change`.
+The monitor's IPC client was then closed while PCSX2 was still alive.
+The independent disposable harness subsequently cleaned up the emulator,
+hub and Xvfb through the OS; all exited 0, with cgroup OOM/OOM-kill counters
+unchanged at zero. The controlled trial created its success marker.
+
+The result demonstrates **observable execution of a changed instruction
+in one previously executing resident worker on the tested stock build**.
+It does **not** prove the underlying mechanism of recompiler invalidation
+or establish an atomic pause/execution transaction, cache coherency for
+all EE code regions/invalidation modes, a trustworthy emulator reset
+epoch, independent non-owning executable installation, or hot free.
+PINE's pause-status check and direct host write remain non-atomic, and
+the native adapter had originally been installed with *disposable
+research safeguards* before this controlled code modification.
+This is not authorization to switch on automatic direct writes.
+
+Evidence:
+- Exact test-only script `/tmp/gt3da38/live/da02-jit-live2.py`, SHA-256
+  `f53a87084ac4546fcad0995c5aa29884b0591176084cffa56f22a27265d33212`.
+- Full live log `/tmp/gt3da38/live/da02-jit-live2.log`, SHA-256
+  `35481876fe9be1aa21119321f7ac16cf9d3aeaf4ac6c8df046c99581fc3cfc4c`.
+- The earlier reset guard trial, SHA-256
+  `dc712cf365a62eb912c024088941c4256dd70901b7c9152a029f91105804089f`.
+- Focused guard regression (not a repeated full suite): nine resident-node
+  tests passed, log SHA-256
+  `ecaf0d19564ac1b26d834cd0eb5653ec62764f9ec9b824f863e5bd8c7fc5fda5`.
+
 ## Decision and next narrowly scoped milestone
 
 **Proven:** same-process/same-socket reset destroys resident and old sessions must fault; patched retained-resident guard now does so in live testing. Stock built-in per-game patch reload gives a supported emulator-managed path to apply/reapply simple **data** patches without process ownership, and can explicitly restore simple data if requested. It does not automatically undo previous patches.
 
-**Not proven:** unowned installation of the complete native adapter, atomic heap allocation/hook activation, actual EE hot-code cache coherency, trusted reset epoch (including reset/restore between snapshots), safe rejoin of pending callbacks, safe code deinstallation, or two-emulator native game link.
+**Not proven:** unowned installation of the complete native adapter, atomic heap allocation/hook activation, general EE hot-code cache coherency and coherent atomic installation, trusted reset epoch (including reset/restore between snapshots), safe rejoin of pending callbacks, safe code deinstallation, or two-emulator native game link.
 
 Recommended *research path*, not production policy: investigate a small, opt-in game-startup bootstrap through PCSX2's supported per-game patch loader, with a guest-executed allocator and generation/ack contract; evaluate already-running hot-attach separately. Require a native guest-owned quiescence/retirement and callback handoff before altering code. Stock PINE's pause snapshots and direct RAM writes cannot provide the missing exclusive execution contract. A narrowly scoped optional emulator-side extension may ultimately be necessary for arbitrary-time hot attachment, but **no custom PCSX2 build is being required** and no general installer has been enabled.
 
