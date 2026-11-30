@@ -43,6 +43,21 @@ class ResidentNode:
             raise m.InstallRejected('resident ownership or pinned transport lost')
         if paused:
             m._paused(self.peer)
+        # Process and socket identity survive a native VM reset. Once staged,
+        # the original executable may be restored and our resident code erased
+        # without PINE changing its connection epoch or peer PID. Check a
+        # bounded code prefix plus all integration sites before any caller
+        # treats this node as resident. This detects observed resets, but a
+        # reset/restore entirely between reads still requires a real VM epoch.
+        if self.state in ('staged', 'bound'):
+            x = self.plan
+            addresses = tuple(a for a, _, _ in x.hooks)
+            expected = tuple(new for _, _, new in x.hooks)
+            size = min(len(x.code), 64)
+            if (self.peer.words(addresses) != expected or
+                    self.peer.block(x.allocation.base, size) != x.code[:size] or
+                    self.peer.words(addresses) != expected):
+                raise m.InstallRejected('resident guest lost after VM reset or code change')
 
     def prepare(self):
         if self.state != 'new':
