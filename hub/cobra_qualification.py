@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import time
 
-from pine_go import Pine
+from pine_sol import Pine
 from platforms.windows_cohort import CohortWindowsBackend, CobraQualificationBackend
 from research.cobra_continuous_session import Startup
 from research.cobra_managed import OwnedPair

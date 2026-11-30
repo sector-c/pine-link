@@ -1,6 +1,6 @@
 """Bind virtual node assignments to an explicitly validated EE instruction patch."""
 import time
-from pine_go import W
+from pine_sol import W
 from virtual_nodes import VirtualBus
 
 
