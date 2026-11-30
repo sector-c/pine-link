@@ -5,9 +5,9 @@ reattachment, independent adapter installation, or reset qualification.
 
 ## Implementation
 
-Commit \`30deaf7024101d974cd19ff106990ce3ab072641\` adds
-\`research/gt3/direct_resident_lease.py\` and 14 synthetic regression tests.
-The read-only \`DirectResidentLease\` checks an already-pinned local PINE
+Commit `30deaf7024101d974cd19ff106990ce3ab072641` adds
+`research/gt3/direct_resident_lease.py` and 14 synthetic regression tests.
+The read-only `DirectResidentLease` checks an already-pinned local PINE
 connection, exact GT3 revision/running state, the original SIF context's
 magic words, the expected registered adapter handler, worker proof magic,
 ready/handoff, worker thread, fresh adapter build-generation marker,
@@ -40,20 +40,20 @@ replay, restoration, new writes, or running against a normal unmodified GT3.
 
 Exact locally tested Git blob IDs matched the commit:
 
-- \`research/gt3/direct_resident_lease.py\`:
-  \`531b5c7cd462a66b972795cbb7433e3b0d6a688e\`
-- \`tests/test_gt3_direct_resident_lease.py\`:
-  \`e433fecc3eb88ade950e87b7cebe273088527cea\`
+- `research/gt3/direct_resident_lease.py`:
+  `531b5c7cd462a66b972795cbb7433e3b0d6a688e`
+- `tests/test_gt3_direct_resident_lease.py`:
+  `e433fecc3eb88ade950e87b7cebe273088527cea`
 
 14 new focused tests passed. Full retained checkout:
 **1,049 discovered, 1,032 passed, 17 skipped, zero failures/errors**.
 Full suite log SHA-256:
-\`f2f6b501e30de3efe47694d324455a1d184eb39d93b6622de19d1da818ab6e88\`.
+`f2f6b501e30de3efe47694d324455a1d184eb39d93b6622de19d1da818ab6e88`.
 
 ## Live stock PCSX2 experiment
 
 Stock Linux PCSX2 2.9.129, original USA 1.10 ISO (SHA-256
-\`0946bb943a766d0afe057fbff5aa96132b16a797f3e3edc985a3b6d2f3afee0e\`),
+`0946bb943a766d0afe057fbff5aa96132b16a797f3e3edc985a3b6d2f3afee0e`),
 isolated scratch profile, null memory-card slots, independent launch
 outside Cabinet Manager, software renderer and Xvfb. A disposable test
 harness used **the prior opt-in experimental handoff and STATUS-ACK adapter**
@@ -65,16 +65,16 @@ client lacked the correct authority file before UI pause; the test was
 cleaned up. Retried with the corrected Xauthority environment, staged a
 2,736-byte experimental adapter while paused, then resumed and entered
 GT3's own Arcade > i.LINK Battle using normal menu input. Native PFWE
-handoff completed with registered handler \`0x00AFC790\`, thread ID 21,
-readiness/handoff both 1 and generation label \`4091733173\`.
+handoff completed with registered handler `0x00AFC790`, thread ID 21,
+readiness/handoff both 1 and generation label `4091733173`.
 
 - On the original pinned IPC connection the read-only monitor observed
-  worker heartbeat **10**, then **303**, and reported \`observed-active\`.
+  worker heartbeat **10**, then **303**, and reported `observed-active`.
 - The harness closed that *PINE connection only*. The PCSX2 process
   remained running.
 - A fresh independently opened pinned PINE connection observed the
   **same** handler, generation and worker thread, with heartbeat **303**
-  then **596**, again \`observed-active\`; writing was not authorized.
+  then **596**, again `observed-active`; writing was not authorized.
 - Deliberately closing the new IPC connection made its existing monitor
   permanently reject further observations with "pinned endpoint generation
   changed". A third fresh IPC client was still able to read original GT3
@@ -85,9 +85,9 @@ readiness/handoff both 1 and generation label \`4091733173\`.
   Cgroup OOM and OOM-kill counters remained zero.
 
 Live test harness SHA-256:
-\`d1db5564b7ce6dc470fbcca5e5fd9761899c6d3d6bb9699ffd7df748639b7a2f\`.
+`d1db5564b7ce6dc470fbcca5e5fd9761899c6d3d6bb9699ffd7df748639b7a2f`.
 Live log SHA-256:
-\`641b3b3a261fec5738da4d34e4db4c283c52fdf30c3373a6d0d78a9d9d70a1f5\`.
+`641b3b3a261fec5738da4d34e4db4c283c52fdf30c3373a6d0d78a9d9d70a1f5`.
 
 ## Decision and remaining gates
 
