@@ -43,7 +43,8 @@ class DirectHubTests(unittest.TestCase):
         self.admission = DirectCobraAdmission(self.hub, retention=self.retention,
             driver_factory=lambda b,r: DirectCobraDriver(b,r,runner=self.runner))
 
-    def runner(self, peers, health, remaining, seconds, evidence, *, stop, relay, on_arm, expected_order):
+    def runner(self, peers, health, remaining, seconds, evidence, *, stop, relay, on_arm, expected_order, profile):
+        self.assertIs(profile, self.admission.driver.profile)
         self.runs.append((peers, expected_order, seconds))
         health(); self.entered.set()
         while not stop.wait(.01):
@@ -63,6 +64,14 @@ class DirectHubTests(unittest.TestCase):
         self.assertIsNone(self.a.pinned); self.assertIsNone(self.b.pinned)
         self.assertTrue(all(p.poll() is None for p in self.procs))
         self.assertFalse(self.a.commands or self.b.commands)
+
+    def test_matching_jp_pair_selected_with_unrelated_ex(self):
+        self.a.profile=self.b.profile=JP
+        self.extra.profile=EX
+        sid=self.start()
+        self.assertIs(self.admission.driver.profile, JP)
+        self.assertEqual([r.session for r in self.hub.snapshot()], [sid,sid,0])
+        self.assertTrue(self.hub.stop_session(sid))
 
     def test_duplicate_roles_never_leased_until_corrected(self):
         self.a.role = self.b.role
