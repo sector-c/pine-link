@@ -18,7 +18,7 @@ def normalize_endpoint(value):
         raise ValueError('invalid local endpoint')
     if value.isdecimal():
         port = int(value)
-        if not 1 <= port <= 65535:
+        if not 1 <= port <= 65535 or value != str(port):
             raise ValueError('invalid local PINE port')
         return str(port)
     if value.startswith(DIR_PREFIX):
