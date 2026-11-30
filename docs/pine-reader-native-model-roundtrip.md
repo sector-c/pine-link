@@ -73,6 +73,36 @@ Because Cobra's original 0x10 init and 0x80 eject packets are understood by **bo
 
 The repository's earlier **16** PiNE LoCo tests, **8** PiNE.READER controller tests and **5** Cobra service-log parsing tests were rerun successfully: **29 / 29** total. Expected command-line argument error messages from refusal tests are not test failures.
 
+## Critical lifecycle safety issue: legacy HTTP `hasCard` is stale
+
+An additional audit of **original upstream** `WebIo.cpp`, `CardIo.h`,
+`C1231BR.cpp` and `C1231LR.cpp` uncovered an error in the earlier
+PiNE.READER automatic shutdown assumption:
+
+- The API's `GET /api/v1/hasCard` returns `CardIo::Settings::hasCard`
+  verbatim. That field initializes to **false**.
+- The BR model **never sets it**, although its actual reader state can move
+  through the read/write head and eject positions.
+- The LR model sets the field to **false** on eject but **does not set it
+  true** when a card is inserted or moved under the read/write head.
+- Thus even a genuine HTTP 200 with body `false` cannot certify a safe card
+  ejection; a daemon that stops on that signal risks interrupting card I/O.
+
+**Fix in PR39:** the default `ReaderController` no longer uses that upstream
+HTTP flag to authorize unload. A disappearing game, revision switch or
+SIGTERM/first Ctrl+C leaves the backend alive in `shutdown-blocked` until
+a trustworthy independently validated device status probe is available;
+an explicit second Ctrl+C can still force-stop with a warning. Synthetic
+tests that inject a *known-good* probe continue to exercise the future
+card-free grace period logic, but are not evidence that the upstream API
+provides such proof. A new regression test ensures the unsafe default cannot
+be reintroduced. All **30 / 30** current LoCo, reader-controller and
+service-trace regressions pass.
+
+A future production status API must report actual media occupancy, active
+reader command state, and pending card writes/flush completion, rather than
+relying on an unused legacy boolean.
+
 ## What remains unqualified
 
 **This is not yet an in-game service test passing.** Stock full PCSX2x6 v0.2.22 EX produced **CARD R/W LINK ERROR**, as expected with no NM00021 UART handler. The full *patched* emulator executable could not be built from the supplied offline SDK because SDL3 and other development dependencies are missing. In addition, the isolated YACardEmu model process does not exercise the upstream app's web API, serial-port host code or printer.
