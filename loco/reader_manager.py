@@ -74,9 +74,10 @@ class ReaderController:
         if not exe.is_file() or not os.access(exe, os.X_OK):
             raise ValueError('YACardEmu must be an existing executable file')
         self.cabinets = cabinets
-        self.state_dir = Path(state_dir).expanduser().resolve()
-        if self.state_dir.is_symlink():
+        requested_state = Path(state_dir).expanduser()
+        if requested_state.is_symlink():
             raise ValueError('symbolic-link state directory not allowed')
+        self.state_dir = requested_state.absolute()
         self.executable = exe
         self.model, self.baud, self.parity = model, baud, parity
         self.api_base = api_base
