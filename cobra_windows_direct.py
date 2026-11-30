@@ -5,7 +5,7 @@ launch, termination, profile edits or automatic writable routing.
 """
 import math
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 
 from cobra_direct import AcquisitionPending, ReadOnlyPeer
 from platforms.windows import WindowsBackend
@@ -51,6 +51,16 @@ class WindowsReadOnlyPeer(ReadOnlyPeer):
         self.client.pin_connection(self.epoch)
         self.check()
 
+    def watch_existing_pin(self):
+        """Adopt a hub-pinned connection without replacing its transport epoch."""
+        if (self.watch is not None or not self.client.connection_is_pinned(self.epoch) or
+                self.client.connection_process_snapshot() != (self.epoch, self.identity, False)):
+            raise RuntimeError('Windows direct lease is not current')
+        self.watch = self.backend.watch_process(self.identity.pid, expected=self.identity)
+        if self.watch is None:
+            raise RuntimeError('Windows process watch unavailable')
+        self.check()
+
     def check(self):
         start = time.perf_counter()
         try:
@@ -76,8 +86,10 @@ class WindowsReadOnlyPeer(ReadOnlyPeer):
                 'max_ms': 1000 * self.max_check_seconds}
 
 
-def check_windows_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
-                       clock=time.monotonic, sleep=time.sleep):
+@contextmanager
+def pinned_windows_pair(endpoints, timeout, *, backend, client_factory,
+                        peer_factory=WindowsReadOnlyPeer, cancel=lambda: None,
+                        clock=time.monotonic, sleep=time.sleep):
     """Bounded read-only check; retry only before either connection is pinned."""
     names = tuple(map(str, endpoints))
     if (len(names) != 2 or any(not n.isdecimal() for n in names) or
@@ -92,6 +104,7 @@ def check_windows_pair(endpoints, timeout, *, backend, client_factory, startup_f
     deadline = clock() + timeout
     reason = 'not yet available'
     while clock() < deadline:
+        cancel()
         with ExitStack() as resources:
             try:
                 clients = []
@@ -99,7 +112,7 @@ def check_windows_pair(endpoints, timeout, *, backend, client_factory, startup_f
                     client = client_factory(name, backend=backend)
                     resources.callback(client.close)
                     clients.append(client)
-                peers = tuple(WindowsReadOnlyPeer(client, backend) for client in clients)
+                peers = tuple(peer_factory(client, backend) for client in clients)
             except AcquisitionPending as exc:
                 reason = str(exc)
             else:
@@ -107,27 +120,36 @@ def check_windows_pair(endpoints, timeout, *, backend, client_factory, startup_f
                     raise ValueError('distinct Windows emulator processes required')
                 if clock() >= deadline:
                     break
+                cancel()
                 for peer in peers:
                     resources.callback(peer.close_watch)
                     peer.pin()
 
                 def health():
+                    cancel()
                     if clock() >= deadline:
                         raise RuntimeError('Windows attachment readiness timeout; no initialization attempted')
                     for peer in peers:
                         peer.check()
 
-                def reject_write():
-                    raise RuntimeError('Windows direct check cannot initialize a VM')
-
-                startup = startup_factory(peers)
-                health()
-                result = startup.initialize(max(1, math.ceil(deadline - clock())),
-                                            check_only=True, health=health,
-                                            before_write=reject_write)
-                health()
-                if result.get('check_only') is not True or startup.attempted:
-                    raise RuntimeError('unexpected Windows readiness result')
-                return dict(result, peer_check_timing=[p.timing() for p in peers])
+                yield peers, health, lambda: max(1, math.ceil(deadline - clock()))
+                return
         sleep(min(.1, max(0, deadline - clock())))
     raise RuntimeError(f'Windows attachment acquisition timeout; no initialization attempted ({reason})')
+
+
+def check_windows_pair(endpoints, timeout, *, backend, client_factory, startup_factory,
+                       clock=time.monotonic, sleep=time.sleep):
+    with pinned_windows_pair(endpoints, timeout, backend=backend,
+                             client_factory=client_factory, clock=clock, sleep=sleep) as (peers, health, remaining):
+        def reject_write():
+            raise RuntimeError('Windows direct check cannot initialize a VM')
+
+        startup = startup_factory(peers)
+        health()
+        result = startup.initialize(remaining(), check_only=True, health=health,
+                                    before_write=reject_write)
+        health()
+        if result.get('check_only') is not True or startup.attempted:
+            raise RuntimeError('unexpected Windows readiness result')
+        return dict(result, peer_check_timing=[p.timing() for p in peers])
