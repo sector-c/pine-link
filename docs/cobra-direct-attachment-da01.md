@@ -194,3 +194,25 @@ Three separate no-relay controls used copied sacrificial cabinet data, original 
 | Null | 4.9 s | 3459 | 1338 / 1337 | guard stop |
 
 All shutdowns exit 0/0, no new OOM, no leftover live processes. Different initial page-cache levels confound cgroup totals; comparable PSS shows high baseline even without graphics or PiNE.LINK. OpenGL smaps showed ~884 MiB anonymous PSS and ~406 MiB PSS in each private instance's shared-memory backing. MemoryTypes.h allocates System 256-sized regions (128 MiB EE, 128 MiB IOP backing, 128 MiB ACRAM), but exact attribution of anonymous allocations remains unresolved. No exposed /dev/dri. Next compare per-process PSS and cgroup anon/file/shmem throughout matched gameplay stages; investigate allocations if needed. No proof of leak, no proof of absence of later leak; no validated renderer-only fix. No production code changes.
+
+
+## Clean-workspace and instrumented memory retest
+
+2026-11-30, stock Linux EX, explicit DA01 session with the three existing phase89 experiment flags. No networking or emulator source changes. Removed only three obsolete disposable profile pairs, reconstructed CTA archive (original split uploads retained) and intermediate private ELF; preserved raw logs, original media and source trees. Requested eviction of unused archive/ISO/CHD file-cache pages via POSIX_FADV_DONTNEED, not global cache dropping. Initial total cgroup usage 682 MiB, after cleanup 665 MiB (non-atomic samples); disk cleanup is not equivalent to RAM reclamation. No live abandoned VMs/tools or /dev/shm files. Host platform daemons retained.
+
+New private sacrificial cabinet data from the original seed and stopped test configuration, no reused graphics caches; checksum-verified complementary roles, same stock executable and shared CHD. Sample cgroup total, anon, file, shmem, kernel and slab about every 250 ms, per-process smaps_rollup about once per second and largest VM mappings periodically and on growth. Non-cache estimate = total - (file - shmem), preserving shared memory. Thresholds: stop if estimated non-cache >=3750 MiB or total >=3990 MiB. Sampling and asynchronous allocation are not hard OOM prevention. Local code Git blobs matched branch: direct fe7ad5e9a7caee8f7f0d0bbac2b4d908f4780df9, session a01492e3ea1348a1b37bfd9c5e77233bfc6b9c5f, relay 08e2f6a966a62f795e3aae4c34c0ca75ee356799.
+
+Found concrete environment overhead: minimal default workspace Python measured PSS 84831 KiB, same interpreter with -S 3814 KiB, /usr/bin/python3 3907 KiB. No project code needed site initialization. Trial A used default Python for monitor and relay, stopped by operator after 68.96 s at attract stage without gameplay inputs; relay PSS 82.8–88.6 MiB, peak cgroup 3919.78 MiB, peak estimated non-cache 3698.27 MiB. Trial B used -S for both, with fresh profile copies, positioned native windows during boot and issued original coin/pedal controls once the linked attract screen appeared. Not a perfectly matched A/B (different file-cache, window/input timing, native stages). Relay PSS 12.6–14.5 MiB during this trial.
+
+| Trial B wall time | Stage | Total MiB | Est. non-cache MiB | Relay PSS MiB | PCB1 / PCB2 PSS MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 9.947 | Boot | 3597.09 | 3361.45 | 12.60 | 1407.94 / 1406.46 |
+| 29.906 | Boot | 3646.76 | 3413.56 | 14.01 | 1430.67 / 1430.79 |
+| 49.918 | Attract | 3783.13 | 3547.34 | 14.41 | 1496.97 / 1497.27 |
+| 60.122 | Before successful native input | 3785.71 | 3549.05 | 14.47 | 1497.45 / 1497.32 |
+| 66.998 | Player-count menu | 3906.33 | 3666.78 | 14.24 | 1518.57 / 1552.65 |
+| 71.511 | Memory guard | 4022.37 | 3780.85 | 14.22 | 1539.56 / 1581.04 |
+
+Both screens visually reached native player-count selection in B; guard stopped before cooperative confirmation. Anonymous cgroup memory rose from 2593.63 to 2824.03 MiB between 60.122 and 71.511 s (+230.40 MiB); shmem unchanged 824.86 MiB, ordinary file cache changed only ~5 MiB. Relay PSS did not increase. Per-process samples can lag the cgroup sample by a second, and PSS cannot be added to cgroup accounting directly. Large ~523.5 MiB anonymous mappings in each VM remained stable, so they do not explain the menu increment. Exact allocator/graphics attribution of the growth is unresolved; no evidence of a CHD full-file read or relay runaway at this point. The same host's 48-minute previous report recorded ~3138 MiB peak estimated non-cache but had a telemetry gap; exact older configuration not reproduced.
+
+Both trials: relay exit 130, both VMs exit 0, Xvfb/window manager exit 0, no new oom or oom_kill events (7 and 1 unchanged). All experiment processes shut down and /dev/shm empty. Raw private telemetry and harness files retained locally; no raw game payloads committed. This supports a workspace overhead correction and identifies pre-game emulator anonymous-memory growth, not a proven leak or a solved long-game memory problem. Next match the player-count menu in a no-relay standalone control, use a lower-overhead allocator/renderer configuration only as separate controlled experiment, then repeat Pair Play. No gameplay promotion or release claim.
