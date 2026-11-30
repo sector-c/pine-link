@@ -45,7 +45,8 @@ class WindowsHubTests(unittest.TestCase):
     def watch(self,pid,*,expected):
         w=Mock();w.current.return_value=expected;self.watches.append(w);return w
 
-    def runner(self,peers,health,remaining,seconds,evidence,*,stop,relay,on_arm,expected_order,claim):
+    def runner(self,peers,health,remaining,seconds,evidence,*,stop,relay,on_arm,expected_order,claim,profile):
+        self.assertIs(profile, EX)
         self.runs.append((peers,expected_order,seconds,evidence))
         health();self.assertEqual(claim,self.store.claim);self.entered.set()
         while not stop.wait(.01):health()
