@@ -402,6 +402,45 @@ class HubManager:
                 self._emit('endpoint_changed', name, detail=str(info))
             self._match(name, entry, result)
 
+
+    def observe_gt3_direct(self, endpoint, *, expected_token):
+        """Observe a selected, non-owned GT3 node without starting a session.
+
+        Owner-thread only; borrow the existing local Unix PINE client for a
+        short read-only pin. Metadata selection never authorizes guest writes.
+        """
+        from platforms.linux import LinuxBackend
+        from research.gt3.direct_attachment import observe_discovered
+        from research.gt3.observe_stock import EXPECTED_IDENTITY
+        self._require_open()
+        name = normalize_endpoint(endpoint)
+        entry = self._endpoints.get(name)
+        selected = self._arbiter.selected if self._arbiter is not None else None
+        if (type(self._backend) is not LinuxBackend or
+                getattr(self._backend, 'observation_only', False) or
+                getattr(self._backend, 'cobra_qualification_only', False)):
+            raise ValueError('direct GT3 observation requires local Linux Unix transport')
+        if (selected is None or self._arbiter.blocked or self._session_cleanup_uncertain
+                or selected.identity != EXPECTED_IDENTITY or selected.engine != 'gt3-managed-v1'):
+            raise ValueError('selected original GT3 protocol required')
+        if (entry is None or entry.choice != selected or entry.info is None
+                or entry.info[0] != EXPECTED_IDENTITY or entry.info[1] not in (0, 1)
+                or entry.session or entry.quarantined or entry.discovery_issue
+                or entry.process_owned or entry.target is None
+                or entry.client is None or entry.target.key[0] != 'unix'):
+            raise ValueError('available non-owned Unix GT3 endpoint required')
+        token = entry.token()
+        if (expected_token is None or token != expected_token
+                or token.connection_epoch is None or token.process is None
+                or self._transport_identity(entry) !=
+                    (token.connection_epoch, token.process, False)
+                or self._resolver(name) != entry.target):
+            raise ValueError('stale direct GT3 endpoint evidence')
+        return observe_discovered(entry.client, entry.address, self._backend,
+                                  epoch=token.connection_epoch, process=token.process,
+                                  socket_key=entry.target.key[1:])
+
+
     def start_session(self, endpoints, driver, *, expected_tokens=None):
         """Explicitly lease detected retail endpoints to an idle, trusted driver."""
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens)
