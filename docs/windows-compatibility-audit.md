@@ -10,7 +10,7 @@ Audited PiNE.LINK at 07c33e62a228eda67a02741670a183d864fd687d; this documentatio
 
 | Area | Finding | Required follow-up |
 | --- | --- | --- |
-| pine_go.py | Numeric endpoints already use IPv4 loopback TCP; synchronized persistent exchanges, connection epochs and pinning exist. Unix peer PID is Linux-specific. | Preserve transport semantics; Windows ownership evidence must not be inferred from a port alone. |
+| pine_sol.py | Numeric endpoints already use IPv4 loopback TCP; synchronized persistent exchanges, connection epochs and pinning exist. Unix peer PID is Linux-specific. | Preserve transport semantics; Windows ownership evidence must not be inferred from a port alone. |
 | hub/node.py | Linux /proc boot ID and start ticks establish process identity. | Platform-neutral identity contract, PID reuse protection. |
 | hub/cli.py | select() on stdin is not portable to Windows console handles. | Windows console and redirected input qualification. |
 | research/cobra_managed.py | Linux guard, flock, XDG paths, private Unix sockets, socket peer credentials, owned process disposal. | Isolate native platform operations without weakening ownership, profile or cleanup checks. |

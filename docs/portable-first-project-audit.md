@@ -15,7 +15,7 @@ The three current pathways are distinct and must remain so:
 
 | Path | Code | Effect of portable-first decision | Disposition |
 |---|---|---|---|
-| Ordinary TC2/TC3/SS2 | pine_link.py, pine_config.py, pine_go.py, protocol_registry.py, hub/config.py | Default pine_link.ini and protocol directory already resolve from the script/config location. Explicit CLI paths remain relative to shell CWD. | No engine changes needed |
+| Ordinary TC2/TC3/SS2 | pine_link.py, pine_config.py, pine_sol.py, protocol_registry.py, hub/config.py | Default pine_link.ini and protocol directory already resolve from the script/config location. Explicit CLI paths remain relative to shell CWD. | No engine changes needed |
 | Linux GT3 | research/gt3/managed_cli.py, hub/gt3_cli.py, platforms/linux.py | Requires explicit PCSX2 executable, ISO and separate disposable -datapath profiles. Moving these paths needs new CLI args; this is not the Cobra Cabinet Manager. | Preserve current Linux ownership contract |
 | Linux Cobra | research/cobra_managed.py | Explicit disposable cabinet layouts; distinct from Windows portable copies. | Preserve until a separate reviewed integration |
 | Legacy Windows | platforms/windows_launch.py, windows_profiles.py, windows_persistent_profiles.py, windows_cohort.py; tools/windows_cabinets.py | Explicit -datapath profiles, single registered executable, private DACLs and strict local assets; profile-group JSON may contain absolute paths. | Do not silently rewrite or migrate legacy groups |
