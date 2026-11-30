@@ -175,3 +175,22 @@ Same rendered EX profiles, fresh independently launched stock processes, origina
 At rendered casino entry, speed dropped to 28%/24%, the 4 GiB cgroup reached peak 4,294,971,392 bytes, memory.events oom rose from 0 to 7, oom_kill from 0 to 1, PCB2 exit -9. Relay correctly rejected changed peer and exited 1. PCB1 remained alive until independent harness shutdown 0; PCB2 stale socket remained. Both post-exit SRAM copies still checksum-valid with original roles, but forced kill is not proof of save flush. No same-process retry in this trial because both processes were not alive. No native emulator/process termination by PiNE.LINK.
 
 Result: first successful phase89 release and subsequent active transport using the explicit DA01 direct-session path, not full playable Pair Play. The exact-only experiment failed and the budgeted experiment is promising but only one partially completed run, confounded by host memory exhaustion. Retain all new flags disabled by default. Next use an adequately provisioned or validated lower-memory renderer configuration, repeat the same experiment and verify separate active combat views with independent scoring, then Area 1 clear and Area 2 entry. No automatic discovery promotion, JP or Windows claims.
+
+
+## Host memory-pressure audit and no-relay controls
+
+Idle cgroup initially 523 MiB, limit 4096 MiB, no host swap. No leftover emulator, relay, Xvfb, extraction or disassembly processes. Baseline includes platform artifact daemon (~252 MiB RSS), Python kernel (~146 MiB RSS), server (~73 MiB), terminal service (~39 MiB); RSS values are not additive physical accounting. Historical OOM victim does not identify allocation source. The prior linked run lacked contemporaneous per-process telemetry.
+
+Original gameplay harness performs no CHD hash or full-file read. Both manifests reference one CHD, CdvdPrecache=false, arcade ACATA_IO_CHD.cpp opens read-only and caches individual hunks. Only 124 header bytes inspected: 1,946,610,533 physical bytes, 41,110,142,976 logical bytes, 4096-byte hunks. Libchdr compressed map uses 12 bytes/hunk (~114.86 MiB per instance). No full-file precache call found in emulator source. Relay logs stream to disk (~7.7 MiB final log); its hashes are small communication/signature inputs. No obvious multi-GiB retained relay object, not proof of no leak.
+
+Three separate no-relay controls used copied sacrificial cabinet data, original unmodified binaries, same shared CHD, Xvfb, LP_NUM_THREADS=2, staggered launches. Sampled cgroup and smaps_rollup; stopped at >=3450 MiB or bounded duration.
+
+| Renderer | Sample time | Cgroup MiB | Cabinet PSS MiB | Result |
+| --- | ---: | ---: | ---: | --- |
+| OpenGL | 7.0 s | 3380 | 1339 / 1336 | boot |
+| OpenGL | 33.2 s | 3442 | 1363 / 1363 | bounded end |
+| Software | 4.9 s | 3427 | 1338 / 1336 | boot |
+| Software | 13.0 s | 3476 | 1346 / 1347 | guard stop |
+| Null | 4.9 s | 3459 | 1338 / 1337 | guard stop |
+
+All shutdowns exit 0/0, no new OOM, no leftover live processes. Different initial page-cache levels confound cgroup totals; comparable PSS shows high baseline even without graphics or PiNE.LINK. OpenGL smaps showed ~884 MiB anonymous PSS and ~406 MiB PSS in each private instance's shared-memory backing. MemoryTypes.h allocates System 256-sized regions (128 MiB EE, 128 MiB IOP backing, 128 MiB ACRAM), but exact attribution of anonymous allocations remains unresolved. No exposed /dev/dri. Next compare per-process PSS and cgroup anon/file/shmem throughout matched gameplay stages; investigate allocations if needed. No proof of leak, no proof of absence of later leak; no validated renderer-only fix. No production code changes.
