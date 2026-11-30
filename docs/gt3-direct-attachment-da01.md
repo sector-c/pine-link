@@ -886,3 +886,52 @@ NOT establish guest allocator ownership, IOP quiescence, atomic multiword
 commit, rollback, trusted reset epoch or production non-owning attachment.
 The previous raw F9/TLB counterexample also remains valid. Preserve
 native PFWE/ACK/replay code. PR #38 remains draft.
+
+
+## DA02: PINE payload, single CPU-thread commit, reset/reinstall verified
+
+**2026-11-30 stock PCSX2 2.9.129 / original GT3 USA v1.10 live evidence.**
+PINE transferred the **full 2,736-byte compiled resident executable** into
+an unused arena under the disposable VM's observed pause, preserving all
+original native hooks and heap metadata. Stock PCSX2's CPU-thread F9
+patch mechanism then applied **the 11 heap reservation edits and 14 native
+hooks in one guarded VSync command group**, with **176 halfword
+preconditions** and a single-use last-hook sentinel. Unlike two separately
+reloaded phases, there is no guest EE execution window *between* heap
+reservation and hook writes in that VSync pass. This is **not** an atomic
+contract against IOP execution, VM reset or concurrent PINE changes.
+
+In an actual GT3 i.LINK Battle, the existing experimental PFWE worker
+executed, native STATUS acknowledgement **ID 1** succeeded, and the
+game's 76-byte status memory matched exactly. The VM then underwent
+**F8 reset with the same PCSX2 PID and PINE Unix inode**; the first
+adapter disappeared. A **new** independently connected PINE client
+strictly verified the original initialized GT3 prelink, staged a new
+2,736-byte resident at a *different* arena with a *new* generation,
+activated through the same **one guarded F9 pass**, and observed
+the second real worker and native STATUS ACK ID 1. An intentionally
+injected **old-generation** callback faulted with code 4 and did not
+advance the ACK or alter native status. The test emulator remained alive
+through final PINE disconnection; the separately owned disposable test
+harness then terminated its own emulator/hub/Xvfb normally (all exit 0).
+No OOM events were observed.
+
+A separate **two-F9-pass** reset test exposed five native free-list fields
+changing between reservation and hook activation; its safety gate correctly
+refused hooks. A separate early one-pass harness incorrectly considered
+normal post-activation free-list mutations a fault; the final successful
+run verified the **immutable allocated-Rep markers, code and all hooks**
+instead. Neither result proves universal native allocator quiescence.
+
+**Full evidence and limitations:** [PINE single-pass reset recovery](
+../reports/gt3-da02-pine-singlepass-reset-20261130.md); exact experimental
+script and stock emulator logs in
+`gt3_da02_pine_singlepass_reset_recovery_20261130.zip` SHA-256
+`c90b22444b9b6b8e11cb3025d523ebad3516483e82085b12653e7649f2efcbeb`.
+
+**What is still required before independent automatic attachment:** a
+guest-owned allocator/commit/quiescence transaction, robust continuous
+execution/JIT/IOP and reset-generation proof, non-owning partial-failure
+cleanup and pending RPC reconciliation, then actual **two** physical GT3
+emulators through PiNE.LINK. Keep PR #38 **draft**, existing PFWE/ACK/replay
+and mainline managed path unchanged. No automatic writable installation.
