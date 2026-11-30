@@ -83,6 +83,20 @@ this reader supervisor still require a complete compatible PCSX2x6 build.
 Linux tests: `python -m unittest discover -s tests -p 'test_*reader*.py' -v`.
 The more general LoCo regression suite is `python -m unittest discover -s tests -p 'test_loco*.py' -v`.
 
+### Confirmed Cobra service-menu test bench
+
+The supplied stock PCSX2x6 v0.2.22 EX executable has an original
+CARD READER-WRITER TEST menu with a dedicated READ/WRITE TEST, CHECK CARD DATA,
+DISPENSER, PRINT, TRANSFER and RESTORE functions. A real run on a disposable
+EX profile entered READ/WRITE TEST and displayed CARD R/W LINK ERROR,
+as expected when the stock emulator provides **no NM00021 reader RX**.
+The stock UART log contains 5 valid initialize packets, 6 eject packets
+and 0 RX bytes. This is a reproducible negative control, not a card PASS.
+
+See [Cobra service-reader qualification](cobra-service-reader-qualification.md)
+and the read-only `python -m tools.cobra_service_trace` checker for the
+precise procedure and next acceptance criteria. Five focused parser tests pass.
+
 ### Remaining integration
 
 The current script is a **standalone experimental controller**. The final
