@@ -1048,3 +1048,56 @@ the [guest-owned bootstrap report](
 contains reproducibility hashes. This proves a **destructive guest reset
 recovery** without emulator relaunch, not undisturbed multiplayer
 rejoin or an authenticated VM epoch. Keep PR #38 draft.
+
+
+## DA02 PINE-only guest-owned allocation and 14-hook commit, live (2026-11-30)
+
+Two fresh controlled GT3 USA 1.10 **stock PCSX2 2.9.129** instances
+(each independently launched, disposable and separately owned) now
+demonstrate **zero `.pnach` / zero F9 installation**. PINE supplied
+a 1KiB research bootstrap while paused and wrote **one** startup malloc
+instruction. A real GT3 native malloc call entered the guest bootstrap,
+which used **GT3 memalign(64,32768)** to reserve its own adapter block
+without external 11-word allocator patching. PINE then staged a **3,472-byte
+resident** in this *native-owned* block: an **unchanged 2,736-byte
+PFWE/STATUS-ACK prefix** and a **736-byte guest-side commit/table**.
+
+With all fourteen original SIF sites still untouched, PINE sent only a
+data commit command. The guest verified native heap ownership, original
+server/queue, code FNV and all original hook instructions; inside a GT3
+`DIntr`/`EIntr` section it installed the **14 hooks itself**, requested
+EE cache flush and returned a success marker. It **self-restored** the
+single initial malloc hook. Real GT3 i.LINK Battle started the existing
+PFWE worker; **STATUS ACK ID 1**, correct generation, fault 0 and exact
+**76-byte** original native GT3 status effect verified. The PINE client
+disconnected while the stock emulator remained alive; owned scratch
+processes exited **0/0/0**.
+
+A separate **PINE-only** fault-injection VM deliberately corrupted one
+word in the still-unexecuted native-owned image. The guest rejected
+**before all 14 original hooks**, freed its native heap allocation
+(Rep markers returned to zero), restored the bootstrap original word,
+and kept the game/emulator running through host PINE disconnect; all
+owned test processes exited 0. **Nine** new focused build/ABI tests
+passed; the original verified PFWE code and managed relay were untouched.
+
+**What this does and does not close:** This resolves the need for **25
+native F9 heap/hook edits in controlled research trials** and provides a
+guest-owned **pre-commit abort/free**. It does **not** grant an exclusive
+execution/JIT coherency lease for the first **one-word PINE hot hook**,
+ownership of the fixed 1KiB bootstrap code cave, protection from VM
+reset halfway through guest commit, rollback after partial hook writes,
+or safe post-commit detach. Stock PCSX2's PINE writes remain direct
+vtlb RAM writes, not CPU-thread serialized transactional operations.
+Therefore the result does **not yet qualify automatic attachment into
+arbitrary independently running user-owned PCSX2 instances**, nor two
+live native GT3 peers. PR #38 **remains draft**.
+
+[Full PINE-only guest commit and abort report](
+../reports/gt3-da02-pine-only-guest-commit-20261130.md).
+Research source, reproducible scratch harnesses and native PCSX2 logs:
+`gt3_da02_pine_guest_owned_commit_evidence_20261130.zip`,
+SHA-256 `8354e73006bc31cb86fe65d595cf9fb7f9a56497b4d5c72d6595b26e2e76973d`.
+The next actual supported-integration task is replacing the **one
+unsafe initial bootstrap instruction** with a proven GT3/stock PCSX2
+execution safe point, and then qualifying mid-commit reset and hot-free.
