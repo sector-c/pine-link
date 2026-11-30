@@ -88,7 +88,11 @@ class ReaderController:
         self._fingerprint = fingerprint
         self._bridge_factory = bridge_factory
         self._process_factory = process_factory or subprocess.Popen
-        self._card_probe = card_probe or probe_has_card
+        # YACardEmu's legacy hasCard HTTP field is not updated by C1231BR
+        # (nor set true by C1231LR), so it is NOT safe to trust for shutdown.
+        # Only a separately validated, intentionally injected status probe
+        # may currently authorize automatic unload.
+        self._card_probe = card_probe
         self._clock = clock or time.monotonic
         self._peers = {}
         self._sessions = {}
@@ -239,6 +243,13 @@ class ReaderController:
                 results.append(self._status(cab, wanted, active.state,
                                             'not equivalent to verified reader communication'))
                 continue
+            if self._card_probe is None:
+                active.drain_since = None
+                active.state = 'shutdown-blocked'
+                results.append(self._status(cab, active.profile, active.state,
+                                            'reader occupancy/busy status unverified; '
+                                            'automatic unload disabled'))
+                continue
             try:
                 has_card = self._card_probe(self.api_base + cab.slot)
             except (OSError, RuntimeError, ValueError) as exc:
@@ -282,7 +293,7 @@ class ReaderController:
 
 
 def probe_has_card(port):
-    """Read only YACardEmu's local status endpoint; never send card commands."""
+    """Diagnostic only: upstream hasCard is NOT reliable for BR/LR occupancy."""
     try:
         with urllib.request.urlopen(f'http://127.0.0.1:{port}/api/v1/hasCard', timeout=.35) as response:
             if response.status != 200:
