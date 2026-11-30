@@ -36,3 +36,32 @@ Tests exercise successful read-only checks, duplicate endpoints/processes/socket
 - [ ] Enable normal automatic attachment only after admission and cleanup evidence.
 
 No production writable direct attachment, live test or release claim is introduced in this initial change.
+
+
+## Live EX read-only admission experiment (2026-11-30)
+
+Scope: stock supplied PCSX2x6 0.2.22 Linux, two separately launched original EX test cabinets, no Cabinet Manager. Same extracted AppImage executable, separate explicit data roots, HOME/XDG runtime directories, dongles, NVRAM and SRAM; shared original CHD. Offline sacrificial SRAM copies prepared with the original EX dongle-derived checksum table (verified ELF/table digests), complementary PCB1/PCB2. This is not a new native service-menu assignment experiment.
+
+**Exactness limitation:** The locally available `cobra_direct.py` matched branch Git blob `a46725e9fa9e34ac45bd124e88bfbba82e470cce`. GitHub clone failed (DNS). The experiment invoked its actual `check_pair` with a reconstructed/instrumented real Unix socket transport, Linux process identity/socket checks and EX-only startup predicate implementation based on reviewed source. This was not a byte-identical full checkout, not the production Startup import or CLI, and not a writable relay. The injected transport independently rejected every command other than metadata queries and read32 batches before transmission. No emulator modifications or guest initialization writes were made.
+
+### Trial A: simultaneous boot
+Both processes started; early missing socket and immediately present socket with unavailable metadata were rejected without writes. One emulator then aborted with exit -6, logging `Failed to open /GS.mem due to File exists` and GSLocalMemory allocation assertion. Source `pcsx2/GS/GS.cpp:1030ff` creates fixed POSIX shared memory name /GS.mem using exclusive creation and immediately unlinks it; simultaneous allocation can race. This is not a proven relay defect. Surviving emulator exited 0 on harness shutdown. No cgroup OOM kill. Do not alter emulator binaries or globally delete shared memory to work around this.
+
+### Trial B: one-second stagger, LP_NUM_THREADS=2
+Both original VMs executed their boot ELF. Times below relative to launch of second emulator, approximate wall time, not guest emulated time.
+
+| Attempt | Start (s) | Duration (s) | Outcome | Native counters PCB1/PCB2 | Both alive after return |
+| --- | ---: | ---: | --- | --- | --- |
+| Early | 0.0 | <0.01 | PINE rejected metadata; closed | n/a | Yes |
+| First sockets | 0.1 | <0.01 | PINE rejected metadata; closed | n/a | Yes |
+| Booting | 5.1 | 24.94 | EX cold readiness observed | 426 / 405 | Yes |
+| Later | 40.04 | 0.02 | EX cold readiness observed | 1018 / 997 | Yes |
+| Reversed endpoint order | 43.06 | 0.02 | EX cold readiness, correct PCB order | 1199 / 1178 | Yes |
+
+For all three successful observations: exact EX anchor and scheduler hash checks in reconstructed predicate, matching metadata, complementary roles, mode 2/state 0x201, flags 1/1, mirrors 0/0, lengths 55/55, counter skew 21, unchanged repeated state sample. No initialization applied. 26,543 total metadata/read-only IPC requests in Trial B (including two early rejected metadata requests). All check connections closed; emulator logs independently record disconnects, and later fresh checks observed increasing counters. Only the test harness subsequently requested normal window shutdown, both exit 0; sockets removed. No OOM kill in either trial. Both post-exit SRAM files had two checksum-valid native records and retained PCB1/PCB2 respectively; file bytes changed during native execution/shutdown, so do not claim byte-identical persistent data or new gameplay progress preservation.
+
+### Implications and remaining gates
+- Live preliminary evidence supports attachment after native boot without managed startup. Eligibility remained observable for at least the measured interval, not arbitrary late gameplay or hot reattach.
+- Current check fails immediately when sockets are absent or metadata is not yet available; the startup timeout does not cover this initial acquisition. Ordinary discovery should wait/retry read-only acquisition before pinning, within a bounded policy, while keeping post-pin continuity failures terminal. Add tests for the distinction.
+- Staggered manual launch avoided the observed GS allocation race in this trial; do not claim a universal fix.
+- DA01.02/.05/.06/.07/.10/.12 advance partially. Full exact-checkout Startup/Pine/CLI live verification, repeated independent cold boots, storage trace, writable session cancellation, Pair Play, JP, Windows and full regression remain open. No runtime change or automatic writable discovery in this evidence commit.
