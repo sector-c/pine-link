@@ -11,6 +11,7 @@ import subprocess
 from hub.node import process_identity
 from research.gt3 import managed_install as m
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
+from research.gt3.staging_transaction import StagingTransaction
 from research.gt3.paused_pfim_bridge import verified_pfim_entry
 
 
@@ -32,6 +33,7 @@ class ResidentNode:
             raise m.InstallRejected('verified local peer process required')
         self.epoch = observed[0]
         self.state, self.plan = 'new', None
+        self.transaction = None
         self._check()
 
     def _check(self, *, paused=True):
@@ -65,12 +67,10 @@ class ResidentNode:
             if self.peer.words(tuple(a for a,_ in m.SIGNATURES)) != tuple(w for _,w in m.SIGNATURES):
                 raise m.InstallRejected('original executable anchors changed')
             self._fresh_boundary()
-            m._original(self.peer, x.hooks)
-            m.apply_general(self.peer, x.allocation, disposable_confirmed=True)
-            m._write_block(self.peer, x.allocation.base, x.code)
-            m._write_block(self.peer, x.allocation.base + 0x1000, bytes(0x7000))
-            m._original(self.peer, x.hooks)
-            self.peer.write_words(tuple((a,new) for a,old,new in x.hooks))
+            self.transaction = StagingTransaction(x)
+            self.transaction.run(disposable_confirmed=True, guard=self._check,
+                                 original=m._original, reserve=m.apply_general,
+                                 write_block=m._write_block)
             self.state = 'staged'
             self.verify_staged()
         except BaseException:

@@ -13,6 +13,7 @@ from engines.ee_rpc_relay import NODES
 from research.gt3.native_heap_general import apply_general
 from research.gt3.full_resident_host import FullResidentHost
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
+from research.gt3.staging_transaction import StagingTransaction
 from research.gt3.adapter_preparation import (
     InstallRejected, Prepared, build_late_guest, _paused, _original,
     _preflight, SIGNATURES, WATCHES, IDENTITY,
@@ -63,6 +64,7 @@ class ManagedGt3Installation:
         self.host=None
         self.supervisor=None
         self.state='new'
+        self.transactions=()
 
     def _check_processes(self):
         if any(p.poll() is not None for p in self.processes):
@@ -82,22 +84,15 @@ class ManagedGt3Installation:
                         coalesce_observed_key=True,key_refresh_seconds=1.0)
             self.supervisor=DisposableGt3Supervisor(self.host,self.processes,
                                                     stop_timeout=self.timeout)
-            for x in prepared:
+            self.transactions=tuple(StagingTransaction(x) for x in prepared)
+            def guard():
                 self._check_processes()
                 for y in prepared:
                     _paused(y.pine)
-                _original(x.pine,x.hooks)
-                apply_general(x.pine,x.allocation,disposable_confirmed=True)
-                base=x.allocation.base
-                _write_block(x.pine,base,x.code)
-                _write_block(x.pine,base+0x1000,bytes(0x7000))
-                _original(x.pine,x.hooks)
-                x.pine.write_words(tuple((a,new) for a,old,new in x.hooks))
-                _paused(x.pine)
-                addresses=tuple(a for a,_,_ in x.hooks)
-                expected=tuple(new for _,_,new in x.hooks)
-                if x.pine.words(addresses)!=expected or x.pine.words(addresses)!=expected:
-                    raise InstallRejected('fourteen-site readback failed')
+            for transaction in self.transactions:
+                transaction.run(disposable_confirmed=True, guard=guard,
+                                original=_original, reserve=apply_general,
+                                write_block=_write_block)
             self.host.attach_while_paused()
             self.state='resident'
             return self.host.status()
