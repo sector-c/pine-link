@@ -53,3 +53,29 @@ runtime dependency qualification and a complete repository regression.
 The selected settings/runtime copy is intentionally conservative; existing
 portable installations are not altered. A user needing unsupported per-game
 settings or plugins requires additional implementation.
+
+## Windows Qt startup failure: prepared cabinets missing platform plugins
+
+Some PCSX2x6 Windows builds use `qt.conf` with `QTPlugins/platforms/qwindows.dll`
+instead of `platforms/qwindows.dll` directly under the executable.
+Older cabinet preparation code copied the program DLLs but omitted
+`qt.conf` and the `QTPlugins` tree. The result is two Qt dialogs reporting
+that no Qt platform plugin could be initialized before either game boots.
+
+New preparation copies the source's optional `qt.conf` file and complete
+`QTPlugins` tree through the existing checked independent-file, no-reparse
+and SHA-verified copying path. It does not modify source emulators.
+On a fresh preparation, check that the proposed `files_to_create` includes
+both `pine_cabinet_pcb1/qt.conf` and
+`pine_cabinet_pcb1/QTPlugins/platforms/qwindows.dll`, and equivalents
+for PCB2, when the sources contain them.
+
+If an older prepared group already failed, **do not remove its
+`pine_run_pending.json` marker or reuse a questionable profile**.
+Stop all owned emulators, retain that group and its logs for diagnosis,
+then make a *new* `pine_cabinets_qtfix` group using the corrected
+`cabinet_prepare.py` and the original, stopped source installations.
+Run the read-only `cabinet_launch.py --confirm-experimental-launch`
+against the new group before any experimental Cobra relay.
+Other missing native runtime DLLs or incorrect Qt configuration may
+still require additional qualification.

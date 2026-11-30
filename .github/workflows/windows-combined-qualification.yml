@@ -7,6 +7,8 @@ on:
     paths:
       - 'cabinet_ex_relay.py'
       - 'cabinet_launch.py'
+      - 'cabinet_prepare.py'
+      - 'tests/test_cabinet_qt_runtime.py'
       - 'research/cobra_continuous_ex_jp_candidate.py'
       - 'research/gt3/windows_*.py'
       - 'platforms/windows_*.py'
