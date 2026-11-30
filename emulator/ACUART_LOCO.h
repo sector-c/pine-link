@@ -51,11 +51,15 @@ public:
         rx_.clear();
         tx_.clear();
         connected_.store(false);
+        first_session_ = true;
+        initial_deadline_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
         ++generation_; // worker reopens the transport to discard stale bytes
     }
     void TxByte(u8 value) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!connected_.load()) return; // fail closed, no pending boot data
+        // Preserve early boot traffic for a bounded startup window only.
+        if (!connected_.load() && (!first_session_ ||
+                std::chrono::steady_clock::now() >= initial_deadline_)) return;
         if (tx_.size() >= kLimit) {
             ++generation_; // force reconnect rather than corrupting a packet
             rx_.clear();
@@ -90,6 +94,9 @@ private:
     mutable std::mutex mutex_;
     std::deque<u8> tx_, rx_;
     unsigned generation_ = 0;
+    bool first_session_ = true;
+    std::chrono::steady_clock::time_point initial_deadline_ =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
 
 #ifdef _WIN32
     using Socket = HANDLE;
@@ -179,6 +186,11 @@ private:
         std::array<u8, 1024> data{};
         while (!stop_.load()) {
             if (sock == kInvalid) {
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    if (first_session_ && std::chrono::steady_clock::now() >= initial_deadline_)
+                        tx_.clear(); // never replay stale boot commands to a late reader
+                }
                 sock = Open();
                 if (sock == kInvalid) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(80));
@@ -186,7 +198,9 @@ private:
                 }
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
-                    tx_.clear(); rx_.clear();
+                    if (!first_session_) tx_.clear();
+                    rx_.clear();
+                    first_session_ = false;
                     socket_generation = generation_;
                     connected_.store(true);
                 }
