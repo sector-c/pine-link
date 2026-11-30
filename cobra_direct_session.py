@@ -1,4 +1,4 @@
-"""Explicit experimental EX relay for independently launched Linux test cabinets.
+"""Explicit experimental Cobra relay for independently launched Linux test cabinets.
 No process launch/disposal or emulator-file edits. Cold restart after any arm.
 """
 import argparse
@@ -12,7 +12,7 @@ import struct
 import sys
 import threading
 
-from arcade_profiles import EX, ee_address as A
+from arcade_profiles import EX, JP, ee_address as A
 from cobra_direct import ReadOnlyPeer, pinned_pair
 from pine_go import Pine, W
 from platforms import get_backend
@@ -76,9 +76,10 @@ def claim_generations(peers, root=None, *, reserve=True):
 
 
 class DirectWriteContract:
-    """Read-only until explicitly armed; only the existing EX write contract."""
+    """Read-only until explicitly armed; only the selected built-in Cobra write contract."""
     def __init__(self, *args, **kwargs):
         self.initial_plan = None
+        self.write_map = None
         self.initial_sent = False
         self.relay_enabled = False
         self.cancel = lambda: None
@@ -89,10 +90,11 @@ class DirectWriteContract:
         self.cancel()
         super().check()
 
-    def arm(self, role, pair_health):
+    def arm(self, role, pair_health, *, profile=EX):
         if role not in (0, 1) or self.initial_plan is not None:
             raise RuntimeError('invalid or repeated direct arm')
-        m = LiveMap(EX)
+        m = LiveMap(profile)
+        self.write_map = m
         self.initial_plan = W(A(m.mirror), role) + W(A(m.flags), 0x61 + 8 * role)
         self.pair_health = pair_health
 
@@ -114,12 +116,12 @@ class DirectWriteContract:
         else:
             # Existing engine publishes contiguous RX body words, header last.
             if len(command) % 9 or not 18 <= len(command) <= 512 * 9:
-                raise RuntimeError('invalid EX RX batch length')
+                raise RuntimeError('invalid Cobra RX batch length')
             records = tuple(struct.iter_unpack('<BII', command))
-            base = A(LiveMap(EX).rx)
+            base = A(self.write_map.rx)
             expected = tuple(range(base + 4, base + 4 * len(records), 4)) + (base,)
             if any(op != 6 for op, _, _ in records) or tuple(a for _, a, _ in records) != expected:
-                raise RuntimeError('invalid EX RX write contract')
+                raise RuntimeError('invalid Cobra RX write contract')
         result = self.client.call(command)
         self.check()
         if result:
@@ -128,12 +130,12 @@ class DirectWriteContract:
 
 
 class DirectPeer(DirectWriteContract, ReadOnlyPeer):
-    """Linux direct peer using the shared EX write contract."""
+    """Linux direct peer using the selected built-in write contract."""
 
 
 def run_pinned(peers, readiness_health, remaining, seconds, evidence, *, stop,
                startup_factory=Startup, relay=run, claim=claim_generations,
-               on_arm=lambda: None, expected_order=None):
+               on_arm=lambda: None, expected_order=None, profile=EX):
     """Run on exclusively leased pinned peers; caller owns connection cleanup."""
     def cancel():
         if stop.is_set():
@@ -148,7 +150,9 @@ def run_pinned(peers, readiness_health, remaining, seconds, evidence, *, stop,
             peer.check()
 
     claim(peers, reserve=False)
-    startup = startup_factory(peers, profile=EX)
+    if profile is not EX and profile is not JP:
+        raise ValueError('built-in Cobra revision required')
+    startup = startup_factory(peers, profile=profile)
     if expected_order is not None:
         startup.order = expected_order
 
@@ -157,31 +161,31 @@ def run_pinned(peers, readiness_health, remaining, seconds, evidence, *, stop,
     def arm():
         nonlocal attempted
         readiness_health()
-        if startup.detected_profile is not EX or set(startup.order or ()) != {0, 1}:
-            raise RuntimeError('EX native role admission required')
+        if startup.detected_profile is not profile or set(startup.order or ()) != {0, 1}:
+            raise RuntimeError(f'{profile.id.split(".")[1].upper()} native role admission required')
         claim(peers, reserve=True)
         attempted = True
         on_arm()
         for i, peer in enumerate(startup.clients):
-            peer.arm(i, health)
+            peer.arm(i, health, profile=profile)
         health()
 
     result = startup.initialize(remaining(), health=readiness_health, before_write=arm)
-    if not attempted or not startup.attempted or result.get('revision') != EX.id:
+    if not attempted or not startup.attempted or result.get('revision') != profile.id:
         raise RuntimeError('unexpected direct initialization result')
     health()
     for peer in peers:
         peer.enable_relay()
     (evidence / 'initialization.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
-    print('Experimental Cobra EX direct relay active; restart both VMs after stop.', flush=True)
-    relay(startup.clients, evidence, seconds, profile=EX, cold=True)
+    print(f'Experimental {profile.id} direct relay active; restart both VMs after stop.', flush=True)
+    relay(startup.clients, evidence, seconds, profile=profile, cold=True)
     health()
     return 0
 
 
 def session(endpoints, timeout, seconds, evidence, *, backend, stop,
             client_factory=Pine, startup_factory=Startup, relay=run,
-            claim=claim_generations, expected_generations=None):
+            claim=claim_generations, expected_generations=None, profile=EX):
     if not (seconds is None and expected_generations is not None) and (
             type(seconds) is not int or not 1 <= seconds <= 1800):
         raise ValueError('relay duration must be 1-1800 seconds')
@@ -206,7 +210,7 @@ def session(endpoints, timeout, seconds, evidence, *, backend, stop,
                 attempted = True
             return run_pinned(peers, readiness_health, remaining, seconds, evidence,
                               stop=stop, startup_factory=startup_factory, relay=relay,
-                              claim=claim, on_arm=on_arm)
+                              claim=claim, on_arm=on_arm, profile=profile)
     except Cancelled:
         return 130
     finally:
@@ -219,10 +223,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('endpoints', nargs=2, help='absolute local Unix socket paths')
     parser.add_argument('--startup-timeout', type=int, default=130)
+    parser.add_argument('--revision', choices=('ex', 'jp'), default='ex', help='assert expected native revision')
     parser.add_argument('--seconds', type=int, default=180)
     parser.add_argument('--evidence', required=True, type=Path, help='new private directory outside cabinet data')
     parser.add_argument('--confirm-disposable', action='store_true', required=True,
-                        help='independent EX test cabinets, no reset/save-state, fully restart after session')
+                        help='independent matching Cobra test cabinets, no reset/save-state, fully restart after session')
     args = parser.parse_args(argv)
     stop = threading.Event()
     previous = {}
@@ -230,7 +235,7 @@ def main(argv=None):
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, lambda *_: stop.set())
         return session(args.endpoints, args.startup_timeout, args.seconds, args.evidence,
-                       backend=get_backend(), stop=stop)
+                       backend=get_backend(), stop=stop, profile={'ex': EX, 'jp': JP}[args.revision])
     except (OSError, EOFError, RuntimeError, ValueError, struct.error) as exc:
         print('Cobra direct session rejected/stopped:', exc, file=sys.stderr, flush=True)
         return 1
