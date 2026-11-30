@@ -38,6 +38,8 @@ def main(argv=None):
     cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false')
     cobra.add_argument('--cobra-windows-qualification', action='store_true',
                        help='explicit experimental Windows EX direct hub session')
+    parser.add_argument('--gt3-direct-observe', action='store_true',
+                        help='read-only automatic GT3 observation on local Linux Unix sockets')
     parser.add_argument('--confirm-disposable', action='store_true',
                         help='independent EX test cabinets; required for Windows qualification')
     parser.add_argument('--seconds', type=float, help='optional bounded run')
@@ -45,6 +47,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
+    if args.gt3_direct_observe and not sys.platform.startswith('linux'):
+        parser.error('GT3 direct observation currently requires Linux')
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
             parser.error('Cobra Windows qualification requires native Windows')
@@ -76,11 +80,18 @@ def main(argv=None):
     if settings.cobra_auto or windows_store is not None:
         from .cobra_direct import DirectCobraAdmission
         admission = DirectCobraAdmission(hub, windows_store=windows_store)
+    gt3_observer = None
+    if args.gt3_direct_observe:
+        from .gt3_direct import DirectGt3Observer
+        gt3_observer = DirectGt3Observer(hub)
     shutdown = threading.Event()
     try:
         with ShutdownController(shutdown):
             try:
-                print('PiNE.LINK persistent hub (' + ('experimental Cobra auto' if admission else 'discovery only') + ')', flush=True)
+                modes = (['experimental Cobra auto'] if admission else [])
+                if gt3_observer is not None:
+                    modes.append('GT3 direct observation only')
+                print('PiNE.LINK persistent hub (' + (', '.join(modes) or 'discovery only') + ')', flush=True)
                 for node in hub.snapshot():
                     print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
                 if sys.stdin.isatty():
@@ -90,8 +101,13 @@ def main(argv=None):
                         print(event.kind.upper(), event.endpoint, event.session or '', event.detail, flush=True)
                     if not hub.closed and reset_key():
                         hub.request_protocol_reset()
-                    elif not hub.closed and not shutdown.is_set() and time.monotonic() < deadline and admission:
-                        admission.advance()
+                    elif not hub.closed and not shutdown.is_set() and time.monotonic() < deadline:
+                        if admission:
+                            admission.advance()
+                        if gt3_observer is not None:
+                            for row in gt3_observer.advance():
+                                print('GT3 DIRECT', row.slot, row.endpoint, row.state,
+                                      row.detail, '(observation only; no writes)', flush=True)
                 deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
                 return hub.run(shutdown, deadline, report)
             finally:
