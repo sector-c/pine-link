@@ -5,7 +5,7 @@ import struct
 import sys
 import threading
 import time
-from pine_go import Pine, discover
+from pine_sol import Pine, discover
 from protocol_registry import scan
 from arcade_profiles import PROFILES as ARCADE_PROFILES, EX, JP, is_arcade
 from arcade_discovery import select_arcade_pair, observe_pair

@@ -1,4 +1,4 @@
-"""Minimal read/write PINE IPC client; numeric endpoints are localhost TCP."""
+"""PiNE.SOL (Socket Object Localizer): local PINE IPC and identity client."""
 import struct, threading
 from platforms import get_backend
 P=lambda a:struct.pack('<BI',2,a)
