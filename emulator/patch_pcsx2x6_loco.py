@@ -18,8 +18,10 @@ NEEDLE_HANDLER = '''    else
 ADD_HANDLER = '''    else if (S == "NM00021") {
         // Explicit per-process opt-in: no change to other arcade games.
         const char* endpoint = std::getenv("PINE_LOCO_COBRA_ENDPOINT");
-        if (!endpoint || !*endpoint)
+        if (!endpoint || !*endpoint) {
+            s_device.reset(); // never retain a stale prior-game UART handler
             return false;
+        }
         s_device = std::make_unique<PiNELoCo::ExternalUART>(endpoint);
     }
     else
