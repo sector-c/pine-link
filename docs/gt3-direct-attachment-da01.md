@@ -497,3 +497,59 @@ source/test blobs checked against local hashes. The previously recorded
 stock handoff experiment remains valid; no new live emulator run or
 callback publication was undertaken in this continuation. Existing managed
 relay, guest build and protocol activation unchanged.
+
+
+## DA02 stock PCSX2: native PFWE STATUS consumption
+
+2026-11-30. Retained workspace and reorganized uploaded sources were available.
+Verified nine relevant local Git blob hashes against PR head 4c2f5b1
+(handoff builder, handoff assembly, native adapter, runtime gate,
+ResidentNode, PFWE ownership diagnostic, full host, mailbox host and RpcBus).
+The 13 existing focused runtime-gate tests passed again. No source changes
+or fresh full regression run in this continuation.
+
+A fresh independently launched stock Linux PCSX2 2.9.129 test process
+used original GT3 USA 1.10, separate scratch profile, disabled memory
+cards, software rendering as shown by the emulator UI, and the existing
+disposable staging safeguards. First attempt reached prelink but failed
+in external X11 authentication before pause/staging; all three processes
+exited 0. Retried with corrected Xauthority environment. Second attempt
+verified the native synchronization primitive hashes, staged the existing
+2384-byte experimental handoff build, observed original PFWE registration
+before resume, then entered native i.LINK Battle through normal UI input.
+The resident worker took over registration (handoff=1, ready=1, thread
+21, heartbeat=10). No Cabinet Manager was used to launch the test VM.
+
+A bounded test-only harness sent exactly one existing RpcBus STATUS
+callback (76-byte synthetic two-member topology payload, not a second
+live console) using the existing mailbox writer in the already-staged
+owned test VM. Before publication the native status block was zero and
+the callback slot idle. The host observed the occupied slot, followed
+by retirement and an exact byte-for-byte native status block match to
+the published payload (node count 2, node mask 3). Worker heartbeat
+advanced to 14 with unchanged handler/handoff/readiness/thread; a further
+sample showed heartbeat 92, idle mailbox and the same exact native
+status block. No retry or second callback was sent. This provides live
+evidence of native STATUS handler effects via the experimental worker,
+not only publication or retirement. It is not a full PFWE selector
+qualification, physical/virtual duplicate-delivery proof, or multiplayer
+test. The allocation-generation marker remained zero throughout; the
+offline RuntimeGate therefore remains unqualified for live use. No
+independent writable installation or live automatic publication was
+enabled.
+
+Existing owned disposal required kill fallback (-9); hub and Xvfb
+exited 0, and cgroup OOM and OOM-kill counters remained zero. No external
+user VM terminated. No code changes or new production activation.
+First attempt log SHA-256:
+25e099a5563ffdb1d159a0eb57060cdb67efbe9b44abdb903a3912bb128a1bb9.
+Second attempt log SHA-256:
+91ce8a0ffa3450cfe5147c63a9a39f7171746c1e5af60c01ac2200b2a0fe3c47.
+Second harness SHA-256:
+b8c24820eb183313ec3e69748e3d6d25e991cf0040a7c31f99b7b4c1caf337e9.
+
+Next: establish a qualified allocation-generation marker and guest-owned
+callback identity/acknowledgement, qualify duplicate-delivery exclusion and
+non-owning failure recovery, and separately solve safe loading and cache
+coherency. Do not infer exactly-once execution from a single successful
+idempotent status update.
