@@ -32,6 +32,10 @@ def select_protocol(a,b,registry):
 
 def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAULT_PROTOCOLS, *, cobra_auto=False):
     last = None; last_registry = None; waiting = False; exit_status = 0
+    blocked = (); restart_waiting = False
+    if cobra_auto:
+        from cobra_auto import eligible, connect_pair, observed_generations, EvidenceRetention
+        retention = EvidenceRetention()
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
         registry = scan(protocol_dir)
@@ -42,6 +46,15 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
             for issue in registry.issues: print('PROTOCOL REJECTED:',issue,flush=True)
             last_registry=summary
         ia,ib=discover(a),discover(b)
+        if blocked:
+            generations = observed_generations(a,b) if ia is not None and ib is not None else None
+            if generations is None or any(g in blocked for g in generations):
+                if not restart_waiting:
+                    print('COBRA EX: waiting for both fresh emulator process generations; no writes',flush=True)
+                    restart_waiting=True
+                shutdown.wait(interval)
+                continue
+            blocked=();restart_waiting=False;last=None;waiting=False
         arcade=select_arcade_pair(a,b,ia,ib)
         if arcade is not None:
             key=('arcade',ia,ib,arcade)
@@ -57,10 +70,17 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                           else '(no automatic writes)',flush=True)
                 last=key;waiting=False
             if cobra_auto and arcade.profile is EX:
-                from cobra_auto import eligible, connect_pair
                 if eligible(a, b):
-                    # Terminal handoff: do not retry an armed or uncertain session.
-                    return connect_pair(a, b, shutdown, deadline)
+                    generations = observed_generations(a,b)
+                    if generations is not None:
+                        # Conservative: even failed admission requires fresh processes.
+                        # The pinned session also checks this exact ordered pair.
+                        blocked = generations
+                        status = connect_pair(a,b,shutdown,deadline,generations=generations,retention=retention)
+                        if status: exit_status=1
+                        last=None;waiting=False
+                    shutdown.wait(interval)
+                    continue
             if arcade.profile:
                 try:
                     rows=observe_pair(a,b,arcade,ENGINES[arcade.engine])
