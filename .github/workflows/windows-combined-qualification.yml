@@ -1,0 +1,47 @@
+name: Combined Windows GT3 and Cobra offline qualification
+
+# Synthetic and CLI checks only. Real PCSX2x6/PCSX2, PINE, and native
+# guest-memory writes must be qualified separately on controlled hardware.
+on:
+  pull_request:
+    paths:
+      - 'cabinet_ex_relay.py'
+      - 'cabinet_launch.py'
+      - 'research/cobra_continuous_ex_jp_candidate.py'
+      - 'research/gt3/windows_*.py'
+      - 'platforms/windows_*.py'
+      - 'research/gt3/disposable_supervisor.py'
+      - 'tests/test_cabinet_ex_relay.py'
+      - 'tests/test_cobra_phase89_policy.py'
+      - 'tests/test_gt3_windows*.py'
+      - '.github/workflows/windows-combined-qualification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-windows-linux:
+    name: Offline full suite (${{ matrix.os }}, Python 3.12)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Cobra/GT3 native integration controls
+        run: python -m compileall -q cabinet_ex_relay.py cabinet_launch.py research/cobra_continuous_ex_jp_candidate.py research/gt3/windows_preflight.py research/gt3/windows_managed.py platforms/windows_gt3_process.py
+      - name: Smoke-check explicit help commands (no emulator launch)
+        run: |
+          python cabinet_launch.py --help
+          python pine_link.py --gt3-windows-preflight --help
+          python pine_link.py --gt3-windows-experimental --help
+      - name: Full offline regression (never accesses game assets)
+        run: python -m unittest discover -v
