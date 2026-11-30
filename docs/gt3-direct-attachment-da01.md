@@ -85,10 +85,9 @@ registration until an independent direct lifecycle is qualified.
 
 ## Verification status
 
-14 standalone and 11 common-hub synthetic test cases are present. Local GitHub
-clone was blocked by DNS resolution in the execution container. No tests have
-been executed in this pass; full checkout and CI results are needed. No live
-GT3 session, writable direct attachment, or release qualification is claimed.
+14 standalone and 11 common-hub synthetic test cases are present. See the
+2026-11-30 qualification below for successful local regression and live
+read-only results. No writable direct attachment or release qualification is claimed.
 
 ## Next implementation gate
 
@@ -99,3 +98,16 @@ terminate external emulators. Do not activate the protocol merely because all
 slots report prelink-candidate. Retain the working managed relay as a test path
 until a non-owning resident adapter has passed native gameplay and disconnect
 qualification.
+
+
+## Live Linux direct-observation qualification (2026-11-30)
+
+Tested the user-supplied complete branch ZIP, head 5ae8f174116b67a4b9d8fb7d9a36d047415c6957. All seven changed files matched their Git blob hashes from PR #38. Focused synthetic tests: 25/25 passed. Full default unittest discovery: 960 discovered, 943 passed, 17 skipped, zero failures/errors. Git cloning remains unavailable (DNS); the ZIP removed the source-access blocker.
+
+Recovered the original PCSX2 2.9.129 Linux AppImage and BIOS from the supplied TC3 archive and original GT3 USA v1.10 ISO from the seven supplied volumes. ISO SHA-256 matched 0946bb943a766d0afe057fbff5aa96132b16a797f3e3edc985a3b6d2f3afee0e. Used the extracted stock AppImage under Xvfb, two independent fresh profile/BIOS/runtime/home directories, separate Unix sockets, null renderer to reduce overhead, disabled compatibility patches and game fixes, and disabled memory-card slots. No Cabinet Manager or PiNE.LINK-managed launch was used. A separate local harness owned only its test processes. The initial setup attempt used the wrong data-directory nesting (the AppImage appended PCSX2); neither VM reached PINE and the test harness stopped them. Corrected the profile location for the successful attempt.
+
+The exact committed CLI `python pine_link.py --hub --gt3-direct-observe` was started before either VM with two explicit unix-dir slots and a 0.3 s scan interval. Independently started the VMs one second apart. Both endpoints were detected with exact GT3 metadata and kernel process identities. Early original-code anchor mismatch was correctly rejected; both subsequently reported other-native-state and then prelink-candidate while running. No guest writes, hooks, or relay activation are present in this path. No independent wire capture was performed.
+
+The hub stopped on SIGINT with exit 0. Both emulator processes remained alive. The exact standalone module then opened fresh connections to both sockets, exited 0, and reported both running prelink candidates: driver_pointer=9753904, node_count=0, node_mask=0, sequence=0, session_state=0, installation_allowed=false. Both native emulator logs independently recorded hub disconnect and later standalone connection/disconnect. The test harness separately terminated its own emulators, both exited 0; sockets disappeared. No cgroup OOM or OOM kill occurred. Hub log SHA-256 4d0e6826a3c4b051411f504660800b07bd9933f9f7d27ec20760f276aaf0fcfd; harness result log SHA-256 eab2fd1e217f298270eb7dc1aa3d5b2f537df1445aa0280c078e09a77d8866a8.
+
+Scope: one successful two-VM running read-only trial, not rendered gameplay, not paused-state or same-process reset qualification, not installation safety or writable linking. The prelink predicate is an observation, not permission to install. GT3-DA02 remains gated on safe native allocation/execution/cache-coherency and an independent adapter lifecycle. Managed GT3 behavior and activation are unchanged.
