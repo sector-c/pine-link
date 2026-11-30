@@ -62,3 +62,7 @@ The new **14 synthetic bridge regression tests** cover PINE data-only TX/RX tran
 5. Retain PR #39 **draft** and leave default auto-attachment disabled.
 
 Related: [Cobra service-menu negative control](cobra-service-reader-qualification.md), [stock IOP research](pine-reader-stock-iop-interception.md), [native reader model](pine-reader-native-model-roundtrip.md).
+
+## 2026-11-30 live B0 follow-up
+
+Subsequent tests verified that Cobra's original IOP UART RX consumer actually consumed both eight-byte B0 status replies. Separate experimental changes to C1231LR's completion timing, repeated-B0 behavior, and reported card position did **not** clear `CARD R/W ERROR`; no card write/read occurred. Read-only EE disassembly identified the game's B0 status-check path. See [B0 service-test continuation](pine-reader-stock-b0-service-continuation.md). The stock link remains qualified only up through TEST START, not through a complete card operation.
