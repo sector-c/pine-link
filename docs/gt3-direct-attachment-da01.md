@@ -133,3 +133,100 @@ Used the previously recovered original USA 1.10 ISO and stock PCSX2 2.9.129 Linu
 - Third dismissed that modal, used the normal emulator pause hotkey from the external harness and observed PINE status 1. The exact new CLI returned exit 0, `prepared-observation`, 32768 candidate arena bytes, 1792 adapter code bytes, 14 verified original integration sites, `heap_revalidated=true`, `installation_allowed=false`. Adapter code SHA-256 a01b241e9753410f6587ea363ef5d2e0b55d837bdba40dcae5bc657a9963d559. The VM remained alive; external harness resumed via the normal hotkey (PINE status 0), then shut down normally (exit 0). Hub and Xvfb also exited 0. No OOM or OOM-kill count increase. Final harness log SHA-256 6da7d9a6e122d0e889a0dc3d2fd03f68fc1a726c563679e600845b28effd1513.
 
 This is a single-console stock, user-pause-equivalent read-only adapter preparation proof, not writable direct attachment or gameplay. No production activation change. The diagnostic is explicit and requires local compiler tools; automatic preparation/installation has not been enabled. Next gate is a qualified exclusive execution/allocator boundary and cache-coherency mechanism, with a non-owning failure/recovery contract before attempting direct installation. In particular a snapshot of VM status 1 does not confer control of the pause state, and the GUI pause used by the independent test harness is not a production synchronization mechanism.
+
+
+## DA02 continuation: staging transaction and execution-boundary audit
+
+Implementation commits 452665106784ba12e4458e6c98d6a9ab8842550e and
+3965d1491268942c5dc29f59371dca94fde22b37.
+
+The existing managed multi-node installer and independently staged managed
+ResidentNode now share one StagingTransaction. It contains no process
+handles, process launching, termination, or recovery callback. The managed
+callers still explicitly provide disposable containment and enforce their
+existing ownership/pause guards; the shared operation records preflight,
+reservation, code, mailbox, hooks and verification separately. It checks the
+caller guard between write chunks, treats any attempted reservation as
+potentially mutating, records the failure phase, refuses replay and never
+speculatively rolls back. The journal is in-memory and not an atomic PINE
+transaction, persistent recovery record, execution barrier or write
+authorization. Managed failure disposal is unchanged. The direct diagnostic
+now explicitly reports continuous_pause_proven=false and
+cache_coherency_proven=false in addition to installation_allowed=false.
+
+### Exact PCSX2 source audit
+
+The supplied nested PCSX2 2.9.129 source ZIP (archive commit
+091ab68708a555198d80a7216965481c7ddd0d98; SHA-256
+623107a631e5d1b4571875146991e8bc91334164cdc2231fabf89e2b0548586a)
+was inspected. In pcsx2/PINE.cpp, the PINE Server thread parses sequential
+commands (ParseCommand, lines 511 onward). MsgWrite32 calls
+vtlb_ramWrite directly (608–618), without a CPU-thread transaction or a
+checked return value from vtlb_ramWrite. MsgStatus (726–745) maps the
+current VM state to a small enum; it exposes no pause epoch or VM reset
+generation. VMManager.cpp SetState (270–308) publishes its state before the
+VU/GS waits on the pause path. In pcsx2/vtlb.cpp (344–353) the RAM write
+is a memcpy into mapped RAM; there is no explicit code-cache synchronization
+in this routine. Existing implicit recompiler mechanisms are not ruled out,
+but PINE does not attest that they completed for this write. The stock
+command list exposes no atomic guarded batch or exclusive pause lease.
+Neither PINE transport pinning nor matching paused snapshots can replace an
+execution barrier. Do not assume a positive write acknowledgement establishes
+all mapped writes or execution coherency.
+
+### Live paused-running-paused observation
+
+Stock Linux PCSX2 2.9.129, GT3 USA 1.10, one independently started isolated
+test VM, null renderer, no memory cards. The exact direct observer reached
+prelink, then the separate harness stopped the hub and paused the game using
+normal UI input. The first attempt failed before the pause because the
+X11 authority file was absent; all test processes exited normally. After
+fixing the harness Xauthority environment, baseline direct preparation
+succeeded. During a second invocation of prepare_observed, a test-only
+builder wrapper built the same adapter and toggled the real VM to running
+and back to paused before returning. Raw metadata on the same pinned PINE
+connection independently recorded status 0 and then 1. The actual unchanged
+preparation checks subsequently returned the same prepared-observation
+(32 KiB candidate, 1792 code bytes, 14 hooks, same code SHA-256
+a01b241e9753410f6587ea363ef5d2e0b55d837bdba40dcae5bc657a9963d559).
+This is a demonstrated missed intervening execution state, not a speculative
+race: the report still correctly prohibited installation. No guest memory
+writes were performed. The VM remained alive, resumed normally and exited
+0; hub and Xvfb exited 0. Log SHA-256
+c2ad3084bf7aeaeea36321d889b8e0dc6a01c8b226882974518b3bce96a63f16.
+
+### Live shared staging regression
+
+A separate fresh owned stock test VM was observed and manually paused via
+the external harness, with no Cabinet Manager launch. The actual modified
+ResidentNode.prepare().stage() returned staged and the shared transaction
+reported VERIFIED, failed_stage=None, writes_possible=true. The independent
+verify_staged() check passed; PINE still reported paused and the process
+was alive. The test deliberately did not resume the installed guest,
+exercise multiplayer or attempt a non-owning write. Existing owned
+disposal was exercised: graceful termination timed out while paused, then
+the existing kill fallback ended the owned test process (exit -9); hub
+and Xvfb exited 0. No new OOM or OOM-kill event in either live trial.
+This is a staging/readback regression, not graceful removal, execution or
+independent installer qualification. Log SHA-256
+9cc745814c225aef5f8d3f9d94d08e9ee974a50f99dca2a07bd6a5d6c1b599c9.
+
+### Regression and next gate
+
+Exact locally tested source blobs for the six changed files match the two
+committed trees. Nine new staging fault-injection tests and one new
+pause-cycle limitation regression pass. Focused direct-preparation plus
+staging tests: 16/16. Full discovery: 976 discovered, 959 passed, 17 skipped,
+zero failures/errors. No new direct write route or protocol activation.
+
+The next technical choice is a supported execution boundary, not another
+process manager: investigate whether a native guest lifecycle mechanism can
+establish allocator ownership and a coherent activation boundary without
+unowned executable storage; if stock PINE alone cannot support it, evaluate
+a narrowly scoped emulator-provided transaction interface separately. Such
+an interface would need to serialize against VM execution/reset, verify
+memory preconditions and acknowledge cache synchronization before activation,
+with bounded failure recovery. A paused-status polling loop is insufficient,
+as demonstrated above. Do not enable independent staging until the chosen
+mechanism is implemented and qualified. No requirement for a custom emulator
+has been adopted at this point.
