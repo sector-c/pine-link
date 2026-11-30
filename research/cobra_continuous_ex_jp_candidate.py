@@ -3,6 +3,8 @@ Requires explicit initialized roles and verified original scheduler and inactive
 PINE batches are not transactions; no guest-side ownership lock is provided.
 """
 import struct,hashlib,time,json,os
+from collections import deque
+from research.cobra_trace import BoundedTrace
 from arcade_profiles import JP,EX,ee_address as A
 from engines.cobra_packet import encode,decode,check_receipt
 from engines.system2x6_frame_relay import commands
@@ -24,7 +26,9 @@ def phase89_release_sequence_allowed(expected, sequence, mismatches):
  return (0 <= mismatches < 8 and
          (sequence == expected or (mismatches <= 6 and sequence == (expected-1)&255)))
 
-def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None):
+def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,bounded_trace=False):
+ if seconds is None and not (bounded_trace and profile is EX and cold and phase89_policy == 'budgeted'):
+  raise ValueError('unbounded relay requires bounded diagnostics and cold EX policy')
  m=make_runner(profile); state=m.state;stable=m.stable;inspect=m.inspect;guard=m.guard;RX=m.rx
  phase89_barrier = profile is EX and os.environ.get('COBRA_EXPERIMENT_PHASE89_BARRIER') == '1'
  phase89_strict = phase89_barrier and os.environ.get('COBRA_EXPERIMENT_PHASE89_STRICT_SEQUENCE') == '1'
@@ -47,9 +51,11 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None):
  bases=[0x200 if cold else 0x600,(0x200 if cold else 0x600)+(0x100 if mirrors[1] else 0)]
  def base(s,i):return bases[i] | (s['state']&0x400 if cold else 0)
  linked=[False,False]
- pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=[];reasons={};last_sample=start
- with (root/'relay.jsonl').open('w') as f:
-  def emit(kind,**kw):f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
+ pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=deque(maxlen=256) if bounded_trace else [];reasons={};last_sample=start
+ with (BoundedTrace(root/'relay.jsonl') if bounded_trace else (root/'relay.jsonl').open('w')) as f:
+  def emit(kind,**kw):
+   if bounded_trace:kw.pop('source_payload',None)
+   f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
   def reject(i,reason):
    k=f'{i+1}:{reason}';reasons[k]=reasons.get(k,0)+1
   last_native=start
@@ -74,7 +80,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None):
   def clear(s):return s['rx_header']&65535==0
   def valid(s,i):return stable(s,i) and s['mode'] in ((2,3) if cold else (3,)) and s['state'] in ((base(s,i),base(s,i)|1,base(s,i)|2) if cold else (base(s,i),base(s,i)|2))
   try:
-   while time.monotonic()-start<seconds:
+   while seconds is None or time.monotonic()-start<seconds:
     now=time.monotonic();gap=now-last_tick;max_gap=max(max_gap,gap);last_tick=now
     if gap>.02:gaps.append(gap)
     obs=[state(p) for p in clients]
@@ -178,7 +184,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None):
      if [guard(p,i) for i,p in enumerate(clients)]!=initial:raise RuntimeError('identity changed')
      last_check=time.monotonic();f.flush()
     time.sleep(.0005)
-   emit('summary',accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=gaps)
+   emit('summary',accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=list(gaps))
   except BaseException as e:
-   emit('stop',error=str(e),accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=gaps);raise
+   emit('stop',error=str(e),accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=list(gaps));raise
   finally:print('continuous result',accepted,published,expired,states,'max_gap',max_gap,flush=True)
