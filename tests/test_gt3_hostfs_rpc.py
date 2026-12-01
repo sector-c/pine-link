@@ -48,20 +48,26 @@ class RpcHostResponsePriorityTests(unittest.TestCase):
                 self.assertEqual((len(session.urgent[0]),len(session.outbox[0])),(0,0))
             finally:session.close()
 
-    def test_synchronous_pfim_answer_waits_for_remote_callback_receipt(self):
+    def test_two_simultaneous_original_ee_pfim_calls_cannot_deadlock_on_peer_callbacks(self):
+        # Each original EE may be inside a synchronous PFIM call while
+        # asynchronous callbacks remain queued for the OTHER peer. The
+        # former cross-peer reply gate left BOTH SIF calls waiting forever.
         with tempfile.TemporaryDirectory() as root:
             media=[Path(root)/'a',Path(root)/'b']
             for p in media:p.mkdir()
             session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
             try:
-                session._enqueue(0,RpcPacket(RESPONSE,PFIM,20,0))
-                session._enqueue(1,RpcPacket(EVENT,PFWE,30,MESSAGE,b'\\0'*12))
-                self.assertFalse(session._eligible_urgent(0))
-                session._next_packet(1)
-                session.callback_inflight[1]=True
-                self.assertFalse(session._eligible_urgent(0))
-                session.callback_inflight[1]=False
+                session._enqueue(0,RpcPacket(EVENT,PFWE,1,MESSAGE,b'\\0'*12))
+                session._enqueue(1,RpcPacket(EVENT,PFWE,2,MESSAGE,b'\\0'*12))
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,3,0))
+                session._enqueue(1,RpcPacket(RESPONSE,PFIM,4,0))
+                session.callback_inflight[:]=[True,True]
                 self.assertTrue(session._eligible_urgent(0))
+                self.assertTrue(session._eligible_urgent(1))
+                self.assertEqual(session._next_packet(0).request_id,3)
+                self.assertEqual(session._next_packet(1).request_id,4)
+                self.assertEqual(len(session.outbox[0]),1)
+                self.assertEqual(len(session.outbox[1]),1)
             finally:session.close()
 
     def test_shared_queue_bound_includes_urgent_responses(self):
