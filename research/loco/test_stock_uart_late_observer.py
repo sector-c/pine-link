@@ -163,6 +163,31 @@ class LateInitWitnessTests(unittest.TestCase):
         with self.assertRaisesRegex(b.BridgeRejected,'ambiguous'):
             w.sample()
 
+    def test_late_writer_out_of_range_tx_index_never_becomes_a_witness(self):
+        p,w=self.setup()
+        p.append(b.INIT)
+        self.assertEqual(w.sample().kind,'baseline-only')
+        p.m.update(tx_cons=6,tx_prod=306)
+        with self.assertRaisesRegex(b.BridgeRejected,'invalid TX cursors'):
+            w.sample()
+        self.assertEqual(w.retries,0)
+        # A later normalized cursor does not retroactively validate any
+        # traffic missed while the guest was outside the bounded ring.
+        p.m.update(tx_cons=87,tx_prod=66)
+        with self.assertRaises(b.BridgeRejected):
+            w.sample()
+        self.assertEqual(w.retries,0)
+
+    def test_late_rx_consumer_nonzero_is_still_competing_owner(self):
+        p,w=self.setup()
+        p.append(b.INIT)
+        w.sample()
+        p.m.update(rx_cons=9,rx_prod=9)
+        p.append(b.INIT)
+        with self.assertRaisesRegex(b.BridgeRejected,'prior UART RX activity'):
+            w.sample()
+        self.assertEqual(w.retries,0)
+
     def test_prior_reader_rx_forbids_new_attachment_evidence(self):
         p,w=self.setup()
         p.m['rx_prod']=8
