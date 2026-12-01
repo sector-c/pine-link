@@ -8,11 +8,13 @@ PDF converter is required to use the magnetic reader.
 
 ## Opt in to source capture
 
-Run the existing Linux or Windows Cobra reader launcher with the equivalent
-hub switch `--reader-capture-prints` alongside `--reader-auto`. Capture is
+Use the normal PiNE.LINK entry point (on Windows, `Start.cmd` from a
+Command Prompt) with `--reader-auto --reader-capture-prints`. Capture is
 **off by default** and requires the built-in Python reader (not an optional
 external `--reader-exe`). Windows retains the existing
-`--confirm-disposable` reader qualification requirement.
+`--confirm-disposable` reader qualification requirement; double-clicking
+`Start.cmd` alone does not enable it. The obsolete `TEST_COBRA_*.cmd`
+launchers are no longer included.
 
 The built-in C1231LR preserves the original checked `0x7A` glyph bytes
 and `0x7C` wait/now, clear/append, line-offset and print payload bytes.
