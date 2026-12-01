@@ -90,6 +90,18 @@ static volatile uint32_t pfim_tid_seen,pfis_tid_seen,created_pfim_tid,
 static volatile uint32_t qtid_at_setup,qtid_after_registration,
                          qtid_after_assignment,qtid_before_first_poll,
                          qtid_after_first_poll,qtid_first_bad_poll;
+/* BSS-only counters were themselves overwritten by incoming PINE headers.
+ * Chronological SIF queue evidence must live in initialized .data. */
+static struct {
+    uint32_t begin;
+    volatile uint32_t values[8];
+    uint32_t end;
+} qtid_witness={
+    0x57495431u,
+    {0xdead0001u,0xdead0002u,0xdead0003u,0xdead0004u,
+     0xdead0005u,0xdead0006u,0xdead0007u,0xdead0008u},
+    0x57495432u
+};
 static const G3IomanOps host_io={open,close,read,write,lseek};
 
 int g3_dummy(void){return 0;}
@@ -123,20 +135,34 @@ static void thread_pfis(void *unused){
     int tid=GetThreadId();
     (void)unused;
     pfis_tid_seen=(uint32_t)tid;
+    qtid_witness.values[0]=(uint32_t)tid;
     if(tid<=0)return;
     sceSifSetRpcQueue(&q1,tid);
     qtid_at_setup=q1.thread_id;
+    qtid_witness.values[1]=q1.thread_id;
     sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&q1);
     sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&q1);
     qtid_after_registration=q1.thread_id;
+    qtid_witness.values[2]=q1.thread_id;
     q1.thread_id=(uint32_t)tid;
     qtid_after_assignment=q1.thread_id;
+    qtid_witness.values[3]=q1.thread_id;
     for(;;){
         RpcServer *req;
-        if(queue_polls[1]==0)qtid_before_first_poll=q1.thread_id;
+        if(queue_polls[1]==0){
+            qtid_before_first_poll=q1.thread_id;
+            qtid_witness.values[4]=q1.thread_id;
+        }
         req=sceSifGetNextRequest(&q1);
         queue_polls[1]++;
-        if(queue_polls[1]==1)qtid_after_first_poll=q1.thread_id;
+        if(queue_polls[1]==1){
+            qtid_after_first_poll=q1.thread_id;
+            qtid_witness.values[5]=q1.thread_id;
+        }
+        if(queue_polls[1]==100){
+            qtid_witness.values[6]=(uint32_t)GetThreadId();
+            qtid_witness.values[7]=q1.thread_id;
+        }
         if(q1.thread_id!=(uint32_t)tid && !qtid_first_bad_poll)
             qtid_first_bad_poll=queue_polls[1];
         if(req){
@@ -203,7 +229,7 @@ static void thread_pfwe(void* unused) {
  * production profiles do not carry the diagnostic file. */
 static int dbg_fd=-1;
 static void debug_snapshot(void) {
-    uint32_t b[58];
+    uint32_t b[70];
     if(dbg_fd<0)return;
     b[0]=0x47443347;b[1]=0x31474244;
     b[2]=pfim_count;b[3]=pfis_count;
@@ -249,6 +275,14 @@ static void debug_snapshot(void) {
     b[53]=qtid_after_assignment;b[54]=qtid_before_first_poll;
     b[55]=qtid_after_first_poll;b[56]=qtid_first_bad_poll;
     b[57]=0x31544944u;
+    b[58]=qtid_witness.begin;
+    b[59]=qtid_witness.values[0];b[60]=qtid_witness.values[1];
+    b[61]=qtid_witness.values[2];b[62]=qtid_witness.values[3];
+    b[63]=qtid_witness.values[4];b[64]=qtid_witness.values[5];
+    b[65]=qtid_witness.values[6];b[66]=qtid_witness.values[7];
+    b[67]=qtid_witness.end;
+    b[68]=(uint32_t)(uintptr_t)&qtid_witness;
+    b[69]=0x32544944u;
     if(lseek(dbg_fd,0,0)!=0)return;
     (void)write(dbg_fd,b,sizeof(b));
 }
