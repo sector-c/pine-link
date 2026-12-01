@@ -5,6 +5,14 @@ on:
     paths:
       - 'research/loco/stock_uart_bridge_owner.py'
       - 'research/loco/stock_uart_bridge_probe.py'
+      - 'research/loco/stock_uart_late_observer.py'
+      - 'research/loco/test_stock_uart_late_observer.py'
+      - 'research/loco/pcsx2_iop_execution.py'
+      - 'research/loco/test_pcsx2_iop_execution.py'
+      - 'research/loco/cobra_jp_ee_retry_state.py'
+      - 'research/loco/test_cobra_jp_ee_retry_state.py'
+      - 'research/loco/stock_uart_tx_index_model.py'
+      - 'research/loco/test_stock_uart_tx_index_model.py'
       - 'research/loco/stock_uart_write_source.py'
       - 'research/loco/managed_vm_lifecycle.py'
       - 'research/loco/stop_stock_reader_for_reset.py'
@@ -33,6 +41,6 @@ jobs:
         with:
           python-version: '3.13'
       - name: Compile original-UART reader research
-        run: python -m compileall -q research/loco/stock_uart_bridge_owner.py research/loco/stock_uart_bridge_probe.py research/loco/stock_uart_write_source.py research/loco/managed_vm_lifecycle.py research/loco/stop_stock_reader_for_reset.py
+        run: python -m compileall -q research/loco/stock_uart_bridge_owner.py research/loco/stock_uart_bridge_probe.py research/loco/stock_uart_late_observer.py research/loco/test_stock_uart_late_observer.py research/loco/pcsx2_iop_execution.py research/loco/test_pcsx2_iop_execution.py research/loco/cobra_jp_ee_retry_state.py research/loco/test_cobra_jp_ee_retry_state.py research/loco/stock_uart_tx_index_model.py research/loco/test_stock_uart_tx_index_model.py research/loco/stock_uart_write_source.py research/loco/managed_vm_lifecycle.py research/loco/stop_stock_reader_for_reset.py
       - name: Guarded reader and restart regression tests
-        run: python -m unittest -v research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
+        run: python -m unittest -v research.loco.test_stock_uart_bridge_owner research.loco.test_stock_uart_late_observer research.loco.test_pcsx2_iop_execution research.loco.test_cobra_jp_ee_retry_state research.loco.test_stock_uart_tx_index_model research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
