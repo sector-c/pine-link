@@ -114,7 +114,7 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ['--card-swap']:
+    if argv[:1] in (['--card-swap'], ['--card-insert'], ['--card-remove']):
         from hub.card_swap import main as swap_card
         return swap_card(argv)
     if argv[:1] == ['--reader-cards-ui']:
