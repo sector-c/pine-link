@@ -47,6 +47,33 @@ class BuiltinCardModelTests(unittest.TestCase):
             self.assertEqual((directory/'card.bin').read_bytes(),b'')
             self.assertEqual((directory/'card.bin.1').read_bytes(),payload)
 
+    def test_blank_card_insert_reports_running_before_read_error(self):
+        # Regression for Cobra EX CHECK CARD DATA / PLEASE INSERT CARD.
+        for selected in (None, 'blank'):
+            with self.subTest(selected=selected), tempfile.TemporaryDirectory() as td:
+                model=C1231LR(td, selected_card=selected)
+                self.assertEqual(model.request(request(0x33,b'010')), bytes([ACK]))
+                self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x30,state=0x34))
+                self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,state=0x33))
+                self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,error=0x31,state=0x33))
+                self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,error=0x31,state=0x30))
+                self.assertEqual((Path(td)/'card.bin').read_bytes(), b'')
+                self.assertFalse(list(Path(td).glob('card.bin.[0-9]*')))
+                model.close()
+
+    def test_registered_inventory_does_not_auto_insert_blank(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)
+            (path/'card.bin.1').write_bytes(b'R'*69)
+            model=C1231LR(path)
+            model.request(request(0x33,b'010'))
+            for _ in range(4):
+                self.assertEqual(model.request(bytes([ENQ])),frame(0x33,0x30,state=0x34))
+            self.assertTrue(model.insert_existing_card('card.bin.1'))
+            self.assertEqual(model.request(bytes([ENQ])),frame(0x33,0x31,state=0x33))
+            self.assertEqual(model.request(bytes([ENQ])),frame(0x33,0x31,data=b'R'*69))
+            model.close()
+
     def test_bad_checksum_never_writes_a_card(self):
         with tempfile.TemporaryDirectory() as td:
             model=C1231LR(td)
