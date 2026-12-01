@@ -349,3 +349,107 @@ a real game-issued `0xB0/0x53/0x33` data cycle, the packaged hub
 lease, a reset race, or Windows. The experiment used a simplified
 isolated reader model. The mainline original-code and process-ownership
 guards remain essential and must not be relaxed.
+
+
+## December 1: independent archive-backed reproduction with verified System 256 BIOS
+
+A further independently provisioned Linux PCSX2x6 v0.2.22 experiment
+used the supplied split archival inputs, with an isolated per-run
+`-datapath` profile and PINE Unix socket. The correct game entrypoint
+is `NM00021.acgame`, which selects the System 256 board, the original
+CBR1 `boot.elf`, its CHD, and the matching PS2 memory-card dongle.
+
+**Important setup gate:** the archive contains both retail PS2 firmware
+and original arcade firmware. A retail `scph39001.bin` BIOS reached
+NTSC video mode but the original UART globals remained zero through
+more than one minute of read-only polling; no original reader retries
+could be tested. Using the supplied **System 256**
+`EMUs/2x6/_BIOS/r27v1602f.8g` instead made the original game boot.
+The emulator itself logged:
+`BIOS Found: COH-H   System 256 20040519-145634`.
+The companion `r27v1602f.7d` carries the earlier System 246C
+`20021119-163841` identifier and was not used for these JP controls.
+Retail BIOS progress to video initialization must NOT be mistaken for
+functional Cobra boot.
+
+### Original guest reader UART baseline (no writes)
+
+The stock arcade BIOS, original CBR1 game and PINE read-only sampler
+reproduced original UART initialization at IOP
+`0x05FF40` (marker `0x004E2111`, original TX backing
+`0x05B400`, original RX backing `0x05B500`, capacities 256/512).
+The TX writer at `+0x18` and TX drain at `+0x1C` advanced together
+through **9/9, 18/18, 27/27, 36/36, 45/45**, with no RX activity.
+Transient unrelated IOP-memory values before the original UART
+initialized were rejected as nonmatching state markers, not treated as
+reader state. After the fifth init, no further retry was observed in
+the bounded trace.
+
+### Disposable writer: 96-byte original IOP patch, second-retry join
+
+Two additional independent CBR1 test profiles used the same restricted
+research bridge and its limited ACK/status model, without any player's
+card inventory or magnetic/print-source files. The bridge deliberately
+**missed first original init**, verified the idle TX indices at 9/9
+and empty RX, installed the three original-instruction-checked
+96-byte TX budget substitutions there, and joined at the **fresh
+second** checksum-verified original init at 18/18. It published
+the reader ACK and status only in response to genuine commands and
+original ENQ. Unknown command sequences rejected rather than
+inventing card results.
+
+| Comparison | IOP interpreter preconfigured | IOP recompiler enabled |
+|---|---|---|
+| Original CBR1 second init | Seen and answered | Seen and answered |
+| First original 81-byte font packet | Received, ACK and status | Received; ACK delivered |
+| Full original font registrations during bounded writer | **32** | **1** before strict host ordering rejection |
+| Host result | Completed bounded 75-second bridge with no exception | Rejected a new transmitted command while prior ENQ response was still pending |
+| Observed invalid TX cursor | **None** | **None before this particular bridge rejection** |
+| Evidence of game continuation | Captured live active Cobra gameplay, visible score and remaining time | Not qualified |
+
+For the successful interpreter trace, the counters had RX producer
+and consumer at **297/297** after all 32 font ACK/ENQ/status cycles.
+The 75-second laboratory writer recorded `{0x10:1, 0x7A:32}`;
+**no original 0x80 eject command was observed within this specific
+bounded writer interval**, unlike earlier, longer independent
+experiments documented above. The live emulator image showed
+original, running gameplay after successful font initialization.
+This is evidence of continuation into game execution, **not** evidence
+that the actual bundled card reader, card files, 0xB0/0x53/0x33 card
+cycle, or card printing have been verified.
+
+The JIT-enabled comparison confirmed the init exchange and first
+font ACK but the original TX writer moved ahead of TX drain. The
+lab bridge then rejected a new command while waiting for an
+original ENQ from the previous request. A new **read-only PINE
+connection after this abort** observed TX indices recovering/
+remaining within the declared 256-byte bounds during its 12-second
+sample (e.g. 19/19 to 26/26) and RX 10/10; this particular run
+**did not reproduce** the previously measured transient 265/306
+overflow. Therefore its stop is an **ordering/backpressure
+observation with a deliberately strict laboratory bridge**, not
+proof of a specific JIT defect. Do not conflate it with the older
+out-of-bounds experiments or mark a card lifecycle successful.
+
+### Follow-up: explicit portable PCSX2 profile detection
+
+The research helper `research/loco/pcsx2_iop_execution.py` previously
+inferred the PCSX2 settings directory only from HOME or
+`XDG_CONFIG_HOME`. This missed independently isolated, portable
+`-datapath /absolute/path` PCSX2 instances, even though their
+actual setting and startup `emulog.txt` corroborate IOP execution
+mode. The helper now resolves **one explicit absolute,
+non-symlinked** `-datapath` argument from the corroborated process
+command line, retaining the original environment fallback and
+the existing process-generation, UID, timestamps, log identity,
+and INI/log mode-agreement checks. New synthetic regression tests
+reject relative, repeated, missing, malformed and symlinked
+overrides. This observer remains **advisory read-only evidence**,
+never a PINE writer lease or VM-reset synchronization.
+
+The original cold-boot main reader remains unchanged. A general
+late-attach release still needs a verified native quiescent handoff,
+production C1231LR model, player card lifecycle on both revisions,
+and resets/VM generation protection. All isolated test VMs were
+terminated, no original uploaded firmware or CHD was modified,
+and no player's real magnetic-card data was captured.
