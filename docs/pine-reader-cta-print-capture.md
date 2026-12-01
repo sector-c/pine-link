@@ -31,10 +31,10 @@ No raw print text or glyph contents are logged to console diagnostics.
 reader/games/cobra.ex/slot-1/cards/
     card.bin              # independently persisted magnetic card
     card.print.json       # optional reproducible print source
-    card.png              # later browser renderer chooses PNG if smaller
+    card.png              # optional lossless PNG rendered from completed job
     card.bin.1
     card.1.print.json
-    card.1.jpg            # alternatively JPEG if smaller than PNG
+    card.1.png            # additional card uses matching numeric suffix
 ```
 
 JP uses the separate `reader/games/cobra.jp/slot-1/cards/` directory.
@@ -44,16 +44,14 @@ so enable capture only if retaining those artifacts is desired.
 ## Rendering and filename pairing
 
 Use the CTA-PRT-02 browser API to render a captured `cta-print-job-v2`
-job and call `CtaPrinterRenderer.rasterizeSmallest(model)`. It encodes
-PNG and JPEG at requested quality 1.0, measures actual byte lengths and
-keeps the smaller of the two. PNG is chosen on equal sizes; quality-100
-JPEG is *not lossless*. `pairedImageName('card.bin', '.png')` yields
-`card.png` and `pairedImageName('card.bin.1', '.jpg')` yields
-`card.1.jpg`. A GUI can store the returned Blob through its native
-filesystem API or use the browser helper `savePairedArtwork` after the
-user grants the card directory. This optional step does **not yet run
-headlessly in PiNE.LINK**: installing CTA-PRT-02 into the application's
-future GUI is a separate step.
+job and call `CtaPrinterRenderer.rasterizePng(model)`. It encodes a
+**lossless PNG only**, with no JPEG comparison, compression-quality control,
+or additional Node dependency. `pairedImageName('card.bin')` yields
+`card.png` and `pairedImageName('card.bin.1')` yields `card.1.png`.
+A GUI can store the PNG Blob through its native filesystem API or use
+the browser helper `savePairedArtwork` after the user grants the card
+directory. This optional step does **not yet run headlessly in PiNE.LINK**:
+installing CTA-PRT-02 into the application's future GUI is separate work.
 
 No automatic image is created by the printer emulation process itself.
 Only completed jobs can produce source JSON. Exporters run outside
