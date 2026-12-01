@@ -1,0 +1,110 @@
+"""Portable player-card picker backend used by CLI/UI, never by game logic.
+
+Only the per-game, per-slot card directory is visible. The reader itself
+decides WHEN a requested card can enter the head. No PINE writes occur here.
+"""
+# SPDX-License-Identifier: GPL-3.0-only
+import json
+import os
+from pathlib import Path
+import tempfile
+
+from adapters.reader.card_inventory import CardInventory, valid_saved_name
+from .reader_paths import reader_cards_dir
+
+MAX_LABELS_BYTES = 8192
+
+
+class CardPicker:
+    def __init__(self, state_dir, protocol_id, slot):
+        self.directory = reader_cards_dir(state_dir, protocol_id, slot)
+        self.inventory = CardInventory(self.directory)
+        self.labels_path = self.directory / 'card_labels.json'
+
+    def _labels(self):
+        if self.labels_path.is_symlink():
+            return {}
+        try:
+            if not self.labels_path.is_file() or self.labels_path.stat().st_size > MAX_LABELS_BYTES:
+                return {}
+            record = json.loads(self.labels_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError, UnicodeError):
+            return {}
+        if (not isinstance(record, dict) or record.get('schema') != 'pine-card-labels-v1' or
+                not isinstance(record.get('labels'), dict)):
+            return {}
+        return {name: label for name, label in record['labels'].items()
+                if valid_saved_name(name) and self._valid_label(label)}
+
+    @staticmethod
+    def _valid_label(label):
+        return isinstance(label, str) and 1 <= len(label) <= 32 and label.isprintable()
+
+    def choices(self):
+        labels = self._labels()
+        result = [('blank', 'Blank / New Player')]
+        for name in self.inventory.names():
+            result.append((name, labels.get(name, 'Player ' + name.split('.')[-1])))
+        return tuple(result)
+
+    def cycle(self, current, delta=1):
+        choices = self.choices()
+        names = [name for name, _ in choices]
+        index = names.index(current) if current in names else 0
+        return choices[(index + delta) % len(choices)]
+
+    def request(self, name):
+        """Queue one selection; the reader enforces the original 0x33 state."""
+        if name != 'blank':
+            self.inventory.load(name)
+        marker = self.directory / 'select_card.request'
+        if marker.is_symlink():
+            raise ValueError('refusing symlink card-selection request')
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='ascii',
+                                             prefix='.pine-select-', dir=self.directory,
+                                             delete=False) as stream:
+                tmp = stream.name
+                stream.write(name + '\n')
+                stream.flush()
+                os.fsync(stream.fileno())
+            if marker.is_symlink():
+                raise ValueError('refusing symlink card-selection request')
+            os.replace(tmp, marker)
+            tmp = None
+        finally:
+            if tmp is not None:
+                os.unlink(tmp)
+
+    def set_nickname(self, name, nickname):
+        """Human-readable UI metadata, never modifies the magnetic track."""
+        if not valid_saved_name(name):
+            raise ValueError('only saved player cards can have nicknames')
+        self.inventory.load(name)
+        nickname = nickname.strip() if isinstance(nickname, str) else None
+        if not self._valid_label(nickname):
+            raise ValueError('nickname must have 1..32 printable characters')
+        labels = self._labels()
+        labels[name] = nickname
+        record = json.dumps({'schema': 'pine-card-labels-v1', 'labels': labels},
+                            ensure_ascii=False, sort_keys=True, indent=2).encode('utf-8')
+        if len(record) > MAX_LABELS_BYTES:
+            raise ValueError('too many card nicknames')
+        if self.labels_path.is_symlink():
+            raise ValueError('refusing symlink card nickname file')
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='wb', dir=self.directory,
+                                             prefix='.pine-labels-', delete=False) as stream:
+                tmp = stream.name
+                stream.write(record)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if self.labels_path.is_symlink():
+                raise ValueError('refusing symlink card nickname file')
+            os.replace(tmp, self.labels_path)
+            tmp = None
+        finally:
+            if tmp is not None:
+                os.unlink(tmp)
