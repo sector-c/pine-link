@@ -36,3 +36,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y clang lld
           python -m unittest -v tests.test_gt3_guest_build
+          python -m research.gt3.build_guest \
+            --base 0x01d205c0 --size 0x8000 --cooperative-stop \
+            --output /tmp/gt3-pine-ee-adapter.elf
+          file /tmp/gt3-pine-ee-adapter.elf
