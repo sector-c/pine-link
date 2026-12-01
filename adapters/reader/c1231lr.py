@@ -60,6 +60,7 @@ class C1231LR:
         self.read_data = b''
         self.read_pending = False
         self.waiting_existing_card = False
+        self.blank_read_pending = False
         self.read_mode = 0x30
         self.read_track = 0
         self.cleaning_insert_armed = False
@@ -258,6 +259,7 @@ class C1231LR:
         self.read_data = b''
         self.read_pending = False
         self.waiting_existing_card = False
+        self.blank_read_pending = False
         self.read_mode = 0x30
         self.read_track = 0
         self.cleaning_insert_armed = False
@@ -419,9 +421,11 @@ class C1231LR:
         self.position = 0x31
         self.waiting_existing_card = False
         self.read_data = b''
-        self.read_pending = self.read_mode == 0x32
-        self.error = 0x30 if self.read_pending else 0x31
-        self.state = 0x33 if self.read_pending else 0x30
+        # Report physical insertion and a running read before its result.
+        self.blank_read_pending = True
+        self.read_pending = False
+        self.error = 0x30
+        self.state = 0x33
         self.polls = 0
         return True
 
@@ -481,6 +485,15 @@ class C1231LR:
         self.polls += 1
         if self.current == 0x33 and self.waiting_existing_card:
             self.state = 0x34  # WAITING_FOR_CARD, without fabricated data
+        if self.current == 0x33 and self.blank_read_pending:
+            if self.polls == 1:
+                self.state = 0x33  # R=31 P=30 S=33
+            elif self.polls == 2:
+                self.error = 0x30 if self.read_mode == 0x32 else 0x31
+                self.state = 0x33  # latch error while still RUNNING
+            else:
+                self.state = 0x30
+                self.blank_read_pending = False
         if self.current == 0x33 and self.read_pending:
             if self.polls == 1:
                 self.state = 0x33
