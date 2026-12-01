@@ -12,6 +12,7 @@ on:
       - 'tests/test_gt3_ioman_bridge.py'
       - 'tests/test_gt3_rpc_codec_c.py'
       - 'tests/test_gt3_hostfs_rpc.py'
+      - 'tests/test_gt3_sif_proxy.py'
       - '.github/workflows/gt3-iop-hostfs.yml'
   push:
     branches: [main]
