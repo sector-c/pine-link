@@ -1152,3 +1152,14 @@ verified 14-hook guest-owned commit *after core initialization*, while
 preserving reset, IOP/JIT and partial-failure safety. Existing
 PFWE/ACK/replay work is retained untouched. PR #38 **stays draft**,
 without unattended executable PINE writes.
+
+
+## DA02 Linux native-reserved bootstrap boundary (2026-11-30)
+
+A controlled **stock PCSX2 2.9.129 / GT3 USA 1.10 / owned disposable Linux VM** now demonstrates the replacement of the previously borrowed i.LINK receive-frame **bootstrap storage** and a partially qualified replacement of the initial unsafe one-word hot patch boundary. The original `0x0049ED40` code cave is disqualified: it is the live original driver `receive_frames` buffer, and `0x0049F000` state overlaps it.
+
+Under an **acknowledged OS ptrace EE CPU-thread stop**, independent stock PINE IPC remains responsive; original GT3 native free-list structure was validated and a native 32 KiB bootstrap block was reserved by bounded host structural edits. A relocated 1 KiB bootstrap was transferred by PINE into that reserved block. Actual stock GT3 code executed that MIPS bootstrap; the guest called its own `memalign(64,32768)`, receiving `0x00933580`, then restored the single original malloc instruction without any `.pnach`. Separately, an explicit pre-commit abort invoked guest-native `free` for the secondary block, with the **guest-recorded** native free-list head coalescing from `0x0093B580` to `0x00933550`. All **14 original integration hooks** remained original on the final live abort trial, and PCSX2 stayed running.
+
+**Not yet production-safe:** the initial 32 KiB host-synthesized heap split is not the game's own allocator call and its bootstrap block is deliberately not freed. Linux ptrace only stops the EE CPU thread in this test, is permission-limited and cannot guarantee a PCSX2-wide VM-reset/JIT lease, nor independently validate live IOP/other-thread work. The new full bootstrap source now uses its own `BOOT_BASE+0x2C0` command mailbox, but its **PFWE payload plus 14-hook commit** has not yet been integrated and live-tested from that replacement entry mechanism. Partial-commit recovery, resident hot-free, reset-epoch and two-native-emulator GT3 multiplayer remain pending. Production direct auto-writes remain disabled and **PR #38 stays draft**.
+
+Exact procedures, narrow live results, initial stale-header interpretation counterexample and qualification gates: [DA02 Linux EE boundary and native-reserved bootstrap report](../reports/gt3-da02-linux-ee-ptrace-boundary-20261130.md).
