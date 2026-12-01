@@ -93,8 +93,10 @@ def main(argv=None):
             parser.error('--reader-auto requires Linux or Windows')
         if sys.platform == 'win32' and not args.confirm_disposable:
             parser.error('experimental Windows reader requires --confirm-disposable')
-        if args.cobra_auto or args.cobra_windows_qualification:
-            parser.error('--reader-auto cannot be combined with Cobra multiplayer admission yet')
+        if args.cobra_windows_qualification:
+            parser.error('--reader-auto cannot combine with Windows Cobra qualification')
+        if args.cobra_auto and sys.platform != 'linux':
+            parser.error('dual-reader Cobra multiplayer is Linux-only experimental')
         if args.reader_capture_prints and args.reader_exe is not None:
             parser.error('--reader-capture-prints requires the bundled reader (omit --reader-exe)')
         if args.reader_card and args.reader_exe is not None:
@@ -151,7 +153,10 @@ def main(argv=None):
                   '(Linux XDG_CONFIG_HOME; original PCSX2 profile unchanged)',flush=True)
             args.gt3_startup_observe = True
         if args.reader_auto and settings.cobra_auto:
-            parser.error('--reader-auto requires Cobra multiplayer auto to be disabled')
+            if sys.platform != 'linux' or args.reader_exe is not None:
+                parser.error('combined Cobra link and readers require Linux and the built-in reader')
+            if len(settings.endpoints) != 2:
+                parser.error('combined Cobra link and readers require exactly two PINE endpoints')
         if args.cobra_windows_qualification:
             from adapters.cobra.windows_session import WindowsStore
             windows_store = WindowsStore(Path(os.environ['LOCALAPPDATA']))
@@ -168,7 +173,7 @@ def main(argv=None):
                                            deadline=(time.monotonic() + args.seconds
                                                      if args.seconds is not None else float('inf')))
     admission = None
-    if settings.cobra_auto or windows_store is not None:
+    if windows_store is not None or (settings.cobra_auto and not args.reader_auto):
         from .cobra_direct import DirectCobraAdmission
         admission = DirectCobraAdmission(hub, windows_store=windows_store)
     reader_auto = None
@@ -185,6 +190,10 @@ def main(argv=None):
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))
+    combined = None
+    if settings.cobra_auto and args.reader_auto:
+        from .cobra_reader_pair import CobraReaderPairAdmission
+        combined = CobraReaderPairAdmission(hub, reader_auto)
     gt3_observer = None
     if args.gt3_direct_observe:
         from adapters.gt3.observer import DirectGt3Observer
@@ -197,7 +206,7 @@ def main(argv=None):
     try:
         with ShutdownController(shutdown):
             try:
-                print('PiNE.LINK automatic hub (' + ('experimental Cobra auto enabled' if admission else 'retail auto / arcade discovery') + ')', flush=True)
+                print('PiNE.LINK automatic hub (' + ('experimental Cobra link+two readers' if combined else 'experimental Cobra auto enabled' if admission else 'retail auto / arcade discovery') + ')', flush=True)
                 for node in hub.snapshot():
                     print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
                 if sys.stdin.isatty():
@@ -209,10 +218,15 @@ def main(argv=None):
                         hub.request_protocol_reset()
                     elif not hub.closed and not shutdown.is_set() and time.monotonic() < deadline:
                         retail_admission.advance()
-                        if admission:
-                            admission.advance()
+                        # Readers start before the direct Cobra role admission.
+                        # They retain their already-pinned PINE sockets when
+                        # both authenticated leases become one relay cohort.
                         if reader_auto:
                             reader_auto.advance(hub.snapshot(), hub.protocol_snapshot())
+                        if combined:
+                            combined.advance()
+                        if admission:
+                            admission.advance()
                         if gt3_observer:
                             for row in gt3_observer.advance():
                                 print('GT3 DIRECT', row.slot, row.endpoint, row.state, row.detail,
@@ -226,9 +240,11 @@ def main(argv=None):
             finally:
                 if gt3_startup:
                     gt3_startup.close()
-                if reader_auto:
-                    reader_auto.close()
-                hub.close()
+                try:
+                    if reader_auto:
+                        reader_auto.close()
+                finally:
+                    hub.close()
     finally:
         # Also cover handler installation failure.
         hub.close()
