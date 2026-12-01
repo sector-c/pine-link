@@ -52,6 +52,8 @@ def main(argv=None):
                         help='optional legacy external reader executable (built-in Python model is default)')
     parser.add_argument('--reader-state-dir', type=Path,
                         help='persistent per-slot virtual-card storage directory')
+    parser.add_argument('--reader-capture-prints', action='store_true',
+                        help='capture completed 0x7C print data with each virtual card')
     parser.add_argument('--reader-cooldown', type=float, default=3.0,
                         help='seconds after detach before trying a new guest generation (default: 3)')
     parser.add_argument('--gt3-game-workspace', type=Path,
@@ -91,9 +93,11 @@ def main(argv=None):
             parser.error('experimental Windows reader requires --confirm-disposable')
         if args.cobra_auto or args.cobra_windows_qualification:
             parser.error('--reader-auto cannot be combined with Cobra multiplayer admission yet')
+        if args.reader_capture_prints and args.reader_exe is not None:
+            parser.error('--reader-capture-prints requires the bundled reader (omit --reader-exe)')
         if not math.isfinite(args.reader_cooldown) or not 0 <= args.reader_cooldown <= 60:
             parser.error('--reader-cooldown must be finite 0..60')
-    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0:
+    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints:
         parser.error('reader options require --reader-auto')
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
@@ -170,7 +174,8 @@ def main(argv=None):
                                      args.reader_state_dir if args.reader_state_dir is not None
                                      else default_reader_state_dir(),
                                      cooldown=args.reader_cooldown, hub=hub,
-                                      permission_provider=lambda: scan(settings.protocol_dir))
+                                      permission_provider=lambda: scan(settings.protocol_dir),
+                                      print_capture=args.reader_capture_prints)
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))
