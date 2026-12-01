@@ -126,6 +126,15 @@ PiNE.Print now automatically creates or refreshes the associated
 physical print coordinates remain provisional.
 
 See [the card layout metadata and SVG pool specification](docs/pine-card-layout-pool.md).
+**Reader debugging:** The root `TEST_COBRA_READER.cmd` launcher enables
+`--reader-trace-cards`. This opt-in diagnostic prints only original card
+command numbers (`0x10`, `0x33`, `0xB0`, `0x53`, `0x80`) and delivered
+R/P/S transitions. It never prints magnetic tracks or player data. The
+initial `READER CONNECTED` handshake alone does not prove gameplay's later
+reader operations succeed. For first-time player registration, choose **NO**
+on Cobra's "Do you have a Psychogun Card?" screen: **YES** triggers an existing
+card read and a truly blank card has no registered player track.
+
 ## Automatic Cobra EX/JP card reader (opt-in, Linux / Windows research)
 
 PiNE.LINK can start the original-IOP-UART C1231LR reader automatically when the
