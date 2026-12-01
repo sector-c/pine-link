@@ -48,8 +48,14 @@ extern int gt3_live_call(uint32_t,uint32_t,const uint8_t*,unsigned,
 extern unsigned gt3_live_fault(void);
 extern unsigned gt3_live_phase(void);
 
-static RpcQueue q0,q1;
-static RpcServer s0,s1;
+/* Research: genuine two-guest STATUS traffic corrupted the first native
+ * SIF queue in .bss (thread_id became ASCII "0001"/"0002" exactly).
+ * Place the persistent original PFIM/PFIS registration descriptors in
+ * initialized .data while investigating that earlier unrelated overwrite.
+ * No game/EE memory is patched; service registrations remain original. */
+static RpcQueue q0;
+static RpcQueue q1={.thread_id=0xffffffffu};
+static RpcServer s0={.sid=0x4D494650u},s1={.sid=0x53494650u};
 /* DMA target needs runtime alignment, irrespective of IRX load base. */
 static uint8_t pfim_storage[64+63] __attribute__((aligned(16)));
 static uint8_t pfis_storage[1024+63] __attribute__((aligned(16)));
