@@ -87,8 +87,9 @@ For experimental Silent Scope 2 (USA), use two independent emulator profiles wit
 PCSX2x6 Linux guests, `--reader-auto --cobra-auto` starts one independent
 reader per cabinet, waits for both original UART handshakes and transfers
 the two **existing pinned PINE connections** to one native Cobra link relay.
-The card readers remain completely isolated and use their existing per-game,
-per-slot card directories; no reader-to-reader networking occurs.
+The card readers have independent UART and slot-selection state, but the
+bundled readers share one portable card library per exact game revision.
+Player-card locks prevent concurrent insertion of the same card.
 
 ```bash
 python pine_link.py --reader-auto --cobra-auto \
@@ -106,15 +107,14 @@ remains disabled; Windows link-only and reader-only admission are unchanged.
 
 See [the unified Cobra reader/link design, safety and live test gates](docs/pine-cobra-dual-reader-link.md).
 
-## Per-cabinet Cobra card artwork pools and design overrides (framework)
+## Shared Cobra card artwork pool and design overrides (framework)
 
-PiNE.READER now supports a separate **per-cabinet SVG design pool** and the
+PiNE.READER supports a **per-game SVG design pool** and the
 persistent metadata filename **`card_layout.json`**. Add your own `.svg`
-artwork to `reader/games/cobra.jp/slot-1/designs/` (or `cobra.ex`, another
-slot). When the original game issues a blank-card `0xB0` dispense, the
+artwork to `reader/games/cobra.jp/designs/` (or `cobra.ex`). When the original game issues a blank-card `0xB0` dispense, the
 reader randomly selects a local SVG; when the card's genuine magnetic
 track is committed as `card.bin.N`, that assignment is saved in
-`reader/games/<game>/slot-N/cards/card_layout.json`.
+`reader/games/<game>/cards/card_layout.json`.
 
 The existing desktop card selector (`--reader-cards-ui`) can show and
 override each saved player's design. Overrides do not touch their magnetic
@@ -185,16 +185,17 @@ directly; text font metrics and physical printer alignment are
 See [automatic PiNE.Print renderer behavior and limitations](docs/pine-print-auto-render.md).
 
 By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
-`reader/games/cobra.ex/slot-1/cards/` for EX and
-`reader/games/cobra.jp/slot-1/cards/` for JP. Each game protocol and cabinet
-slot is independent. A custom `--reader-state-dir` overrides the default.
-Existing cards from old AppData paths are never moved or overwritten automatically.
+`reader/games/cobra.ex/cards/` for EX and `reader/games/cobra.jp/cards/`
+for JP. These are shared across cabinets of the same game revision. Private
+cabinet selection and insertion requests live in
+`reader/games/<game>/slots/slot-N/`. A custom `--reader-state-dir` overrides
+the default. This pre-release layout does not import older per-slot directories.
 
 **Cobra virtual player-card inventory (experimental):** `card.bin` is now
 the zero-byte **blank template**, and registered players are stored as
-`card.bin.1`, `card.bin.2`, etc. A complete old-style `card.bin`
-player track is migrated to a free numbered file without overwriting
-existing player cards. With an explicitly selected player, subsequent
+`card.bin.1`, `card.bin.2`, etc. The first newly registered player card
+becomes that cabinet's persistent default; creating additional cards does not
+silently replace it. With an explicitly selected player, subsequent
 magnetic updates replace that player's numbered file atomically and
 keep the previous track in `card.bin.N.bak`. Unselected/manual research
 insertion retains append-only snapshots to protect the qualified JP
@@ -204,23 +205,30 @@ Select a card per independent cabinet with `--reader-card 1:card.bin.2
 --reader-card 2:card.bin.5` (or `--reader-card 1:blank`). For an
 optional **Next Card / Previous Card** desktop picker, launch
 `python pine_link.py --reader-cards-ui --revision jp --slots 1 2`.
-Player nicknames live in `card_labels.json` metadata, not in magnetic
-bytes. The picker only queues a request; original game `0x33` is required
-for insertion. See [reader operation and migration](docs/pine-reader-auto-activation.md).
+Player nicknames live in the shared `card_labels.json` metadata, not in magnetic
+bytes. For a live, one-shot swap use
+`Start.cmd --card-swap 2:card.bin.3 --revision ex` (or `--revision jp`).
+Omitting `2:` targets cabinet 1. The swap queues a request without starting
+another hub, and the original game `0x33` is required for insertion. A single
+physical card can be selected on either cabinet, but an OS-held lock prevents
+both readers from inserting/writing it simultaneously. See
+[reader operation and shared cards](docs/pine-reader-auto-activation.md).
 The joint Linux reader-first cohort is now an experimental opt-in via
 `--reader-auto --cobra-auto`. Windows joint admission is still prohibited;
 original two-player gameplay plus concurrent print qualification is pending.
 
 **Experimental service-menu card insertion:** When Cobra displays PLEASE
 INSERT CARD, explicitly create `insert_card.request` containing the saved
-basename (for example `card.bin.2`) in that game's `cards/` directory.
+basename (for example `card.bin.2`) in
+`reader/games/<game>/slots/slot-N/` for the desired cabinet.
 When its Cleaning test displays PLEASE INSERT CLEANING CARD, create an empty
-`cleaning_card.insert` file in the same directory. The bundled reader
+`cleaning_card.insert` file in that same slot directory. The bundled reader
 consumes the request only during the matching waiting state, checks saved
 card size and filename, and performs the original reader status progression.
 This temporary operator interface will eventually be exposed through the GUI.
-Neither marker is a magnetic card or print image. No automatic card choice is
-made, and a read does not overwrite the saved `.bin` file.
+Neither marker is a magnetic card or print image. The first registered player
+becomes this cabinet's default selection; an explicit card swap overrides it.
+Reading a card does not overwrite its saved `.bin` file.
 
 
 The original `--slot` / `--slots` arguments remain the same for the lifetime of
