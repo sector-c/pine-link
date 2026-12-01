@@ -53,6 +53,7 @@ class ReaderSession:
     stop_file: Path = None
     port_file: Path = None
     auth_file: Path = None
+    trace_cards: bool = False
 
 
 class ReaderAuto:
@@ -66,7 +67,8 @@ class ReaderAuto:
 
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
                  popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
-                 hub=None, permission_provider=None, print_capture=False, selected_cards=None):
+                 hub=None, permission_provider=None, print_capture=False, selected_cards=None,
+                 trace_cards=False):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -80,7 +82,10 @@ class ReaderAuto:
         if print_capture and self.reader_exe is not None:
             raise ValueError('print capture requires the bundled Python reader')
         self.print_capture = print_capture is True
+        self.trace_cards = trace_cards is True
         self.selected_cards = dict(selected_cards or {})
+        if self.reader_exe is not None and self.trace_cards:
+            raise ValueError('card tracing requires the bundled Python reader')
         if self.reader_exe is not None and self.selected_cards:
             raise ValueError('preselected cards require the bundled Python reader')
         if any(type(slot) is not int or not 1 <= slot <= 8 or
@@ -232,7 +237,8 @@ class ReaderAuto:
                                     selected.selected.reader,
                                     run_dir, sock, card_dir, log_path, log_file, reader,
                                     started_at=self.clock(), stop_file=Path(run_dir.name) / 'detach.request',
-                                    port_file=port_file, auth_file=auth_file)
+                                    port_file=port_file, auth_file=auth_file,
+                                    trace_cards=self.trace_cards)
             self.notice(f'READER STARTING slot={slot} endpoint={node.endpoint} adapter={spec.adapter}')
             return current
         except BaseException:
@@ -274,6 +280,8 @@ class ReaderAuto:
                    '--pine', s.address, *reader_opts,
                    '--disposable-guest-writes', '--coalesce-identical-status',
                    '--supervised', '--profile-id', s.protocol_id]
+        if s.trace_cards:
+            command.append('--trace-cards')
         if self.host_platform == 'win32':
             # The backend observes the TCP peer, but does not own it. Pin the
             # observed Win32 process generation independently in the writer.
