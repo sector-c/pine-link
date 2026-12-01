@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from cobra_direct import ReadOnlyPeer, check_pair
+from adapters.cobra.direct import ReadOnlyPeer, check_pair
 
 
 class Backend:

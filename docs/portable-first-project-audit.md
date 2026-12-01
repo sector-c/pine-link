@@ -1,3 +1,5 @@
+> Historical note: standalone `cabinet_*` preparation/migration commands were removed from the maintained codebase; use explicitly configured PCSX2 profiles.
+
 # Portable-first project compatibility audit — 2026-11-28
 
 ## Scope and evidence

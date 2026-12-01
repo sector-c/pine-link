@@ -162,24 +162,12 @@ class Launcher:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pcsx2', type=Path)
-    parser.add_argument('--cabinet-group', type=Path, help='experimental generated disposable GT3 group')
     parser.add_argument('--iso', type=Path)
     parser.add_argument('--profiles', type=Path, nargs='+')
     parser.add_argument('--disposable', action='store_true', required=True)
     args = parser.parse_args(argv)
-    if args.cabinet_group is not None:
-        if any(value is not None for value in (args.pcsx2, args.iso, args.profiles)):
-            parser.error('--cabinet-group cannot be combined with explicit executable, ISO or profiles')
-        from cabinet_gt3 import group_lease
-        try:
-            with group_lease(args.cabinet_group) as ((exe, isos, profiles), completed):
-                status = _run(parser, exe, isos, profiles)
-                completed.append(status)
-                return status
-        except (OSError, ValueError, RuntimeError, KeyError) as exc:
-            parser.error(str(exc))
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
-        parser.error('explicit executable, ISO and profiles or --cabinet-group required')
+        parser.error('explicit executable, ISO and profiles required')
     profiles = tuple(p.resolve() for p in args.profiles)
     return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles)
 

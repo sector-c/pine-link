@@ -94,7 +94,7 @@ def main(argv=None):
         if args.reader_auto and settings.cobra_auto:
             parser.error('--reader-auto requires Cobra multiplayer auto to be disabled')
         if args.cobra_windows_qualification:
-            from cobra_windows_session import WindowsStore
+            from adapters.cobra.windows_session import WindowsStore
             windows_store = WindowsStore(Path(os.environ['LOCALAPPDATA']))
         hub = HubManager(settings.endpoints, interval=settings.interval,
                          retry_initial=settings.retry_initial, retry_max=settings.retry_max,

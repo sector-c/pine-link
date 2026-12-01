@@ -7,7 +7,7 @@ import math
 import time
 from contextlib import ExitStack, contextmanager
 
-from cobra_direct import AcquisitionPending, ReadOnlyPeer
+from adapters.cobra.direct import AcquisitionPending, ReadOnlyPeer
 from platforms.windows import WindowsBackend
 from virtual_nodes import endpoint_key
 

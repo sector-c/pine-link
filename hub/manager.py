@@ -418,7 +418,7 @@ class HubManager:
     def start_direct_cobra_session(self, endpoints, driver, *, expected_tokens):
         """Narrow non-owning EX admission; never a generic arcade bypass."""
         from .cobra_direct import DirectCobraDriver, supported, windows_supported
-        from cobra_windows_session import WindowsStore
+        from adapters.cobra.windows_session import WindowsStore
         if type(driver) is not DirectCobraDriver or expected_tokens is None:
             raise ValueError('explicit direct Cobra driver and tokens required')
         windows = (self._windows_cobra_qualification and windows_supported(self._backend)

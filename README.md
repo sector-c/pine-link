@@ -132,50 +132,16 @@ The same opt-in can be set with `cobra_auto = true` in the relevant `[PiNE.LINK]
 
 Windows has an explicitly authorized, bounded EX qualification candidate, not a certified Windows relay. Ordinary Windows automatic linking remains read-only; native Windows execution, timing and JP support remain outstanding. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
 
-## Portable Cobra Cabinet Manager (experimental Windows qualification)
+## Game profiles and portability
 
-The optional Cobra Cabinet Manager is separate from the ordinary two-console
-relay and the legacy WIN-06 cabinet-group launcher. It copies two existing
-portable PCSX2x6 installations into new independent `pine_` cabinet directories,
-with separate SRAM, dongles, BIOS/NVRAM and PINE slots. Both cabinets can refer
-to the same external read-only CHD by default, or use separate byte-identical
-CHDs (`--media PCB1_CHD PCB2_CHD`) or private embedded copies (`--embed-media`).
-Original game/emulator files are not edited.
-
-Run `python cabinet_prepare.py --help` to inspect the required source
-emulator and Cobra manifest options. The normal path detects EX/JP and
-validates the native checksum table directly from the existing local dongles;
-no separately extracted CBRLOAD is required. Use `--manifest-pcb2` for a
-second independently calibrated source SRAM.
-Preparation defaults to a `pine_cabinets` directory beside these scripts,
-regardless of your shell working directory. First run a read-only preview;
-only `--prepare --confirm-inactive` creates the new cabinet files after both
-source emulators are stopped.
-
-For the default read-only owned Windows test, use
-`python cabinet_launch.py --confirm-experimental-launch`.
-Evidence defaults to a fresh `pine_evidence_*` directory beside the script.
-Experimental guest relay writes require both `--relay` and
-`--confirm-experimental-relay`. This remains **unqualified native Windows
-research**, not certified cooperative gameplay. A valid native-ready Cobra
-session and independent state are still required.
-
-For a stopped, trusted schema-2 or schema-3 cabinet snapshot that needs fresh Windows
-permissions, `python cabinet_migrate.py --help` describes the experimental
-copy-only migration workflow. The source remains intact; the destination
-must be new, and all media must match the recorded SHA-256. Native
-cross-volume/account and gameplay qualification remain open.
-
-See [preparation](docs/cabinet-manager-preparation.md),
-[portable relocation](docs/cabinet-manager-portability.md),
-[copy-only migration](docs/cabinet-manager-migration.md),
-[Windows launch](docs/cabinet-manager-portable-launch.md), and the
-[repository-wide portability review](docs/portable-first-project-audit.md).
-The older Windows profile-group tools are **not** automatically converted.
-The experimental Linux GT3 Cabinet Manager creates independent disposable
-profiles and supports both existing GT3 managed launchers via `--cabinet-group`.
-See [media layouts, settings inventory and GT3 groups](docs/cabinet-manager-storage-and-gt3.md).
-Native gameplay qualification remains pending.
+PiNE.LINK discovers independently configured PCSX2 instances from their PINE endpoints;
+its normal hub and optional game adapters do not require a Cabinet Manager.
+The obsolete Cobra and GT3 group-preparation scripts have been retired.
+Runtime Cobra admission code lives under `adapters/cobra/`; protocol
+permissions and game revision signatures remain under `protocols/`.
+For GT3 managed testing, supply an executable, ISO and independent disposable
+profile directories explicitly. Optional Windows persistent-profile tools remain
+separate from the ordinary hub.
 
 ## Configuration file
 
