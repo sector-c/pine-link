@@ -10,8 +10,10 @@ to main's reader lease admission or game profiles.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 import argparse
+import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import signal
 import socket
@@ -103,9 +105,8 @@ def main(argv=None):
     try:
         trusted=_preflight(args)
         original_sigterm=signal.signal(signal.SIGTERM,request_stop)
-        private_dir=tempfile.TemporaryDirectory(prefix='pine-late-reader-')
-        tmp=private_dir.name
-        private=Path(tmp)
+        private_dir=Path(tempfile.mkdtemp(prefix='pine-late-reader-'))
+        private=private_dir
         cards=private/'cards'
         cards.mkdir(mode=0o700)
         sock=private/'reader.sock'
@@ -156,11 +157,7 @@ def main(argv=None):
             'card_dir':str(cards),
             'boundary':'disposable-only; unqualified late card lifecycle',
         },sort_keys=True),flush=True)
-        if bridge.accepted:
-            # Avoid losing generated card data from asynchronous reader
-            # close. Explicit opt-in exports are a separate future step.
-            print('LATE_RESEARCH_DISPOSABLE_CARD_FILES',
-                  sorted(x.name for x in cards.iterdir()),flush=True)
+        # Actual card-track proof is emitted AFTER model shutdown below.
         return 0 if bridge.initial_handshake_logged else 3
     except (OSError,EOFError,RuntimeError,ValueError,UnicodeError) as exc:
         print('LATE_RESEARCH_FAIL_CLOSED',type(exc).__name__,str(exc),flush=True)
@@ -184,10 +181,22 @@ def main(argv=None):
             peer.close()
         if private_dir is not None:
             if model_stopped:
-                private_dir.cleanup()
+                card_dir=private_dir/'cards'
+                evidence=[]
+                if card_dir.exists():
+                    for file in sorted(card_dir.iterdir()):
+                        if (file.is_file() and not file.is_symlink() and
+                                file.name.startswith('card.bin.') and
+                                file.name[9:].isdigit()):
+                            data=file.read_bytes()
+                            evidence.append({'file':file.name,'bytes':len(data),
+                                             'sha256':hashlib.sha256(data).hexdigest()})
+                # Report hashes/lengths only, not original card payloads.
+                print('LATE_RESEARCH_CARD_EVIDENCE',json.dumps(evidence),flush=True)
+                shutil.rmtree(private_dir)
             else:
                 print('LATE_RESEARCH_QUARANTINED_DIR',
-                      private_dir.name,file=sys.stderr,flush=True)
+                      str(private_dir),file=sys.stderr,flush=True)
         if original_sigterm is not None:
             signal.signal(signal.SIGTERM,original_sigterm)
 
