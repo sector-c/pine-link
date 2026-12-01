@@ -123,6 +123,30 @@ class PhysicalCardLifecycleTests(unittest.TestCase):
             self.assertEqual(CardInventory(cards).names(),('card.bin.1',))
             m.close()
 
+    def test_newly_purchased_card_replaces_previous_default_not_previous_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            CardInventory(cards).create(b'A'*69)
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            self.assertEqual(m.selected_card,'card.bin.1')
+            m.request(request(0xB0,b'1'))
+            m.request(request(0x53,b'010'+b'B'*69))
+            eject(m)
+            self.assertEqual(CardInventory(cards).names(),('card.bin.1','card.bin.2'))
+            self.assertEqual((cards/'card.bin.1').read_bytes(),b'A'*69)
+            self.assertEqual((cards/'card.bin.2').read_bytes(),b'B'*69)
+            self.assertEqual(m.selected_card,'card.bin.2')
+            self.assertEqual((slot/'selected_card.current').read_text().strip(),'card.bin.2')
+            m.request(request(0x33,b'010'))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            CardPicker(tmp,'cobra.ex',1).insert()
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x31,data=b'B'*69))
+            eject(m)
+            m.close()
+
     def test_busy_player_insertion_waits_until_other_cabinet_ejects(self):
         with tempfile.TemporaryDirectory() as tmp:
             cards=reader_cards_dir(tmp,'cobra.jp',1)
