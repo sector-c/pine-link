@@ -265,6 +265,16 @@ class HostBridge:
             raise BridgeRejected('active synchronized guest and bounded bytes required')
         return self._send(K_DATA, payload)
 
+    def ping(self):
+        """Maintain a connected idle original GT3 IOP peer.
+
+        Do not overwrite an outstanding DATA delivery: callers serialize
+        heartbeat with their sequence-bound response acknowledgement.
+        """
+        if self.state != 'connected':
+            raise BridgeRejected('GT3 heartbeat requires connected peer')
+        return self._send(K_PING)
+
     def receive(self):
         values = tuple(self._received)
         self._received.clear()
