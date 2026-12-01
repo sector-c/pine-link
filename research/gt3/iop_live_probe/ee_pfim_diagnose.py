@@ -8,7 +8,7 @@ The mapped context is 0x004AB140 (G003 pdi1394_rpc_internal.h):
 cdCtrl at +0x68, cdData at +0x90; both have SifRpcHeader at +0x00.
 PS2SDK sifrpc-common.h: packet rec_id +0x10, pkt_addr +0x14,
 rpc_id +0x18. A client is busy iff pkt_addr != 0, the RPC IDs match,
-and rec_id bit 1 is set, as the original sceSifCheckStatRpc checks.
+and rec_id bit 0 is set, as the RETAIL GT3 sceSifCheckStatRpc checks.\nModern PS2SDK checks bit 1 instead; that ABI is not the original GT3 EE.
 """
 import argparse
 import json
@@ -39,7 +39,7 @@ def decode_client(words, base):
         rpc=words[packet_ptr+0x18]
         result.update(packet_readable=True,packet_rec_id=hex(rec),
                       packet_rpc_id=hex(rpc),
-                      busy=bool(rid==rpc and (rec&2)))
+                      busy=bool(rid==rpc and (rec&1)))
     else:
         result['error']='SIF packet not captured'
     return result
