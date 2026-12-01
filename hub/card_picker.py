@@ -1,6 +1,6 @@
 """Portable player-card picker backend used by CLI/UI, never by game logic.
 
-Only the per-game, per-slot card directory is visible. The reader itself
+The shared per-game card library and this slot's private controls are visible. The reader itself
 decides WHEN a requested card can enter the head. No PINE writes occur here.
 """
 # SPDX-License-Identifier: GPL-3.0-only
@@ -11,17 +11,21 @@ import tempfile
 
 from adapters.reader.card_inventory import CardInventory, valid_saved_name
 from adapters.reader.card_layout import CardLayout
-from .reader_paths import reader_cards_dir
+from .reader_paths import reader_cards_dir, reader_slot_dir
 
 MAX_LABELS_BYTES = 8192
 
 
 class CardPicker:
     def __init__(self, state_dir, protocol_id, slot):
-        self.directory = reader_cards_dir(state_dir, protocol_id, slot)
-        self.inventory = CardInventory(self.directory)
-        self.layouts = CardLayout(self.directory)
-        self.labels_path = self.directory / 'card_labels.json'
+        self.directory = reader_slot_dir(state_dir, protocol_id, slot)
+        if self.directory.is_symlink():
+            raise ValueError('refusing linked cabinet state directory')
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.cards_directory = reader_cards_dir(state_dir, protocol_id, slot)
+        self.inventory = CardInventory(self.cards_directory)
+        self.layouts = CardLayout(self.cards_directory)
+        self.labels_path = self.cards_directory / 'card_labels.json'
 
     def current_selection(self):
         """Best-effort last accepted selection from the current reader."""
