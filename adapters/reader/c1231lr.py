@@ -383,8 +383,9 @@ class C1231LR:
                 self.read_mode = args[0]
                 self.read_track = args[2] - 0x30
                 if self.position == 0x30:
-                    # Unlike an ordinary read error, no-card waits for an
-                    # explicit operator insertion. No implicit card selection.
+                    # No card is present yet. Cobra must receive an actual
+                    # RUNNING and WAITING response before a saved selected
+                    # player can be automatically inserted on a later ENQ.
                     self.waiting_existing_card = True
                     self.state = 0x33
                 elif self.read_mode != 0x32 and not self.tracks[self.read_track]:
