@@ -44,16 +44,20 @@ extern int gt3_live_tick(void);
 extern int gt3_live_call(uint32_t,uint32_t,const uint8_t*,unsigned,
                          uint8_t*,unsigned,int (*)(int));
 extern unsigned gt3_live_fault(void);
+extern unsigned gt3_live_phase(void);
 
-static RpcQueue rpc_queue;
+static RpcQueue q0,q1;
 static RpcServer s0,s1;
 static uint8_t pfim_buf[64] __attribute__((aligned(16)));
 static uint8_t pfis_buf[1024] __attribute__((aligned(16)));
 static uint32_t host_bridge_buffer[1024] __attribute__((aligned(16)));
 static uint8_t nonce[16];
 static SifRpcClient ee_pfwe __attribute__((aligned(64)));
-static volatile int status_accepted,host_ready;
-static volatile uint32_t pfim_count,pfis_count;
+static volatile int status_accepted,host_ready,callback_failure;
+static volatile uint32_t pfwe_phase;
+static uint32_t pfwe_selector,pfwe_count;
+static uint8_t pfwe_payload[76] __attribute__((aligned(16)));
+static volatile uint32_t pfim_count,pfis_count,pfim_fail,pfis_fail,last_pfim_selector,last_pfis_selector;
 static const G3IomanOps host_io={open,close,read,write,lseek};
 
 int g3_dummy(void){return 0;}
@@ -61,29 +65,36 @@ int g3_dummy(void){return 0;}
  * SIF dispatcher and EE client error path still need real-game validation. */
 static void *pfim(int fno,void *ptr,int size){
     int n;
-    pfim_count++;
+    pfim_count++;last_pfim_selector=(uint32_t)fno;
     if(size<0)return 0;
     n=gt3_live_call(G3_PFIM,(uint32_t)fno,(const uint8_t*)ptr,
                     (unsigned)size,pfim_buf,sizeof(pfim_buf),DelayThread);
+    if(n!=0)pfim_fail++;
     return n==0 ? pfim_buf : 0;
 }
 static void *pfis(int fno,void *ptr,int size){
     int n;
-    pfis_count++;
+    pfis_count++;last_pfis_selector=(uint32_t)fno;
     if(size<0)return 0;
     n=gt3_live_call(G3_PFIS,(uint32_t)fno,(const uint8_t*)ptr,
                     (unsigned)size,pfis_buf,sizeof(pfis_buf),DelayThread);
+    if(n!=(int)G3_REPLY_BYTES)pfis_fail++;
     return n==(int)G3_REPLY_BYTES ? pfis_buf : 0;
 }
-/* One queue/thread serializes both original EE services, even when one call
- * waits on a paired console's PFIS frame. Two independent queues would race
- * to publish into the single guest request slot. */
-static void thread_sif(void* unused){
+/* Restore separate native PFIM/PFIS queues as in the DA07 live-loaded
+ * module. Host worker remains sole transport owner; the relay refuses
+ * concurrent requests and does not manufacture a completion. */
+static void thread_pfim(void* unused){
     (void)unused;
-    sceSifSetRpcQueue(&rpc_queue,GetThreadId());
-    sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&rpc_queue);
-    sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&rpc_queue);
-    sceSifRpcLoop(&rpc_queue);
+    sceSifSetRpcQueue(&q0,GetThreadId());
+    sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&q0);
+    sceSifRpcLoop(&q0);
+}
+static void thread_pfis(void* unused){
+    (void)unused;
+    sceSifSetRpcQueue(&q1,GetThreadId());
+    sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&q1);
+    sceSifRpcLoop(&q1);
 }
 static int live_connected(void *ctx) {
     return (int)gt3_ioman_connected(ctx);
@@ -97,31 +108,70 @@ static int live_poll(void *ctx) {
 static int live_receive(void *ctx,uint8_t *data,unsigned n) {
     return gt3_ioman_receive(ctx,data,n);
 }
-/* The DA07 experiment proved explicitly initialized STACK ownership is
- * required for the original IOP->EE SIF copy. Apply that to every callback.
- * The 76-byte status is exactly the paired host's original-game topology. */
+/* PFWE callbacks must NOT block the sole HostFS polling worker.
+ * The original EE callback can synchronously request a PFIM reply, so
+ * complete the original SIF callback on a separate IOP worker.
+ * A full event queue is rejected rather than silently dropping STATUS. */
 static int live_pfwe(void *unused,uint32_t selector,
                      const uint8_t *payload,unsigned count) {
-    G3Status stack_status __attribute__((aligned(16)));
-    volatile uint8_t *bytes=(volatile uint8_t*)&stack_status;
     unsigned i,needed;
-    int result;
     (void)unused;
     if(selector==0xffffffffu)needed=76u;
     else if(selector==0xfffffffcu)needed=12u;
     else if(selector==0xfffffffeu)needed=0u;
     else return -1;
-    if(count!=needed || (count && !payload) || !ee_pfwe.server)return -1;
-    for(i=0;i<76u;i++)bytes[i]=i<count?payload[i]:0;
-    result=sceSifCallRpc(&ee_pfwe,(int)selector,0,
-                         &stack_status,(int)count,0,0,0,0);
-    if(result==0 && selector==0xffffffffu)status_accepted=1;
-    return result;
+    if(count!=needed || (count && !payload) || !ee_pfwe.server ||
+       pfwe_phase!=0 || callback_failure)return -1;
+    for(i=0;i<count;i++)pfwe_payload[i]=payload[i];
+    pfwe_selector=selector;pfwe_count=count;
+    __asm__ __volatile__("" ::: "memory");
+    pfwe_phase=1;
+    return 0;
+}
+static void thread_pfwe(void* unused) {
+    (void)unused;
+    for(;;) {
+        if(pfwe_phase==1) {
+            G3Status stack_status __attribute__((aligned(16)));
+            volatile uint8_t *bytes=(volatile uint8_t*)&stack_status;
+            unsigned i,count;uint32_t selector;int result;
+            selector=pfwe_selector;count=pfwe_count;
+            pfwe_phase=2;
+            for(i=0;i<76u;i++)bytes[i]=i<count?pfwe_payload[i]:0;
+            result=sceSifCallRpc(&ee_pfwe,(int)selector,0,
+                                 &stack_status,(int)count,0,0,0,0);
+            if(result!=0)callback_failure=1;
+            else if(selector==0xffffffffu)status_accepted=1;
+            __asm__ __volatile__("" ::: "memory");
+            pfwe_phase=0;
+        }
+        DelayThread(1000);
+    }
+}
+/* Optional research-only HostFS telemetry. No diagnostic data touches
+ * the original G3RP frames. Precreate host:PINEGT3.DBG in isolated media;
+ * production profiles do not carry the diagnostic file. */
+static int dbg_fd=-1;
+static void debug_snapshot(void) {
+    uint32_t b[16];
+    if(dbg_fd<0)return;
+    b[0]=0x47443347;b[1]=0x31474244;
+    b[2]=pfim_count;b[3]=pfis_count;
+    b[4]=pfim_fail;b[5]=pfis_fail;
+    b[6]=last_pfim_selector;b[7]=last_pfis_selector;
+    b[8]=gt3_live_fault();b[9]=gt3_live_phase();
+    b[10]=pfwe_phase;b[11]=status_accepted;
+    b[12]=callback_failure;b[13]=host_ready;
+    b[14]=gt3_ioman_connected(host_bridge_buffer);
+    b[15]=0x12345678;
+    if(lseek(dbg_fd,0,0)!=0)return;
+    (void)write(dbg_fd,b,sizeof(b));
 }
 static void thread_host(void* unused){
     IopTime clk={0,0};
     gt3_proxy_io io;
     uint32_t i;
+    unsigned long cycles=0;
     (void)unused;
     if(gt3_ioman_bridge_sizeof()>sizeof(host_bridge_buffer))return;
     if(GetSystemTime(&clk)<0)return;
@@ -145,22 +195,28 @@ static void thread_host(void* unused){
         return;
     }
     host_ready=1;
+    dbg_fd=open("host:PINEGT3.DBG",3);
     for(;;){
-        if(gt3_live_tick()<0)break;
+        if((++cycles%250)==0)debug_snapshot();
+        if(callback_failure || gt3_live_tick()<0)break;
         DelayThread(1000);
     }
     /* A poisoned/disconnected generation is never silently reused. */
+    debug_snapshot();
+    if(dbg_fd>=0)close(dbg_fd);
     gt3_ioman_close(host_bridge_buffer);
     host_ready=0;
 }
 int _start(int argc,void* argv){
-    IopThread a={0x02000000,0,thread_sif,0x2800,29};
+    IopThread a={0x02000000,0,thread_pfim,0x2800,29};
+    IopThread d={0x02000000,0,thread_pfis,0x2800,29};
     IopThread b={0x02000000,0,thread_host,0x3000,32};
-    int ta,tb;
+    IopThread c={0x02000000,0,thread_pfwe,0x2000,30};
+    int ta,tb,tc,td;
     (void)argc;(void)argv;
     if(RegisterLibraryEntries(_exp_pdi1394)!=0)return 1;
-    ta=CreateThread(&a);tb=CreateThread(&b);
-    if(ta<0||tb<0)return 1;
-    if(StartThread(ta,0)<0||StartThread(tb,0)<0)return 1;
+    ta=CreateThread(&a);tb=CreateThread(&b);tc=CreateThread(&c);td=CreateThread(&d);
+    if(ta<0||tb<0||tc<0||td<0)return 1;
+    if(StartThread(ta,0)<0||StartThread(td,0)<0||StartThread(tc,0)<0||StartThread(tb,0)<0)return 1;
     return 0;
 }
