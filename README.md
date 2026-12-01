@@ -136,8 +136,10 @@ the player taking it. Cobra's new-card purchase/dispense uses the separate
 original `0xB0` operation and does not require this operator insertion action.
 See [physical reader lifecycle](docs/pine-reader-auto-activation.md).
 
-**Reader debugging:** The root `TEST_COBRA_READER.cmd` launcher enables
-`--reader-trace-cards`. This opt-in diagnostic prints only original card
+**Reader and printer testing:** The root `TEST_COBRA_READER.cmd` launcher
+runs one virtual reader and enables both `--reader-trace-cards` and
+`--reader-capture-prints`. There is no separate printer session or competing
+`TEST_COBRA_PRINT.cmd` launcher. This opt-in diagnostic prints only original card
 command numbers (`0x10`, `0x33`, `0xB0`, `0x53`, `0x80`) and delivered
 R/P/S transitions. It never prints magnetic tracks or player data. The
 initial `READER CONNECTED` handshake alone does not prove gameplay's later
