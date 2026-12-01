@@ -261,7 +261,7 @@ class C1231LR:
         if not (self.current == 0x33 and self.waiting_existing_card
                 and self.position == 0x30
                 and isinstance(filename, str)
-                and re.fullmatch(r'card\\.bin(?:\\.[0-9]{1,3})?', filename)):
+                and re.fullmatch(r'card\.bin(?:\.[0-9]{1,3})?', filename)):
             return False
         target = self.directory / filename
         try:
