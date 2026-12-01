@@ -21,7 +21,7 @@ To support both start orders (PiNE.LINK first or GT3 first), determine when the 
 | 2.2–3.8 s | Original GT3 executable anchor words not all present during unpack/bootstrap | not qualified yet (do not declare adapter failure) |
 | **5.416 s** | GT3 static anchors verified; link driver pointer, sequence and SIF context still zero | **before-or-after-iop-init** |
 | **8.630 s** | Original PFWE handler **0x0026E5C0** registered with service **0x45574650**; original EE magic **0xAC1DCAFE/0xDEADBEAF**; control PFIM and frame PFIS client addresses both nonzero | **sif-clients-bound** |
-| **14.249 s** | Original global `g_link` at **0x00352CB8** became **0x0094D0B0**; `g_linkEnabled` at **0x00352CD8** remained zero; sequence remained zero | **link-object-created** |
+| **14.249 s** | Original global `g_link` at **0x00352CB8** became **0x0094D530**; `g_linkEnabled` at **0x00352CD8** remained zero; sequence remained zero | **link-object-created** |
 
 The state transition is **directly observed on the running game**, independent of the ISO module load log. It supports an early-boot observer and eventual stage-aware late connection, but says nothing about whether a replacement IRX actually loaded or accepts a host handshake.
 
