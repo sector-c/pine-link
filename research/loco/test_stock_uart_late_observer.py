@@ -84,10 +84,41 @@ class LateInitWitnessTests(unittest.TestCase):
         result=w.sample()
         self.assertEqual(result.kind,'witnessed-new-init')
         self.assertEqual(result.retries,1)
+        self.assertEqual(result.new_init_start,0)
+        self.assertEqual(result.new_init_count,1)
         self.assertEqual(result.tx_consumer,9)
         self.assertEqual(result.observed_at,123.4)
         self.assertEqual(w.sample().kind,'unchanged')
         self.assertEqual(w.retries,1)
+
+    def test_late_exact_second_retry_supplies_original_ring_start_only(self):
+        p,w=self.setup()
+        p.append(b.INIT)
+        self.assertEqual(w.sample().kind,'baseline-only')
+        p.append(b.INIT)
+        result=w.sample()
+        self.assertEqual((result.new_init_start,result.tx_producer),(9,18))
+        self.assertEqual(result.new_init_count,1)
+        self.assertEqual(w.sample().new_init_start,-1)
+
+    def test_fragmented_second_retry_preserves_first_byte_cursor(self):
+        p,w=self.setup()
+        p.append(b.INIT)
+        w.sample()
+        p.append(b.INIT[:4])
+        self.assertEqual(w.sample().new_init_start,-1)
+        p.append(b.INIT[4:])
+        result=w.sample()
+        self.assertEqual((result.new_init_start,result.tx_producer),(9,18))
+
+    def test_incomplete_or_unconsumed_retry_is_not_single_handoff_hint(self):
+        p,w=self.setup()
+        w.sample()
+        p.append(b.INIT,consumed=False)
+        result=w.sample()
+        self.assertEqual(result.kind,'witnessed-new-init')
+        self.assertEqual(result.new_init_count,1)
+        self.assertEqual(result.new_init_start,-1)
 
     def test_stale_init_at_nine_nine_does_not_count(self):
         p,w=self.setup()
@@ -107,6 +138,8 @@ class LateInitWitnessTests(unittest.TestCase):
         result=w.sample()
         self.assertEqual(result.kind,'witnessed-new-init')
         self.assertEqual(result.retries,3)
+        self.assertEqual(result.new_init_start,-1)
+        self.assertEqual(result.new_init_count,3)
         self.assertEqual(result.tx_producer,36)
 
     def test_partial_frame_not_promoted_until_whole_checksum_valid_packet(self):
