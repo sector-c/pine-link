@@ -260,18 +260,10 @@ class OwnerBridge(b.StockUartBridge):
                             candidate=self.font_sampler.recover(frame,now=now)
                         if candidate is None:
                             if self.invalid_tx_since is None:self.invalid_tx_since=now
-                            if (frame[2]==0x7a and length>=64 and
-                                    now-self.invalid_tx_since>0.020):
-                                print('OWNER_FONT_7A_FIRMWARE_NAK',length,flush=True)
-                                frame=bytes(self.pending_tx[:length])
-                                self.last_command=frame[2]
-                                self.reader.sendall(frame)
-                                self.reply_stream.request(frame)
-                                self.sent_packets[0x7a]+=1
-                                del self.pending_tx[:length]
-                                del self.pending_offsets[:length]
-                                self.invalid_tx_since=None
-                                continue
+                            # A torn font packet must NOT be forwarded to
+                            # induce a speculative NAK. The game can treat a
+                            # rejected upload as a fatal printer failure. Wait
+                            # for a checked staged frame, or fail closed.
                             if now-self.invalid_tx_since>0.4:
                                 raise b.BridgeRejected('TX packet did not stabilize; no opaque card data forwarded')
                             return
@@ -411,6 +403,8 @@ class OwnerBridge(b.StockUartBridge):
                 'vm_shutdown_observed':self.vm_shutdown_observed,
                 'vm_pauses_observed':self.vm_pauses_observed,
                 'tx_bytes':self.tx_bytes, 'rx_bytes':self.rx_bytes,
+                'font_captures':self.font_sampler.captures,
+                'font_recoveries':self.font_sampler.recoveries,
                 'commands':dict(self.sent_packets),'responses':dict(self.delivered),
                 'font_packets_cached':self.font_sampler.captures,
                 'font_packets_recovered':self.font_sampler.recoveries,
