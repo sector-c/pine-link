@@ -510,6 +510,18 @@ class HubManager:
                                   epoch=token.connection_epoch, process=token.process,
                                   socket_key=entry.target.key[1:])
 
+    def observe_gt3_link_stage(self, endpoint, *, expected_token):
+        """Read original EE/SIF startup state using hub-owned PINE.
+
+        This never verifies an IOP replacement or grants installation authority.
+        """
+        from research.gt3.link_stage import observe_discovered_stage
+        _, entry, token = self._direct_gt3_entry(endpoint, expected_token)
+        return observe_discovered_stage(
+            entry.client, entry.address, self._backend,
+            epoch=token.connection_epoch, process=token.process,
+            socket_key=entry.target.key[1:])
+
     def start_gt3_native_monitor(self, endpoint, driver, *, expected_token):
         """Opt-in observational lease for an *externally installed* resident.
 
