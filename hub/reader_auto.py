@@ -174,15 +174,17 @@ class ReaderAuto:
         # Do not silently migrate/overwrite legacy cards from prior layouts.
         card_dir = reader_cards_dir(self.state_dir, selected.selected.id, slot)
         card_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
-        inventory = CardInventory(card_dir)
         selected_card = self.selected_cards.get(slot)
-        if selected_card not in (None, 'blank'):
-            # Preflight before process launch. C1231LR rechecks the on-disk
-            # card at the actual guest-origin 0x33 insertion.
-            try:
-                inventory.load(selected_card)
-            except (OSError, ValueError) as exc:
-                raise ValueError(f'selected card unavailable for slot {slot}') from exc
+        # The optional external legacy reader has its own storage format.
+        # Never migrate or replace its files behind its back.
+        if self.reader_exe is None:
+            inventory = CardInventory(card_dir)
+            if selected_card not in (None, 'blank'):
+                # Preflight before process launch. C1231LR rechecks on insert.
+                try:
+                    inventory.load(selected_card)
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f'selected card unavailable for slot {slot}') from exc
         # Short, private socket path independent of the user's home length.
         run_dir = tempfile.TemporaryDirectory(prefix=f'pine-r{slot}-')
         sock = Path(run_dir.name) / 'r.sock'
