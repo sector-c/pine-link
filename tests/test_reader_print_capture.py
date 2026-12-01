@@ -55,7 +55,7 @@ class PrintJobCaptureTests(unittest.TestCase):
             # PiNE.Print creates a complete plain-background PNG in the
             # same directory even when the cabinet has no SVG designs.
             png=(base/'card.1.png').read_bytes()
-            self.assertTrue(png.startswith(b'\\x89PNG\\r\\n\\x1a\\n'))
+            self.assertTrue(png.startswith(bytes.fromhex('89504e470d0a1a0a')))
             self.assertEqual(png[16:24],bytes.fromhex('00000280000003f8'))
             self.assertFalse(list(base.glob('*.jpg')))
 
