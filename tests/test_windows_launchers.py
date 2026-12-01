@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OBSOLETE = (
     "TEST_COBRA_EX_READER.cmd",
     "TEST_COBRA_JP_READER.cmd",
+    "TEST_COBRA_PRINT.cmd",
     "TEST_COBRA_EX_LINK.cmd",
 )
 RESEARCH_FLAGS = (
@@ -34,6 +35,14 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn("--confirm-disposable", source)
         self.assertNotIn("--cobra-windows-qualification", source)
         self.assertNotIn("--seconds 600", source)
+
+    def test_reader_test_launcher_combines_capture_and_trace(self):
+        launcher=(ROOT / "TEST_COBRA_READER.cmd").read_text(encoding="utf-8")
+        self.assertIn("--reader-auto", launcher)
+        self.assertIn("--reader-trace-cards", launcher)
+        self.assertIn("--reader-capture-prints", launcher)
+        self.assertIn("--confirm-disposable", launcher)
+        self.assertIn("--slots 28011", launcher)
 
     def test_deprecated_test_launchers_are_removed(self):
         for name in OBSOLETE:
