@@ -80,14 +80,31 @@ class HostFsRpcSession:
     The host sends at most one RPC packet per peer before a PONG/DATA for the
     exact HostFS sequence. This is transport delivery, NOT proof SIF applied it.
     """
-    def __init__(self, media_dirs, guids, *, timeout=3.0, clock=time.monotonic):
+    def __init__(self, media_dirs, guids, *, timeout=3.0, clock=time.monotonic,
+                 coalesce_observed_key=False, key_refresh_seconds=None):
         paths = tuple(Path(p).resolve(strict=True) for p in media_dirs)
         guids = tuple(guids)
         if not 2 <= len(paths) == len(guids) <= 8 or len(set(paths)) != len(paths):
             raise ValueError('2..8 distinct pre-staged GT3 instances required')
         self.clock, self.timeout = clock, timeout
         self.bridges = tuple(HostBridge(p, clock=clock, timeout=timeout) for p in paths)
-        self.bus = RpcBus(guids, timeout=timeout, clock=clock)
+        # Explicit research-only treatment of GT3 USA 1.10's verified
+        # selector-zero control payload 4002000000000000. Even with 400+
+        # real PFIM calls/sec, an unchanged session key should not flood the
+        # other console's four-entry original EE message queue. Every PFIM
+        # request is still actually completed over SIF/HostFS. Unrecognized
+        # controls and all PFIS frames are forwarded without coalescing.
+        if key_refresh_seconds is not None and coalesce_observed_key is not True:
+            raise ValueError('key refresh requires opt-in observed-key coalescing')
+        if type(coalesce_observed_key) is not bool:
+            raise ValueError('key coalescing must be explicitly boolean')
+        self.key_policy = None
+        if coalesce_observed_key:
+            from research.gt3.session_key_announcements import SessionKeyAnnouncements
+            self.key_policy = SessionKeyAnnouncements(
+                refresh_seconds=key_refresh_seconds,clock=clock)
+        self.bus = RpcBus(guids, timeout=timeout, clock=clock,
+                          control_policy=self.key_policy)
         self.outbox = [deque() for _ in paths]
         self.urgent = [deque() for _ in paths]  # Synchronous PFIM/PFIS replies
         self.callback_inflight = [False for _ in paths]
