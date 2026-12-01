@@ -103,3 +103,71 @@ as the working path.
 **All write tests were isolated disposable experiments.** No changes
 to `hub/reader_auto.py`, `hub/reader_lease.py` or mainline reader
 writer are introduced by this research branch.
+
+
+## Follow-up: original IOP send routine and stricter counter qualification
+
+A separately booted **read-only** JP guest provided 5 KiB of verified
+original resident IOP UART code. The private IOP byte snapshot was not
+committed or distributed. Disassembling the original MIPS code confirms:
+
+- The serial-output routine at IOP `0x05EF84` reads the two TX
+  indices at global structure offsets `+0x18` and `+0x1C`.
+- At `0x05EFAC` and `0x05EFC8`, it uses the original 16-byte
+  transfer budget. It advances the UART drain index stored at
+  `global + 0x1C` via `0x05F058`.
+- The original return-threshold check at `0x05F05C` likewise
+  uses 16. These are exactly the three instruction guards used
+  by PiNE.LINK's existing early-start IOP workaround.
+- This distinction matters: field `+0x18` holds bytes queued
+  toward the UART, while `+0x1C` is the drain cursor. The older
+  bridge labels are positional and can obscure this distinction.
+  The bridge samples `+0x1C` to observe physically drained bytes.
+
+A post-failure **new, read-only PINE connection** observed the original
+guest after the late writer had disconnected, without further writes:
+
+| Seconds from isolated launch | TX index at +0x18 | TX index at +0x1C |
+|---:|---:|---:|
+| 29.971 | 6 | **306 (out of bounds)** |
+| 30.746 | 87 | **66 (back in bounds)** |
+| 31.800 | 168 | **82 (in bounds)** |
+
+Thus the bad drain index is **not necessarily permanent**, but it
+persisted long enough to be observed by an ordinary PINE client.
+Treating `306` as merely `306 % 256` or publishing more responses
+during that interval would discard ownership/bytes and is **not safe**.
+Fail-closed behavior is still required until the source of this
+transient overshoot is understood.
+
+To test whether the maximum 255-byte drain budget is itself the cause,
+the disposable late-join harness repeated the original one-shot,
+source-verified three-word patch with smaller synchronized limits:
+
+| IOP send budget | Original completed font `0x7A` packets before failure | First observed out-of-range +0x1C |
+|---:|---:|---:|
+| 255 | 0 | 306 |
+| 128 | 1 | 307 |
+| 96 | 3 | 265 |
+| 82 | 2 | 297 |
+| 16 (unmodified) | No complete printer initialization; incomplete 81-byte font stream | No out-of-range error observed before bounded abort |
+
+All patched late variants first consumed the real `0x10` ACK and
+status, and the 96-byte budget also delivered real font ACK/status
+cycles with guest RX consumer advancing to 36. Smaller budgets
+**improve partial progress in some trials but do not remove the
+cursor hazard**, and results are not strictly monotonic. The earlier
+fresh-boot 255-byte control completed 32 original font registrations
+and several eject commands in the same simplified bridge.
+
+The 20 synthetic `LateInitWitness` tests now explicitly reject both
+out-of-range TX cursors and preexisting RX activity, including cases
+where an out-of-bounds pointer later normalizes. **No automatic late
+writer is qualified or enabled by these tests.**
+
+**Refined next question:** Why does the original TX drain index
+temporarily exceed its advertised 256-byte ring only after earlier
+initialization was missed, and how can a future adapter rejoin at a
+*verified native UART quiescence/reinitialization* boundary without
+losing font bytes? More aggressive PINE polling or treating malformed
+indices as valid is not an adequate fix.
