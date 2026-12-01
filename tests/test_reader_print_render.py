@@ -158,7 +158,7 @@ class PiNEPrintTests(unittest.TestCase):
             layouts.override('card.bin.1','blue.svg')
             png=render_job_png(job(b'COBRA'),cards=cards,card_name='card.bin.1')
             self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
-            self.assertNotEqual(rgb_at(png,20,105)[0],(34,119,187))
+            self.assertEqual(rgb_at(png,8,104)[0],(0,0,0))
 
     def test_external_svg_reference_never_becomes_network_or_local_fetch(self):
         with tempfile.TemporaryDirectory() as td:
