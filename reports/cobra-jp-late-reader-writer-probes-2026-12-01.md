@@ -453,3 +453,100 @@ production C1231LR model, player card lifecycle on both revisions,
 and resets/VM generation protection. All isolated test VMs were
 terminated, no original uploaded firmware or CHD was modified,
 and no player's real magnetic-card data was captured.
+
+
+## Original JP EE retry state independently verified from live guest GP
+
+An independent *read-only* stock emulator analysis addressed the central
+unknown in the earlier report: the Japanese CBR1 main game's actual
+`$gp`. The PCSX2x6 v0.2.22 Linux executable retains the
+`_cpuRegistersPack` symbol (PIE relative offset `0x30E2890`).
+With the guest running in an isolated process, a read-only inspection
+of its native process mapping and emulated EE `GPR.r[28]`
+(corresponding to MIPS `$gp`, 16 bytes per GPR in
+`pcsx2/R5900.h`) observed **`0x005A20F0`** during the game thread.
+This native side observation was **not an emulator patch**. The
+register is not always valid when other guest tasks run, and the
+native ELF offset is not portable to Windows/other PCSX2 builds.
+The verified absolute guest EE offsets below do not require
+production PiNE.LINK to read the native process.
+
+The original guest EE code, fetched through unchanged PINE Read32,
+contains these four getters:
+
+| Original JP EE getter | Exact original opcode | Signed `$gp` displacement | Original JP EE field |
+|---|---|---|---|
+| `0x002EAA20` | `0x8F829410` | `-0x6BF0` | **`0x0059B500`** |
+| `0x002EAA30` | `0x8F829408` | `-0x6BF8` | `0x0059B4F8` |
+| `0x002EAA40` | `0x8F829404` | `-0x6BFC` | `0x0059B4F4` |
+| `0x002EAA50` | `0x8F829400` | `-0x6C00` | `0x0059B4F0` |
+
+The earlier guessed EX-derived GP address must **not** be reused for JP.
+
+### Unanswered cold boot versus accepted second-retry response
+
+An original **no-reader** disposable System 256 CBR1 boot,
+sampled via PINE read-only, observed:
+
+| Relative to PINE sampling | Original UART TX writer/drain | JP EE `0x59B500` | JP EE `0x59B4F4` |
+|---:|---|---:|---:|
+| 5.841s, original UART initialized | 0/0 | 0 | 0 |
+| 13.774s, before first reader init | 0/0 | **1** | 0 |
+| 15.320s, first init | 9/9 | **1** | 0 |
+| 16.335–19.429s, four further retries | 18/18 → 45/45 | **1** | 0 |
+| 20.443s, retries exhausted | 45/45 | **0** | **`0xFF`** |
+
+A second disposable JP run enabled the **IOP interpreter before boot**,
+deliberately missed the first init, patched the verified 96-byte
+IOP budget words only after seeing 9/9, and joined a checksum-verified
+fresh second original `0x10` retry. The same pinned PINE client
+recorded the real EE fields during the research model's ACK/ENQ/status
+exchange:
+
+| Relative to bridge connection | Observed original JP EE four fields (`0x59B500`, `0x59B4F8`, `0x59B4F4`, `0x59B4F0`) | Stage |
+|---:|---|---|
+| 12.309s | 0 / 0 / 0 / 0 | Before card-reader init |
+| 20.259s | **1** / 0 / 0 / 0 | Retry in progress, original TX still zero |
+| 22.928s | **6 / 30 / 30 / 30** (hex) | Initial reader status consumed, first font transfer |
+| 26.640s | **0 / 30 / 30 / 30** (hex) | After all 32 original font registrations |
+
+The experiment completed its 103-second bounded run with
+**1 original accepted 0x10**, **32 original 0x7A font packets**,
+**RX writer/drain 297/297**, no pending response, no observed TX
+index hazard and **no 0xFF timeout state**. No original 0x80 eject
+was observed in this particular bounded run. Guest activity continued,
+but the research model did NOT create or rewrite player-card data.
+
+This is **direct, independently reproduced original EE evidence** that
+an unanswered retry window and an accepted second-retry reader session
+take distinct native game-state transitions, not merely distinct UART
+ring history. It does **not** establish precise semantic names for all
+four state fields, that the game is still waiting at an arbitrary
+subframe instant, or an atomic reset/guest-execution fence.
+A state flag of 1 plus a newly transmitted 0x10 is a **necessary
+corroboration**, not automatic authorization for an RX publisher.
+
+### Guarded JP EE research witness
+
+`research/loco/cobra_jp_ee_retry_state.py` adds a small **read-only**
+observer pinned to an existing PINE epoch, matching both the original
+IOP reader fingerprint and the exact original JP EE getter instructions.
+It double-reads the four JP fields and original UART cursors, refuses
+unexpected/invalid cursor states, and classifies only **candidate**
+retry states, timed-out retries, unchanged start, and pre-existing RX
+ownership. Any uncertain concurrent sample is unclassified or rejected.
+The module has no writer, patch, reset, hot-attach, or replay entrypoint
+and explicitly rejects treating the JP evidence as an EX profile.
+
+`research/loco/test_cobra_jp_ee_retry_state.py` contains **16 synthetic
+regression tests**; all 16 were executed successfully in a local
+research harness against byte-for-byte GitHub-identical observer/test
+blobs, using the original UART probe read/check behavior. Their Git
+blob SHA-1 values were verified against the uploaded research branch.
+The PR workflow also now includes these tests. This source-level
+regression is **not** a live ownership or Windows qualification.
+
+**Production gate remains closed.** Arbitrary JIT-timed guest patching,
+emulator reset safety, bundled production reader, real card
+B0/53/33/80 interactions on JP and EX, and release startup
+synchronization all remain to be demonstrated.
