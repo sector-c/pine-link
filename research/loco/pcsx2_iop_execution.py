@@ -78,6 +78,33 @@ def _read_mode(ini, emulog, *, process_start_wall, expected_uid):
     return IopModeEvidence('recompiler', 'profile enables JIT; not a late-patch authorization')
 
 
+
+def _data_path_from_cmdline(proc):
+    """Corroborate an explicit absolute PCSX2x6 -datapath startup override.
+
+    Process arguments are advisory evidence only, not a VM reset fence
+    or independent permission for a PINE guest writer.
+    """
+    raw = (proc / 'cmdline').read_bytes()
+    if len(raw) > 65536 or not raw or not raw.endswith(b'\0'):
+        raise ValueError('unavailable or malformed process arguments')
+    args = [os.fsdecode(s) for s in raw[:-1].split(b'\0')]
+    if not args or any(not arg for arg in args):
+        raise ValueError('malformed process arguments')
+    choices = [i for i, arg in enumerate(args) if arg == '-datapath']
+    if not choices:
+        return None
+    if len(choices) != 1 or choices[0] + 1 >= len(args):
+        raise ValueError('ambiguous PCSX2x6 data path')
+    value = args[choices[0] + 1]
+    if not value or value.startswith('-'):
+        raise ValueError('missing PCSX2x6 data path')
+    root = Path(value)
+    if not root.is_absolute() or root.is_symlink():
+        raise ValueError('untrusted PCSX2x6 data path')
+    return root / 'PCSX2x6'
+
+
 def inspect_linux_iop_mode(pid, expected_start_ticks, *, proc_root=Path('/proc'),
                            uptime=None, wall_time=None, hz=None):
     """Read evidence only; never grant a writer lease or patch a JIT guest.
@@ -93,11 +120,13 @@ def inspect_linux_iop_mode(pid, expected_start_ticks, *, proc_root=Path('/proc')
         if initial_ticks != expected_start_ticks:
             return IopModeEvidence('unverified', 'process generation mismatch')
         env = _parse_environ((proc/'environ').read_bytes())
-        config_home = env.get('XDG_CONFIG_HOME') or (
-            os.path.join(env['HOME'],'.config') if env.get('HOME') else None)
-        if not config_home or not Path(config_home).is_absolute():
-            return IopModeEvidence('unverified', 'unknown absolute PCSX2 config directory')
-        config_root = Path(config_home)/'PCSX2x6'
+        config_root = _data_path_from_cmdline(proc)
+        if config_root is None:
+            config_home = env.get('XDG_CONFIG_HOME') or (
+                os.path.join(env['HOME'],'.config') if env.get('HOME') else None)
+            if not config_home or not Path(config_home).is_absolute():
+                return IopModeEvidence('unverified', 'unknown absolute PCSX2 config directory')
+            config_root = Path(config_home)/'PCSX2x6'
         start_wall = ((wall_time if wall_time is not None else time.time()) -
                       (uptime if uptime is not None else float(Path('/proc/uptime').read_text().split()[0])) +
                       initial_ticks / (hz if hz is not None else os.sysconf('SC_CLK_TCK')))
