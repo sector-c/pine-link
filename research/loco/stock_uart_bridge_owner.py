@@ -115,6 +115,12 @@ class OwnerBridge(b.StockUartBridge):
         self.last_status_frame=None
         self.coalesced_replies=0
         self.last_owner_report=0.0
+        # Diagnostic only. Original guest owns both IOP UART TX cursors.
+        # Never advance the consumer or manufacture a hardware interrupt.
+        self.iop_tx_last_consumer=None
+        self.iop_tx_last_progress=None
+        self.iop_tx_stall_reported=False
+        self.iop_tx_stall_observations=0
         # Best-effort VM observation. It is NOT a fence against a GUI Reset.
         self.vm_status_interval=0.10
         self.last_vm_status_check=0.0
@@ -232,6 +238,38 @@ class OwnerBridge(b.StockUartBridge):
         self.ee_previous=cur
         self.prev_rx=m
         return cur
+
+    def _observe_iop_tx_stall(self, m, ee, *, now=None):
+        """Report a stalled ORIGINAL UART consumer without mutating guest state.
+
+        Sustained pending UART bytes plus blocked EE output (or a partial
+        checked host packet) can signal missing transmit-empty interrupts.
+        This is not proof of an emulator defect from memory alone.
+        """
+        if now is None:
+            now=time.monotonic()
+        consumer=m['tx_cons']
+        pending=(m['tx_prod']-consumer)%b.TX_CAP
+        if (self.iop_tx_last_consumer != consumer or pending == 0
+                or self.iop_tx_last_progress is None):
+            self.iop_tx_last_consumer=consumer
+            self.iop_tx_last_progress=now
+            self.iop_tx_stall_reported=False
+            return False
+        if (self.iop_tx_stall_reported or pending < 16
+                or (ee[2] == 0 and not self.pending_tx)
+                or now-self.iop_tx_last_progress < 2.5):
+            return False
+        self.iop_tx_stall_reported=True
+        self.iop_tx_stall_observations+=1
+        print('OWNER_IOP_TX_STALLED',
+              f'profile={self.profile_id}',
+              f'pending={pending}',
+              f'ee_backlog={ee[2]}',
+              f'host_incomplete={len(self.pending_tx)}',
+              'hint=verify_PCSX2x6_ACUART_transmit_empty_IRQ',
+              flush=True)
+        return True
 
     def _validated_outbound(self):
         while self.pending_tx:
@@ -380,6 +418,7 @@ class OwnerBridge(b.StockUartBridge):
         # asynchronously overwritten IOP TX ring. No second PINE connection.
         self.step_phase='sample-printer-font'
         self.font_sampler.sample(self.peer)
+        self._observe_iop_tx_stall(m,ee)
         self.step_phase='sample-tx'
         distance=(m['tx_prod']-self.tx_cursor)%b.TX_CAP
         if distance>224:
@@ -413,6 +452,7 @@ class OwnerBridge(b.StockUartBridge):
                 'host_backpressure_waits':self.status_waits,
                 'coalesced_identical_statuses':self.coalesced_replies,
                 'guest_guard_checks':self.reset_guard_checks,
+                'iop_tx_stall_observations':self.iop_tx_stall_observations,
                 'vm_shutdown_observed':self.vm_shutdown_observed,
                 'vm_pauses_observed':self.vm_pauses_observed,
                 'tx_bytes':self.tx_bytes, 'rx_bytes':self.rx_bytes,
