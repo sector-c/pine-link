@@ -1,0 +1,100 @@
+# Cobra JP: observed live initialization retries for a future late reader
+
+**Status: read-only instrumentation only. No late writer admission was enabled.**
+
+On 2026-12-01, a second, independently launched stock PCSX2x6 v0.2.22
+Cobra JP guest used its own disposable XDG/PCSX2 profile, PINE socket and
+card storage. The user's ongoing primary emulator was neither stopped
+nor contacted. The isolated process was terminated cooperatively after
+the trace. The diagnostic performed **PINE Read32 only**, without an
+original card-reader connection, RX write, IOP instruction patch, or
+synthesized initialization/reply. It sampled the **verified original IOP
+UART globals** via the unchanged PINE socket at roughly 50 ms intervals.
+
+## Reproducible observation
+
+At approximately 21.04 seconds from process launch, the IOP UART was
+initialized and code-fingerprint validated; all four original TX/RX
+producer and consumer counters were 0. New reads of the original 256-byte
+TX ring established:
+
+| Elapsed (s) | TX consumer → producer | RX consumer → producer | New observed data |
+|---:|---|---|---|
+| 21.040 | 0 → 0 | 0 → 0 | Baseline only; no existing packet replay |
+| 26.352 | 9 → 9 | 0 → 0 | One fresh original `0x10` initialization |
+| 27.377 | 18 → 18 | 0 → 0 | Another fresh original `0x10` |
+| 28.397 | 27 → 27 | 0 → 0 | Another fresh original `0x10` |
+| 29.415 | 36 → 36 | 0 → 0 | Another fresh original `0x10` |
+| 30.485 | 45 → 45 | 0 → 0 | Fifth fresh original `0x10` |
+| ~57 | 45 → 45 | 0 → 0 | No new UART TX seen after the fifth |
+
+Each event comprised **exactly** the original checksum-verified nine-byte
+`02 07 10 00 00 00 31 03 25` frame. The source fingerprint matched
+all five original `acUartRead` words; no unverified TX or original card
+payload was sampled. The main trace made 740 stable UART samples and
+observed five cursor increments. The TX consumer matched the producer
+*after* every transmitted packet; this **does not** imply the EE game is
+still awaiting a reply or that attaching is safe. The original frame's
+visible buffer contents alone are also not valid new-traffic evidence.
+
+**Timing qualification:** The JP retry window in this particular run
+lasted approximately **4.13 seconds from first to fifth packet**, with
+about **one second between retries**. Elapsed-from-process-launch times
+depend on boot and emulation speed and are not hard-coded eligibility
+windows. This is JP-only measurement, not confirmed EX or Windows timing.
+
+## Implemented offline safeguard: `LateInitWitness`
+
+`research/loco/stock_uart_late_observer.py` is an unconnected
+**read-only research component**, not a reader writer and not a
+`--reader-auto` option. It accepts an already **pinned PINE client**,
+establishes a baseline from stable original UART globals and code, and
+tracks **new TX producer changes** only. It rejects previously active RX,
+lost PINE generations, unexpected code, unknown TX command bytes,
+oversized cursor jumps and reset/shutdown observations. It verifies
+the new TX bytes with independent repeat reads and double-checks the
+original queue counters before publishing a *diagnostic witness*.
+
+In particular, an initial TX position of `9/9` with stale readable
+`0x10` bytes produces only a baseline. A later TX move of `9→18`
+with the exact frame produces a diagnostic **witnessed-new-init** event.
+No new event is issued for unchanged producer positions, regardless of
+the ring's old contents. Full-wrap ABA remains theoretically ambiguous
+because the original counters are modulo 256. This component therefore
+**does not authorize late guest writes**.
+
+Synthetic tests check stale frame exclusion, multiple/fragmented
+retries, wraparound, unexpected TX data, corrupted checksums, RX owner
+activity, original-code guard, process/PINE epoch drift, VM shutdown,
+and non-atomic cursor/ring snapshots.
+
+## Next stages before changing default reader startup
+
+1. Run the witness with the already pinned hub PINE client during Cobra
+   JP and EX boot, in the isolated research harness only, and confirm
+   it reproduces the live trace without another simultaneous client.
+2. Independently fingerprint the original EE-side reader timeout or
+   active RPC initialization. **New TX is necessary, not sufficient**:
+   the high-level game must still be awaiting a valid reader response.
+3. Determine whether the bounded original TX-budget workaround can be
+   safely installed after a newly observed retry without a concurrent
+   guest instruction execution race. A normal PINE write has no atomic
+   execution fence. Keep an independent disposable writer test with
+   fail-closed timeouts.
+4. Prove original `0x10` ACK, ENQ/status, `0xB0` dispense,
+   `0x53` write, `0x33` readback, and `0x80` eject after late
+   startup for JP and EX separately. Neither a received byte nor a
+   service-menu display alone qualifies the full path.
+5. For the case **after all five initialization retries**, identify
+   an original, safe game-controlled reinitialization action. Never
+   inject a stale TX frame or forge reader-success status to revive an
+   already-failed service routine.
+6. Validate shutdown/restart ownership. Same-process reset while a
+   PINE UART writer is active remains **not safe**, and Windows combined
+   Cobra multiplayer+reader is a separate unfinished milestone.
+
+This PR intentionally has **zero changes** to
+`hub/reader_auto.py`, `hub/reader_lease.py`,
+`stock_uart_bridge_owner.py` or any default/card-playing protocol.
+The user can continue testing main while this bounded observer work
+is reviewed.
