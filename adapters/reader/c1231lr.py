@@ -118,6 +118,14 @@ class C1231LR:
             # authorizes in-place updates; preserve qualified JP service
             # transfer/restore's non-destructive manual insertion behavior.
             name = self.inventory.create(payload)
+            # A newly issued player's card must also stay leased while its
+            # asynchronous print image is being generated. File allocation
+            # itself is exclusive; locking is best-effort after persistence.
+            if self._card_lock is None:
+                try:
+                    self._card_lock = try_lock_card(self.directory, name)
+                except (OSError, ValueError):
+                    pass  # Artwork safety must not undo a magnetic save.
             if self.selected_card is None or self.selected_card == 'blank':
                 self.selected_card = name
                 self.auto_selection_enabled = True
@@ -148,18 +156,23 @@ class C1231LR:
         self._loaded_original = None
         if self.print_sink is not None and not self.capture_incomplete:
             try:
+                lock_kwargs = ({'card_lock': self._card_lock}
+                               if self._card_lock is not None and
+                               getattr(self.print_sink, 'supports_card_lock', False)
+                               else {})
                 if self.print_layers:
                     # A successfully printed card has a fresh job; the sink
                     # also creates/replaces its paired PNG asynchronously.
                     if existing_player:
                         self.print_sink.submit(self.directory / name, self.print_layers,
-                                               replace_existing=True)
+                                               replace_existing=True, **lock_kwargs)
                     else:
-                        self.print_sink.submit(self.directory / name, self.print_layers)
+                        self.print_sink.submit(self.directory / name, self.print_layers,
+                                               **lock_kwargs)
                 elif hasattr(self.print_sink, 'refresh'):
                     # Magnetic-only updates still refresh an assigned SVG
                     # or existing print source, without fabricating 0x7C.
-                    self.print_sink.refresh(self.directory / name)
+                    self.print_sink.refresh(self.directory / name, **lock_kwargs)
             except Exception:
                 # Rendering is optional; never change original card ACK.
                 pass
