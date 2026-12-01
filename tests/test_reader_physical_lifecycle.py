@@ -28,14 +28,15 @@ def eject(model):
 
 
 class PhysicalCardLifecycleTests(unittest.TestCase):
-    def test_selected_registered_card_waits_until_player_inserts_each_cycle(self):
+    def test_manual_insertion_mode_can_still_wait_for_operator_each_cycle(self):
         with tempfile.TemporaryDirectory() as tmp:
             cards = reader_cards_dir(tmp,'cobra.ex',1)
             slot = reader_slot_dir(tmp,'cobra.ex',1)
             payload = b'A'*69
             CardInventory(cards).create(payload)
             picker=CardPicker(tmp,'cobra.ex',1)
-            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1',
+                       auto_insert_selected=False)
             self.assertEqual(m.position,0x30)
             m.request(request(0x10,b'1'))
             self.assertEqual(enq(m),frame(0x10,0x30))
@@ -58,6 +59,109 @@ class PhysicalCardLifecycleTests(unittest.TestCase):
                 self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
             self.assertEqual((cards/'card.bin.1').read_bytes(),payload)
             m.close()
+
+    def test_purchased_card_auto_inserts_each_new_game_after_waiting_reply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            events=[]
+            m=C1231LR(cards,slot_directory=slot,
+                       event_callback=lambda action,name: events.append((action,name)))
+            # Real new-player dispense and magnetic write, then eject.
+            m.request(request(0xB0,b'1'))
+            m.request(request(0x53,b'010'+b'R'*69))
+            eject(m)
+            self.assertEqual(m.selected_card,'card.bin.1')
+            self.assertEqual((slot/'selected_card.current').read_text().strip(),'card.bin.1')
+            self.assertEqual(m.position,0x30)
+            # On both following read cycles the original game sees a WAITING
+            # response before the reader simulates the physical reinsertion.
+            for cycle in range(2):
+                with self.subTest(cycle=cycle):
+                    m.request(request(0x33,b'010'))
+                    self.assertEqual(m.position,0x30)
+                    self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+                    self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+                    self.assertFalse((slot/'insert_card.request').exists())
+                    self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+                    self.assertEqual(enq(m),frame(0x33,0x31,data=b'R'*69))
+                    self.assertEqual(eject(m)[-1],frame(0x80,0x30))
+            self.assertEqual(events.count(('INSERTED','card.bin.1')),2)
+            self.assertEqual(CardInventory(cards).names(),('card.bin.1',))
+            m.close()
+
+    def test_selected_card_autoload_does_not_run_on_boot_or_before_waiting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            CardInventory(cards).create(b'A'*69)
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            for _ in range(5):
+                enq(m)
+                self.assertEqual(m.position,0x30)
+            m.request(request(0x33,b'010'))
+            self.assertEqual(m.position,0x30)
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            self.assertEqual(m.position,0x30)
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            self.assertEqual(m.position,0x30)
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            eject(m)
+            m.close()
+
+    def test_no_automatic_blank_or_unselected_insertion(self):
+        for explicit_blank in (False,True):
+            with self.subTest(blank=explicit_blank), tempfile.TemporaryDirectory() as tmp:
+                cards=reader_cards_dir(tmp,'cobra.jp',1)
+                CardInventory(cards).create(b'A'*69)
+                m=C1231LR(cards,selected_card='blank' if explicit_blank else None,
+                           slot_directory=reader_slot_dir(tmp,'cobra.jp',1))
+                m.request(request(0x33,b'010'))
+                self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+                for _ in range(7):
+                    self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+                self.assertEqual(m.position,0x30)
+                m.close()
+
+    def test_manual_request_overrides_automatic_selected_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            CardInventory(cards).create(b'A'*69)
+            CardInventory(cards).create(b'B'*69)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            m.request(request(0x33,b'010'))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            CardPicker(tmp,'cobra.ex',1).insert('card.bin.2')
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            self.assertEqual(m.selected_card,'card.bin.2')
+            self.assertEqual(enq(m),frame(0x33,0x31,data=b'B'*69))
+            self.assertEqual(CardInventory(cards).names(),('card.bin.1','card.bin.2'))
+            eject(m)
+            m.close()
+
+    def test_two_cabinets_auto_insertion_respects_exclusive_card_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            CardInventory(cards).create(b'A'*69)
+            a=C1231LR(cards,slot_directory=reader_slot_dir(tmp,'cobra.ex',1),
+                      selected_card='card.bin.1')
+            b=C1231LR(cards,slot_directory=reader_slot_dir(tmp,'cobra.ex',2),
+                      selected_card='card.bin.1')
+            for m in (a,b):
+                m.request(request(0x33,b'010'))
+                self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+                self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            self.assertEqual(enq(a),frame(0x33,0x31,state=0x33))
+            for _ in range(3):
+                self.assertEqual(enq(b),frame(0x33,0x30,state=0x34))
+            eject(a)
+            self.assertEqual(enq(b),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(b),frame(0x33,0x31,data=b'A'*69))
+            eject(b)
+            a.close()
+            b.close()
 
     def test_empty_inventory_explicit_blank_becomes_read_error_not_new_player(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -189,7 +293,8 @@ class PhysicalCardLifecycleTests(unittest.TestCase):
             inventory=CardInventory(cards)
             inventory.create(b'A'*69);inventory.create(b'B'*69)
             slot=reader_slot_dir(tmp,'cobra.ex',1)
-            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1',
+                       auto_insert_selected=False)
             self.assertEqual(card_action(['--card-swap','1:card.bin.2',
                                          '--revision','ex','--reader-state-dir',tmp]),0)
             enq(m)
