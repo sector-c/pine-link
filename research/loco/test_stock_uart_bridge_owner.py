@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Strict owner-mode regression: parser framing, stale replies, reset and fail-closed behaviors."""
+import socket
+import struct
+import unittest
+from unittest.mock import MagicMock
+
+from . import stock_uart_bridge_probe as b
+from . import stock_uart_bridge_owner as o
+
+
+def packet(op=0x10, body=b'\x30\x30\x30'):
+    data=bytearray(b'\x02'+bytes([len(body)+3,op])+body+b'\x03\x00')
+    crc=0
+    for v in data[1:-1]:crc^=v
+    data[-1]=crc
+    return bytes(data)
+
+
+class ReplyStreamTests(unittest.TestCase):
+    def test_fragmented_data_is_atomic(self):
+        s=o.ReplyStream();s.request(b'\x05')
+        p=packet();s.receive(p[:3]);self.assertEqual(len(s.frames),0)
+        s.receive(p[3:]);self.assertEqual(s.frames.popleft(),p)
+    def test_multiple_responses_remain_distinct(self):
+        s=o.ReplyStream();s.request(b'\x05');s.request(b'\x05')
+        p=packet();s.receive(p+p)
+        self.assertEqual(list(s.frames),[p,p])
+    def test_orphan_frame_rejected(self):
+        s=o.ReplyStream()
+        with self.assertRaisesRegex(b.BridgeRejected,'without corresponding'):
+            s.receive(packet())
+    def test_partial_on_disconnect_rejected(self):
+        s=o.ReplyStream();s.request(b'\x05');s.receive(packet()[:2])
+        with self.assertRaisesRegex(b.BridgeRejected,'disconnected'):
+            s.receive(b'')
+    def test_bad_crc_rejected(self):
+        s=o.ReplyStream();s.request(b'\x05')
+        p=bytearray(packet());p[-1]^=1
+        with self.assertRaisesRegex(b.BridgeRejected,'checksum'):
+            s.receive(bytes(p))
+    def test_ack_is_bound_to_a_command(self):
+        s=o.ReplyStream();s.request(packet())
+        s.receive(b'\x06');self.assertEqual(list(s.frames),[b'\x06'])
+    def test_no_replayed_ack(self):
+        s=o.ReplyStream();s.request(packet());s.receive(b'\x06')
+        with self.assertRaisesRegex(b.BridgeRejected,'without corresponding'):
+            s.receive(b'\x06')
+    def test_host_queue_bounded(self):
+        s=o.ReplyStream()
+        for _ in range(o.MAX_HOST_RESPONSES):s.request(packet())
+        with self.assertRaisesRegex(b.BridgeRejected,'outstanding'):
+            s.request(packet())
+
+
+class FakeGuest:
+    def __init__(self):
+        self.ee=[100,100,o.EE_QUEUE_BUFFER]
+        self.global_state=dict(state=0x004E2111, tx_ptr=b.TX_BUF,tx_cap=b.TX_CAP,
+                               tx_cons=0,tx_prod=0,rx_ptr=b.RX_BUF,rx_cap=b.RX_CAP,
+                               rx_cons=0,rx_prod=0)
+        self.writes=[]
+        self.pinned=True
+    def connection_is_pinned(self,epoch):return self.pinned
+    def connection_snapshot(self):return (1,123)
+    def words(self,addrs):
+        d=dict(zip(o.EE_QUEUE,self.ee));d.update({b.IOP+a:v for a,v in b.CODE_WORDS.items()});d.update({b.IOP+b.GLOBAL+k:self.global_state[v] for k,v in zip((0,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c),('state','tx_ptr','tx_cap','tx_cons','tx_prod','rx_ptr','rx_cap','rx_prod','rx_cons'))})
+        return [d.get(a,0) for a in addrs]
+    def call(self,payload):
+        self.writes.append(payload)
+        return b''
+
+class LifecycleTests(unittest.TestCase):
+    def make_bridge(self):
+        peer=FakeGuest();reader=MagicMock()
+        bridge=o.OwnerBridge(peer,reader,1)
+        bridge.accepted=True
+        bridge.initial_pid=123
+        bridge.ee_previous=(100,100,0)
+        bridge.ee_initialized=True
+        bridge.prev_rx=dict(peer.global_state)
+        bridge.last_fingerprint=1e20
+        bridge.tx_cursor=0
+        return bridge,peer,reader
+    def test_queue_backpressure_preserves_guest_owner(self):
+        obj,p,_=self.make_bridge()
+        obj.reply_stream.frames.append(packet())
+        obj.reader_reply_wait_since=None
+        obj._commit_reply(p.global_state,(120,100,20))
+        self.assertEqual(p.writes,[])
+        self.assertEqual(len(obj.reply_stream.frames),1)
+    def test_identical_eject_status_can_coalesce_without_guest_write(self):
+        obj,p,_=self.make_bridge()
+        old=packet(0x80,b'\x30\x30\x30')
+        obj.last_status_frame=old
+        obj.coalesce_status=True
+        obj.reply_stream.frames.append(old)
+        obj._commit_reply(p.global_state,(100,100,0))
+        self.assertEqual(obj.coalesced_replies,1)
+        self.assertEqual(p.writes,[])
+    def test_new_command_must_clear_duplicate_status_eligibility(self):
+        obj,p,r=self.make_bridge()
+        previous=packet(0x53,b'\x31\x30\x30')
+        obj.coalesce_status=True
+        obj.last_status_frame=previous
+        obj.pending_tx.extend(packet(0x53,b'\x30\x31\x30'))
+        obj.pending_offsets.extend(range(len(obj.pending_tx)))
+        obj._validated_outbound()
+        self.assertIsNone(obj.last_status_frame)
+        self.assertEqual(len(r.sendall.call_args.args[0]),len(packet(0x53,b'\x30\x31\x30')))
+    def test_coalesce_never_eats_first_status_of_new_command(self):
+        obj,p,r=self.make_bridge()
+        old=packet(0x53,b'\x31\x30\x30')
+        obj.coalesce_status=True
+        obj.last_status_frame=old
+        command=packet(0x53,b'\x30\x31\x30')
+        obj.pending_tx.extend(command)
+        obj.pending_offsets.extend(range(len(command)))
+        obj._validated_outbound()
+        obj.reply_stream.frames.append(old)
+        obj._commit_reply(p.global_state,(100,100,0))
+        self.assertEqual(obj.coalesced_replies,0)
+        self.assertEqual(len(p.writes),2)
+    def test_data_readback_never_coalesces(self):
+        obj,p,_=self.make_bridge()
+        old=packet(0x33,b'\x31\x30\x30'+b'A'*69)
+        obj.last_status_frame=old
+        obj.coalesce_status=True
+        obj.reply_stream.frames.append(old)
+        obj._commit_reply(p.global_state,(100,100,0))
+        self.assertEqual(obj.coalesced_replies,0)
+        self.assertEqual(len(p.writes),2)
+    def test_same_process_guest_reset_rejected(self):
+        obj,p,_=self.make_bridge()
+        obj.ee_previous=(211,201,10)
+        p.ee[:2]=[0,0]
+        with self.assertRaisesRegex(b.BridgeRejected,'guest reset'):
+            obj._verify_guest(p.global_state)
+    def test_same_process_uart_cursor_reset_rejected(self):
+        obj,p,_=self.make_bridge()
+        obj.prev_rx.update(rx_prod=44,rx_cons=44)
+        p.global_state.update(rx_prod=0,rx_cons=0)
+        with self.assertRaisesRegex(b.BridgeRejected,'UART RX cursors'):
+            obj._verify_guest(p.global_state)
+    def test_process_lost_rejected(self):
+        obj,p,_=self.make_bridge();p.pinned=False
+        with self.assertRaisesRegex(b.BridgeRejected,'generation'):
+            obj._verify_guest(p.global_state)
+    def test_preinit_queue_may_appear_then_initialize(self):
+        obj,p,_=self.make_bridge();obj.ee_initialized=False
+        p.ee=[0,0,0]
+        self.assertEqual(obj._ee_queue(),(0,0,0))
+        p.ee=[40,40,o.EE_QUEUE_BUFFER]
+        self.assertEqual(obj._ee_queue(),(40,40,0))
+        self.assertTrue(obj.ee_initialized)
+    def test_guest_queue_layout_rejected(self):
+        obj,p,_=self.make_bridge();p.ee[2]^=1
+        with self.assertRaisesRegex(b.BridgeRejected,'layout'):
+            obj._ee_queue()
+    def test_deliver_only_iop_uart_owned_memory(self):
+        obj,p,r=self.make_bridge()
+        obj.reply_stream.frames.append(b'\x06')
+        obj._commit_reply(p.global_state,(100,100,0))
+        staged=p.writes
+        self.assertEqual(len(staged),2)
+        self.assertEqual(staged[0],struct.pack('<BIB',4,b.IOP+b.RX_BUF,6))
+        self.assertEqual(staged[1],struct.pack('<BII',6,b.IOP+b.GLOBAL+0x28,1))
+        self.assertTrue(all(b'\x90\xb2\x59\x00' not in msg for msg in staged))
+
+if __name__=='__main__':unittest.main()
