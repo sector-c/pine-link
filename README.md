@@ -115,8 +115,10 @@ The existing desktop card selector (`--reader-cards-ui`) can show and
 override each saved player's design. Overrides do not touch their magnetic
 data or change the original printer's acknowledgements; the selection
 persists across returning-player rewrites. Missing SVGs or an empty pool
-do not prevent normal card operation. There is still **no automatic PNG
-composition**: PiNE.Print can consume these assignments in a later step.
+do not prevent normal card operation. With `--reader-capture-prints`,
+PiNE.Print now automatically creates or refreshes the associated
+`card.N.png` in the card folder. Missing templates render on white;
+physical print coordinates remain provisional.
 
 See [the card layout metadata and SVG pool specification](docs/pine-card-layout-pool.md).
 ## Automatic Cobra EX/JP card reader (opt-in, Linux / Windows research)
@@ -157,13 +159,25 @@ card in a separate gameplay session or the packaged Windows hub path. See the
 python pine_link.py --reader-auto --slots /absolute/pcsx2.sock
 ```
 
-Optionally capture completed printer commands beside each portable card (JSON
-source; the separate CTA renderer can later save a **lossless PNG**
-as `card.png`, paired with its `card.bin`):
+Optionally enable automatic PiNE.Print capture **and PNG rendering**:
+the reader saves `card.N.print.json` and creates/replaces `card.N.png`
+beside `card.bin.N`. If the cabinet has no SVG design, its print data
+appears on a plain white, card-shaped background. Rendering is independent
+of Cobra's printer acknowledgement and does not require Node.js:
 
 ```sh
 python pine_link.py --reader-auto --reader-capture-prints --slots /absolute/pcsx2.sock
 ```
+
+A subsequent managed player rewrite replaces the same `card.N.png`
+atomically. Magnetic-only saves redraw the previous print capture using
+the current `card_layout.json` selection. Plain-background PNG output
+works with the Python standard library; optional colored SVG composition
+requires installed Pillow and CairoSVG. Uploaded printer bitmaps render
+directly; text font metrics and physical printer alignment are
+**uncalibrated**, with unsupported characters marked visibly.
+
+See [automatic PiNE.Print renderer behavior and limitations](docs/pine-print-auto-render.md).
 
 By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
 `reader/games/cobra.ex/slot-1/cards/` for EX and
