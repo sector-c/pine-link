@@ -310,9 +310,8 @@ class C1231LR:
                                       else self.tracks[self.read_track])
                     self.read_pending = True
                     self.state = 0x33
-        elif cmd == 0xA0:  # cleaning card moves ONLY after physical/virtual insertion
-            # No cleaning card is implicitly created. Like original CardIo,
-            # the first ENQ is RUNNING and subsequent ENQs wait for insertion.
+        elif cmd == 0xA0:  # cleaning uses the virtual maintenance card
+            # Preserve RUNNING and WAITING_FOR_CARD before automatic insertion.
             self.state = 0x33
         elif cmd == 0x80:  # eject; status advances on following ENQs
             self.state = 0x33
@@ -428,24 +427,20 @@ class C1231LR:
             if self.auto_selection_enabled and self.selected_card != 'blank':
                 self.insert_existing_card(self.selected_card)
         if self.current == 0xA0 and self.state == 0x34:
+            # The maintenance card is virtual and independent of player data.
+            # Preserve compatibility with explicit legacy insertion markers.
             marker = self.directory / 'cleaning_card.insert'
-            if marker.is_symlink():
-                return
             try:
-                present = marker.is_file()
-            except OSError:
-                return
-            if present:
-                try:
+                if not marker.is_symlink() and marker.is_file():
                     marker.unlink()
-                except OSError:
-                    return
-                self.insert_cleaning_card()
+            except OSError:
+                pass
+            self.insert_cleaning_card()
 
     def insert_cleaning_card(self):
         """Explicit, one-shot simulated cleaning-card insertion.
 
-        A future UI/IPC event can call this while the game requests 0xA0.
+        Called automatically while the game waits for a cleaning card.
         This does NOT create magnetic track data or a card.bin file.
         """
         if self.current != 0xA0 or self.position != 0x30 or self.cleaning_insert_armed:
