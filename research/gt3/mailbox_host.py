@@ -3,6 +3,8 @@ import struct
 from collections import Counter, deque
 from dataclasses import dataclass
 from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY, FAILURE, FUTURE
+from research.gt3.da09_reference import (
+    PFWE_FIFO_LIMIT, request_shape_valid, callback_shape_valid)
 BASE=0x00110000
 SLOT=(BASE,BASE+0x500)
 EVENT=BASE+0xa00
@@ -70,7 +72,7 @@ class MailboxHost:
         # The native EE worker exclusively clears event.state after consumption.
         self._published_callback=[None for _ in self.peers]
         self.callbacks_acknowledged=0
-        self.callback_backlog_limit=64  # Match DA09's bounded PFWE FIFO.
+        self.callback_backlog_limit=PFWE_FIFO_LIMIT
         # Host observations only. Publication does not prove guest consumption.
         self._traffic=[Counter() for _ in self.peers]
         self._callback_traffic=[Counter() for _ in self.peers]
@@ -135,7 +137,7 @@ class MailboxHost:
                     if self.active[key]!=rid: raise RuntimeError('request changed in flight')
                     continue
                 if not 0<rid<0x80000000 or rid<=self.last.get(key,0): raise RuntimeError('stale request id')
-                valid=(n==(8 if sel>>30==0 else 0) and reply_n==0) if lane==0 else (n==124 and reply_n==REPLY)
+                valid=request_shape_valid(lane,sel,n,reply_n)
                 if not valid: raise RuntimeError('invalid request lengths')
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
@@ -206,7 +208,8 @@ class MailboxHost:
             if (self.events[i] and self._published_callback[i] is None
                     and self.can_publish_callback(p,layout) and p.read(layout.event)==0):
                 e=self.events[i].popleft()
-                if len(e.payload)>76: raise RuntimeError('oversized callback')
+                if not callback_shape_valid(e.selector,e.payload):
+                    raise RuntimeError('invalid DA09 PFWE callback shape')
                 p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
                 if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
                 p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1
