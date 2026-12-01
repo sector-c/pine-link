@@ -99,6 +99,15 @@ IOP code and requires a new emulator process to rearm a reader lease. See
 [the EX print-test investigation](docs/pine-reader-cobra-print-test-ex-jp-control-flow.md)
 and [the JP card-menu test results](docs/pine-reader-cobra-jp-card-menu-qualification.md).
 
+**Cobra JP card-data backup/restore (Linux research):** All eight JP service-menu
+functions have now been exercised. In a live follow-up, transfer of a genuine
+gameplay-created card exposed an in-game backup; restore then generated a new
+69-byte card whose SHA-256 exactly matched the source card, and CHECK CARD DATA
+read that restored track successfully. This validates original JP service-menu
+command transport and same-session data integrity, **not** reloading the restored
+card in a separate gameplay session or the packaged Windows hub path. See the
+[transfer/restore evidence and UART trace](docs/cobra-jp-transfer-restore-live-2026-12-01.md).
+
 
 
 ```sh
@@ -173,8 +182,11 @@ with PiNE.LINK already running in that case. An unexpected GUI Reset during an
 in-flight PINE write can still crash PCSX2x6; this is not a reset lock.
 If a reader fails, retain the `READER BRIDGE ERROR` / `SESSION_FAULTED` line,
 which includes the phase and most recent command IDs (not card payloads).
-Use the CARD READER-WRITER **READ/WRITE TEST** for card qualification; the
-built-in reader does not implement physical printer output or qualify PRINT TEST.
+Use CARD READER-WRITER **READ/WRITE**, **PRINT**, **TRANSFER** and **RESTORE**
+service-menu paths for reader qualification. JP's eight service-menu functions
+have passed in the isolated Linux research path, including virtual printer
+command/status progression. Physical printer output, calibration, automatic
+operator insertion and packaged Windows live qualification are still outstanding.
 
 ## Cobra direct connection (experimental EX/JP)
 
