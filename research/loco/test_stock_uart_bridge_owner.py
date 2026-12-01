@@ -120,7 +120,7 @@ class LifecycleTests(unittest.TestCase):
         obj, p, reader = self.make_bridge()
         complete = glyph(slot=19)
         torn = bytearray(complete)
-        torn[29:71] = b'\\x00' * 42
+        torn[29:71] = bytes(42)
         assert not b._packet_ok(torn)
         obj.font_sampler.verified = True
         obj.font_sampler.frames[19] = (complete, time.monotonic())
@@ -143,10 +143,10 @@ class LifecycleTests(unittest.TestCase):
         obj.pending_offsets.extend(range(len(command)))
         with patch('builtins.print') as log:
             obj._validated_outbound()
-            obj.reply_stream.frames.append(packet(0x33, b'\\x31\\x30\\x33'))
+            obj.reply_stream.frames.append(packet(0x33, bytes((0x31,0x30,0x33))))
             obj._commit_reply(peer.global_state, (100,100,0))
-            obj._trace_card_response(packet(0x33, b'\\x31\\x30\\x33'))
-            obj._trace_card_response(packet(0x33, b'\\x31\\x31\\x30'+player))
+            obj._trace_card_response(packet(0x33, bytes((0x31,0x30,0x33))))
+            obj._trace_card_response(packet(0x33, bytes((0x31,0x31,0x30))+player))
         reader.sendall.assert_called_once_with(command)
         messages = ' '.join(' '.join(map(str, call.args)) for call in log.call_args_list)
         self.assertEqual(messages.count('OWNER_CARD_CMD'), 1)
@@ -221,7 +221,7 @@ class LifecycleTests(unittest.TestCase):
         obj, p, reader = self.make_bridge()
         complete = glyph(slot=19)
         torn = bytearray(complete)
-        torn[29:71] = b'\\x00' * 42
+        torn[29:71] = bytes(42)
         obj.font_sampler.verified = True
         obj.font_sampler.frames[19] = (complete, time.monotonic() - 60)
         obj.pending_tx.extend(torn)
