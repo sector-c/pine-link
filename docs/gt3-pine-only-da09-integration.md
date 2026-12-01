@@ -82,3 +82,38 @@ This is an incremental hardening of the existing resident EE RPC path,
 
 These tests use synthetic EE peers and the real reference trace's integrity
 hash. They do not boot stock PCSX2 or modify the original game.
+
+
+## 4. Follow-up EE reliability qualification (December 1, 2026)
+
+PINE host-only regressions now exercise the equivalent of **6,902 original-size
+PFIS exchanges per console**, with two independent synthetic EE mailboxes,
+124-byte game-origin requests, full 992-byte replies and verification of
+prior-frame delivery at each member offset. The test produced no failures,
+future replies, or missing completions. It does not measure actual PINE
+latency, PS2 EE instruction execution, game menu progression or race results.
+
+A new native PFWE callback-ack timer defaults to **20 seconds**, validated
+at construction (0 < timeout <= 60). If the guest never clears a published
+event, the host fails closed, without clearing guest memory or retrying
+callback publication. A late STATUS callback should therefore not leave
+the host indefinitely reporting a healthy but non-progressing race.
+The clock comes from the session's existing RpcBus monotonic clock.
+
+The topology reset regression requires an old-generation callback to stay
+guest-owned while the new RESET/STATUS callbacks remain queued in FIFO
+order. An initial overly strict reset abort was rejected because it broke
+existing reset semantics; the corrected implementation passes both the
+pre-existing reset test and the new generation-order test.
+
+`MailboxHost.traffic_snapshot()` now includes per-console:
+`callbacks_acknowledged`, `pfwe_pending`, `pfwe_inflight`,
+`pfwe_inflight_generation` and `pfwe_ack_age_ms`.
+These are host-observed diagnostics, not proof that the original game
+successfully applied a callback.
+
+**Local focused result:** 67 PINE EE/DA09 regression tests passed; the
+existing 32 KiB cooperative EE adapter independently cross-compiled to
+1,296 bytes of MIPS-III code. This is a synthetic/offline validation only.
+A live PINE-only original multiplayer trial and verified safe lifecycle
+remain required before normal main auto-admission.
