@@ -99,6 +99,49 @@ class CardPicker:
             if tmp is not None:
                 os.unlink(tmp)
 
+    def _physical_request(self, filename, body):
+        """Atomically queue an operator action, never an original UART command."""
+        marker = self.directory / filename
+        if marker.is_symlink():
+            raise ValueError('refusing symlink physical card request')
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='wb', dir=self.directory,
+                                             prefix='.pine-physical-', delete=False) as stream:
+                temporary = stream.name
+                stream.write(body)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if marker.is_symlink():
+                raise ValueError('refusing symlink physical card request')
+            os.replace(temporary, marker)
+            temporary = None
+        finally:
+            if temporary is not None:
+                os.unlink(temporary)
+
+    def insert(self, name=None):
+        """Simulate human insertion when the original 0x33 is waiting.
+
+        A selection alone NEVER moves the card. Without an explicit name use
+        the slot's persisted default, or a physical blank if the library is
+        empty. An unregistered blank does not fabricate any magnetic tracks.
+        """
+        if name is None:
+            name = self.current_selection()
+            if name is None:
+                if self.inventory.names():
+                    raise ValueError('choose a registered player card first')
+                name = 'blank'
+        if name != 'blank':
+            self.inventory.load(name)
+        self._physical_request('insert_card.request', (name + '\n').encode('ascii'))
+        return name
+
+    def remove(self):
+        """Take an ejected card from the slot (only meaningful at R=0x34)."""
+        self._physical_request('remove_card.request', b'')
+
     def design_pool(self):
         """Available SVG filenames in this one cabinet's local designs/."""
         return self.layouts.pool()
