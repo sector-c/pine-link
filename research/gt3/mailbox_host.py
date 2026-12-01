@@ -66,6 +66,11 @@ class MailboxHost:
         self.control_guard=control_guard
         self.callback_generation=self.bus.generation
         self.stale_callbacks_discarded=0
+        # A callback is not acknowledged merely because the host published it.
+        # The native EE worker exclusively clears event.state after consumption.
+        self._published_callback=[None for _ in self.peers]
+        self.callbacks_acknowledged=0
+        self.callback_backlog_limit=64  # Match DA09's bounded PFWE FIFO.
         # Host observations only. Publication does not prove guest consumption.
         self._traffic=[Counter() for _ in self.peers]
         self._callback_traffic=[Counter() for _ in self.peers]
@@ -102,6 +107,18 @@ class MailboxHost:
             raise
 
     def _step(self):
+        # Observe native EE callback receipts before admitting new work.
+        # Never reuse a mailbox or infer success while event.state is busy.
+        for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
+            self.verify(p,layout)
+            state=p.read(layout.event)
+            if state not in (0,1):
+                raise RuntimeError('guest poisoned callback state')
+            if self._published_callback[i] is not None and state == 0:
+                self._published_callback[i]=None
+                self.callbacks_acknowledged+=1
+            elif self._published_callback[i] is None and state == 1:
+                raise RuntimeError('unowned callback in EE event slot')
         # Validate every console and both lanes before admitting ANY request.
         # This prevents a malformed second console from partially advancing
         # the first console's host-side bus state in the same poll.
@@ -183,12 +200,15 @@ class MailboxHost:
                         self.coalesced+=1
                         continue
                 self.events[i].append(event)
-                if len(self.events[i])>4096:raise RuntimeError('callback queue exceeded safety limit')
+                if len(self.events[i])>self.callback_backlog_limit:
+                    raise RuntimeError('DA09-compatible PFWE callback backlog exhausted')
             self.verify(p,layout)
-            if self.events[i] and self.can_publish_callback(p,layout) and p.read(layout.event)==0:
+            if (self.events[i] and self._published_callback[i] is None
+                    and self.can_publish_callback(p,layout) and p.read(layout.event)==0):
                 e=self.events[i].popleft()
                 if len(e.payload)>76: raise RuntimeError('oversized callback')
                 p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
                 if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
                 p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1
+                self._published_callback[i]=(e.selector,self.callback_generation)
                 self._callback_traffic[i][e.selector]+=1
