@@ -265,9 +265,14 @@ class C1231LR:
             return False
         target = self.directory / filename
         try:
-            if target.is_symlink() or not target.is_file():
+            if (target.is_symlink() or not target.is_file()
+                    or target.stat().st_size not in
+                    (TRACK_BYTES, 2 * TRACK_BYTES, 3 * TRACK_BYTES)):
                 return False
-            payload = target.read_bytes()
+            # Maximum 207 bytes. Never load unrestricted files from a
+            # directory that may contain cards from previous sessions.
+            with target.open('rb') as stream:
+                payload = stream.read(3 * TRACK_BYTES + 1)
         except OSError:
             return False
         if len(payload) not in (TRACK_BYTES, 2 * TRACK_BYTES, 3 * TRACK_BYTES):
@@ -302,6 +307,8 @@ class C1231LR:
             if marker.is_symlink():
                 return
             try:
+                if marker.is_file() and marker.stat().st_size > 64:
+                    return
                 filename = marker.read_text(encoding='ascii') if marker.is_file() else None
             except (OSError, UnicodeError):
                 return
