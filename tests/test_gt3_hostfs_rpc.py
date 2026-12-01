@@ -48,6 +48,22 @@ class RpcHostResponsePriorityTests(unittest.TestCase):
                 self.assertEqual((len(session.urgent[0]),len(session.outbox[0])),(0,0))
             finally:session.close()
 
+    def test_synchronous_pfim_answer_waits_for_remote_callback_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,20,0))
+                session._enqueue(1,RpcPacket(EVENT,PFWE,30,MESSAGE,b'\\0'*12))
+                self.assertFalse(session._eligible_urgent(0))
+                session._next_packet(1)
+                session.callback_inflight[1]=True
+                self.assertFalse(session._eligible_urgent(0))
+                session.callback_inflight[1]=False
+                self.assertTrue(session._eligible_urgent(0))
+            finally:session.close()
+
     def test_shared_queue_bound_includes_urgent_responses(self):
         with tempfile.TemporaryDirectory() as root:
             media=[Path(root)/'a',Path(root)/'b']
