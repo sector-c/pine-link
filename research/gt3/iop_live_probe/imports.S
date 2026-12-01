@@ -61,6 +61,14 @@ sceSifSetRpcQueue:
 sceSifRegisterRpc:
     .word 0x03e00008
     .word 0x24000011
+    .globl sceSifGetNextRequest
+sceSifGetNextRequest:
+    .word 0x03e00008
+    .word 0x24000014
+    .globl sceSifExecRequest
+sceSifExecRequest:
+    .word 0x03e00008
+    .word 0x24000015
     .globl sceSifRpcLoop
 sceSifRpcLoop:
     .word 0x03e00008
