@@ -125,6 +125,20 @@ class Pine:
                 self.close()
                 raise RuntimeError('Unexpected batched write response')
 
+    def vm_status(self):
+        """Read the standalone PINE VM status (0 running, 1 paused, 2 shutdown).
+
+        Unlike combined game metadata, this command works while the VM is
+        offline. Status observation does NOT serialize with emulator reset.
+        """
+        raw = self.call(b'\x0f')
+        if len(raw) != 4:
+            raise RuntimeError('Malformed PINE VM status')
+        status = struct.unpack('<I', raw)[0]
+        if status not in (0, 1, 2):
+            raise RuntimeError('Unknown PINE VM status')
+        return status
+
     def info(self):return parse_info(self.call(b'\x0c\x0d\x0e\x0f'))
     def identity(self):return self.info()[0]
     def status(self):return self.info()[1]
