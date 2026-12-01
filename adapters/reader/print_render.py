@@ -137,7 +137,10 @@ def _background(cards,card_name):
         back=Image.new('RGBA',(WIDTH,HEIGHT),'white')
         back.alpha_composite(foreground)
         return bytearray(back.convert('RGB').tobytes())
-    except (ImportError, OSError, ValueError, RuntimeError, ElementTree.ParseError):
+    except Exception:
+        # Optional SVG libraries raise different parse and native-Cairo
+        # exceptions. None may turn an otherwise complete print into a
+        # missing PNG; fail over to standard-library white background.
         return empty
 
 
