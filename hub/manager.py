@@ -148,6 +148,8 @@ class HubManager:
         self._endpoints = {}
         self._sessions = {}
         self._next_session = 1
+        # Research callback generations are single-use within this hub lifetime.
+        self._native_callback_generations = set()
         self._events = deque(maxlen=event_limit)
         self._probe = probe
         self._client_factory = client_factory
@@ -450,14 +452,20 @@ class HubManager:
         name, entry, token = self._direct_gt3_entry(endpoint, expected_token)
         if entry.info[1] != 0 or self._reset_requested.is_set():
             raise ValueError('running VM without pending protocol reset required')
+        generation = driver.callback_generation
+        if generation is not None and generation in self._native_callback_generations:
+            raise ValueError('native callback generation already used; fresh guest required')
         driver.bind(entry.client, entry.address, self._backend, token,
                     entry.target.key[1:])
         try:
-            return self._start_session((name,), driver, expected_tokens=(token,),
-                                       native_monitor=True)
+            sid = self._start_session((name,), driver, expected_tokens=(token,),
+                                      native_monitor=True)
         except BaseException:
             driver.close(())
             raise
+        if generation is not None:
+            self._native_callback_generations.add(generation)
+        return sid
 
     def start_session(self, endpoints, driver, *, expected_tokens=None):
         """Explicitly lease detected retail endpoints to an idle, trusted driver."""

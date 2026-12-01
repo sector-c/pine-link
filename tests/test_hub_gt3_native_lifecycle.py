@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from dataclasses import replace
 from unittest.mock import Mock
 
 from hub.gt3_native_lifecycle import NativeLifecycleDriver
@@ -181,6 +182,150 @@ class NativeLifecycleHubTests(unittest.TestCase):
         self.driver.sampler = fail
         self.tick(.5)
         self.assert_released(sid)
+
+
+    def tracking_start(self, **kwargs):
+        self.driver = NativeLifecycleDriver(self.driver.guard, self.read,
+                                            track_callbacks=True, **kwargs)
+        sid = self.start()
+        self.tick()
+        self.assertIsNone(self.driver.callback_scope)
+        self.evidence = replace(self.evidence, heartbeat=8)
+        self.tick(.1)
+        self.assertIsNotNone(self.driver.callback_scope)
+        return sid
+
+    def track_one(self):
+        return self.driver.expect_callback(self.driver.callback_scope, 1)
+
+    def assert_retired(self, sid, abandoned=1):
+        self.assert_released(sid)
+        self.assertIsNone(self.driver.callback_scope)
+        self.assertIsNone(self.driver.pending_callback)
+        self.assertIsNone(self.driver.callback_receipt)
+        self.assertEqual(self.driver.abandoned_callbacks, abandoned)
+
+    def test_callback_requires_explicit_tracking_and_progress(self):
+        self.start(); self.tick()
+        self.assertIsNone(self.driver.callback_scope)
+        with self.assertRaises(ValueError):
+            self.driver.expect_callback(object(), 1)
+
+    def test_callback_ack_is_not_delivery_and_requires_idle(self):
+        sid = self.tracking_start()
+        ticket = self.track_one()
+        self.tick(.1)
+        self.assertIsNone(self.driver.callback_receipt)
+        self.assertIs(self.driver.pending_callback, ticket)
+        self.evidence = replace(self.evidence, returned_id=1,
+                                returned_generation=ticket.generation, event_state=1)
+        self.tick(.1)
+        self.assertIsNone(self.driver.callback_receipt)
+        self.assertIs(self.driver.pending_callback, ticket)
+        self.evidence = replace(self.evidence, event_state=0)
+        self.tick(.1)
+        self.assertIs(self.driver.callback_receipt, ticket)
+        self.assertIsNone(self.driver.pending_callback)
+        self.assertFalse(self.driver.latest.write_authorized)
+        second = self.driver.expect_callback(ticket.scope, 2)
+        self.assertIsNone(self.driver.callback_receipt)
+        self.assertEqual(second.sequence, 2)
+        self.hub.stop_session(sid)
+        self.assertIsNone(self.driver.pending_callback)
+        self.assertEqual(self.driver.abandoned_callbacks, 1)
+
+    def test_callback_lost_on_same_process_guest_reset(self):
+        sid = self.tracking_start(); self.track_one()
+        self.evidence = replace(self.evidence, proposed_hooks_match=False)
+        self.tick(.1)
+        self.assert_retired(sid)
+
+    def test_callback_lost_on_disconnect(self):
+        sid = self.tracking_start(); self.track_one()
+        self.client.connected = False
+        self.tick(.1)
+        self.assert_retired(sid)
+
+    def test_callback_lost_on_protocol_reset(self):
+        sid = self.tracking_start(); self.track_one()
+        self.hub.request_protocol_reset(); self.tick()
+        self.assert_retired(sid)
+
+    def test_callback_timeout_while_worker_is_healthy(self):
+        sid = self.tracking_start(max_pending=1)
+        self.track_one()
+        self.evidence = replace(self.evidence, heartbeat=9)
+        self.tick(.5)
+        self.assertIsNotNone(self.driver.pending_callback)
+        self.evidence = replace(self.evidence, heartbeat=10)
+        self.tick(.5)
+        self.assert_retired(sid)
+
+    def test_callback_fault_on_wrong_ack_generation(self):
+        sid = self.tracking_start(); self.track_one()
+        self.evidence = replace(self.evidence, returned_id=1, returned_generation=9)
+        self.tick(.1)
+        self.assert_retired(sid)
+
+    def test_callback_fault_on_untracked_ack(self):
+        sid = self.tracking_start()
+        self.evidence = replace(self.evidence, returned_id=1,
+                                returned_generation=self.driver.guard.generation)
+        self.tick(.1)
+        self.assert_retired(sid, abandoned=0)
+
+    def test_callback_scope_and_guest_generation_cannot_be_reused(self):
+        sid = self.tracking_start(); old = self.track_one()
+        self.evidence = replace(self.evidence, proposed_hooks_match=False)
+        self.tick(.1); self.assert_retired(sid)
+        self.token = self.hub.snapshot()[0].token
+        self.evidence = replace(self.evidence, proposed_hooks_match=True, heartbeat=7)
+        self.driver = self.new_driver()
+        self.driver = NativeLifecycleDriver(self.driver.guard, self.read,
+                                            track_callbacks=True)
+        with self.assertRaisesRegex(ValueError, 'generation already used'):
+            self.start()
+        new_generation = old.generation + 1
+        self.evidence = replace(self.evidence, generation=new_generation)
+        self.driver = self.new_driver(generation=new_generation)
+        new_sid = self.tracking_start()
+        self.assertIsNot(self.driver.callback_scope, old.scope)
+        with self.assertRaises(ValueError):
+            self.driver.expect_callback(old.scope, old.sequence)
+        new = self.track_one()
+        self.assertNotEqual(new.generation, old.generation)
+        self.assertTrue(self.hub.lease_current(new_sid, self.token))
+        self.evidence = replace(self.evidence, returned_id=1,
+                                returned_generation=old.generation)
+        self.tick(.1)
+        self.assert_retired(new_sid)
+
+    def test_callback_late_ack_after_timeout_is_never_accepted(self):
+        sid = self.tracking_start(max_pending=1); old = self.track_one()
+        self.now += 1.1
+        self.assertIsNone(self.driver.callback_scope)
+        self.evidence = replace(self.evidence, returned_id=1,
+                                returned_generation=old.generation, heartbeat=9)
+        self.tick()
+        self.assert_retired(sid)
+
+    def test_callback_receipt_revoked_on_session_close(self):
+        sid = self.tracking_start(); ticket = self.track_one()
+        self.evidence = replace(self.evidence, returned_id=1,
+                                returned_generation=ticket.generation)
+        self.tick(.1)
+        self.assertIs(self.driver.callback_receipt, ticket)
+        self.hub.stop_session(sid)
+        self.assertIsNone(self.driver.callback_receipt)
+        self.assertEqual(self.driver.abandoned_callbacks, 0)
+
+    def test_callback_tracking_rejects_nonfresh_initial_ack(self):
+        self.driver = NativeLifecycleDriver(self.driver.guard, self.read,
+                                            track_callbacks=True)
+        self.evidence = replace(self.evidence, returned_id=1,
+                                returned_generation=self.driver.guard.generation)
+        sid = self.start(); self.tick()
+        self.assert_retired(sid, abandoned=0)
 
 
 if __name__ == '__main__':
