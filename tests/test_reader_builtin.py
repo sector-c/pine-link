@@ -192,18 +192,18 @@ class BuiltinCardModelTests(unittest.TestCase):
             model = C1231LR(path, selected_card='card.bin.1')
             self.assertEqual((path/'card.bin').read_bytes(), b'')
             model.request(request(0x33, b'010'))
-            self.assertEqual(model.request(b'\\x05'), frame(0x33, 0x31, state=0x33))
-            self.assertEqual(model.request(b'\\x05'), frame(0x33, 0x31, data=original))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, state=0x33))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=original))
             model.request(request(0x53, b'010'+updated))
             model.request(request(0x80))
             for _ in range(5):
-                model.request(b'\\x05')
+                model.request(b'\x05')
             self.assertEqual((path/'card.bin.1').read_bytes(), updated)
             self.assertEqual((path/'card.bin.1.bak').read_bytes(), original)
             self.assertFalse((path/'card.bin.2').exists())
             model.request(request(0x33, b'010'))
-            model.request(b'\\x05')
-            self.assertEqual(model.request(b'\\x05'), frame(0x33, 0x31, data=updated))
+            model.request(b'\x05')
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=updated))
             model.close()
 
     def test_blank_template_issues_next_number_and_selects_new_player(self):
@@ -216,12 +216,12 @@ class BuiltinCardModelTests(unittest.TestCase):
             model.request(request(0x53, b'010' + new))
             model.request(request(0x80))
             for _ in range(5):
-                model.request(b'\\x05')
+                model.request(b'\x05')
             self.assertEqual(model.selected_card, 'card.bin.1')
             self.assertEqual((path/'card.bin.1').read_bytes(), new)
             model.request(request(0x33, b'010'))
-            self.assertEqual(model.request(b'\\x05'), frame(0x33, 0x31, state=0x33))
-            self.assertEqual(model.request(b'\\x05'), frame(0x33, 0x31, data=new))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, state=0x33))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=new))
 
     def test_runtime_selection_marker_changes_next_card_only_when_safe(self):
         with tempfile.TemporaryDirectory() as td:
@@ -231,19 +231,19 @@ class BuiltinCardModelTests(unittest.TestCase):
             (path/'card.bin.2').write_bytes(b)
             model = C1231LR(path, selected_card='card.bin.1')
             (path/'select_card.request').write_text('card.bin.2', encoding='ascii')
-            model.request(b'\\x05')  # idle ENQ consumes the GUI selection
+            model.request(b'\x05')  # idle ENQ consumes the GUI selection
             self.assertEqual(model.selected_card, 'card.bin.2')
             model.request(request(0x33, b'010'))
-            model.request(b'\\x05')
-            self.assertEqual(model.request(b'\\x05'), frame(0x33, 0x31, data=b))
+            model.request(b'\x05')
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=b))
             (path/'select_card.request').write_text('card.bin.1', encoding='ascii')
-            model.request(b'\\x05')  # inserted card remains in the head
+            model.request(b'\x05')  # inserted card remains in the head
             self.assertEqual(model.selected_card, 'card.bin.2')
             self.assertTrue((path/'select_card.request').exists())
             model.request(request(0x80))
             for _ in range(5):
-                model.request(b'\\x05')
-            model.request(b'\\x05')
+                model.request(b'\x05')
+            model.request(b'\x05')
             self.assertEqual(model.selected_card, 'card.bin.1')
             self.assertFalse((path/'select_card.request').exists())
 
@@ -272,12 +272,12 @@ class BuiltinCardModelTests(unittest.TestCase):
             model = C1231LR(folder)  # no opted-in managed player selection
             model.request(request(0x33, b'010'))
             self.assertTrue(model.insert_existing_card('card.bin.1'))
-            model.request(b'\\x05')
-            model.request(b'\\x05')
+            model.request(b'\x05')
+            model.request(b'\x05')
             model.request(request(0x53, b'010'+new))
             model.request(request(0x80))
             for _ in range(5):
-                model.request(b'\\x05')
+                model.request(b'\x05')
             model.close()
             self.assertEqual((folder/'card.bin.1').read_bytes(), old)
             self.assertEqual((folder/'card.bin.2').read_bytes(), new)
