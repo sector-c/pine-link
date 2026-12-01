@@ -36,6 +36,38 @@ class OriginalPfIMQueueDecodeTests(unittest.TestCase):
         struct.pack_into('<I',data,24*4,0)
         self.assertEqual(decode(data)['phase'],'missing-native-pfim-service')
 
+    def test_guarded_native_sif_queue_has_disjoint_pfim_server(self):
+        data=bytearray(snapshot())
+        words=[0]*19
+        words[10]=0xc4600;words[11]=0xc4660;words[12]=0xc46a4
+        words[13:17]=[0x51503130,0x51503131,0x51503132,0x51503133]
+        words[17]=0xc4660;words[18]=0x31504751
+        data.extend(struct.pack('<19I',*words))
+        state=decode(data)
+        self.assertTrue(state['queue_memory_guard_intact'])
+        self.assertTrue(state['queue_server_objects_disjoint'])
+        self.assertEqual(state['queued_native_registration_head'],'0xc4660')
+
+    def test_guard_failure_reported_independently_from_pfim_count(self):
+        data=bytearray(snapshot())
+        words=[0]*19
+        words[10]=0xc4600;words[11]=0xc4660;words[12]=0xc46a4
+        words[13:17]=[0,0x51503131,0x51503132,0x51503133]
+        words[18]=0x31504751
+        data.extend(struct.pack('<19I',*words))
+        state=decode(data)
+        self.assertFalse(state['queue_memory_guard_intact'])
+        self.assertEqual(state['phase'],'native-sif-queue-overran-guard')
+
+    def test_guarded_server_alias_is_separate_failure(self):
+        data=bytearray(snapshot())
+        words=[0]*19
+        words[10]=0xc4600;words[11]=0xc4618;words[12]=0xc46a4
+        words[13:17]=[0x51503130,0x51503131,0x51503132,0x51503133]
+        words[18]=0x31504751
+        data.extend(struct.pack('<19I',*words))
+        self.assertEqual(decode(data)['phase'],'native-sif-queue-overlaps-pfim-server')
+
     def test_incomplete_or_stale_spool_rejected(self):
         with self.assertRaises(ValueError): decode(snapshot()[:64])
         data=bytearray(snapshot())
