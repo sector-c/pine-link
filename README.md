@@ -126,6 +126,16 @@ PiNE.Print now automatically creates or refreshes the associated
 physical print coordinates remain provisional.
 
 See [the card layout metadata and SVG pool specification](docs/pine-card-layout-pool.md).
+**Physical insertion is a separate player action.** The reader starts empty,
+even when a saved player card is selected. While Cobra waits for a returning
+card, use `Start.cmd --card-insert 1 --revision ex` to simulate insertion of
+that socket's selected card, or `--card-insert 2:card.bin.3` for a specific
+shared card. `--card-swap` changes selection only. After the game's original
+eject command, an optional `Start.cmd --card-remove 1 --revision ex` simulates
+the player taking it. Cobra's new-card purchase/dispense uses the separate
+original `0xB0` operation and does not require this operator insertion action.
+See [physical reader lifecycle](docs/pine-reader-auto-activation.md).
+
 **Reader debugging:** The root `TEST_COBRA_READER.cmd` launcher enables
 `--reader-trace-cards`. This opt-in diagnostic prints only original card
 command numbers (`0x10`, `0x33`, `0xB0`, `0x53`, `0x80`) and delivered
