@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 import socket
 import sys
+import tempfile
 
 from .card_inventory import CardInventory, valid_saved_name
 
@@ -81,6 +82,7 @@ class C1231LR:
                 self.print_sink = PrintJobSink(self.directory)
             except (OSError, RuntimeError):
                 self.print_sink = None
+        self._publish_selected_card()
 
     def _print_snapshot(self):
         """Freeze all queued lines and each printable glyph definition."""
@@ -105,6 +107,7 @@ class C1231LR:
             name = self.inventory.create(payload)
             if self.selected_card == 'blank':
                 self.selected_card = name
+                self._publish_selected_card()
         else:
             # A rewritten inserted card stays with its original player.
             name = self._loaded_name
@@ -139,7 +142,39 @@ class C1231LR:
                 return False
         self.selected_card = filename
         self.auto_selection_enabled = True
+        self._publish_selected_card()
         return True
+
+    def _publish_selected_card(self):
+        """Best-effort UI metadata, never part of a magnetic ACK or game state."""
+        target = self.directory / 'selected_card.current'
+        if target.is_symlink():
+            return
+        if self.selected_card is None:
+            # Clear stale selection from an earlier managed reader session.
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return
+        name = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='ascii',
+                                             dir=self.directory, prefix='.pine-current-',
+                                             delete=False) as stream:
+                name = stream.name
+                stream.write(self.selected_card + '\\n')
+            if not target.is_symlink():
+                os.replace(name, target)
+                name = None
+        except OSError:
+            pass
+        finally:
+            if name is not None:
+                try:
+                    os.unlink(name)
+                except OSError:
+                    pass
 
     def _consume_selection_marker(self):
         marker = self.directory / 'select_card.request'
@@ -326,6 +361,7 @@ class C1231LR:
         self._loaded_original = payload
         if self.auto_selection_enabled:
             self.selected_card = filename
+            self._publish_selected_card()
         self.dirty = False
         self.position = 0x31
         self.waiting_existing_card = False
