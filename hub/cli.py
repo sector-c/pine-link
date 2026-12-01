@@ -98,7 +98,8 @@ def main(argv=None):
                          retry_initial=settings.retry_initial, retry_max=settings.retry_max,
                          registry_provider=lambda: scan(settings.protocol_dir),
                          slot_ids=settings.slot_ids, protocol_grace=settings.protocol_grace,
-                         windows_cobra_qualification=args.cobra_windows_qualification)
+                         windows_cobra_qualification=args.cobra_windows_qualification,
+                          reader_qualification=args.reader_auto)
     except (ValueError, OSError, KeyError, configparser.Error) as exc:
         parser.error(str(exc))
     from .legacy_auto import RetailPairAdmission
@@ -116,7 +117,7 @@ def main(argv=None):
             reader_auto = ReaderAuto(args.reader_exe,
                                      args.reader_state_dir if args.reader_state_dir is not None
                                      else default_reader_state_dir(),
-                                     cooldown=args.reader_cooldown)
+                                     cooldown=args.reader_cooldown, hub=hub)
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))
