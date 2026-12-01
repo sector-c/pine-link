@@ -320,6 +320,25 @@ class ReaderFaultRecoveryTests(unittest.TestCase):
             manager.close()
 
 
+class ModelFailureLogTests(unittest.TestCase):
+    def test_model_failure_emits_only_sanitized_exception_class_once(self):
+        notices = []
+        with tempfile.TemporaryDirectory() as root:
+            mgr = ReaderAuto(None, Path(root)/'cards', host_platform='win32',
+                             notice=notices.append)
+            path = Path(root)/'bridge.log'
+            path.write_text('READER MODEL FAILED: OSError\n'
+                            'unrelated private text\n'
+                            'READER MODEL FAILED: OSError\n', encoding='utf-8')
+            session = SimpleNamespace(slot=1, protocol_id='cobra.ex',
+                log_path=path, log_offset=0, log_pending='',
+                authenticated=False, model_failure_reported=False)
+            mgr._read_log(session)
+            mgr._read_log(session)
+            self.assertEqual(notices, ['READER MODEL FAILED slot=1: OSError'])
+            mgr.close()
+
+
 class RegistryRevocationTests(unittest.TestCase):
     def test_revoked_or_missing_protocol_cannot_start_or_remain_leased(self):
         choice, selected = selected_ex()
