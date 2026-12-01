@@ -104,9 +104,25 @@ class MailboxHost:
         except (OSError, EOFError, RuntimeError, ValueError, struct.error):
             # A PINE write or submit may already have happened. No replay,
             # reattachment, or speculative recovery after a partial failure.
-            self.faulted=True
-            self.bus.close()
+            self.retire()
             raise
+
+    def retire(self):
+        """Fail closed without changing native guest-owned callback/RPC slots.
+
+        A published callback may still be executing in the original EE worker.
+        Never clear its memory, reattach, or replay a partial reply.
+        """
+        if self.faulted:
+            return
+        self.faulted=True
+        self.bus.close()
+        for queue in self.events:
+            self.stale_callbacks_discarded += len(queue)
+            queue.clear()
+        self.active.clear()
+        self.last.clear()
+        self._published_callback=[None for _ in self.peers]
 
     def _step(self):
         # Observe native EE callback receipts before admitting new work.
