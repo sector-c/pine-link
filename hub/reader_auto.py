@@ -321,10 +321,14 @@ class ReaderAuto:
                     if parts[1] == 'CREATED':
                         self.notice(f'READER CARD CREATED slot={s.slot} file={s.cards / parts[2]}')
                     elif parts[1] == 'WAITING':
-                        revision = 'jp' if s.protocol_id == 'cobra.jp' else 'ex'
-                        self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
-                                    f'insert with Start.cmd --card-insert {s.slot} '
-                                    f'--revision {revision}')
+                        if valid_saved_name(parts[2]):
+                            self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
+                                        'automatic reinsertion pending')
+                        else:
+                            revision = 'jp' if s.protocol_id == 'cobra.jp' else 'ex'
+                            self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
+                                        f'insert with Start.cmd --card-insert {s.slot} '
+                                        f'--revision {revision}')
                     else:
                         self.notice(f'READER CARD {parts[1]} slot={s.slot} card={parts[2]}')
             marker = 'READER MODEL FAILED: '
