@@ -1,6 +1,10 @@
 # PiNE.READER card artwork assignment framework
 
-**Status:** metadata framework only. It does not render PNG, SVG, or PDF images.
+**Status:** persistent metadata plus optional PiNE.Print image output.
+With `--reader-capture-prints`, the built-in print worker creates/replaces a
+PNG beside each player card. Without captured printer data, magnetic-only
+writes render a blank/design-only card image or refresh previous print data.
+The image has provisional, not hardware-calibrated, print metrics.
 The original Cobra UART and printer acknowledgements remain unchanged.
 
 ## Per-cabinet directory layout
@@ -51,16 +55,23 @@ magnetic data or private print payloads.
 - The optional desktop card picker shows the existing assignment and
   includes a **Design…** button for overriding it without changing the
   69/138/207-byte magnetic tracks. Overrides are immediately persistent.
-- A future renderer should resolve card_layout.json every time it redraws
-  card.N.png; the override would then be reflected without requiring a
-  magnetic rewrite. The current code deliberately does **not** render PNG.
+- PiNE.Print resolves `card_layout.json` at the time of each PNG render.
+  A player override therefore changes the artwork used for the next
+  reprint or magnetic-only card save. Manual overrides by themselves
+  do not instantly rewrite the PNG.
+- When no SVG is selected, present, or successfully usable, the renderer
+  draws the printer's captured data onto a plain white background.
+  Python alone is sufficient for that mode. Full-color SVG compositing
+  additionally requires optional Pillow and CairoSVG at runtime.
 
 ## Safety
 
 Only local regular nonempty SVG filenames under 4 MiB appear in a cabinet
 pool; symlinked design assets and unsafe names are excluded. The reader never
-parses or executes SVG content, which will need its own sandbox when rendering
-is implemented. Metadata writes are atomic, synchronized across reader and
+parses or executes SVG content. PiNE.Print validates the SVG tree, rejects
+external file and network references and runs the optional rasterizer only
+in the asynchronous print worker. Metadata writes are atomic, synchronized
+across reader and
 GUI processes with an exclusive creation lock, and bounded in file size.
 If a process crashes holding card_layout.json.lock, stop the GUI and reader
 before manually clearing a stale lock. Corrupted metadata cannot overwrite
@@ -72,4 +83,6 @@ separately. Missing templates leave existing card assignments intact.
 Synthetic reader tests verify original dispense-time assignment, separate
 cabinets, persistent override across magnetic rewrite, safe card cloning,
 cancelled dispense, missing artwork, and input validation. Full live paired
-gameplay and composite printer-image alignment remain unqualified.
+gameplay and precise composite printer-image alignment remain unqualified.
+See [PiNE.Print PNG export](pine-print-auto-render.md) for the 640×1016
+preview geometry and printer-font caveats.
