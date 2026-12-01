@@ -4,25 +4,11 @@
  * original hardware emulation, guest patching, or IOP module loader here.
  * PFIS completion = 992 bytes; total HostFS DATA = 1016 < 1024.
  */
-#include <stdint.h>
-#include <stddef.h>
+#include "iop_gt3_sif_proxy.h"
 #define G3_HEADER 24u
-#define G3_MAX_BODY 1000u
-#define G3_PFIM 0x4d494650u
-#define G3_PFIS 0x53494650u
-#define G3_PFWE 0x45574650u
-#define G3_CALL 1u
-#define G3_REPLY 2u
-#define G3_EVENT 3u
 #define G3_STATUS 0xffffffffu
 #define G3_RESET 0xfffffffeu
 #define G3_MESSAGE 0xfffffffcu
-
-typedef struct {
-    uint32_t kind, service, request_id, selector;
-    uint32_t size;
-    uint8_t payload[G3_MAX_BODY];
-} gt3_rpc_message;
 
 static uint16_t read16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)p[1]<<8); }
 static uint32_t read32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
