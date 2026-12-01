@@ -15,12 +15,17 @@ from engines.ee_rpc_relay import PFIM, PFIS
 
 
 def run(media, guids, *, seconds=180.0, interval=0.001,
-        report_interval=5.0, transport_timeout=20.0, clock=time.monotonic, sleep=time.sleep, report=print):
+        report_interval=5.0, transport_timeout=20.0,
+        coalesce_observed_key=False, key_refresh_seconds=None,
+        clock=time.monotonic, sleep=time.sleep, report=print):
     if not 0 < seconds <= 3600 or not 0 < interval <= .05 or not 0 < report_interval <= 60:
         raise ValueError('bounded relay duration and poll intervals required')
     names={PFIM: 'pfim', PFIS: 'pfis'}
     counts=[Counter() for _ in media]
-    with_session=HostFsRpcSession(media, guids, timeout=transport_timeout)
+    with_session=HostFsRpcSession(
+        media, guids, timeout=transport_timeout,
+        coalesce_observed_key=coalesce_observed_key,
+        key_refresh_seconds=key_refresh_seconds)
     # Strictly passive tracing: delegate each original submission unchanged.
     original=with_session.bus.submit
 
@@ -63,12 +68,18 @@ def main(argv=None):
     p.add_argument('--seconds',type=float,default=180)
     p.add_argument('--poll-ms',type=float,default=1)
     p.add_argument('--transport-timeout',type=float,default=20)
+    p.add_argument('--coalesce-observed-key',action='store_true',
+                   help='research only: coalesce exact original GT3 key 4002000000000000; all SIF replies still sent')
+    p.add_argument('--key-refresh-seconds',type=float,default=None,
+                   help='optional key retransmission from a genuine fresh PFIM request')
     args=p.parse_args(argv)
     try:
         guids=tuple(g.encode('ascii') for g in args.guids)
         if len(set(guids))!=2 or any(len(x)!=8 for x in guids):
             p.error('each unique GUID must be exactly eight ASCII bytes')
-        return run(args.media,guids,seconds=args.seconds,interval=args.poll_ms/1000,transport_timeout=args.transport_timeout)
+        return run(args.media,guids,seconds=args.seconds,interval=args.poll_ms/1000,transport_timeout=args.transport_timeout,
+                   coalesce_observed_key=args.coalesce_observed_key,
+                   key_refresh_seconds=args.key_refresh_seconds)
     except (ValueError,OSError) as exc:
         p.error(str(exc))
 
