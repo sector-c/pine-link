@@ -33,6 +33,8 @@ class IopLiveProbeTests(unittest.TestCase):
         self.assertIn('pfwe_phase=1;',src)
         self.assertIn('PINEGT3.DBG',src)
         self.assertEqual(src.count('sceSifRpcLoop('),1)  # imported, explicit bounded polling
+        self.assertIn('int tid=GetThreadId();',src)
+        self.assertNotIn('int tid=(int)created_pfis_tid;',src)
         self.assertIn('sceSifGetNextRequest(&q1)',src)
         self.assertIn('sceSifExecRequest(req)',src)
         self.assertIn('sceSifRegisterRpc(&s0',src)
