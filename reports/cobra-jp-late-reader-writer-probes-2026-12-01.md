@@ -312,3 +312,40 @@ started.
 
 Both controls left every project user's primary emulator, game files,
 save cards and released `main` untouched.
+
+
+## Fully late workaround installation in JP interpreter mode
+
+A new independent disposable **JP CBR1** trial went beyond the earlier
+"patch after first init, join second" experiments:
+
+1. Start the original PCSX2x6 VM with **IOP interpreter preconfigured**.
+2. Allow the original first nine-byte `0x10` to be transmitted and
+   consumed with no reader connection or code modification.
+3. Observe the **second** complete, checksum-checked `0x10` at TX
+   drain/queue indices `18/18`, with original RX indices zero.
+4. Double-read original TX bytes, compare all original UART code words,
+   require stable original counters, install the three exact guarded
+   96-byte TX budget words **after the second request was transmitted**,
+   and immediately forward that **same second request** to the model.
+5. Use only original guest-generated ENQs to obtain status; no forged
+   player-success state, manual TX index adjustment, or consumed
+   stale request.
+
+**Result:** the original guest consumed its initial ACK/status and
+completed **32 original `0x7A` font uploads and three `0x80`
+ejections** without a TX cursor fault or bridge exception. The
+disposable bridge completed its full bounded **86-second** run with
+`{0x10:1, 0x7A:32, 0x80:3}`, and the isolated emulator process exited
+normally.
+
+This is the clearest evidence so far that **genuine reader late
+attachment is transport-feasible after a missed initial handshake**
+with the IOP interpreter. It removes the requirement to have patched
+IOP code before the *second* retry in this specific research profile.
+
+It still does not qualify arbitrary late attachment under IOP JIT,
+a real game-issued `0xB0/0x53/0x33` data cycle, the packaged hub
+lease, a reset race, or Windows. The experiment used a simplified
+isolated reader model. The mainline original-code and process-ownership
+guards remain essential and must not be relaxed.
