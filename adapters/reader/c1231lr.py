@@ -96,9 +96,12 @@ class C1231LR:
         payload = b''.join(self.tracks)
         if not payload or len(payload) % TRACK_BYTES:
             raise ValueError('refusing an incomplete virtual card')
-        existing_player = self._loaded_name is not None
-        if self._loaded_name is None:
-            # Newly dispensed blank medium gets the next unused player number.
+        existing_player = self._loaded_name is not None and self.auto_selection_enabled
+        if not existing_player:
+            # A newly dispensed card, or a research/manual inserted card,
+            # creates a separate snapshot. Only explicit managed selection
+            # authorizes in-place updates; preserve qualified JP service
+            # transfer/restore's non-destructive manual insertion behavior.
             name = self.inventory.create(payload)
             if self.selected_card == 'blank':
                 self.selected_card = name
