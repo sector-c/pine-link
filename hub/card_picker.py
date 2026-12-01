@@ -10,6 +10,7 @@ from pathlib import Path
 import tempfile
 
 from adapters.reader.card_inventory import CardInventory, valid_saved_name
+from adapters.reader.card_layout import CardLayout
 from .reader_paths import reader_cards_dir
 
 MAX_LABELS_BYTES = 8192
@@ -19,6 +20,7 @@ class CardPicker:
     def __init__(self, state_dir, protocol_id, slot):
         self.directory = reader_cards_dir(state_dir, protocol_id, slot)
         self.inventory = CardInventory(self.directory)
+        self.layouts = CardLayout(self.directory)
         self.labels_path = self.directory / 'card_labels.json'
 
     def current_selection(self):
@@ -92,6 +94,19 @@ class CardPicker:
         finally:
             if tmp is not None:
                 os.unlink(tmp)
+
+    def design_pool(self):
+        """Available SVG filenames in this one cabinet's local designs/."""
+        return self.layouts.pool()
+
+    def design_for(self, name):
+        """Read UI metadata; no card write, no renderer, no PINE request."""
+        self.inventory.load(name)
+        return self.layouts.assignment(name)
+
+    def set_card_design(self, name, design):
+        """Persist player override for the next PNG render/print cycle."""
+        return self.layouts.override(name, design)
 
     def set_nickname(self, name, nickname):
         """Human-readable UI metadata, never modifies the magnetic track."""

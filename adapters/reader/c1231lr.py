@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 from .card_inventory import CardInventory, valid_saved_name
+from .card_layout import CardLayout
 
 STX, ETX, ENQ, ACK, NACK = 0x02, 0x03, 0x05, 0x06, 0x15
 TRACK_BYTES = 69
@@ -41,6 +42,9 @@ class C1231LR:
     def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None):
         self.directory = Path(directory)
         self.inventory = CardInventory(self.directory)
+        self.layouts = CardLayout(self.directory)
+        self._dispensed_design = None
+        self.layout_errors = 0
         if selected_card is not None and selected_card != 'blank' and not valid_saved_name(selected_card):
             raise ValueError('selected card must be blank or a numbered player card')
         self.selected_card = selected_card
@@ -112,6 +116,22 @@ class C1231LR:
             # A rewritten inserted card stays with its original player.
             name = self._loaded_name
             self.inventory.update(name, self._loaded_original, payload)
+        # Sidecar artwork is independent of the original magnetic write.
+        # Failure to write metadata cannot pretend the reader rejected a
+        # successfully completed original 0x53 card operation.
+        try:
+            if not existing_player:
+                if self._dispensed_design is not None:
+                    self.layouts.remember(name, self._dispensed_design)
+                elif self._loaded_name is not None:
+                    # Manual research insertion makes a NEW numbered
+                    # snapshot; retain its source artwork, not a new draw.
+                    previous = self.layouts.assignment(self._loaded_name)
+                    if previous is not None:
+                        self.layouts.remember(name, previous['design'], source='inherited')
+        except (OSError, ValueError, RuntimeError, TimeoutError):
+            self.layout_errors += 1
+        self._dispensed_design = None
         self.dirty = False
         self.tracks = [b'', b'', b'']
         self._loaded_name = None
@@ -246,6 +266,7 @@ class C1231LR:
             self.print_queue.clear()
             self.print_layers.clear()
             self.capture_incomplete = False
+            self._dispensed_design = None
         elif cmd == 0xB0:  # dispense: native Cobra helper settles to R/W head
             if self.position == 0x30:
                 self.position = 0x31
@@ -256,6 +277,13 @@ class C1231LR:
                 self.print_queue.clear()
                 self.print_layers.clear()
                 self.capture_incomplete = False
+                # The physical card stock's artwork is chosen at dispense,
+                # never on a returning player's read or at every print pass.
+                try:
+                    self._dispensed_design = self.layouts.draw()
+                except (OSError, ValueError):
+                    self._dispensed_design = None
+                    self.layout_errors += 1
         elif cmd == 0x53:  # write 69 bytes to selected track
             if (self.position != 0x31 or len(args) < 3 or
                     args[0] != 0x30 or args[2] not in (0x30, 0x31, 0x32) or
@@ -359,6 +387,7 @@ class C1231LR:
         self.tracks = tracks
         self._loaded_name = filename
         self._loaded_original = payload
+        self._dispensed_design = None
         if self.auto_selection_enabled:
             self.selected_card = filename
             self._publish_selected_card()
@@ -499,6 +528,7 @@ class C1231LR:
                 self.position = 0x34  # eject position
             elif self.polls >= 4:
                 self.position = 0x30
+                self._dispensed_design = None
             if self.polls >= 5:
                 self.state = 0x30
         payload = (self.read_data if self.current == 0x33 and

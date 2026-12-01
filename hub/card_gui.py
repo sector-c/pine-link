@@ -51,6 +51,9 @@ def main(argv=None):
             ttk.Button(bar, text='◀ Previous', command=lambda:self.move(-1)).pack(side='left', padx=6)
             ttk.Button(bar, text='Next ▶', command=lambda:self.move(1)).pack(side='left', padx=6)
             ttk.Button(bar, text='Rename', command=self.rename).pack(side='left', padx=6)
+            ttk.Button(bar, text='Design…', command=self.choose_design).pack(side='left', padx=6)
+            self.design = ttk.Label(frame, text='Design: not assigned')
+            self.design.pack()
             self.status = ttk.Label(frame, text='No card request queued')
             self.status.pack()
             self.refresh()
@@ -65,6 +68,16 @@ def main(argv=None):
                 self.current = 'blank'
             self.label.config(text=choices[self.current])
             self.filename.config(text='Blank template' if self.current == 'blank' else self.current)
+            if self.current == 'blank':
+                self.design.config(text='Design: random selection at original dispense')
+            else:
+                try:
+                    assigned = self.picker.design_for(self.current)
+                    self.design.config(text=(
+                        f"Design: {assigned['design']} ({assigned['source']})"
+                        if assigned is not None else 'Design: none assigned'))
+                except (OSError, RuntimeError, ValueError):
+                    self.design.config(text='Design: metadata unavailable')
             if pending:
                 self.status.config(text='Pending: reader will apply selection when safe')
             elif accepted is None:
@@ -81,6 +94,26 @@ def main(argv=None):
                 self.refresh()
             except (OSError, ValueError) as exc:
                 messagebox.showerror('Card selection failed', str(exc), parent=root)
+
+        def choose_design(self):
+            if self.current == 'blank':
+                messagebox.showinfo('Card design', 'The blank dispenser draws from the SVG pool when Cobra dispenses a card.', parent=root)
+                return
+            try:
+                designs = self.picker.design_pool()
+                if not designs:
+                    messagebox.showinfo('Card designs', 'Put SVG files in this cabinet\'s designs folder first.', parent=root)
+                    return
+                current = self.picker.design_for(self.current)
+                chosen = simpledialog.askstring('Choose card SVG',
+                    'Available designs:\n' + '\n'.join(designs) + '\n\nEnter exactly one SVG filename:',
+                    initialvalue=current['design'] if current else designs[0], parent=root)
+                if chosen is None:
+                    return
+                self.picker.set_card_design(self.current, chosen.strip())
+                self.refresh()
+            except (OSError, RuntimeError, ValueError) as exc:
+                messagebox.showerror('Design override failed', str(exc), parent=root)
 
         def rename(self):
             if self.current == 'blank':
