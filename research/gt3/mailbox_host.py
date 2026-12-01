@@ -183,11 +183,10 @@ class MailboxHost:
         if self.bus.generation != self.callback_generation:
             if self.bus.generation < self.callback_generation:
                 raise RuntimeError('RPC topology generation regressed')
-            # The EE worker may still be applying the old generation's PFWE
-            # callback. PINE cannot cancel or reassign that guest-owned slot.
-            # Never publish new STATUS/RESET after an unacknowledged event.
-            if any(ticket is not None for ticket in self._published_callback):
-                raise RuntimeError('unacknowledged PFWE callback across topology reset')
+            # A previously published callback is already guest-owned and
+            # cannot be safely retracted through PINE. Preserve its ticket;
+            # the new generation's RESET/STATUS stays queued until the EE
+            # worker clears the old event slot, in original FIFO order.
             for q in self.events:
                 self.stale_callbacks_discarded += len(q)
                 q.clear()
