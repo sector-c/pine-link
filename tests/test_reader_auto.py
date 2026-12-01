@@ -236,5 +236,45 @@ class ReaderAutoTests(unittest.TestCase):
         self.assertNotEqual(one.cards,two.cards)
 
 
+
+    def test_two_cabinet_preselected_players_have_distinct_model_arguments(self):
+        self.manager.close()
+        base = Path(self.tmp.name) / 'selected'
+        for slot, name in ((1,'card.bin.3'), (2,'card.bin.8')):
+            folder=base / f'games/cobra.ex/slot-{slot}/cards'
+            folder.mkdir(parents=True,exist_ok=True)
+            (folder/name).write_bytes(bytes((slot,))*69)
+        self.manager=ReaderAuto(None,base, selected_cards={
+            1:'card.bin.3',2:'card.bin.8'},
+            clock=lambda:self.clock[0],popen=lambda argv,**kw:self._builtin_spawn(argv,kw),
+            process_identity=lambda pid:ProcessIdentity(pid,9,'boot'),
+            notice=self.messages.append)
+        self.addCleanup(self.manager.close)
+        other=replace(self.node,endpoint='/tmp/pcsx2-test-2.sock',
+                      address='/tmp/pcsx2-test-2.sock',slot=2,
+                      process=ProcessIdentity(322,9,'boot'))
+        self.manager.advance([self.node,other],self.selection)
+        self.assertEqual(len(self.spawned),2)
+        choices=[]
+        for child in self.spawned:
+            args=child.argv
+            choices.append(args[args.index('--selected-card')+1])
+        self.assertEqual(choices,['card.bin.3','card.bin.8'])
+        self.assertNotEqual(*[session.cards for session in self.manager.active.values()])
+
+    def test_missing_preselected_card_fails_closed_before_child(self):
+        self.manager.close()
+        self.manager=ReaderAuto(None,Path(self.tmp.name)/'bad-choice',
+                                selected_cards={1:'card.bin.7'},
+                                clock=lambda:self.clock[0],
+                                popen=lambda argv,**kw:self._builtin_spawn(argv,kw),
+                                process_identity=lambda pid:self.process,
+                                notice=self.messages.append)
+        self.addCleanup(self.manager.close)
+        self.advance()
+        self.assertEqual(self.spawned,[])
+        self.assertFalse(self.manager.active)
+        self.assertTrue(any('selected card unavailable' in m for m in self.messages))
+
 if __name__ == '__main__':
     unittest.main()
