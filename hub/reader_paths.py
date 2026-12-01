@@ -18,17 +18,23 @@ def default_reader_state_dir():
     return Path(__file__).resolve().parents[1] / 'reader'
 
 
-def reader_cards_dir(state_dir, protocol_id, slot):
-    """Isolate cards by exact game protocol and cabinet slot.
-
-    Reject unsafe path components even when a caller supplies a protocol ID.
-    The protocol registry performs its own signature and capability checks.
-    """
+def reader_slot_dir(state_dir, protocol_id, slot):
+    """Per-cabinet selection and insertion requests, never magnetic cards."""
     if not isinstance(protocol_id, str) or not _PROTOCOL_DIRECTORY.fullmatch(protocol_id):
         raise ValueError('unsafe reader game protocol identifier')
     if type(slot) is not int or not 1 <= slot <= 8:
         raise ValueError('reader slot must be 1..8')
-    return Path(state_dir) / 'games' / protocol_id / f'slot-{slot}' / 'cards'
+    return Path(state_dir) / 'games' / protocol_id / 'slots' / f'slot-{slot}'
+
+
+def reader_cards_dir(state_dir, protocol_id, slot):
+    """Share magnetic cards and their artwork between cabinets of one game.
+
+    The slot is still validated, but not included in the inventory path.
+    Selection, insertion and cleaning markers live in reader_slot_dir().
+    """
+    reader_slot_dir(state_dir, protocol_id, slot)  # validate both components
+    return Path(state_dir) / 'games' / protocol_id / 'cards'
 
 
 def parse_reader_card_selections(values, slots):
