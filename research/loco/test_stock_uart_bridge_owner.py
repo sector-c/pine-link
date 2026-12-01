@@ -134,6 +134,25 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(obj.pending_tx)
         self.assertEqual(p.writes, [])
 
+    def test_printer_diagnostics_exclude_payload_bytes(self):
+        obj, peer, reader = self.make_bridge()
+        command = packet(0x7C, b'010SENSITIVE-PRINT-CONTENT')
+        obj.pending_tx.extend(command)
+        obj.pending_offsets.extend(range(len(command)))
+        with patch('builtins.print') as log:
+            obj._validated_outbound()
+            obj.reply_stream.frames.append(packet(0x7C, b'\\x31\\x30\\x33'))
+            obj._commit_reply(peer.global_state, (100, 100, 0))
+        reader.sendall.assert_called_once_with(command)
+        messages = ' '.join(' '.join(map(str, call.args)) for call in log.call_args_list)
+        self.assertIn('OWNER_PRINTER_CMD', messages)
+        self.assertIn('OWNER_PRINTER_RPS', messages)
+        self.assertIn('op=0x7C', messages)
+        self.assertIn('R=31', messages)
+        self.assertIn('P=30', messages)
+        self.assertIn('S=33', messages)
+        self.assertNotIn('SENSITIVE-PRINT-CONTENT', messages)
+
     def test_jp_reconstructed_font_uses_only_verified_jp_cache(self):
         from .test_stock_uart_font_source import glyph
         import time
