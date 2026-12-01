@@ -51,7 +51,7 @@ def _preflight(a):
         raise BridgeRejected('late research needs two explicit opt-ins')
     if not 10<=a.seconds<=180 or not 0.5<=a.poll_ms<=10:
         raise BridgeRejected('invalid bounded research duration')
-    if not 0<a.expected_pid and 0<a.expected_start_ticks:
+    if not (a.expected_pid>0 and a.expected_start_ticks>0):
         raise BridgeRejected('invalid corroborated process identity')
     pine=Path(a.pine)
     if (not pine.is_absolute() or pine.is_symlink() or
@@ -93,6 +93,7 @@ def main(argv=None):
     reader=None
     model=None
     original_sigterm=None
+    private_dir=None
     stop=False
 
     def request_stop(signum,frame):
@@ -102,64 +103,65 @@ def main(argv=None):
     try:
         trusted=_preflight(args)
         original_sigterm=signal.signal(signal.SIGTERM,request_stop)
-        with tempfile.TemporaryDirectory(prefix='pine-late-reader-') as tmp:
-            private=Path(tmp)
-            cards=private/'cards'
-            cards.mkdir(mode=0o700)
-            sock=private/'reader.sock'
-            command=[sys.executable,'-m','adapters.reader.c1231lr',
-                     str(sock),str(cards),'--selected-card','blank']
-            if args.print_capture:
-                command.append('--print-capture')
-            # The model writes only disposable cards. Its process and private
-            # socket are distinct from all mainline users and prior research.
-            model=subprocess.Popen(command,cwd=str(Path(__file__).resolve().parents[2]),
-                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                                  close_fds=True,start_new_session=True)
-            deadline=time.monotonic()+4
-            while not sock.is_socket():
-                if model.poll() is not None:
-                    raise BridgeRejected('bundled reader model did not start')
-                if time.monotonic()>deadline:
-                    raise BridgeRejected('bundled reader socket startup timed out')
-                time.sleep(0.01)
-            reader=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
-            reader.connect(str(sock))
-            reader.setblocking(False)
-            peer=Pine(args.pine)
-            identity=identify(peer)
-            if identity.id!=args.profile_id:
-                raise BridgeRejected('unrecognized or incorrect Cobra revision')
-            observed=peer.connection_snapshot()
-            if observed is None or observed[1]!=args.expected_pid:
-                raise BridgeRejected('PINE SO_PEERCRED does not match expected emulator')
-            if process_identity(args.expected_pid)!=trusted:
-                raise BridgeRejected('PINE process generation drifted')
-            peer.pin_connection(observed[0])
-            bridge=InterpreterLateOwnerBridge(
-                peer,reader,observed[0],profile_id=args.profile_id,
-                expected_process_identity=trusted)
-            deadline=time.monotonic()+args.seconds
-            print('LATE_RESEARCH_READY',
-                  f'profile={args.profile_id}',f'pid={args.expected_pid}',
-                  'reader=bundled',flush=True)
-            while time.monotonic()<deadline and not stop:
-                bridge.step()
-                time.sleep(args.poll_ms/1000)
-            print('LATE_RESEARCH_FINISHED',json.dumps({
-                'attached':bridge.accepted,
-                'handshake':bridge.initial_handshake_logged,
-                'commands':dict(bridge.sent_packets),
-                'reader_reply_counts':dict(bridge.delivered),
-                'card_dir':str(cards),
-                'boundary':'disposable-only; unqualified late card lifecycle',
-            },sort_keys=True),flush=True)
-            if bridge.accepted:
-                # Avoid losing generated card data from asynchronous reader
-                # close. Explicit opt-in exports are a separate future step.
-                print('LATE_RESEARCH_DISPOSABLE_CARD_FILES',
-                      sorted(x.name for x in cards.iterdir()),flush=True)
-            return 0 if bridge.initial_handshake_logged else 3
+        private_dir=tempfile.TemporaryDirectory(prefix='pine-late-reader-')
+        tmp=private_dir.name
+        private=Path(tmp)
+        cards=private/'cards'
+        cards.mkdir(mode=0o700)
+        sock=private/'reader.sock'
+        command=[sys.executable,'-m','adapters.reader.c1231lr',
+                 str(sock),str(cards),'--selected-card','blank']
+        if args.print_capture:
+            command.append('--print-capture')
+        # The model writes only disposable cards. Its process and private
+        # socket are distinct from all mainline users and prior research.
+        model=subprocess.Popen(command,cwd=str(Path(__file__).resolve().parents[2]),
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                              close_fds=True,start_new_session=True)
+        deadline=time.monotonic()+4
+        while not sock.is_socket():
+            if model.poll() is not None:
+                raise BridgeRejected('bundled reader model did not start')
+            if time.monotonic()>deadline:
+                raise BridgeRejected('bundled reader socket startup timed out')
+            time.sleep(0.01)
+        reader=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+        reader.connect(str(sock))
+        reader.setblocking(False)
+        peer=Pine(args.pine)
+        identity=identify(peer)
+        if identity.id!=args.profile_id:
+            raise BridgeRejected('unrecognized or incorrect Cobra revision')
+        observed=peer.connection_snapshot()
+        if observed is None or observed[1]!=args.expected_pid:
+            raise BridgeRejected('PINE SO_PEERCRED does not match expected emulator')
+        if process_identity(args.expected_pid)!=trusted:
+            raise BridgeRejected('PINE process generation drifted')
+        peer.pin_connection(observed[0])
+        bridge=InterpreterLateOwnerBridge(
+            peer,reader,observed[0],profile_id=args.profile_id,
+            expected_process_identity=trusted)
+        deadline=time.monotonic()+args.seconds
+        print('LATE_RESEARCH_READY',
+              f'profile={args.profile_id}',f'pid={args.expected_pid}',
+              'reader=bundled',flush=True)
+        while time.monotonic()<deadline and not stop:
+            bridge.step()
+            time.sleep(args.poll_ms/1000)
+        print('LATE_RESEARCH_FINISHED',json.dumps({
+            'attached':bridge.accepted,
+            'handshake':bridge.initial_handshake_logged,
+            'commands':dict(bridge.sent_packets),
+            'reader_reply_counts':dict(bridge.delivered),
+            'card_dir':str(cards),
+            'boundary':'disposable-only; unqualified late card lifecycle',
+        },sort_keys=True),flush=True)
+        if bridge.accepted:
+            # Avoid losing generated card data from asynchronous reader
+            # close. Explicit opt-in exports are a separate future step.
+            print('LATE_RESEARCH_DISPOSABLE_CARD_FILES',
+                  sorted(x.name for x in cards.iterdir()),flush=True)
+        return 0 if bridge.initial_handshake_logged else 3
     except (OSError,EOFError,RuntimeError,ValueError,UnicodeError) as exc:
         print('LATE_RESEARCH_FAIL_CLOSED',type(exc).__name__,str(exc),flush=True)
         return 2
@@ -168,14 +170,24 @@ def main(argv=None):
         # emulator; do not reset it while any PINE writer is active.
         if reader is not None:
             reader.close()
-        if peer is not None:
-            peer.close()
-        if model is not None:
+        # The model may finish a magnetic-card commit upon disconnect.
+        # Never delete its private directory before that exit is proven.
+        model_stopped=model is None or model.poll() is not None
+        if model is not None and not model_stopped:
             try:
-                model.wait(timeout=3)
+                model.wait(timeout=5)
+                model_stopped=True
             except subprocess.TimeoutExpired:
                 print('LATE_RESEARCH_MODEL_UNQUIESCED: do not reset emulator',
                       file=sys.stderr,flush=True)
+        if peer is not None:
+            peer.close()
+        if private_dir is not None:
+            if model_stopped:
+                private_dir.cleanup()
+            else:
+                print('LATE_RESEARCH_QUARANTINED_DIR',
+                      private_dir.name,file=sys.stderr,flush=True)
         if original_sigterm is not None:
             signal.signal(signal.SIGTERM,original_sigterm)
 
