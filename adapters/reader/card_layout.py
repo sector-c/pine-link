@@ -46,6 +46,13 @@ class CardLayout:
         self.lock_path = self.cards / (LAYOUT_NAME + '.lock')
         if self.cards.is_symlink() or not self.cards.is_dir():
             raise ValueError('layout requires an existing non-symlink cards directory')
+        # Offer an empty, obvious place for user-supplied SVGs in normal
+        # per-game/per-slot storage, without inventing stock designs.
+        if self.cards.name == 'cards' and not self.designs.is_symlink():
+            try:
+                self.designs.mkdir(mode=0o700, exist_ok=True)
+            except OSError:
+                pass  # Optional artwork must never block the card reader.
 
     def pool(self):
         """Return only local, regular, reasonably bounded SVG filename choices."""
@@ -154,9 +161,9 @@ class CardLayout:
             entries = self._load()
             if name in entries:
                 return dict(entries[name])
-            available = self.pool()
-            if design is not None and design not in available:
-                design = None
+            # The B0-selected artwork is a property of that dispensed card.
+            # Preserve its identity even if the user removes the SVG while
+            # the card is in the printer: missing art is a renderer concern.
             if design is None:
                 # If an explicitly dispensed card had no pool at 0xB0,
                 # don't assign art created later while the card is in head.
