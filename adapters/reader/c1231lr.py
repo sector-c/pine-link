@@ -146,6 +146,34 @@ class C1231LR:
         return result
 
 
+def _handle_client(client, model):
+    """Reader packet framing is independent of the local socket transport."""
+    pending = bytearray()
+    while True:
+        chunk = client.recv(4096)
+        if not chunk:
+            break
+        pending.extend(chunk)
+        if len(pending) > 16384:
+            raise ValueError('reader request backlog exceeded limit')
+        while pending:
+            if pending[0] == ENQ:
+                n = 1
+            elif pending[0] == STX:
+                if len(pending) < 2:
+                    break
+                n = pending[1] + 2
+                if n < 8 or n > MAX_FRAME:
+                    raise ValueError('invalid reader request size')
+            else:
+                del pending[0]
+                continue
+            if len(pending) < n:
+                break
+            packet = bytes(pending[:n]); del pending[:n]
+            client.sendall(model.request(packet))
+
+
 def serve(sock_path, card_dir):
     """Serve a single supervised local client and stop on disconnect."""
     model = C1231LR(card_dir)
@@ -165,32 +193,7 @@ def serve(sock_path, card_dir):
             server.listen(1)
             print('READER MODEL READY', flush=True)
             with server.accept()[0] as client:
-                pending = bytearray()
-                while True:
-                    chunk = client.recv(4096)
-                    if not chunk:
-                        break
-                    pending.extend(chunk)
-                    if len(pending) > 16384:
-                        raise ValueError('reader request backlog exceeded limit')
-                    while pending:
-                        if pending[0] == ENQ:
-                            n = 1
-                        elif pending[0] == STX:
-                            if len(pending) < 2:
-                                break
-                            n = pending[1] + 2
-                            if n < 8 or n > MAX_FRAME:
-                                raise ValueError('invalid reader request size')
-                        else:
-                            # A framing error is never an instruction to save
-                            # or modify card data.
-                            del pending[0]
-                            continue
-                        if len(pending) < n:
-                            break
-                        packet = bytes(pending[:n]); del pending[:n]
-                        client.sendall(model.request(packet))
+                _handle_client(client, model)
     finally:
         model.close()
         if bound:
@@ -200,13 +203,39 @@ def serve(sock_path, card_dir):
                 pass
 
 
+def serve_loopback(ready_file, secret_file, card_dir):
+    """Windows-compatible localhost transport, authenticated per session."""
+    from .loopback import HOST, accept_reader, record_port
+    model = C1231LR(card_dir)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+            server.bind((HOST, 0))
+            server.listen(1)
+            record_port(ready_file, server.getsockname()[1])
+            print('READER MODEL READY', flush=True)
+            with accept_reader(server, secret_file) as client:
+                _handle_client(client, model)
+    finally:
+        model.close()
+        Path(ready_file).unlink(missing_ok=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('socket', type=Path)
     parser.add_argument('cards', type=Path)
+    parser.add_argument('--tcp-ready-file', type=Path)
+    parser.add_argument('--auth-file', type=Path)
     args = parser.parse_args(argv)
     try:
-        serve(args.socket, args.cards)
+        if args.tcp_ready_file is not None:
+            if args.auth_file is None or not args.tcp_ready_file.is_absolute() or not args.auth_file.is_absolute():
+                parser.error('TCP reader requires absolute ready and auth files')
+            serve_loopback(args.tcp_ready_file, args.auth_file, args.cards)
+        else:
+            if args.auth_file is not None:
+                parser.error('auth file requires TCP reader mode')
+            serve(args.socket, args.cards)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
         return 2
