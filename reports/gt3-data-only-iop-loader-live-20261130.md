@@ -18,7 +18,7 @@ Using a **private PCSX2 profile** and its **existing boot-time Patches mechanism
 
 **Wrong candidate recorded and rejected:** `0x00343BB8` is `host:data/`, **not `host:`**. That first experimental prefix loaded i.LINK from disc but left the game waiting for PDI modules. The corrected pointer to original `host:` at `0x00352F80` allowed all six original PDI modules to load from private HostFS.
 
-The original game ISO was hardlinked, not modified or copied, into private `media/GT3.iso`. The **six unchanged original PDI modules were extracted from the user's original ISO into that media directory**. Stock PCSX2 was configured in the disposable profile with `HostFs=true` and patches enabled. PCSX2's `VMManager` sets HostFS root to the ISO parent directory, and `IopBios` permits the local `host:` path when the emulator's HostFS opt-in is enabled.
+In the original **live disposable proof**, the ISO was hardlinked into the private `media/GT3.iso` folder. This was acceptable only as a disposable experiment and was subsequently rejected for reusable production staging because HostFS may write to an alias of the same inode. The **new staging utility makes an independent inode** through a filesystem copy-on-write clone where supported or a complete copy, then marks that private ISO read-only. The **six unchanged original PDI modules were extracted from the user's original ISO into that media directory**. Stock PCSX2 was configured in the disposable profile with `HostFs=true` and patches enabled. PCSX2's `VMManager` sets HostFS root to the ISO parent directory, and `IopBios` permits the local `host:` path when the emulator's HostFS opt-in is enabled.
 
 **Decisive external-module proof:** In a second disposable run, only the IOP export library version word in a **private copy** of `PDI1394.IRX` was changed from `0x00000101` (1.01) to `0x00000102` (1.02), retaining the original binary elsewhere. Stock PCSX2 logged:
 
@@ -32,18 +32,18 @@ The unmodified original module loaded with the same three pointer edits logged:
 [7.5139] RegisterLibraryEntries:  pdi1394 version 1.01
 ```
 
-The real live PINE read-only snapshots at roughly 2 s and 5 s confirmed `(0x00308B2C, 0x00308E10, 0x00308E28) = (0x00308DC8, 0x00352F80, 0x00308DC0)` while the original game was running. The scratch process ended normally after 20 seconds; user ISO/BIOS and normal PCSX2 configuration were not modified. No 14 EE executable hook writes, runtime PINE memory writes, debugger-stopped EE execution, or modified PCSX2 build were needed in the **successful IOP module load trial**.
+The real live PINE read-only snapshots at roughly 2 s and 5 s confirmed `(0x00308B2C, 0x00308E10, 0x00308E28) = (0x00308DC8, 0x00352F80, 0x00308DC0)` while the original game was running. The scratch process ended normally after 20 seconds; user ISO/BIOS and normal PCSX2 configuration were not modified. A third scratch run also confirmed native SIF client registration using **read-only PINE** at about eight seconds: magic0=0xAC1DCAFE, magic1=0xDEADBEAF, original PFWE service=0x45574650, registered handler=0x0026E5C0, nonzero PFIM control and PFIS frame bindings. The external modified-version IRX still loaded as 1.02. No 14 EE executable hook writes, runtime PINE memory writes, debugger-stopped EE execution, or modified PCSX2 build were needed in the **successful IOP module load trial**.
 
 ## Reproducible offline staging (original copyrighted inputs supplied by each user)
 
 `research/gt3/data_only_iop_loader.py` first verifies the original CORE.GT3 compressed and uncompressed SHA-256, original loader word values and literal strings, original PDI1394.IRX SHA-256 and version, and ISO9660 required members, then generates only:
 
-- a **private hardlink** to the caller-owned ISO (no 3.7 GB duplicate),
+- an **independent private ISO copy**: copy-on-write reflink where supported, full copy otherwise (up to 3.7 GB); no writable hardlinks to the user's original image,
 - the six **extracted original PDI** modules in a private HostFS root,
 - a three-line **data-only, game-specific** `.pnach` for the caller's **disposable PCSX2** patch directory,
 - a JSON manifest declaring **no multiplayer replacement**.
 
-It does not alter the ISO, write guest memory, enable HostFS globally, modify any user profile, launch/terminate PCSX2, install a replacement IRX or enable PiNE.LINK GT3 multiplayer.
+It does not alter the ISO, write guest memory, enable HostFS globally, modify any user profile, launch/terminate PCSX2, install a replacement IRX or enable PiNE.LINK GT3 multiplayer. The private ISO copy may require an extra 3.7 GB when the filesystem does not support CoW cloning; this is an explicit safety cost rather than risking a writable hardlink to the user's image.
 
 Example offline command for a verified, owned disposable test:
 
