@@ -21,6 +21,7 @@ import time
 
 from . import stock_uart_bridge_probe as b
 from .stock_uart_write_source import recover_frame, WRITE_HEADER, WRITE_TOTAL_SIZE
+from .stock_uart_font_source import FontSampler
 
 EE_QUEUE=(0x0059B28C, 0x0059B290, 0x0059B294)
 EE_QUEUE_BUFFER=0x00CEDA80  # original EX observed layout
@@ -104,6 +105,7 @@ class OwnerBridge(b.StockUartBridge):
         self.last_fingerprint=0.0
         self.last_publish=0.0
         self.terminal_reason=None
+        self.font_sampler=FontSampler(profile_id)
         self.sent_packets=collections.Counter()
         self.delivered=collections.Counter()
         self.initial_handshake_logged=False
@@ -134,6 +136,7 @@ class OwnerBridge(b.StockUartBridge):
         self.pending_tx.clear()
         self.pending_offsets.clear()
         self.last_status_frame=None
+        self.font_sampler.frames.clear()
         print('OWNER_GUEST_SESSION_INVALIDATED',
               json.dumps({'reason':reason,'discarded':discarded,'ts_unix':time.time()},sort_keys=True),
               flush=True)
@@ -253,6 +256,8 @@ class OwnerBridge(b.StockUartBridge):
                             result=recover_frame(self.peer,frame,profile_id=self.profile_id)
                             if result is not None:
                                 candidate=result[0]
+                        if candidate is None and length==81 and frame[:6]==bytes.fromhex('024f7a000000'):
+                            candidate=self.font_sampler.recover(frame,now=now)
                         if candidate is None:
                             if self.invalid_tx_since is None:self.invalid_tx_since=now
                             if (frame[2]==0x7a and length>=64 and
@@ -271,7 +276,10 @@ class OwnerBridge(b.StockUartBridge):
                                 raise b.BridgeRejected('TX packet did not stabilize; no opaque card data forwarded')
                             return
                         recovered=candidate
-                        print('OWNER_AUTHENTICATED_53',len(frame),flush=True)
+                        if frame[2]==0x53:
+                            print('OWNER_AUTHENTICATED_53',len(frame),flush=True)
+                        elif frame[2]==0x7a:
+                            print('OWNER_FONT_7A_RECOVERED',frame[6],flush=True)
                     frame=recovered
                 if not b._packet_ok(frame):
                     raise b.BridgeRejected('TX packet bad checksum')
@@ -363,6 +371,10 @@ class OwnerBridge(b.StockUartBridge):
         self.step_phase='verify-guest'
         m=b._read_globals(self.peer)
         ee=self._verify_guest(m)
+        # Sample the verified EE constructor buffer BEFORE inspecting the
+        # asynchronously overwritten IOP TX ring. No second PINE connection.
+        self.step_phase='sample-printer-font'
+        self.font_sampler.sample(self.peer)
         self.step_phase='sample-tx'
         distance=(m['tx_prod']-self.tx_cursor)%b.TX_CAP
         if distance>224:
@@ -400,6 +412,8 @@ class OwnerBridge(b.StockUartBridge):
                 'vm_pauses_observed':self.vm_pauses_observed,
                 'tx_bytes':self.tx_bytes, 'rx_bytes':self.rx_bytes,
                 'commands':dict(self.sent_packets),'responses':dict(self.delivered),
+                'font_packets_cached':self.font_sampler.captures,
+                'font_packets_recovered':self.font_sampler.recoveries,
                 'card_RW_qualified':False}
 
 
