@@ -9,18 +9,18 @@ card contents, or third-party card artwork is bundled.
 When starting the standard PiNE.LINK reader hub, explicitly opt in to printer
 source capture and paired image output:
 
-\`\`\`sh
+```sh
 python pine_link.py --reader-auto --reader-capture-prints \
   --slots /absolute/pcsx2-cabinet-1.sock
-\`\`\`
+```
 
 For Windows reader-only qualification, include the existing
-\`--confirm-disposable\` consent, and use actual PCSX2x6 TCP PINE ports.
+`--confirm-disposable` consent, and use actual PCSX2x6 TCP PINE ports.
 Combined Cobra multiplayer+reader sessions are **Linux-only experimental**.
 
 A completed original print job and subsequent magnetic card save produces:
 
-\`\`\`text
+```text
 reader/games/cobra.jp/slot-1/
 ├── designs/
 │   ├── blue.svg              # optional user-supplied
@@ -32,29 +32,29 @@ reader/games/cobra.jp/slot-1/
     ├── card.1.print.json     # completed original 0x7C queue snapshot
     ├── card.1.png            # PiNE.Print output; auto-created / replaced
     └── card_layout.json      # design association (optional)
-\`\`\`
+```
 
 The printer data is saved **beside** the player's card, not under AppData.
-The filename mapping is stable: \`card.bin.1\` → \`card.1.png\`,
-\`card.bin.2\` → \`card.2.png\`, and so forth.
+The filename mapping is stable: `card.bin.1` → `card.1.png`,
+`card.bin.2` → `card.2.png`, and so forth.
 
 ## Behavior
 
-1. C1231LR processes the original \`0x7A\` bitmap/font uploads,
-   \`0x7C\` queueing/printing and \`0x53\` track writes on its ordinary
+1. C1231LR processes the original `0x7A` bitmap/font uploads,
+   `0x7C` queueing/printing and `0x53` track writes on its ordinary
    UART/status timeline. Only completed print passes are eligible.
 2. When the card's magnetic data commits, the reader queues a **bounded**
    immutable print capture to the independent PiNE.Print worker. No
    rendering, filesystem raster decoding or external application ever
    runs inside a hardware reply callback.
-3. The print worker atomically commits \`card.N.print.json\` first, then
+3. The print worker atomically commits `card.N.print.json` first, then
    renders a full-resolution, lossless PNG to a temporary file and atomically
-   installs it as \`card.N.png\`. The old PNG remains intact if a new
+   installs it as `card.N.png`. The old PNG remains intact if a new
    render fails. Images do not mutate magnetic tracks.
 4. On a managed returning-player rewrite, the paired source and image
    are replaced, retaining the card number and its selected layout. If the
    rewrite has no fresh completed print job, PiNE.Print **refreshes**
-   the prior print-source image with the current \`card_layout.json\`
+   the prior print-source image with the current `card_layout.json`
    design, or creates a blank/design-only image if no source exists.
 5. When the assigned SVG does not exist, there are no designs, or an SVG
    is unsafe/unrenderable, the renderer falls back to a **white**
@@ -63,13 +63,13 @@ The filename mapping is stable: \`card.bin.1\` → \`card.1.png\`,
 ## SVG rendering and dependencies
 
 White-background printing requires **only Python's standard library**:
-a bounded raster, original 24×24 MSB-first \`0x7A\` uploaded bitmaps,
+a bounded raster, original 24×24 MSB-first `0x7A` uploaded bitmaps,
 a built-in small ASCII font, a Shift-JIS print-data decoder and zlib PNG
 encoding.
 
 Full-color rendering over the user's SVG is optional. If both **Pillow**
 and **CairoSVG** are installed and an assigned SVG is present in the
-cabinet's \`designs/\` folder, PiNE.Print composites the SVG onto a white
+cabinet's `designs/` folder, PiNE.Print composites the SVG onto a white
 640×1016 portrait canvas, then paints the dynamic captured data.
 
 The SVG path validates per-cabinet filenames and rejects external references,
@@ -91,17 +91,17 @@ run if the dependencies or valid artwork are unavailable.
   a read by itself produces no new image. A completed magnetic save
   triggers the image update. An incomplete/aborted print is not promoted
   to a new print job.
-- Print history across **partial reprints** and exact \`0x7D\` erase/
+- Print history across **partial reprints** and exact `0x7D` erase/
   thermal surface reconstruction remain under research. New completed
   print snapshots replace old snapshots; this can omit unchanged old
-  printed regions. Preserve \`.print.json\` files for calibration.
-- \`card_layout.json\` changes do not synchronously repaint an image;
+  printed regions. Preserve `.print.json` files for calibration.
+- `card_layout.json` changes do not synchronously repaint an image;
   they take effect on the next successful card save or completed print
   export. Incorrect or missing SVG art does not block the card reader.
 - The opt-in is intentionally explicit: normal reader sessions do not
   start saving potentially personal print content to disk unless
-  \`--reader-capture-prints\` is selected.
+  `--reader-capture-prints` is selected.
 
-Tests: \`python -m unittest -v tests.test_reader_print_capture
-tests.test_reader_print_render\`. No two-cabinet gameplay+printer live
+Tests: `python -m unittest -v tests.test_reader_print_capture
+tests.test_reader_print_render`. No two-cabinet gameplay+printer live
 qualification is claimed.
