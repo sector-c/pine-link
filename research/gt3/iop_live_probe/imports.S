@@ -90,11 +90,11 @@ GetThreadId:
     .globl DelayThread
 DelayThread:
     .word 0x03e00008
-    .word 0x24000021
+    .word 0x2400001f
     .globl GetSystemTime
 GetSystemTime:
     .word 0x03e00008
-    .word 0x24000022
+    .word 0x24000020
     .word 0
     .word 0
 
