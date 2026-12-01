@@ -28,6 +28,8 @@ extern int GetSystemTime(IopTime*);
 extern void sceSifSetRpcQueue(RpcQueue*,int);
 extern void sceSifRegisterRpc(RpcServer*,int,void *(*)(int,void*,int),void*,void*,void*,RpcQueue*);
 extern void sceSifRpcLoop(RpcQueue*);
+extern RpcServer *sceSifGetNextRequest(RpcQueue*);
+extern void sceSifExecRequest(RpcServer*);
 extern int sceSifBindRpc(SifRpcClient*,int,int);
 extern int sceSifCallRpc(SifRpcClient*,int,int,void*,int,void*,int,void*,void*);
 extern int open(const char*,int),close(int),read(int,void*,unsigned),write(int,const void*,unsigned),lseek(int,int,int);
@@ -48,8 +50,14 @@ extern unsigned gt3_live_phase(void);
 
 static RpcQueue q0,q1;
 static RpcServer s0,s1;
-static uint8_t pfim_buf[64] __attribute__((aligned(16)));
-static uint8_t pfis_buf[1024] __attribute__((aligned(16)));
+/* DMA target needs runtime alignment, irrespective of IRX load base. */
+static uint8_t pfim_storage[64+63] __attribute__((aligned(16)));
+static uint8_t pfis_storage[1024+63] __attribute__((aligned(16)));
+static uint8_t *pfim_buf,*pfis_buf;
+static void init_dma_buffers(void) {
+    pfim_buf=(uint8_t*)(((uintptr_t)pfim_storage+63u)&~(uintptr_t)63u);
+    pfis_buf=(uint8_t*)(((uintptr_t)pfis_storage+63u)&~(uintptr_t)63u);
+}
 static uint32_t host_bridge_buffer[1024] __attribute__((aligned(16)));
 static uint8_t nonce[16];
 static SifRpcClient ee_pfwe __attribute__((aligned(64)));
@@ -58,6 +66,8 @@ static volatile uint32_t pfwe_phase;
 static uint32_t pfwe_selector,pfwe_count;
 static uint8_t pfwe_payload[76] __attribute__((aligned(16)));
 static volatile uint32_t pfim_count,pfis_count,pfim_fail,pfis_fail,last_pfim_selector,last_pfis_selector;
+static volatile uint32_t pfim_tid_seen,pfis_tid_seen,created_pfim_tid,
+                         created_pfis_tid,queue_polls[2],queue_exec[2];
 static const G3IomanOps host_io={open,close,read,write,lseek};
 
 int g3_dummy(void){return 0;}
@@ -68,7 +78,7 @@ static void *pfim(int fno,void *ptr,int size){
     pfim_count++;last_pfim_selector=(uint32_t)fno;
     if(size<0)return 0;
     n=gt3_live_call(G3_PFIM,(uint32_t)fno,(const uint8_t*)ptr,
-                    (unsigned)size,pfim_buf,sizeof(pfim_buf),DelayThread);
+                    (unsigned)size,pfim_buf,64u,DelayThread);
     if(n!=0)pfim_fail++;
     return n==0 ? pfim_buf : 0;
 }
@@ -77,24 +87,34 @@ static void *pfis(int fno,void *ptr,int size){
     pfis_count++;last_pfis_selector=(uint32_t)fno;
     if(size<0)return 0;
     n=gt3_live_call(G3_PFIS,(uint32_t)fno,(const uint8_t*)ptr,
-                    (unsigned)size,pfis_buf,sizeof(pfis_buf),DelayThread);
+                    (unsigned)size,pfis_buf,1024u,DelayThread);
     if(n!=(int)G3_REPLY_BYTES)pfis_fail++;
     return n==(int)G3_REPLY_BYTES ? pfis_buf : 0;
 }
 /* Restore separate native PFIM/PFIS queues as in the DA07 live-loaded
  * module. Host worker remains sole transport owner; the relay refuses
  * concurrent requests and does not manufacture a completion. */
-static void thread_pfim(void* unused){
+/* Research experiment: original dedicated PFIM SIF worker went inert.
+ * A combined native queue with explicit polling isolates IOP SIF transport
+ * from application relay. No original EE completion is manufactured. */
+static void thread_pfis(void *unused){
+    int tid=(int)created_pfis_tid;
     (void)unused;
-    sceSifSetRpcQueue(&q0,GetThreadId());
-    sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&q0);
-    sceSifRpcLoop(&q0);
-}
-static void thread_pfis(void* unused){
-    (void)unused;
-    sceSifSetRpcQueue(&q1,GetThreadId());
+    pfis_tid_seen=(uint32_t)GetThreadId();
+    if(tid<=0)return;
+    sceSifSetRpcQueue(&q1,tid);
+    sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&q1);
     sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&q1);
-    sceSifRpcLoop(&q1);
+    q1.thread_id=(uint32_t)tid;
+    for(;;){
+        RpcServer *req=sceSifGetNextRequest(&q1);
+        queue_polls[1]++;
+        if(req){
+            if(req==&s0)queue_exec[0]++;
+            else if(req==&s1)queue_exec[1]++;
+            sceSifExecRequest(req);
+        } else DelayThread(1000);
+    }
 }
 static int live_connected(void *ctx) {
     return (int)gt3_ioman_connected(ctx);
@@ -153,7 +173,7 @@ static void thread_pfwe(void* unused) {
  * production profiles do not carry the diagnostic file. */
 static int dbg_fd=-1;
 static void debug_snapshot(void) {
-    uint32_t b[32];
+    uint32_t b[42];
     if(dbg_fd<0)return;
     b[0]=0x47443347;b[1]=0x31474244;
     b[2]=pfim_count;b[3]=pfis_count;
@@ -181,6 +201,11 @@ static void debug_snapshot(void) {
     b[28]=(uint32_t)(uintptr_t)s0.pkt_addr;
     b[29]=(uint32_t)s0.rpc_number;
     b[30]=pfwe_count;b[31]=0x21474451u;
+    b[32]=pfim_tid_seen;b[33]=pfis_tid_seen;
+    b[34]=s1.sid;b[35]=q1.thread_id;
+    b[36]=created_pfim_tid;b[37]=created_pfis_tid;
+    b[38]=queue_polls[0];b[39]=queue_exec[0];
+    b[40]=queue_polls[1];b[41]=queue_exec[1];
     if(lseek(dbg_fd,0,0)!=0)return;
     (void)write(dbg_fd,b,sizeof(b));
 }
@@ -225,15 +250,16 @@ static void thread_host(void* unused){
     host_ready=0;
 }
 int _start(int argc,void* argv){
-    IopThread a={0x02000000,0,thread_pfim,0x2800,29};
     IopThread d={0x02000000,0,thread_pfis,0x2800,29};
     IopThread b={0x02000000,0,thread_host,0x3000,32};
     IopThread c={0x02000000,0,thread_pfwe,0x2000,30};
-    int ta,tb,tc,td;
+    int tb,tc,td;
     (void)argc;(void)argv;
+    init_dma_buffers();
     if(RegisterLibraryEntries(_exp_pdi1394)!=0)return 1;
-    ta=CreateThread(&a);tb=CreateThread(&b);tc=CreateThread(&c);td=CreateThread(&d);
-    if(ta<0||tb<0||tc<0||td<0)return 1;
-    if(StartThread(ta,0)<0||StartThread(td,0)<0||StartThread(tc,0)<0||StartThread(tb,0)<0)return 1;
+    tb=CreateThread(&b);tc=CreateThread(&c);td=CreateThread(&d);
+    if(tb<=0||tc<=0||td<=0)return 1;
+    created_pfim_tid=(uint32_t)td;created_pfis_tid=(uint32_t)td;
+    if(StartThread(td,0)<0||StartThread(tc,0)<0||StartThread(tb,0)<0)return 1;
     return 0;
 }
