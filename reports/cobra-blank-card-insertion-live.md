@@ -37,6 +37,24 @@ YACardEmu `Includes/CardIo.cpp` handles `0x33` with a distinct WAITING_FOR_CARD 
 - No magnetic track data is fabricated or registered merely by a blank insertion.
 - Regression tests cover both automatic empty-inventory insertion and the existing-card selection path.
 
+## JP CBR1 live A/B/C insertion ablation (2026-12-01)
+
+A second disposable stock PCSX2x6 v0.2.22 instance booted Cobra JP CBR1 Ver. B. The initial JP boot stalled during 0x7A custom-font upload **before** issuing 0x33. A read-only PINE probe of the original JP IOP guest verified the same three original 16-byte transmit-budget instructions as EX, at 0xBC05EFAC, 0xBC05EFC8 and 0xBC05F05C, with matching original UART fingerprint. After enabling the same guarded, guest-owned 255-byte TX workaround for the independently verified JP revision, the owner reported `OWNER_IOP_TX_BUDGET_INSTALLED profile=cobra.jp limit=255` and verified the original reader handshake. The game then issued authentic `0x33` / `05` enquiry traffic in CHECK CARD DATA.
+
+Three separately cold-booted JP service-menu tests held the game, empty inventory, UART patch and initial four waiting/starting status frames constant. Only the post-insertion reply sequence changed:
+
+| Experimental replies after `30 30 33` and three `30 30 34` waits | Visible game result |
+| --- | --- |
+| `31 30 33`, `31 31 33`, `31 31 30` | **CARD R/W READ ERROR / PLEASE TURN OFF TEST SW** |
+| `31 31 33`, `31 31 30` (omit no-error running step) | **CARD R/W READ ERROR / PLEASE TURN OFF TEST SW** |
+| `31 31 30` immediately (omit running step) | **Stuck at PLEASE INSERT CARD**, with RPS `31 31 30` |
+
+The final comparison is a controlled negative: successful insertion does **not** require P=0x30 on the first card-present reply, but it **does** require at least one card-present, `S=0x33` running reply before the terminal `S=0x30` result. The shipped three-step candidate conservatively reproduces the fully successful path instead of depending on that minimum.
+
+The expected result for an empty magnetic track is a *read error*, not successful player registration. No numbered player card or fabricated magnetic payload was generated in these experiments.
+
+All JP live variants above used the disposable **instrumented research worker**, not the exact latest GitHub `main` reader file. The mainline UART-budget code independently guards both revisions; qualification of the exact combined mainline snapshot on Windows remains outstanding.
+
 ## Remaining qualification
 
 Run the **committed** reader code under the emulator for EX and JP separately, including a fresh empty inventory, and prove game-side return to the service menu. Run registered-card read/write and preservation regressions, and qualify the new path on Windows. A game-side transition in the experimental EX candidate cannot establish these results by itself.
