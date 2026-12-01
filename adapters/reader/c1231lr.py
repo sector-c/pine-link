@@ -41,7 +41,8 @@ class C1231LR:
     """One independent reader process using a shared per-game card library."""
 
     def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None,
-                 slot_directory=None):
+                 slot_directory=None, event_callback=None):
+        self.event_callback = event_callback
         self.directory = Path(directory)  # shared inventory and artwork
         self.slot_directory = Path(slot_directory) if slot_directory is not None else self.directory
         if self.slot_directory.is_symlink():
@@ -97,6 +98,19 @@ class C1231LR:
             except (OSError, RuntimeError):
                 self.print_sink = None
         self._publish_selected_card()
+        if self.selected_card is not None:
+            self._card_event('SELECTED', self.selected_card)
+
+    def _card_event(self, action, name=None):
+        # Diagnostic metadata only, NEVER magnetic track/print bytes.
+        callback = self.event_callback
+        if callback is not None:
+            try:
+                callback(action, name or '-')
+            except Exception:
+                # Diagnostics are not part of a magnetic card transaction.
+                # A failed logger must never change the ACK or persistence.
+                pass
 
     def _print_snapshot(self):
         """Freeze all queued lines and each printable glyph definition."""
@@ -119,6 +133,7 @@ class C1231LR:
             # authorizes in-place updates; preserve qualified JP service
             # transfer/restore's non-destructive manual insertion behavior.
             name = self.inventory.create(payload)
+            self._card_event('CREATED', name)
             # A newly issued player's card must also stay leased while its
             # asynchronous print image is being generated. File allocation
             # itself is exclusive; locking is best-effort after persistence.
@@ -135,10 +150,12 @@ class C1231LR:
                 self.selected_card = name
                 self.auto_selection_enabled = True
                 self._publish_selected_card()
+                self._card_event('SELECTED', name)
         else:
             # A rewritten inserted card stays with its original player.
             name = self._loaded_name
             self.inventory.update(name, self._loaded_original, payload)
+            self._card_event('UPDATED', name)
         # Sidecar artwork is independent of the original magnetic write.
         # Failure to write metadata cannot pretend the reader rejected a
         # successfully completed original 0x53 card operation.
@@ -199,6 +216,7 @@ class C1231LR:
         self.selected_card = filename
         self.auto_selection_enabled = True
         self._publish_selected_card()
+        self._card_event('SELECTED', filename)
         return True
 
     def _restore_selected_card(self):
@@ -461,6 +479,7 @@ class C1231LR:
         self.dirty = False
         self.position = 0x31
         self.waiting_existing_card = False
+        self._card_event('INSERTED', filename)
         self.read_data = (b'' if self.read_mode == 0x32
                           else tracks[self.read_track])
         self.read_pending = True
@@ -479,6 +498,7 @@ class C1231LR:
         self.dirty = False
         self.position = 0x31
         self.waiting_existing_card = False
+        self._card_event('INSERTED', 'blank')
         self.read_data = b''
         # Report physical insertion and a running read before its result.
         self.blank_read_pending = True
@@ -566,6 +586,8 @@ class C1231LR:
         self.polls += 1
         if self.current == 0x33 and self.waiting_existing_card and self.polls >= 2:
             self.state = 0x34  # first ENQ stays RUNNING, then WAITING
+            if self.polls == 2:
+                self._card_event('WAITING', self.selected_card)
         if self.current == 0x33 and self.blank_read_pending:
             if self.polls == 1:
                 self.state = 0x33  # R=31 P=30 S=33
@@ -643,8 +665,11 @@ class C1231LR:
             if self.polls == 3 and self.position == 0x31:
                 self._commit_card()
                 self.position = 0x34  # eject position
+                self._card_event('EJECTED', self.selected_card)
             elif self.polls >= 4:
                 self.position = 0x30
+                if self.polls == 4:
+                    self._card_event('REMOVED', self.selected_card)
                 self._issued_new_stock = False
                 self._release_card_lock()
                 self._dispensed_design = None
@@ -687,10 +712,11 @@ def _handle_client(client, model):
             client.sendall(model.request(packet))
 
 
-def serve(sock_path, card_dir, *, print_capture=False, selected_card=None, slot_directory=None):
+def serve(sock_path, card_dir, *, print_capture=False, selected_card=None, slot_directory=None,
+          event_callback=None):
     """Serve a single supervised local client and stop on disconnect."""
     model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card,
-                    slot_directory=slot_directory)
+                    slot_directory=slot_directory, event_callback=event_callback)
     address = Path(sock_path)
     if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('local Unix-domain sockets are required for built-in reader')
@@ -718,11 +744,11 @@ def serve(sock_path, card_dir, *, print_capture=False, selected_card=None, slot_
 
 
 def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False, selected_card=None,
-                   slot_directory=None):
+                   slot_directory=None, event_callback=None):
     """Windows-compatible localhost transport, authenticated per session."""
     from .loopback import HOST, accept_reader, record_port
     model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card,
-                    slot_directory=slot_directory)
+                    slot_directory=slot_directory, event_callback=event_callback)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
             server.bind((HOST, 0))
@@ -744,23 +770,28 @@ def main(argv=None):
     parser.add_argument('--auth-file', type=Path)
     parser.add_argument('--print-capture', action='store_true',
                         help='optionally spool completed card print data; no renderer needed')
+    parser.add_argument('--card-events', action='store_true',
+                        help='emit only card lifecycle action and numbered card filename')
     parser.add_argument('--slot-state-dir', type=Path,
                         help='private per-cabinet selection and insertion state')
     parser.add_argument('--selected-card', type=str, default=None,
                         help='blank or numbered player card for original 0x33 read')
     args = parser.parse_args(argv)
+    event_cb = (lambda action, name: print(f'READER_CARD_EVENT {action} {name}',
+                                           file=sys.stderr, flush=True)) if args.card_events else None
     try:
         if args.tcp_ready_file is not None:
             if args.auth_file is None or not args.tcp_ready_file.is_absolute() or not args.auth_file.is_absolute():
                 parser.error('TCP reader requires absolute ready and auth files')
             serve_loopback(args.tcp_ready_file, args.auth_file, args.cards,
                            print_capture=args.print_capture, selected_card=args.selected_card,
-                            slot_directory=args.slot_state_dir)
+                            slot_directory=args.slot_state_dir, event_callback=event_cb)
         else:
             if args.auth_file is not None:
                 parser.error('auth file requires TCP reader mode')
             serve(args.socket, args.cards, print_capture=args.print_capture,
-                  selected_card=args.selected_card, slot_directory=args.slot_state_dir)
+                  selected_card=args.selected_card, slot_directory=args.slot_state_dir,
+                  event_callback=event_cb)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
         return 2
