@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from hub.reader_paths import default_reader_state_dir, reader_cards_dir
+from hub.reader_paths import default_reader_state_dir, reader_cards_dir, parse_reader_card_selections
 
 
 class ReaderPathsTests(unittest.TestCase):
@@ -47,6 +47,22 @@ class ReaderPathsTests(unittest.TestCase):
             with self.subTest(slot=slot), self.assertRaises(ValueError):
                 reader_cards_dir('/safe/reader', 'cobra.ex', slot)
 
+
+
+    def test_explicit_per_cabinet_card_selection_is_bounded(self):
+        self.assertEqual(parse_reader_card_selections(
+            ['1:blank','2:card.bin.6'], (1,2)),
+            {1:'blank',2:'card.bin.6'})
+        self.assertEqual(parse_reader_card_selections([], (1,2)), {})
+        for bad in (['3:card.bin.1'], ['1:blank','1:card.bin.1'],
+                    ['1:../card.bin.1'], ['1:/tmp/card.bin.1'],
+                    ['1:card.bin'], ['1:card.bin.0'],
+                    ['1:card.bin.1000'], ['1:card.bin.bak'],
+                    ['1:CARD.BIN.1'], ['01:card.bin.1'],
+                    ['0:blank'], ['-1:blank'], ['1:card.bin.1/other'],
+                    ['1:card.bin.1:extra'], ['garbage']):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse_reader_card_selections(bad,(1,2))
 
 if __name__ == '__main__':
     unittest.main()
