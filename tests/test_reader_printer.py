@@ -70,7 +70,7 @@ class PrinterStatusTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             reader = C1231LR(root)
             bitmap = bytes([0x80] + [0] * 71)
-            for cmd, args in ((0x10, b'1'), (0x7A, b'\\x05' + bitmap),
+            for cmd, args in ((0x10, b'1'), (0x7A, b'\x05' + bitmap),
                               (0xB0, b'1'), (0xB0, b'1'), (0x78, b'')):
                 self.assertEqual(reader.request(packet(cmd, args)), bytes((ACK,)))
                 self.assertEqual(reader.request(bytes((ENQ,)))[2], cmd)
