@@ -75,6 +75,27 @@ class CardInventory:
                         os.link(blank, dest, follow_symlinks=False)
                     except FileExistsError:
                         continue
+                    except OSError:
+                        # exFAT/FAT portable card folders may not support
+                        # hardlinks. Exclusive complete copy is the fallback;
+                        # the old source is retained until verification.
+                        payload = blank.read_bytes()
+                        _check_payload(payload)
+                        created = False
+                        try:
+                            with dest.open('xb') as stream:
+                                created = True
+                                stream.write(payload)
+                                stream.flush()
+                                os.fsync(stream.fileno())
+                            if dest.read_bytes() != payload:
+                                raise RuntimeError('legacy card migration verification failed')
+                        except FileExistsError:
+                            continue
+                        except BaseException:
+                            if created:
+                                dest.unlink(missing_ok=True)
+                            raise
                     os.unlink(blank)
                     break
                 else:
