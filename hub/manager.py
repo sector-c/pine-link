@@ -112,6 +112,7 @@ class _Session:
     driver: object
     tokens: tuple
     cobra: bool = False
+    native_monitor: bool = False
 
 
 class HubManager:
@@ -402,14 +403,9 @@ class HubManager:
                 self._emit('endpoint_changed', name, detail=str(info))
             self._match(name, entry, result)
 
-    def observe_gt3_direct(self, endpoint, *, expected_token):
-        """Observe a selected, non-owned GT3 node without starting a session.
-
-        Owner-thread only; borrow the existing local Unix PINE client for a
-        short read-only pin. Metadata selection never authorizes guest writes.
-        """
+    def _direct_gt3_entry(self, endpoint, expected_token):
+        """Validate an explicitly pinned, non-owned GT3 endpoint."""
         from platforms.linux import LinuxBackend
-        from research.gt3.direct_attachment import observe_discovered
         from research.gt3.observe_stock import EXPECTED_IDENTITY
         self._require_open()
         name = normalize_endpoint(endpoint)
@@ -435,10 +431,33 @@ class HubManager:
                     (token.connection_epoch, token.process, False)
                 or self._resolver(name) != entry.target):
             raise ValueError('stale direct GT3 endpoint evidence')
+        return name, entry, token
+
+    def observe_gt3_direct(self, endpoint, *, expected_token):
+        """Short read-only observation; no guest session or write authority."""
+        from research.gt3.direct_attachment import observe_discovered
+        _, entry, token = self._direct_gt3_entry(endpoint, expected_token)
         return observe_discovered(entry.client, entry.address, self._backend,
                                   epoch=token.connection_epoch, process=token.process,
                                   socket_key=entry.target.key[1:])
 
+
+    def start_native_gt3_monitor(self, endpoint, driver, *, expected_token):
+        """Explicit research-only observational lease; never auto-admitted."""
+        from .gt3_native_lifecycle import NativeLifecycleDriver
+        if type(driver) is not NativeLifecycleDriver:
+            raise ValueError('explicit native lifecycle monitor required')
+        name, entry, token = self._direct_gt3_entry(endpoint, expected_token)
+        if entry.info[1] != 0 or self._reset_requested.is_set():
+            raise ValueError('running VM without pending protocol reset required')
+        driver.bind(entry.client, entry.address, self._backend, token,
+                    entry.target.key[1:])
+        try:
+            return self._start_session((name,), driver, expected_tokens=(token,),
+                                       native_monitor=True)
+        except BaseException:
+            driver.close(())
+            raise
 
     def start_session(self, endpoints, driver, *, expected_tokens=None):
         """Explicitly lease detected retail endpoints to an idle, trusted driver."""
@@ -466,8 +485,11 @@ class HubManager:
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens,
                                    cobra=True, direct_windows=windows)
 
-    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False):
+    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False, native_monitor=False):
         self._require_open()
+        from .gt3_native_lifecycle import NativeLifecycleDriver
+        if isinstance(driver, NativeLifecycleDriver) != native_monitor:
+            raise ValueError('native lifecycle monitor requires explicit observation admission')
         names = tuple(normalize_endpoint(e) for e in endpoints)
         if not names or len(set(names)) != len(names):
             raise ValueError('distinct session endpoints required')
@@ -528,7 +550,7 @@ class HubManager:
             raise
         sid = self._next_session
         self._next_session += 1
-        self._sessions[sid] = _Session(names, driver, tokens, cobra)
+        self._sessions[sid] = _Session(names, driver, tokens, cobra, native_monitor)
         for name in names:
             self._endpoints[name].session = sid
         self._emit('session_started', session=sid)
@@ -548,6 +570,9 @@ class HubManager:
             raise ValueError('distinct source leases required')
         if not valid_driver(driver):
             raise ValueError('destination driver requires poll and close')
+        from .gt3_native_lifecycle import NativeLifecycleDriver
+        if isinstance(driver, NativeLifecycleDriver):
+            raise ValueError('read-only native monitor cannot receive transferred leases')
         if any(s.driver is driver for s in self._sessions.values()):
             raise ValueError('destination already active')
         if self._reset_requested.is_set() or self._session_cleanup_uncertain:
@@ -555,7 +580,7 @@ class HubManager:
         sessions = []
         for sid, old in sources:
             s = self._sessions.get(sid)
-            if s is None or s.driver is not old or len(s.tokens) != 1 or s.cobra:
+            if s is None or s.driver is not old or len(s.tokens) != 1 or s.cobra or s.native_monitor:
                 raise ValueError('source must be a current single-node lease')
             if not all(self.lease_current(sid, t) for t in s.tokens):
                 raise RuntimeError('source lease generation lost')
@@ -590,7 +615,7 @@ class HubManager:
         if self._reset_requested.is_set() or self._session_cleanup_uncertain or self.cleanup_failed:
             raise RuntimeError('reset or uncertain cleanup prevents membership transfer')
         session = self._sessions.get(sid)
-        if session is None or session.driver is not driver:
+        if session is None or session.driver is not driver or session.native_monitor:
             raise RuntimeError('active cohort lease changed')
         names = tuple(normalize_endpoint(e) for e in endpoints)
         old = session.endpoints
@@ -623,7 +648,8 @@ class HubManager:
         for source_sid, source_driver in sources:
             source = self._sessions.get(source_sid)
             if (source_sid == sid or source is None or source.driver is not source_driver
-                    or len(source.endpoints) != 1 or len(source.tokens) != 1):
+                    or len(source.endpoints) != 1 or len(source.tokens) != 1
+                    or source.native_monitor):
                 raise RuntimeError('staged source lease changed')
             name = source.endpoints[0]
             if name not in added or name in source_map or not self.lease_current(source_sid, source.tokens[0]):
