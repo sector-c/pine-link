@@ -32,6 +32,30 @@ class RpcCodecTests(unittest.TestCase):
             with self.assertRaises(RpcWireRejected):RpcPacket.decode(change)
 
 
+class RpcSessionIdleHeartbeatTests(unittest.TestCase):
+    def test_two_connected_idle_guests_remain_alive(self):
+        from adapters.gt3.hostfs_bridge import SimulatedIop
+        with tempfile.TemporaryDirectory() as root:
+            media = [Path(root)/'a', Path(root)/'b']
+            for p in media: p.mkdir()
+            now = [30.0]
+            clock = lambda: now[0]
+            guests = [SimulatedIop(p) for p in media]
+            for guest in guests: guest.boot()
+            session = HostFsRpcSession(media, (b'PINE0001', b'PINE0002'),
+                                       timeout=3.0, clock=clock)
+            try:
+                for step in range(200):
+                    self.assertTrue(session.tick(), session.fault)
+                    for guest in guests: guest.poll()
+                    self.assertTrue(session.tick(), session.fault)
+                    now[0] += .2
+                self.assertTrue(all(b.state == 'connected' for b in session.bridges))
+                self.assertGreater(now[0], 60)
+            finally:
+                session.close()
+
+
 class RpcHostLoopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
