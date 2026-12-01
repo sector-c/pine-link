@@ -79,7 +79,7 @@ For experimental Silent Scope 2 (USA), use two independent emulator profiles wit
 ## Cobra linked multiplayer with two independent card readers (Linux research)
 
 **New opt-in shared PINE cohort:** On two supported original Cobra EX or JP
-PCXS2x6 Linux guests, `--reader-auto --cobra-auto` starts one independent
+PCSX2x6 Linux guests, `--reader-auto --cobra-auto` starts one independent
 reader per cabinet, waits for both original UART handshakes and transfers
 the two **existing pinned PINE connections** to one native Cobra link relay.
 The card readers remain completely isolated and use their existing per-game,
