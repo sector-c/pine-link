@@ -8,9 +8,10 @@ qualification as separate defaults. It is not a production claim.
 ## Goal and architecture
 
 Each cabinet has its **own** local original C1231LR UART, independently
-instantiated reader model and separate magnetic files. There is no new
-reader-to-reader network protocol and no exchange of personal card contents
-between cabinets.
+instantiated reader model and separate slot control state. Bundled readers
+share one protected magnetic player-card library per Cobra revision. There is
+no new reader-to-reader network protocol; the reader models only share local
+filesystem state, never UART payloads or PINE connections.
 
 The original link relay is responsible only for the two-cabinet game traffic.
 Both functions use the **same PINE connection per cabinet**:
@@ -25,9 +26,12 @@ PiNE.LINK HubManager
          |-- original Cobra PCB2 i.LINK relay endpoints
          `-- original Cobra PCB2 UART <-> private C1231LR reader 2
 
-Per-game, per-slot storage:
-  reader/games/cobra.jp/slot-1/cards/card.bin.1
-  reader/games/cobra.jp/slot-2/cards/card.bin.1
+Per-game shared storage:
+  reader/games/cobra.jp/cards/card.bin.1
+  reader/games/cobra.jp/cards/card.bin.2
+Per-socket selection/request state:
+  reader/games/cobra.jp/slots/slot-1/selected_card.current
+  reader/games/cobra.jp/slots/slot-2/selected_card.current
 ```
 
 `pine_sol.Pine.call()` serializes each request/response transaction under a
@@ -49,8 +53,10 @@ python pine_link.py --reader-auto --cobra-auto \
 ```
 
 For a new player, use `--reader-card 1:blank` or omit the flag and explicitly
-insert a card. Existing player cards are **not** automatically shared between
-the two slots. CLI card selections are per PiNE.LINK slot. The separate
+insert a card. Player cards are stored in a **shared per-revision library**;
+each slot retains an independent selected card. A process-held lock prevents
+concurrent insertion or rewriting of the same player card. CLI selections
+remain per PiNE.LINK slot. The separate
 `--reader-cards-ui` selector can change each reader's next card while the
 cohort is running. The UI's pending state is not an acknowledgment from the
 original game.
@@ -103,8 +109,9 @@ is introduced here.
   guest process generations, just as before. Do not reset or load savestates
   while a combined session is active.
 - **Reader payload isolation.** No magnetic card tracks are transported to
-  the other cabinet or logged by the hub. Each slot retains its own card
-  namespace and optional card-specific JSON print capture.
+  the other cabinet via UART or logged by the hub. Both cabinets use one
+  per-revision card and optional JSON print library, with independent reader
+  selection state and exclusive per-card insertion locks.
 - **No guest patch restoration claim.** The qualified original-code TX budget
   patch remains guarded by the preexisting reader owner. In-process guest
   reset, interrupted teardown and original link-phase behavior remain
