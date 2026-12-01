@@ -97,8 +97,10 @@ Existing cards from old AppData paths are never moved or overwritten automatical
 
 The original `--slot` / `--slots` arguments remain the same for the lifetime of
 the hub. Each verified Cobra EX or JP guest gets a revision-isolated reader and saved-card
-directory. When its VM shuts down, the old reader detaches; after a three-second
-cooldown, only a **fresh verified guest generation** can rearm it. Unknown
+directory. When its VM shuts down or its reader session fails, the old reader
+ detaches. Rearming currently requires a **new verified emulator process** and the
+ three-second cooldown: reconnecting PINE or resetting a VM in the same process
+ is not fresh-boot evidence. Unknown
 games and unverified process generations never activate the reader; Windows EX/JP
 remains native-emulator unqualified.
 Linux uses local PINE Unix sockets. Windows 10+ uses **loopback TCP PINE ports**,
@@ -133,6 +135,10 @@ still requires on-device qualification. It may miss a guest that has already
 sent its first UART initialization before the game fingerprint is visible. Restart the guest
 with PiNE.LINK already running in that case. An unexpected GUI Reset during an
 in-flight PINE write can still crash PCSX2x6; this is not a reset lock.
+If a reader fails, retain the `READER BRIDGE ERROR` / `SESSION_FAULTED` line,
+which includes the phase and most recent command IDs (not card payloads).
+Use the CARD READER-WRITER **READ/WRITE TEST** for card qualification; the
+built-in reader does not implement physical printer output or qualify PRINT TEST.
 
 ## Cobra direct connection (experimental EX/JP)
 
