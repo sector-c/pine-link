@@ -142,7 +142,7 @@ class LifecycleTests(unittest.TestCase):
         obj.font_sampler = o.FontSampler('cobra.jp')
         original = glyph(slot=9)
         damaged = bytearray(original)
-        damaged[24:65] = b'\\x00' * 41
+        damaged[24:65] = bytes(41)
         obj.font_sampler.verified = True
         obj.font_sampler.frames[9] = original, time.monotonic()
         obj.pending_tx.extend(damaged)
@@ -157,7 +157,7 @@ class LifecycleTests(unittest.TestCase):
         import time
         obj, peer, reader = self.make_bridge()
         damaged = bytearray(glyph(slot=11))
-        damaged[30:68] = b'\\x00' * 38
+        damaged[30:68] = bytes(38)
         obj.font_sampler.verified = True
         obj.pending_tx.extend(damaged)
         obj.pending_offsets.extend(range(len(damaged)))
