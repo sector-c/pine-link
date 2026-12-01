@@ -299,10 +299,10 @@ class C1231LR:
         self.printer_error_pending = False
         self.pending_print = None
         if cmd == 0x10:  # initialize
-            self._release_card_lock()
             self.print_conditions = None
             if self.dirty:
                 self._commit_card()
+            self._release_card_lock()
             self.position = 0x30
             self.print_queue.clear()
             self.print_layers.clear()
@@ -422,13 +422,14 @@ class C1231LR:
         except (OSError, ValueError):
             lock.close()
             return False
-        self._card_lock = lock
         tracks = [payload[i:i + TRACK_BYTES]
                   for i in range(0, len(payload), TRACK_BYTES)]
         while len(tracks) < 3:
             tracks.append(b'')
         if self.read_mode != 0x32 and not tracks[self.read_track]:
+            lock.close()
             return False
+        self._card_lock = lock
         self.tracks = tracks
         self._loaded_name = filename
         self._loaded_original = payload
