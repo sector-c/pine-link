@@ -11,6 +11,7 @@ import time
 from protocol_registry import scan
 from .config import DEFAULT_CONFIG, read_settings
 from .manager import HubManager
+from .reader_paths import default_reader_state_dir
 from .console import ShutdownController, WindowsKeys
 
 
@@ -115,10 +116,8 @@ def main(argv=None):
         from .reader_auto import ReaderAuto
         try:
             reader_auto = ReaderAuto(args.reader_exe,
-                                     args.reader_state_dir or (
-                                         Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'PiNE.LINK' / 'reader-auto'
-                                         if sys.platform == 'win32' else
-                                         Path.home() / '.local/share/pine-link/reader-auto'),
+                                     args.reader_state_dir if args.reader_state_dir is not None
+                                     else default_reader_state_dir(),
                                      cooldown=args.reader_cooldown)
         except (OSError, ValueError) as exc:
             hub.close()

@@ -110,7 +110,7 @@ class ReaderAutoTests(unittest.TestCase):
         jp_choice=ProtocolChoice.from_arcade(JP,reader=jp_proto.reader)
         self.advance()
         old=self.manager.active[self.node.endpoint]
-        self.assertTrue(str(old.cards).endswith('/slot-1/cards'))
+        self.assertEqual(old.cards, Path(self.tmp.name) / 'cards/games/cobra.ex/slot-1/cards')
         self.advance(replace(self.node, info=(self.node.info[0],2)))
         self.clock[0]+=3.1
         jp_node=replace(self.node, generation=9,protocol_id='cobra.jp',
@@ -119,7 +119,8 @@ class ReaderAutoTests(unittest.TestCase):
         self.advance(jp_node,jp_selection)
         current=self.manager.active[self.node.endpoint]
         self.assertNotEqual(current.cards,old.cards)
-        self.assertTrue(str(current.cards).endswith('/cobra.jp/cards'))
+        self.assertEqual(current.cards, Path(self.tmp.name) / 'cards/games/cobra.jp/slot-1/cards')
+        self.assertTrue(old.cards.is_dir())
         self.advance(jp_node,jp_selection)
         self.assertEqual(self.spawned[-1].argv[self.spawned[-1].argv.index('--profile-id')+1], 'cobra.jp')
         self.advance(jp_node,jp_selection)

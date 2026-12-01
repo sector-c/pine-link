@@ -90,6 +90,12 @@ python pine_link.py --reader-auto \
   --slots /absolute/pcsx2.sock
 ```
 
+By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
+`reader/games/cobra.ex/slot-1/cards/` for EX and
+`reader/games/cobra.jp/slot-1/cards/` for JP. Each game protocol and cabinet
+slot is independent. A custom `--reader-state-dir` overrides the default.
+Existing cards from old AppData paths are never moved or overwritten automatically.
+
 The original `--slot` / `--slots` arguments remain the same for the lifetime of
 the hub. Each verified Cobra EX or JP guest gets a revision-isolated reader and saved-card
 directory. When its VM shuts down, the old reader detaches; after a three-second

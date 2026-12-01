@@ -16,6 +16,7 @@ import time
 
 from platforms import get_backend
 from reader_permissions import authorized_reader
+from .reader_paths import reader_cards_dir
 
 
 HANDSHAKE_MARKER = 'OWNER_READER_HANDSHAKE'
@@ -123,12 +124,9 @@ class ReaderAuto:
         if spec is None:
             raise ValueError('reader protocol authorization disappeared')
         slot = node.slot
-        # Preserve existing EX cards under slot-N/cards; put JP and future
-        # reader-capable protocols in their own namespaces. No migration or
-        # destructive card-file rewrite is performed.
-        revision=selected.selected.id
-        card_dir=(self.state_dir / f'slot-{slot}' / 'cards' if revision=='cobra.ex' else
-                  self.state_dir / f'slot-{slot}' / revision / 'cards')
+        # Each exact game protocol and cabinet gets independent persistent cards.
+        # Do not silently migrate/overwrite legacy cards from prior layouts.
+        card_dir = reader_cards_dir(self.state_dir, selected.selected.id, slot)
         card_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
         # Short, private socket path independent of the user's home length.
         run_dir = tempfile.TemporaryDirectory(prefix=f'pine-r{slot}-')

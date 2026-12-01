@@ -1,0 +1,52 @@
+"""Portable reader storage does not depend on AppData or the launch directory."""
+from pathlib import Path
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from hub.reader_paths import default_reader_state_dir, reader_cards_dir
+
+
+class ReaderPathsTests(unittest.TestCase):
+    def test_source_checkout_default_is_app_local_even_if_cwd_and_environment_change(self):
+        expected = Path(__file__).resolve().parents[1] / 'reader'
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {
+            'APPDATA': str(Path(d) / 'Roaming'),
+            'LOCALAPPDATA': str(Path(d) / 'Local'),
+            'HOME': str(Path(d) / 'Home'),
+        }):
+            original = Path.cwd()
+            try:
+                os.chdir(d)
+                self.assertEqual(default_reader_state_dir(), expected)
+            finally:
+                os.chdir(original)
+
+    def test_bundled_executable_uses_exe_folder(self):
+        with patch('hub.reader_paths.sys.frozen', True, create=True):
+            with patch('hub.reader_paths.sys.executable', r'C:\PortablePiNE\PiNE.LINK.exe'):
+                result = default_reader_state_dir()
+        self.assertEqual(result, Path(r'C:\PortablePiNE\PiNE.LINK.exe').resolve().parent / 'reader')
+
+    def test_exact_game_and_slot_namespaces(self):
+        root = Path('reader')
+        ex = reader_cards_dir(root, 'cobra.ex', 1)
+        jp = reader_cards_dir(root, 'cobra.jp', 1)
+        other = reader_cards_dir(root, 'cobra.ex', 2)
+        self.assertEqual(ex, root / 'games/cobra.ex/slot-1/cards')
+        self.assertEqual(jp, root / 'games/cobra.jp/slot-1/cards')
+        self.assertEqual(other, root / 'games/cobra.ex/slot-2/cards')
+        self.assertEqual(len({ex,jp,other}), 3)
+
+    def test_untrusted_ids_cannot_escape_reader_root(self):
+        for game in ('../temp', 'cobra/../jp', '..', '.hidden', 'COBRA.EX', 'cobra\\jp', '', 'cobra..ex'):
+            with self.subTest(game=game), self.assertRaises(ValueError):
+                reader_cards_dir('/safe/reader', game, 1)
+        for slot in (0,9,True,1.0):
+            with self.subTest(slot=slot), self.assertRaises(ValueError):
+                reader_cards_dir('/safe/reader', 'cobra.ex', slot)
+
+
+if __name__ == '__main__':
+    unittest.main()

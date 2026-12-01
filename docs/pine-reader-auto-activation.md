@@ -23,14 +23,35 @@ unchanged and reader auto cannot currently be combined with `--cobra-auto`.
 ```sh
 python pine_link.py --reader-auto \
   --reader-exe /absolute/path/to/reader_socket_cobra_lifecycle \
-  --reader-state-dir ~/.local/share/pine-link/reader-auto \
   --slots /absolute/path/to/pcsx2.sock
 ```
 
-`--slot` / `--slots` remains the sole source of PINE endpoints, including when
-connections disappear. `--reader-cooldown 3` is the default. The persistent
-card store uses the historical EX `slot-N/cards` directory and a separate JP `slot-N/cobra.jp/cards` directory and is not erased on
-shutdown. Reader packet logging goes to `/dev/null` by default to avoid leaking
+The `--slot` / `--slots` options remain the sole source of PINE endpoints,
+including when connections disappear. `--reader-cooldown 3` is the default.
+
+By default, reader storage is **portable**: beside `pine_link.py` or the packaged
+PiNE.LINK executable, under `reader/games/<protocol-id>/slot-N/cards/`.
+For example:
+
+- Cobra EX: `reader/games/cobra.ex/slot-1/cards/card.bin`
+- Cobra JP: `reader/games/cobra.jp/slot-1/cards/card.bin`
+
+Every game protocol (including its exact revision) and every cabinet slot
+has an independent storage folder. The default does **not** use AppData or
+depend on the launch directory. `--reader-state-dir PATH` can override
+the portable base folder on either operating system. Existing saved cards
+survive game shutdown and reconnection.
+
+**Existing card migration:** Earlier Windows releases stored EX cards at
+`%LOCALAPPDATA%/PiNE.LINK/reader-auto/slot-N/cards/` and JP cards at
+`%LOCALAPPDATA%/PiNE.LINK/reader-auto/slot-N/cobra.jp/cards/`. This
+release does not delete, relocate, or overwrite existing files. If you
+want to retain older cards, stop PiNE.LINK, back up those folders, and
+copy their files into the new `reader/games/cobra.ex/slot-N/cards/` and
+`reader/games/cobra.jp/slot-N/cards/` folders respectively. Do not
+combine EX/JP data or multiple cabinet slots.
+
+Reader packet logging goes to `/dev/null` by default to avoid leaking
 card bytes; the bridge's internal temporary log records lifecycle events only.
 
 ### Windows experimental command
@@ -47,7 +68,6 @@ then launch PiNE.LINK before Cobra cold-boots:
 ```powershell
 python pine_link.py --reader-auto --confirm-disposable `
   --reader-exe C:\PiNE\reader_socket_cobra_lifecycle.exe `
-  --reader-state-dir C:\PiNE\reader-state `
   --slots 28011
 ```
 
@@ -69,8 +89,9 @@ support. Windows still requires a native JP card-cycle qualification.
 ## Admission policy
 
 The hub must select the **built-in Cobra EX or JP executable fingerprint**, plus an explicit reader-enabled `.protocol` declaration for that exact digest. The node
-must be running, unleased, backed by a verified Linux process identity, and
-reachable via an absolute local Unix socket. Two other conditions are required:
+must be running, unleased, backed by a verified process identity (Linux
+process start time or Windows PID plus creation FILETIME), and reachable
+via the appropriate local PINE transport. Two other conditions are required:
 
 - The original IOP UART globals, opcode fingerprint, and original RX zero
   cursors must match the compiled owner bridge. Too-late attachment fails

@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 logs/
 
+# Portable PiNE.READER card data (never commit player cards).
+/reader/
+
 # Default Cabinet Manager output and qualification evidence (local game data).
 /pine_cabinets*/
 /pine_readiness*/

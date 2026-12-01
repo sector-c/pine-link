@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'hub/reader_auto.py'
+      - 'hub/reader_paths.py'
+      - 'tests/test_reader_paths.py'
       - 'reader_permissions.py'
       - 'protocol_registry.py'
       - 'protocols/cobra.ex.reader.protocol'
@@ -20,6 +22,8 @@ on:
   pull_request:
     paths:
       - 'hub/reader_auto.py'
+      - 'hub/reader_paths.py'
+      - 'tests/test_reader_paths.py'
       - 'reader_permissions.py'
       - 'protocol_registry.py'
       - 'protocols/cobra.ex.reader.protocol'
@@ -48,9 +52,9 @@ jobs:
         with:
           python-version: '3.13'
       - name: Syntax / import verification
-        run: python -m compileall -q hub research/loco tests/test_reader_auto.py
+        run: python -m compileall -q hub research/loco tests/test_reader_auto.py tests/test_reader_paths.py
       - name: Protocol activation and lifecycle regression
-        run: python -m unittest -v tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
+        run: python -m unittest -v tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
 
   windows-reader-admission:
     runs-on: windows-latest
@@ -61,6 +65,6 @@ jobs:
         with:
           python-version: '3.13'
       - name: Windows reader supervisor and process-generation tests
-        run: python -m unittest -v tests.test_reader_protocol_jp tests.test_reader_auto_windows
+        run: python -m unittest -v tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto_windows
       - name: Import and syntax checks
-        run: python -m compileall -q hub/reader_auto.py research/loco/stock_uart_bridge_owner.py
+        run: python -m compileall -q hub/reader_auto.py hub/reader_paths.py research/loco/stock_uart_bridge_owner.py

@@ -132,7 +132,7 @@ class ReaderAutoWindowsTests(unittest.TestCase):
         self.assertEqual(bridge.argv[bridge.argv.index('--profile-id')+1],'cobra.jp')
         self.assertIn('--expected-pid',bridge.argv)
         session=self.mgr.active['28011']
-        self.assertTrue(str(session.cards).replace('\\','/').endswith('cobra.jp/cards'))
+        self.assertTrue(str(session.cards).replace('\\','/').endswith('games/cobra.jp/slot-1/cards'))
         self.assertTrue(session.authenticated)
 
     def test_windows_cooperative_detach_then_new_generation(self):
