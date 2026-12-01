@@ -90,7 +90,6 @@ typedef struct {uint32_t selector,count;uint8_t payload[76];} PfweRecord;
 static PfweRecord pfwe_records[PFWE_DEPTH] __attribute__((aligned(16)));
 static volatile uint32_t pfwe_head,pfwe_tail,pfwe_enqueued,pfwe_completed;
 static volatile uint32_t pfwe_overflow,pfwe_phase;
-static volatile uint32_t pfwe_count;
 static volatile uint32_t pfim_count,pfis_count,pfim_fail,pfis_fail,last_pfim_selector,last_pfis_selector;
 static volatile uint32_t pfim_tid_seen,pfis_tid_seen,created_pfim_tid,
                          created_pfis_tid,queue_polls[2],queue_exec[2];
