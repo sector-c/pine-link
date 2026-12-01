@@ -51,7 +51,7 @@ alone**; completed race/results and production lifecycle remain unqualified.
    the original track camera. An independent A race HUD or visible
    synchronized opponent was not confirmed. A real
    PINE-only host checkpoint recorded **223 / 221 PFIS requests**,
-   then **1,153 / 1,151**, then **3,016 / 3,015** and rising.
+   then **1,153 / 1,151**, then **3,016 / 3,015**, and ultimately **7,127 / 7,125** at the preserved final snapshot (7,126 / 7,125 completions; one original PFIS request in flight on Console A at that instant). The preceding all-completed checkpoint had **7,083 / 7,082** original PFIS requests. The test thus exceeded the **6,902 / 6,901** DA09 reference workload.
    Every checkpoint had zero PFIS failure replies and an active native
    EE host. The original PFIS requests are 124 bytes, with
    full 992-byte original result replies.
@@ -59,11 +59,13 @@ alone**; completed race/results and production lifecycle remain unqualified.
    original B speedometer to **13 mph**, while PFIS exchange continued.
    Full lap completion and both results screens were **not** validated.
 
-At the 3,016/3,015 checkpoint, both `pfis_frames_submitted` and
+At the 7,083/7,082 all-completed checkpoint, both `pfis_frames_submitted` and
 `pfis_completions_published` matched their per-console PFIS request
-counts; there were zero reported future-frame or cancelled replies
-and zero PFWE pending entries. Both guest EE worker heartbeats
-continued to advance.
+counts. The last successful snapshot at 7,127/7,125 requests had
+7,126/7,125 completions and zero failed, future-frame or cancelled
+replies. **731 PFWE callbacks were published and all 731 acknowledged**
+by native guest clearing; there were zero PFWE pending entries. Both
+native guest EE workers remained ready with advancing heartbeats.
 
 ## What this proves and does not prove
 
@@ -88,3 +90,31 @@ offline tests, but were **not part of the running live process**.
 
 No copyrighted BIOS, ISO, proprietary IRX, memory dumps or
 emulator binaries are committed with this report.
+
+## Shutdown and evidence preservation
+
+After the DA09-equivalent count was exceeded, the operator preserved the
+last successful host snapshot, raw host log, progressive telemetry and
+per-console screenshots. The owner-controlled PINE host was then
+interrupted with SIGINT and invoked the managed session's disposable
+`dispose()` cleanup. The original EE-instrumented emulators exited
+**before the PINE host released them**. Subsequent process inspection
+confirmed all three owned processes had exited. The log's final
+`KeyboardInterrupt` and 'faulted' exit are from this requested shutdown,
+**not** a PFIS transport or game fault.
+
+The evidence package is
+`gt3-pine-only-live-original-race-evidence.zip`, SHA-256
+`a3bab04130b94e048e44b5c0f3df4e1dc343af7c396acf797e1d22a7754754c3`.
+It contains the final JSON snapshot, progressive JSONL telemetry, live
+host log, focused regression log and selected screenshots from both games.
+No copyrighted game binaries, BIOS or compiled custom IRX are distributed.
+
+**Qualification notes:** Console B's original two-lap race HUD was visible,
+but Console A's independent race HUD / remote opponent positioning was not
+verified beyond its in-game track camera and PFIS exchange. Neither the
+full lap finish nor original results screen was verified. This run used
+`coalesce_observed_key=True` and `key_refresh_seconds=1.0`, an
+explicitly experimental original-session-key policy. Live code was the
+local test checkout before the subsequent host-retirement fix; exact PR
+branch content and VM reset/hot-detach must be independently qualified.
