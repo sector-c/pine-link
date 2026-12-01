@@ -1,0 +1,53 @@
+name: GT3 IOP HostFS RPC research
+
+on:
+  pull_request:
+    paths:
+      - 'adapters/gt3/hostfs_rpc.py'
+      - 'research/gt3/iop_hostfs_peer.c'
+      - 'research/gt3/iop_hostfs_ioman.c'
+      - 'research/gt3/iop_gt3_rpc_wire.c'
+      - 'tests/test_gt3_iop_hostfs_peer.py'
+      - 'tests/test_gt3_ioman_bridge.py'
+      - 'tests/test_gt3_rpc_codec_c.py'
+      - 'tests/test_gt3_hostfs_rpc.py'
+      - '.github/workflows/gt3-iop-hostfs.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'adapters/gt3/hostfs_rpc.py'
+      - 'research/gt3/iop_hostfs_peer.c'
+      - 'research/gt3/iop_hostfs_ioman.c'
+      - 'research/gt3/iop_gt3_rpc_wire.c'
+      - 'tests/test_gt3_*'
+      - '.github/workflows/gt3-iop-hostfs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iop-wire:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install MIPS-I LLVM cross assembler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang lld
+      - name: Build all freestanding PS2 IOP C components
+        run: |
+          set -eu
+          for source in research/gt3/iop_hostfs_peer.c research/gt3/iop_hostfs_ioman.c research/gt3/iop_gt3_rpc_wire.c; do
+            output="/tmp/$(basename "$source" .c).o"
+            clang -target mipsel-none-elf -march=mips1 -mabi=32 -mno-abicalls -fno-pic \
+              -ffreestanding -O2 -Wall -Wextra -Werror -c "$source" -o "$output"
+            file "$output"
+            readelf -h "$output" | grep 'Machine:'
+          done
+      - name: C guest and Python host interoperability
+        run: |
+          python -m unittest             tests.test_gt3_iop_hostfs_peer             tests.test_gt3_ioman_bridge             tests.test_gt3_rpc_codec_c             tests.test_gt3_hostfs_rpc -v
