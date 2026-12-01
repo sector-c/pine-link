@@ -1,4 +1,4 @@
-"""Safe per-cabinet Cobra magnetic card inventory.
+"""Safe shared per-revision Cobra magnetic card inventory.
 
 card.bin is a zero-byte blank-card marker, NEVER a fabricated magnetic track.
 Registered cards are card.bin.1 ... card.bin.999. Legacy first-card files are
