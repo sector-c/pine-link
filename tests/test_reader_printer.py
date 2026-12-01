@@ -78,6 +78,20 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x31))
             self.assertEqual(reader.print_cycles, 1)
 
+    def test_interrupted_print_does_not_claim_completion(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            reader.request(packet(0xB0, b'1'))
+            reader.request(packet(0x7C, b'010PENDING'))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x32, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, state=0x33))
+            self.assertEqual(reader.print_cycles, 0)
+            # Original controller can accept another command while printing;
+            # there must be no false "completed" event for a cancelled job.
+            reader.request(packet(0x40))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x40, 0x31))
+            self.assertEqual(reader.print_cycles, 0)
+
     def test_barcode_without_card_is_illegal_request(self):
         with tempfile.TemporaryDirectory() as root:
             reader = C1231LR(root)
