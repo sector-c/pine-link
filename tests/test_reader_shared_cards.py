@@ -1,7 +1,9 @@
 """Shared Cobra player cards: independent cabinets, lock safety, and live swap."""
 from pathlib import Path
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
 from adapters.reader.c1231lr import C1231LR, ENQ
 from adapters.reader.card_inventory import CardInventory
@@ -76,6 +78,40 @@ class SharedCardTests(unittest.TestCase):
             self.assertTrue(first.insert_existing_card('card.bin.1'))
             first.close()
             self.assertEqual(inventory.load('card.bin.1'),b'Z'*69)
+
+    def test_delayed_png_worker_keeps_new_card_locked_after_ejection(self):
+        with tempfile.TemporaryDirectory() as root:
+            shared=reader_cards_dir(root,'cobra.ex',1)
+            slot1=reader_slot_dir(root,'cobra.ex',1)
+            slot2=reader_slot_dir(root,'cobra.ex',2)
+            started=threading.Event()
+            resume=threading.Event()
+
+            def delayed_render(*args,**kwargs):
+                started.set()
+                if not resume.wait(5):
+                    raise TimeoutError('test print worker blocked')
+                return b'PNG test payload'
+
+            with patch('adapters.reader.print_jobs.render_job_png',
+                       side_effect=delayed_render):
+                first=C1231LR(shared,slot_directory=slot1,print_capture=True)
+                second=None
+                try:
+                    first.request(command(0xB0,b'1'))
+                    first.request(command(0x53,b'010'+b'Q'*69))
+                    eject(first)
+                    self.assertTrue(started.wait(3),'print worker never started')
+                    second=C1231LR(shared,slot_directory=slot2,
+                                   selected_card='card.bin.1')
+                    second.request(command(0x33,b'010'))
+                    self.assertFalse(second.insert_existing_card('card.bin.1'))
+                finally:
+                    resume.set()
+                    first.close()
+                self.assertIsNotNone(second)
+                self.assertTrue(second.insert_existing_card('card.bin.1'))
+                second.close()
 
     def test_gui_swap_marker_is_slot_local_and_inventory_is_game_shared(self):
         with tempfile.TemporaryDirectory() as root:
