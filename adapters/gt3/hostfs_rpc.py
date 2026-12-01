@@ -89,6 +89,7 @@ class HostFsRpcSession:
         self.bridges = tuple(HostBridge(p, clock=clock, timeout=timeout) for p in paths)
         self.bus = RpcBus(guids, timeout=timeout, clock=clock)
         self.outbox = [deque() for _ in paths]
+        self.urgent = [deque() for _ in paths]  # Synchronous PFIM/PFIS replies
         self.wait_ack = [None for _ in paths]
         self.known_guests = [None for _ in paths]
         self.closed = False
@@ -97,10 +98,18 @@ class HostFsRpcSession:
         self.last_host_ping = [self.clock() for _ in paths]
 
     def _enqueue(self, i, packet):
-        queue = self.outbox[i]
-        if len(queue) >= 64:
+        # The EE is synchronously blocked in PFIM/PFIS until its RESPONSE
+        # arrives. Putting that reply behind the other console's flood of
+        # PFWE MESSAGE callbacks can deadlock both real GT3 menus. Preserve
+        # FIFO within callbacks and within replies, but deliver replies
+        # first. The single in-flight HostFS delivery remains serialized.
+        if len(self.outbox[i]) + len(self.urgent[i]) >= 64:
             raise RpcWireRejected('original RPC HostFS callback queue overflow')
-        queue.append(packet)
+        (self.urgent[i] if packet.kind == RESPONSE else self.outbox[i]).append(packet)
+
+    def _next_packet(self, i):
+        queue = self.urgent[i] if self.urgent[i] else self.outbox[i]
+        return queue.popleft()
 
     def tick(self):
         if self.closed:
@@ -142,12 +151,12 @@ class HostFsRpcSession:
                     self.callback_id += 1
                     self._enqueue(i, RpcPacket(EVENT, PFWE, self.callback_id,
                                                event.selector, event.payload))
-                if bridge.state == 'connected' and self.wait_ack[i] is None and self.outbox[i]:
-                    next_packet = self.outbox[i].popleft()
+                if bridge.state == 'connected' and self.wait_ack[i] is None and (self.urgent[i] or self.outbox[i]):
+                    next_packet = self._next_packet(i)
                     sent = bridge.send(next_packet.encode())
                     self.wait_ack[i] = (sent.seq, bridge.guest_id, bridge.host_id, self.clock())
                 elif (bridge.state == 'connected' and self.wait_ack[i] is None
-                      and not self.outbox[i]
+                      and not self.outbox[i] and not self.urgent[i]
                       and self.clock() - self.last_host_ping[i] >= self.timeout / 3):
                     bridge.ping()
                     self.last_host_ping[i] = self.clock()
@@ -167,5 +176,5 @@ class HostFsRpcSession:
                 bridge.close()
             except (OSError, ValueError):
                 pass
-        for queue in self.outbox:
+        for queue in (*self.outbox, *self.urgent):
             queue.clear()
