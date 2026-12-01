@@ -36,6 +36,7 @@ class BuiltinCardModelTests(unittest.TestCase):
                 self.assertEqual(model.request(request(0x53,b'010'+payload)),bytes([ACK]))
                 self.assertEqual(model.request(b'\x05'),frame(0x53,0x31))
                 self.assertEqual(model.request(request(0x33,b'010')),bytes([ACK]))
+                self.assertEqual(model.request(b'\x05'),frame(0x33,0x31,state=0x33))
                 self.assertEqual(model.request(b'\x05'),frame(0x33,0x31,data=payload))
                 self.assertEqual(model.request(request(0x80)),bytes([ACK]))
                 self.assertEqual([model.request(b'\x05')[2] for _ in range(6)],[0x80]*6)
@@ -104,6 +105,7 @@ class BuiltinCardModelTests(unittest.TestCase):
                     self.assertEqual(transfer(request(0xB0,b'\x31')),bytes([ACK]))
                     self.assertEqual(transfer(request(0x53,b'010'+data)),bytes([ACK]))
                     self.assertEqual(transfer(request(0x33,b'010')),bytes([ACK]))
+                    self.assertEqual(transfer(b'\x05'),frame(0x33,0x31,state=0x33))
                     self.assertEqual(transfer(b'\x05'),frame(0x33,0x31,data=data))
                     self.assertEqual(transfer(request(0x80)),bytes([ACK]))
                     for _ in range(5): transfer(b'\x05')
@@ -167,6 +169,7 @@ class BuiltinCardModelTests(unittest.TestCase):
                     data=bytes([0xa5])*69
                     self.assertEqual(transfer(request(0x53,b'010'+data)),bytes([ACK]))
                     self.assertEqual(transfer(request(0x33,b'010')),bytes([ACK]))
+                    self.assertEqual(transfer(b'\x05'),frame(0x33,0x31,state=0x33))
                     self.assertEqual(transfer(b'\x05'),frame(0x33,0x31,data=data))
                     self.assertEqual(transfer(request(0x80)),bytes([ACK]))
                     for _ in range(5):transfer(b'\x05')
