@@ -81,9 +81,16 @@ static uint32_t host_bridge_buffer[1024] __attribute__((aligned(16)));
 static uint8_t nonce[16];
 static SifRpcClient ee_pfwe __attribute__((aligned(64)));
 static volatile int status_accepted,host_ready,callback_failure;
-static volatile uint32_t pfwe_phase;
-static uint32_t pfwe_selector,pfwe_count;
-static uint8_t pfwe_payload[76] __attribute__((aligned(16)));
+/* HostFS receipts acknowledge mailbox delivery, not completion of the EE
+ * PFWE callback. Key/control traffic can therefore arrive faster than a
+ * synchronous EE CallRpc. Preserve all original events in a bounded FIFO;
+ * the old single-event slot poisoned an otherwise valid PFIM connection. */
+#define PFWE_DEPTH 64u
+typedef struct {uint32_t selector,count;uint8_t payload[76];} PfweRecord;
+static PfweRecord pfwe_records[PFWE_DEPTH] __attribute__((aligned(16)));
+static volatile uint32_t pfwe_head,pfwe_tail,pfwe_enqueued,pfwe_completed;
+static volatile uint32_t pfwe_overflow,pfwe_phase;
+static volatile uint32_t pfwe_count;
 static volatile uint32_t pfim_count,pfis_count,pfim_fail,pfis_fail,last_pfim_selector,last_pfis_selector;
 static volatile uint32_t pfim_tid_seen,pfis_tid_seen,created_pfim_tid,
                          created_pfis_tid,queue_polls[2],queue_exec[2];
@@ -190,35 +197,49 @@ static int live_receive(void *ctx,uint8_t *data,unsigned n) {
  * A full event queue is rejected rather than silently dropping STATUS. */
 static int live_pfwe(void *unused,uint32_t selector,
                      const uint8_t *payload,unsigned count) {
-    unsigned i,needed;
+    unsigned i,needed,tail;
+    PfweRecord *slot;
     (void)unused;
     if(selector==0xffffffffu)needed=76u;
     else if(selector==0xfffffffcu)needed=12u;
     else if(selector==0xfffffffeu)needed=0u;
     else return -1;
     if(count!=needed || (count && !payload) || !ee_pfwe.server ||
-       pfwe_phase!=0 || callback_failure)return -1;
-    for(i=0;i<count;i++)pfwe_payload[i]=payload[i];
-    pfwe_selector=selector;pfwe_count=count;
+       callback_failure)return -1;
+    tail=pfwe_tail;
+    if(tail-pfwe_head>=PFWE_DEPTH) {
+        pfwe_overflow++;
+        return -1; /* Explicit fail closed; never silently drop MSG/STATUS. */
+    }
+    slot=&pfwe_records[tail%PFWE_DEPTH];
+    slot->selector=selector;
+    slot->count=count;
+    for(i=0;i<count;i++)slot->payload[i]=payload[i];
     __asm__ __volatile__("" ::: "memory");
-    pfwe_phase=1;
+    pfwe_tail=tail+1;
+    pfwe_enqueued++;
     return 0;
 }
 static void thread_pfwe(void* unused) {
     (void)unused;
     for(;;) {
-        if(pfwe_phase==1) {
+        unsigned head=pfwe_head;
+        if(head!=pfwe_tail) {
             G3Status stack_status __attribute__((aligned(16)));
             volatile uint8_t *bytes=(volatile uint8_t*)&stack_status;
-            unsigned i,count;uint32_t selector;int result;
-            selector=pfwe_selector;count=pfwe_count;
+            PfweRecord *slot=&pfwe_records[head%PFWE_DEPTH];
+            unsigned i,count=slot->count;
+            uint32_t selector=slot->selector;
+            int result;
             pfwe_phase=2;
-            for(i=0;i<76u;i++)bytes[i]=i<count?pfwe_payload[i]:0;
+            for(i=0;i<76u;i++)bytes[i]=i<count?slot->payload[i]:0;
             result=sceSifCallRpc(&ee_pfwe,(int)selector,0,
                                  &stack_status,(int)count,0,0,0,0);
             if(result!=0)callback_failure=1;
             else if(selector==0xffffffffu)status_accepted=1;
             __asm__ __volatile__("" ::: "memory");
+            pfwe_head=head+1;
+            pfwe_completed++;
             pfwe_phase=0;
         }
         DelayThread(1000);
@@ -229,7 +250,7 @@ static void thread_pfwe(void* unused) {
  * production profiles do not carry the diagnostic file. */
 static int dbg_fd=-1;
 static void debug_snapshot(void) {
-    uint32_t b[70];
+    uint32_t b[78];
     if(dbg_fd<0)return;
     b[0]=0x47443347;b[1]=0x31474244;
     b[2]=pfim_count;b[3]=pfis_count;
@@ -256,7 +277,7 @@ static void debug_snapshot(void) {
     b[27]=(uint32_t)(uintptr_t)s0.client;
     b[28]=(uint32_t)(uintptr_t)s0.pkt_addr;
     b[29]=(uint32_t)s0.rpc_number;
-    b[30]=pfwe_count;b[31]=0x21474451u;
+    b[30]=pfwe_tail-pfwe_head;b[31]=0x21474451u;
     b[32]=pfim_tid_seen;b[33]=pfis_tid_seen;
     b[34]=s1.sid;b[35]=q1.thread_id;
     b[36]=created_pfim_tid;b[37]=created_pfis_tid;
@@ -283,6 +304,10 @@ static void debug_snapshot(void) {
     b[67]=qtid_witness.end;
     b[68]=(uint32_t)(uintptr_t)&qtid_witness;
     b[69]=0x32544944u;
+    b[70]=pfwe_head;b[71]=pfwe_tail;
+    b[72]=pfwe_enqueued;b[73]=pfwe_completed;
+    b[74]=pfwe_overflow;b[75]=PFWE_DEPTH;
+    b[76]=0x45575646u;b[77]=0x00010001u;
     if(lseek(dbg_fd,0,0)!=0)return;
     (void)write(dbg_fd,b,sizeof(b));
 }
