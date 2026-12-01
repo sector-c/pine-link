@@ -100,6 +100,60 @@ class OwnerBridge(b.StockUartBridge):
         self.last_status_frame=None
         self.coalesced_replies=0
         self.last_owner_report=0.0
+        # Best-effort VM observation. It is NOT a fence against a GUI Reset.
+        self.vm_status_interval=0.10
+        self.last_vm_status_check=0.0
+        self.last_vm_state=None
+        self.vm_shutdown_observed=0
+        self.vm_pauses_observed=0
+
+    def _invalidate_host_session(self, reason):
+        """Discard outstanding traffic. Never replay it in a new guest epoch."""
+        discarded=dict(requests=len(self.reply_stream.requests),
+                       replies=len(self.reply_stream.frames),
+                       partial_reply_bytes=len(self.reply_stream.buf),
+                       outbound_bytes=len(self.pending_tx))
+        self.reply_stream=ReplyStream()
+        self.pending_tx.clear()
+        self.pending_offsets.clear()
+        self.last_status_frame=None
+        print('OWNER_GUEST_SESSION_INVALIDATED',
+              json.dumps({'reason':reason,'discarded':discarded,'ts_unix':time.time()},sort_keys=True),
+              flush=True)
+
+    def _observe_vm(self, *, clock=time.monotonic):
+        """Return False when paused; stop on detected guest shutdown.
+
+        Observational only: VM teardown can race an in-flight PINE write.
+        """
+        now=clock()
+        if self.last_vm_state is not None and now-self.last_vm_status_check<self.vm_status_interval:
+            return self.last_vm_state==0
+        self.last_vm_status_check=now
+        try:
+            state=self.peer.vm_status()
+        except (OSError,EOFError,RuntimeError,ValueError,TimeoutError) as exc:
+            self._invalidate_host_session('vm_status_unverified')
+            raise b.BridgeRejected('VM status lost; new guest handshake required') from exc
+        if state not in (0,1,2):
+            self._invalidate_host_session('vm_status_unknown')
+            raise b.BridgeRejected('unknown VM status; guest session invalidated')
+        if state!=self.last_vm_state:
+            print('OWNER_VM_TRANSITION',json.dumps({
+                'from':self.last_vm_state,'to':state,
+                'ts_unix':time.time(),'emulator_pid':self.initial_pid,
+                'guest_reauthentication_required':state==2,
+            },sort_keys=True),flush=True)
+            self.last_vm_state=state
+            if state==1:self.vm_pauses_observed+=1
+        if state==2:
+            if not self.accepted:
+                # Waiting for a brand-new guest is not a completed session.
+                return False
+            self.vm_shutdown_observed+=1
+            self._invalidate_host_session('vm_shutdown')
+            raise b.BridgeRejected('VM shutdown detected; new guest handshake required')
+        return state==0
 
     def try_attach(self):
         if not super().try_attach():
@@ -259,6 +313,9 @@ class OwnerBridge(b.StockUartBridge):
             self.last_status_frame=frame if len(frame)==8 else None
 
     def step(self):
+        # No guest UART accesses while paused or after observed shutdown.
+        if not self._observe_vm():
+            return False
         self._verify_connection()
         if not self.accepted:
             return self.try_attach()
@@ -288,9 +345,12 @@ class OwnerBridge(b.StockUartBridge):
     def summary(self):
         return {'mode':'ownership_preserving_research','ee_consumer_writes':0,
                 'reader_status_overrides':0,'synthetic_reader_enquiries':0,
+                'emulator_pid':self.initial_pid,
                 'host_backpressure_waits':self.status_waits,
                 'coalesced_identical_statuses':self.coalesced_replies,
                 'guest_guard_checks':self.reset_guard_checks,
+                'vm_shutdown_observed':self.vm_shutdown_observed,
+                'vm_pauses_observed':self.vm_pauses_observed,
                 'tx_bytes':self.tx_bytes, 'rx_bytes':self.rx_bytes,
                 'commands':dict(self.sent_packets),'responses':dict(self.delivered),
                 'card_RW_qualified':False}
@@ -349,7 +409,7 @@ def main(argv=None):
         else:
             if stop_requested:
                 print(json.dumps({'status':'bridge_detached','phase':'pre_attach',
-                                  'inherited_host_responses':0}),flush=True)
+                                  'inherited_host_responses':0,'emulator_pid':None}),flush=True)
                 return 0
             raise b.BridgeRejected('game identity not found')
         snap=c.connection_snapshot()
