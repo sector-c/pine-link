@@ -164,6 +164,17 @@ That exact 16-byte burst ceiling matches the original IOP drainer at `0x05EF84`.
 
 **Diagnosis:** Missing ACUART transmit-empty interrupt signaling in stock v0.2.22 is strongly supported as the cause of the stopped IOP TX consumer, which prevents Cobra from ever sending a valid dispense request. Because no corrected PCSX2x6 build has been run through PRINT TEST, the full causal fix and its compatibility remain to be demonstrated.
 
+### Reproduce the redacted UART diagnosis
+
+The research helper `research/loco/acuart_irq_log_diagnostic.py` parses an **existing** verbose PCSX2x6 `emulog.txt` offline. It discards raw payload bytes and returns command IDs, frame counts, interrupt register reads, TX burst lengths and trailing partial-frame metadata. Run from the PiNE.LINK repository:
+
+```bash
+python -m research.loco.acuart_irq_log_diagnostic /path/to/PCSX2x6/logs/emulog.txt --output /path/to/uart-summary.json
+python -m unittest -v research.loco.test_acuart_irq_log_diagnostic
+```
+
+A zero IIR-read count on its own cannot prove that every conceivable host UART has broken interrupts: correlate it with the original native IOP ISR, the long-lived queue stall, and the exact PCSX2x6 source version. If a corrected build shows native ISR activity, a draining TX consumer and valid `0xB0`, those are stronger signs of recovery than any emulated GUI status message.
+
 ### Correct next experiment, without guessing statuses
 
 Build or obtain a **disposable** PCSX2x6 from the source plus the isolated upstream PR #148 change, with its provenance recorded. Keep the same original Cobra EX guest, hub-owned single PINE writer, source-checked `0x7A` recovery and stock reader C1231LR implementation. Then observe whether:
