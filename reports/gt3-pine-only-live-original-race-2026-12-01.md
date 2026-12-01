@@ -47,7 +47,9 @@ alone**; completed race/results and production lifecycle remain unqualified.
    The selection continued through Class C, Altezza RS200,
    Automatic transmission and Racing mode.
 5. Both original guests entered the Super Speedway load/race path;
-   the game drew the authentic track and 2-lap race HUD. A real
+   Console B drew the authentic two-lap race HUD while Console A displayed
+   the original track camera. An independent A race HUD or visible
+   synchronized opponent was not confirmed. A real
    PINE-only host checkpoint recorded **223 / 221 PFIS requests**,
    then **1,153 / 1,151**, then **3,016 / 3,015** and rising.
    Every checkpoint had zero PFIS failure replies and an active native
@@ -69,7 +71,7 @@ This is **real original GT3 game execution on stock PCSX2**, not a
 synthetic test and not the DA09 replacement driver. It establishes
 PINE-only native EE installation, two-console topology, accepted
 original-game PFIM/PFWE, successful Compete/Waiting progression,
-race HUD and sustained two-way PFIS.
+original B race HUD, original A track camera and sustained two-way PFIS.
 
 It does **not** prove safe generic hot-detach, native worker deletion,
 VM reset or save-state handling, a full race/results lifecycle, a
