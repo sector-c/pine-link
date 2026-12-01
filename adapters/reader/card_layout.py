@@ -127,10 +127,11 @@ class CardLayout:
             if temporary is not None:
                 Path(temporary).unlink(missing_ok=True)
 
-    def _acquire(self):
-        # Exclusive create works on Windows and Unix. Fail closed if another
-        # writer is stuck; do not guess whether an interrupted writer is alive.
-        deadline = time.monotonic() + 1.0
+    def _acquire(self, timeout=1.0):
+        # Exclusive create works on Windows and Unix. In the C1231LR
+        # original-eject path, timeout=0 avoids a one-second UART stall
+        # if the GUI happens to own metadata. The GUI can wait briefly.
+        deadline = time.monotonic() + timeout
         while True:
             try:
                 fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -144,7 +145,7 @@ class CardLayout:
     def _release(self):
         self.lock_path.unlink()
 
-    def remember(self, name, design=None, *, source='random'):
+    def remember(self, name, design=None, *, source='random', lock_timeout=0):
         """Set only the FIRST assignment. Never overwrite player overrides.
 
         For a just-dispensed card, pass the layout selected at 0xB0, so adding
@@ -156,7 +157,9 @@ class CardLayout:
             raise ValueError('unsafe card design filename')
         if source not in ('random', 'inherited'):
             raise ValueError('unsupported automatic design source')
-        self._acquire()
+        if design is None:
+            return None
+        self._acquire(lock_timeout)
         try:
             entries = self._load()
             if name in entries:
