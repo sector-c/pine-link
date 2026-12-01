@@ -60,6 +60,7 @@ class C1231LR:
         self.printer_active = False
         self.printer_error_pending = False
         self.print_queue = []
+        self.print_conditions = None
         self.pending_print = None
         self.print_layers = []
         self.capture_incomplete = False
@@ -156,6 +157,7 @@ class C1231LR:
         self.printer_error_pending = False
         self.pending_print = None
         if cmd == 0x10:  # initialize
+            self.print_conditions = None
             if self.dirty:
                 self._commit_card()
             self.position = 0x30
@@ -229,6 +231,8 @@ class C1231LR:
                     self.print_queue.clear()
                 line = dict(mode=chr(args[0]), bufferControl=chr(args[1]),
                             offset=args[2], data=list(args[3:]))
+                if self.print_conditions is not None:
+                    line['printConditionsRaw'] = list(self.print_conditions)
                 self.print_queue.append(line)
                 if len(self.print_queue) > 64 or args[0] not in (0x30, 0x31) or args[1] not in (0x30, 0x31):
                     self.capture_incomplete = True
@@ -244,7 +248,9 @@ class C1231LR:
                 self.printer_active = True
         elif cmd == 0x7E:  # barcode checks card presence on second ENQ
             self.state = 0x33
-        elif cmd in (0x20, 0x40, 0x78, 0xC0, 0xC1, 0xF5):
+        elif cmd == 0x78:
+            self.print_conditions = bytes(args)
+        elif cmd in (0x20, 0x40, 0xC0, 0xC1, 0xF5):
             # Single-step controls: no card transport or printed-file output.
             pass
         else:
@@ -399,7 +405,11 @@ class C1231LR:
                     if len(self.print_layers) + len(self.pending_print) > 64:
                         self.capture_incomplete = True
                     else:
-                        self.print_layers.extend(self.pending_print)
+                        self.print_layers.extend(
+                            dict(line, printCycle=self.print_cycles,
+                                 **({'executionConditionsRaw': list(self.print_conditions)}
+                                    if self.print_conditions is not None else {}))
+                            for line in self.pending_print)
                 elif self.current == 0x7D:
                     self.print_layers.clear()
                 self.pending_print = None
