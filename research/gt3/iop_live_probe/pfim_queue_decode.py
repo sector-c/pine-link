@@ -1,4 +1,4 @@
-"""Decode the opt-in 128-byte native DA09 SIF queue diagnostic spool.
+"""Decode the opt-in versioned native DA09 SIF queue diagnostic spool.
 
 This diagnoses the exact boundary between an EE SIF packet being sent and
 the original IOP PFIM callback entering its handler. It does not send,
@@ -25,7 +25,7 @@ def decode(data):
     registered=b[24]==0x4D494650 and b[25]!=0 and b[26]!=0
     queued=b[19]!=0
     dispatched=b[27]!=0 or count>0
-    return {
+    result = {
         'pfim_callbacks':count,'pfis_callbacks':b[3],
         'pfim_failures':b[4],'pfis_failures':b[5],
         'original_status_delivered':bool(b[11]),
@@ -48,6 +48,27 @@ def decode(data):
             'awaiting-first-ee-pfim-request'
         ),
     }
+    if len(data) >= 51*4:
+        extra = struct.unpack_from('<19I', data, 32*4)
+        qptr, s0ptr, s1ptr = extra[10], extra[11], extra[12]
+        fence = tuple(extra[13:17])
+        guards = (0x51503130,0x51503131,0x51503132,0x51503133)
+        if extra[18] == 0x31504751:
+            result.update({
+                'queue_memory_guard_intact':fence==guards,
+                'queue_fence_words':[hex(i) for i in fence],
+                'queue_object_address':hex(qptr),
+                'pfim_server_address':hex(s0ptr),
+                'pfis_server_address':hex(s1ptr),
+                'queue_server_objects_disjoint':bool(qptr and s0ptr
+                    and s0ptr>=qptr+24+64),
+                'queued_native_registration_head':hex(extra[17]),
+            })
+            if not result['queue_memory_guard_intact']:
+                result['phase']='native-sif-queue-overran-guard'
+            elif not result['queue_server_objects_disjoint']:
+                result['phase']='native-sif-queue-overlaps-pfim-server'
+    return result
 
 
 def main(argv=None):
