@@ -31,7 +31,14 @@ def identify_protocol(client, info, registry, *, enabled=True):
             profile = arcade_profiles.identify(client, info)
         except RuntimeError as exc:
             return Identification(None, None, 'fingerprint-pending', str(exc))
-        choice = ProtocolChoice.from_arcade(profile)
+        # The immutable executable fingerprint and the optional .protocol
+        # permission are separate checks. Absence of the declaration grants
+        # zero guest-write authority, even for a recognized Cobra EX/JP guest.
+        bare = ProtocolChoice.from_arcade(profile)
+        declaration = registry.entries.get(bare.identity) if registry is not None else None
+        choice = ProtocolChoice.from_arcade(profile, reader=(
+            declaration.reader if declaration is not None and
+            declaration.id == bare.id and declaration.engine == bare.engine else None))
         return Identification(choice.identity, choice, 'observation-only')
     identity = info[0]
     if not enabled:

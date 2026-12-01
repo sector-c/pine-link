@@ -2,10 +2,11 @@
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from engines.contract import capabilities_for, validate_declaration
+from reader_permissions import parse_reader_permission
 
 EE_SIZE = 0x02000000
 MAX_FILE = 128 * 1024
@@ -69,6 +70,7 @@ class Protocol:
     node: object
     timing: object
     notes: object
+    reader: object = None
 
     @property
     def capabilities(self):
@@ -83,9 +85,34 @@ def load(path):
     d = json.loads(raw.decode('utf-8'), object_pairs_hook=no_duplicate_keys)
     if isinstance(d, dict) and 'capabilities' in d:
         validate_declaration(d.get('engine'), d.get('nodes'), d.pop('capabilities'))
+    # This is a dedicated immutable arcade reader permission document. The
+    # built-in observer still performs the actual executable fingerprinting.
+    if isinstance(d, dict) and d.get('schema_version') == 5:
+        keys(d, 'schema_version id title revision engine nodes peripherals', 'arcade reader protocol')
+        integer(d['schema_version'], 5, 5, 'schema_version')
+        title = string(d['title'], r'[^\x00-\x1f\x7f]{1,160}', 'title')
+        require(d['engine'] == 'system2x6-observe-v1' and d['nodes'] == 2,
+                'unsupported arcade reader engine')
+        revision = d['revision']
+        keys(revision, 'serial elf_sha256', 'arcade revision')
+        from arcade_profiles import PROFILES
+        serial = string(revision['serial'], r'[A-Za-z0-9]{7}', 'arcade serial').lower()
+        digest = string(revision['elf_sha256'], r'[0-9a-fA-F]{64}', 'arcade digest').lower()
+        protocol_id = string(d['id'], r'[a-z0-9][a-z0-9._-]{0,127}', 'id')
+        matches = [a for a in PROFILES if a.id == protocol_id and
+                   a.serial == serial and a.elf_sha256 == digest]
+        require(len(matches) == 1, 'arcade reader must match one trusted executable fingerprint')
+        identity = ('arcade', serial, protocol_id, digest)
+        reader = parse_reader_permission(d['peripherals'], identity=identity, engine=d['engine'])
+        empty = MappingProxyType({})
+        return Protocol(path, protocol_id, title, identity, d['engine'], 2,
+                        (), empty, empty, empty, empty, empty, reader)
+    peripheral_declaration = d.pop('peripherals', None) if isinstance(d, dict) else None
     if isinstance(d,dict) and d.get('schema_version') == 3:
         from engines.ee_ss2_ring_relay import load_profile
-        return load_profile(path,d)
+        profile = load_profile(path,d)
+        return replace(profile, reader=parse_reader_permission(peripheral_declaration,
+                       identity=profile.identity, engine=profile.engine))
     if isinstance(d, dict) and d.get('schema_version') == 4:
         keys(d, 'schema_version id title revision engine nodes activation', 'managed protocol')
         require(type(d['schema_version']) is int and d['engine'] == 'gt3-managed-v1'
@@ -99,7 +126,10 @@ def load(path):
         empty = MappingProxyType({})
         return Protocol(path, d['id'], title, ('pbpx-95503','8aa991b0','1.10'),
                         d['engine'], nodes, (), empty, empty, empty, empty,
-                        MappingProxyType({'activation': d['activation']}))
+                        MappingProxyType({'activation': d['activation']}),
+                        parse_reader_permission(peripheral_declaration,
+                                                identity=('pbpx-95503','8aa991b0','1.10'),
+                                                engine=d['engine']))
     keys(d, 'schema_version id title revision engine nodes signatures memory packet node_assignment timing notes', 'protocol')
     schema = integer(d['schema_version'], 1, 2, 'schema_version')
     pid = string(d['id'], r'[a-z0-9][a-z0-9._-]{0,127}', 'id')
@@ -172,7 +202,8 @@ def load(path):
     notes = dict(notes,commands=tuple(notes['commands']))
     # Notes are metadata only, never executable.
     return Protocol(path,pid,title,identity,d['engine'],2,tuple(signatures),MappingProxyType(mem),MappingProxyType(packet),
-                    MappingProxyType(dict(ids=ids,native_id=native,address=pa,original=orig,replacements=MappingProxyType(replacements))),MappingProxyType(timing),MappingProxyType(notes))
+                    MappingProxyType(dict(ids=ids,native_id=native,address=pa,original=orig,replacements=MappingProxyType(replacements))),MappingProxyType(timing),MappingProxyType(notes),
+                    parse_reader_permission(peripheral_declaration, identity=identity, engine=d['engine']))
 
 
 @dataclass(frozen=True)

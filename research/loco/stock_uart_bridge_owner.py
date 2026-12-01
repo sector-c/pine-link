@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Fail-closed, ownership-preserving stock Cobra EX UART qualification bridge.
+"""Fail-closed, ownership-preserving stock Cobra EX/JP UART qualification bridge.
 
 Requires a disposable *fresh boot* and a verified Cobra-compatible C1231LR
 lifecycle model. The model uses authentic reader state and card bytes, without
@@ -23,7 +23,11 @@ from . import stock_uart_bridge_probe as b
 from .stock_uart_write_source import recover_frame, WRITE_HEADER, WRITE_TOTAL_SIZE
 
 EE_QUEUE=(0x0059B28C, 0x0059B290, 0x0059B294)
-EE_QUEUE_BUFFER=0x00CEDA80
+EE_QUEUE_BUFFER=0x00CEDA80  # original EX observed layout
+EE_QUEUE_LAYOUTS = {
+    "cobra.ex": (EE_QUEUE, EE_QUEUE_BUFFER),
+    "cobra.jp": (tuple(address+0x200 for address in EE_QUEUE), EE_QUEUE_BUFFER+0x200),
+}
 EE_CAP=1000
 READBACK_FRAME_MAX=256
 MAX_HOST_REPLY_BUFFER=2048
@@ -79,8 +83,16 @@ class ReplyStream:
 
 
 class OwnerBridge(b.StockUartBridge):
-    def __init__(self, peer, reader, epoch, *, max_ee_backlog=8, max_delay=5, coalesce_status=False):
+    def __init__(self, peer, reader, epoch, *, max_ee_backlog=8, max_delay=5, coalesce_status=False,
+                 expected_process=None, profile_id='cobra.ex'):
+        if profile_id not in EE_QUEUE_LAYOUTS:
+            raise b.BridgeRejected('unsupported reader writer revision')
         super().__init__(peer,reader,epoch)
+        self.profile_id=profile_id
+        self.ee_queue_addresses,self.ee_queue_buffer=EE_QUEUE_LAYOUTS[profile_id]
+        # None for Linux SO_PEERCRED; on Windows this is a corroborated TCP
+        # observation, NOT a VM-reset lock or an owned emulator lease.
+        self.expected_process=expected_process
         self.reply_stream=ReplyStream()
         self.max_ee_backlog=max_ee_backlog
         self.max_delay=max_delay
@@ -94,6 +106,7 @@ class OwnerBridge(b.StockUartBridge):
         self.terminal_reason=None
         self.sent_packets=collections.Counter()
         self.delivered=collections.Counter()
+        self.initial_handshake_logged=False
         self.reset_guard_checks=0
         self.status_waits=0
         self.coalesce_status=coalesce_status
@@ -155,12 +168,23 @@ class OwnerBridge(b.StockUartBridge):
             raise b.BridgeRejected('VM shutdown detected; new guest handshake required')
         return state==0
 
+    def _verified_peer_pid(self):
+        self._verify_connection()
+        if self.expected_process is None:
+            snap=self.peer.connection_snapshot()
+            if snap is None or snap[0]!=self.epoch or snap[1] is None:
+                raise b.BridgeRejected('Linux PINE peer identity unavailable')
+            return snap[1]
+        observed=self.peer.connection_process_snapshot()
+        if (observed is None or observed[0]!=self.epoch or
+                observed[1]!=self.expected_process or observed[2] is not False):
+            raise b.BridgeRejected('Windows TCP peer process generation unverified')
+        return self.expected_process.pid
+
     def try_attach(self):
         if not super().try_attach():
             return False
-        self.initial_pid=self.peer.connection_snapshot()[1]
-        if self.initial_pid is None:
-            raise b.BridgeRejected('peer PID unavailable')
+        self.initial_pid=self._verified_peer_pid()
         self.ee_previous=self._ee_queue()
         self.prev_rx=b._read_globals(self.peer)
         if self.prev_rx['rx_prod'] != 0 or self.prev_rx['rx_cons'] != 0:
@@ -171,10 +195,10 @@ class OwnerBridge(b.StockUartBridge):
         return True
 
     def _ee_queue(self):
-        prod,cons,backing=self.peer.words(EE_QUEUE)
+        prod,cons,backing=self.peer.words(self.ee_queue_addresses)
         if backing==0 and prod==cons==0 and not self.ee_initialized:
             return prod,cons,0
-        if backing!=EE_QUEUE_BUFFER or not 0<=prod<EE_CAP or not 0<=cons<EE_CAP:
+        if backing!=self.ee_queue_buffer or not 0<=prod<EE_CAP or not 0<=cons<EE_CAP:
             raise b.BridgeRejected('unrecognized EE reader queue layout or cursor')
         self.ee_initialized=True
         return prod,cons,(prod-cons)%EE_CAP
@@ -184,8 +208,7 @@ class OwnerBridge(b.StockUartBridge):
         b._check_globals(m)
         now=time.monotonic()
         if now-self.last_fingerprint>=0.25:
-            snap=self.peer.connection_snapshot()
-            if snap is None or snap[1]!=self.initial_pid:
+            if self._verified_peer_pid()!=self.initial_pid:
                 raise b.BridgeRejected('PCSX2 process identity changed')
             b._check_original_code(self.peer)
             self.last_fingerprint=now
@@ -223,7 +246,7 @@ class OwnerBridge(b.StockUartBridge):
                     if not b._packet_ok(recovered) or recovered[:9]!=frame[:9]:
                         candidate=None
                         if length==WRITE_TOTAL_SIZE and frame[:9]==WRITE_HEADER:
-                            result=recover_frame(self.peer,frame)
+                            result=recover_frame(self.peer,frame,profile_id=self.profile_id)
                             if result is not None:
                                 candidate=result[0]
                         if candidate is None:
@@ -294,11 +317,14 @@ class OwnerBridge(b.StockUartBridge):
         prod=m['rx_prod'];cons=m['rx_cons']
         if len(frame)>(cons-prod-1)%b.RX_CAP:
             return
+        # Independently recheck the Windows observed TCP peer immediately
+        # before guest writes; process-PID continuity alone is insufficient.
+        self._verified_peer_pid()
         b._send_all(self.peer,((b.IOP+b.RX_BUF+(prod+j)%b.RX_CAP,byte)
                    for j,byte in enumerate(frame)))
         after=b._read_globals(self.peer)
         b._check_globals(after)
-        self._verify_connection()
+        self._verified_peer_pid()
         self._verify_guest(after)
         if after['rx_prod']!=prod or (after['rx_cons']-prod-1)%b.RX_CAP<len(frame):
             raise b.BridgeRejected('IOP RX capacity or ownership changed before publish')
@@ -311,6 +337,11 @@ class OwnerBridge(b.StockUartBridge):
         if frame[0]==2:
             self.delivered[frame[2]]+=1
             self.last_status_frame=frame if len(frame)==8 else None
+
+            if (not self.initial_handshake_logged and frame == bytes.fromhex('0206103030300325')
+                    and self.sent_packets[0x10] > 0):
+                self.initial_handshake_logged=True
+                print(f'OWNER_READER_HANDSHAKE verified {self.profile_id}',flush=True)
 
     def step(self):
         # No guest UART accesses while paused or after observed shutdown.
@@ -356,6 +387,11 @@ class OwnerBridge(b.StockUartBridge):
                 'card_RW_qualified':False}
 
 
+def cooperative_stop_requested(stop_flag, stop_file=None):
+    """Observe a private Windows detach request only at bridge-step boundaries."""
+    return bool(stop_flag or (stop_file is not None and stop_file.exists()))
+
+
 def run_bridge_loop(bridge, end, poll_ms, stop_requested, *,
                     clock=time.monotonic, sleep=time.sleep):
     """SIGTERM only requests a stop; never interrupts an in-flight PINE step."""
@@ -376,47 +412,74 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pine',required=True)
     p.add_argument('--reader-socket',required=True)
+    p.add_argument('--profile-id',required=False,default='cobra.ex',choices=tuple(EE_QUEUE_LAYOUTS))
     p.add_argument('--seconds',type=float,default=240)
+    p.add_argument('--expected-pid',type=int,help='verified Windows PINE TCP peer PID')
+    p.add_argument('--expected-start-ticks',type=int,help='Windows process creation FILETIME')
+    p.add_argument('--stop-file',type=Path,help='private cooperative Windows detach request file')
+    p.add_argument('--supervised',action='store_true',
+                   help='run until cooperative detach; only with experimental opt-in')
     p.add_argument('--poll-ms',type=float,default=1.0)
     p.add_argument('--max-ee-backlog',type=int,default=8)
     p.add_argument('--max-delay',type=float,default=5.0)
     p.add_argument('--disposable-guest-writes',action='store_true')
     p.add_argument('--coalesce-identical-status',action='store_true')
     a=p.parse_args(argv)
-    if (not a.disposable_guest_writes or not 1<=a.seconds<=600 or
+    windows = sys.platform == 'win32'
+    if windows:
+        if (a.expected_pid is None or a.expected_start_ticks is None or
+                a.expected_pid<=0 or a.expected_start_ticks<=0 or
+                a.stop_file is None or not a.stop_file.is_absolute() or
+                not a.pine.isdecimal() or not 1<=int(a.pine)<=65535):
+            p.error('Windows reader requires verified TCP peer generation and private stop file')
+        from platforms.process import ProcessIdentity
+        expected_process=ProcessIdentity(a.expected_pid,a.expected_start_ticks,'windows-filetime')
+    else:
+        if (a.expected_pid is not None or a.expected_start_ticks is not None or
+                a.stop_file is not None):
+            p.error('Windows peer/stop arguments are not valid on Linux')
+        expected_process=None
+    if (not a.disposable_guest_writes or (not a.supervised and not 1<=a.seconds<=600) or
             not .5<=a.poll_ms<=20 or not 0<=a.max_ee_backlog<=128 or
             not 0.2<=a.max_delay<=30 or
-            not Path(a.pine).is_absolute() or not Path(a.reader_socket).is_absolute()):
+            (not windows and not Path(a.pine).is_absolute()) or
+            not Path(a.reader_socket).is_absolute()):
         p.error('requires explicit disposable opt-in, absolute sockets and bounded timing')
     stop_requested=False
     def request_detach(signum, frame):
         nonlocal stop_requested
         stop_requested=True
     previous_sigterm=signal.signal(signal.SIGTERM,request_detach)
+    def detach_requested():
+        return cooperative_stop_requested(stop_requested, a.stop_file if windows else None)
     c=Pine(a.pine)
     r=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
     try:
         r.connect(a.reader_socket)
         r.setblocking(False)
-        end=time.monotonic()+a.seconds
-        while time.monotonic()<end and not stop_requested:
+        end=float('inf') if a.supervised else time.monotonic()+a.seconds
+        while time.monotonic()<end and not detach_requested():
             try:
                 ident=identify(c)
-                if ident.id=='cobra.ex':break
-                raise b.BridgeRejected('supported guest must be Cobra EX')
+                if ident.id==a.profile_id:break
+                raise b.BridgeRejected('reader profile differs from verified guest revision')
             except (OSError,EOFError,RuntimeError):
                 time.sleep(0.1)
         else:
-            if stop_requested:
+            if detach_requested():
                 print(json.dumps({'status':'bridge_detached','phase':'pre_attach',
                                   'inherited_host_responses':0,'emulator_pid':None}),flush=True)
                 return 0
             raise b.BridgeRejected('game identity not found')
-        snap=c.connection_snapshot()
-        if snap is None or snap[1] is None:raise b.BridgeRejected('peer PID unavailable')
+        snap=c.connection_process_snapshot() if windows else c.connection_snapshot()
+        if snap is None or (windows and snap[1]!=expected_process) or (
+                not windows and snap[1] is None):
+            raise b.BridgeRejected('PINE peer generation unavailable or incorrect')
         c.pin_connection(snap[0])
-        bridge=OwnerBridge(c,r,snap[0],max_ee_backlog=a.max_ee_backlog,max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status)
-        detached=run_bridge_loop(bridge,end,a.poll_ms,lambda:stop_requested)
+        bridge=OwnerBridge(c,r,snap[0],max_ee_backlog=a.max_ee_backlog,
+                           max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status,
+                           expected_process=expected_process,profile_id=a.profile_id)
+        detached=run_bridge_loop(bridge,end,a.poll_ms,detach_requested)
         print(json.dumps({'status':'bridge_detached' if detached else 'bridge_expired',
                           'inherited_host_responses':0,
                           'pending_reader_frames_discarded':len(bridge.reply_stream.frames),
