@@ -19,11 +19,17 @@ class ResetBarrierTests(unittest.TestCase):
         self.assertIsNotNone(self.host._published_callback[1])
         self.assertEqual(self.host.bus.generation, 0)
         self.a.request(0, 2, 0x40000000, b'')
-        with self.assertRaisesRegex(RuntimeError, 'unacknowledged PFWE callback across topology reset'):
-            self.host.step()
-        self.assertTrue(self.host.faulted)
+        self.host.step()
+        self.assertFalse(self.host.faulted)
         self.assertEqual(self.host.bus.generation, 1)
         self.assertEqual(self.b.read(self.b.layout.event), 1)
+        self.assertEqual(self.host._published_callback[1][1], 0)
+        self.assertEqual([e.selector for e in self.host.events[1]], [0xfffffffe, 0xffffffff])
+        # The guest acknowledges old-generation MESSAGE before seeing RESET.
+        self.b.put(self.b.layout.event, bytes(4))
+        self.host.step()
+        self.assertEqual(self.b.read(self.b.layout.event+4), 0xfffffffe)
+        self.assertEqual(self.host._published_callback[1][1], 1)
 
     def test_acknowledged_old_callback_allows_reset(self):
         self.a.request(0, 1, 0, b'abcdefgh')
