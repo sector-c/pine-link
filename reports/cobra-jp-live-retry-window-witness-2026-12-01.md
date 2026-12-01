@@ -43,6 +43,36 @@ about **one second between retries**. Elapsed-from-process-launch times
 depend on boot and emulation speed and are not hard-coded eligibility
 windows. This is JP-only measurement, not confirmed EX or Windows timing.
 
+## Second independent live run: the new witness itself
+
+A third separately isolated Cobra JP process exercised the **actual
+`LateInitWitness` implementation** rather than a standalone cursor
+logger. Its PINE client rejected every command other than Read32 and
+VM-status; the observer's Python source hash matched the GitHub branch.
+The pre-start main project emulator and card reader were not contacted.
+
+| Elapsed (s) | Witness report | Guest TX producer and consumer |
+|---:|---|---:|
+| 18.036 | baseline-only | 0 / 0 |
+| 26.865 | witnessed-new-init #1 | 9 / 9 |
+| 27.874 | witnessed-new-init #2 | 18 / 18 |
+| 28.923 | witnessed-new-init #3 | 27 / 27 |
+| 29.974 | witnessed-new-init #4 | 36 / 36 |
+| 30.980 | witnessed-new-init #5 | 45 / 45 |
+
+The observer made **775 PINE-backed samples**, completed with
+**five real retry witnesses and zero extra witnesses**, and shut down
+the isolated emulator cooperatively at 52 seconds. Its output was
+gathered from the game's original UART counters; no RX, EE, or
+IOP code writes were made.
+
+The exact repository-module regression suite was also run locally
+with **18/18 passing** synthetic tests using the same original UART
+structure/constants. Test and module blob SHA-1s were compared against
+the GitHub branch to ensure that the locally tested source was identical.
+A run of these tests is NOT evidence that a real late writer successfully
+connected or that its IOP patch could be installed safely mid-frame.
+
 ## Implemented offline safeguard: `LateInitWitness`
 
 `research/loco/stock_uart_late_observer.py` is an unconnected
@@ -63,7 +93,7 @@ the ring's old contents. Full-wrap ABA remains theoretically ambiguous
 because the original counters are modulo 256. This component therefore
 **does not authorize late guest writes**.
 
-Synthetic tests check stale frame exclusion, multiple/fragmented
+Synthetic tests (18 passing locally) check stale frame exclusion, multiple/fragmented
 retries, wraparound, unexpected TX data, corrupted checksums, RX owner
 activity, original-code guard, process/PINE epoch drift, VM shutdown,
 and non-atomic cursor/ring snapshots.
