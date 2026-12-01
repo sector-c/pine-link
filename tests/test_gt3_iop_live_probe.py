@@ -22,7 +22,7 @@ class IopLiveProbeTests(unittest.TestCase):
     def test_stack_owned_host_status_does_not_fabricate_peers(self):
         src=(PROBE/'probe.c').read_text()
         self.assertIn('G3Status stack_status',src)
-        self.assertIn('bytes[i]=i<count?pfwe_payload[i]:0',src)
+        self.assertIn('bytes[i]=i<count?slot->payload[i]:0',src)
         self.assertNotIn('static G3Status native_status',src)
         self.assertNotIn('node_count=1;',src)
         self.assertNotIn('node_count=2;',src)
