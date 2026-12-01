@@ -1,7 +1,10 @@
 """Guard the live MIPS-I module against silently binding the wrong IOP kernel API.
 
-Ordinals sourced from PS2SDK iop/system/threadman/src/exports.tab and
-iop/system/sifcmd/src/exports.tab. Zero-based export slots, not comments.
+Original GT3 USA v1.10 retail PDI1394.IRX and LIBPDI.IRX thbase version 1.01
+imports are the authoritative ABI. Modern PS2SDK thbase 1.02 indexes differ:
+substituting 0x1f / 0x20 for DelayThread / GetSystemTime caused a live
+stock PCSX2 boot to remain black while the original retail 0x21 / 0x22
+slots reached the Polyphony Digital startup logo.
 """
 from pathlib import Path
 import re
@@ -9,9 +12,10 @@ import unittest
 
 ASM = Path(__file__).resolve().parents[1] / 'research/gt3/iop_live_probe/imports.S'
 
-# 0x21 is SetAlarm, not DelayThread. 0x22 is iSetAlarm, not GetSystemTime.
+# Retail thbase 1.01, NOT modern SDK thbase 1.02.
+# Retail PDI1394.IRX: 0x21 DelayThread; retail LIBPDI.IRX: 0x22 GetSystemTime.
 THBASE = {'CreateThread': 4, 'StartThread': 6, 'GetThreadId': 20,
-          'DelayThread': 31, 'GetSystemTime': 32}
+          'DelayThread': 33, 'GetSystemTime': 34}
 SIFCMD = {'sceSifBindRpc': 15, 'sceSifCallRpc': 16,
           'sceSifRegisterRpc': 17, 'sceSifSetRpcQueue': 19, 'sceSifRpcLoop': 22}
 IOMAN = {'open': 4, 'close': 5, 'read': 6, 'write': 7, 'lseek': 8}
@@ -38,10 +42,10 @@ class NativeImportSlotTests(unittest.TestCase):
                 with self.subTest(library=lib, name=name):
                     self.assertEqual(found[lib][name], ordinal)
 
-    def test_delaythread_cannot_alias_alarm_function(self):
+    def test_retail_thbase_101_ordinals_are_not_modern_102_slots(self):
         found = imports(ASM.read_text())
-        self.assertNotEqual(found['thbase']['DelayThread'], 0x21)
-        self.assertNotEqual(found['thbase']['GetSystemTime'], 0x22)
+        self.assertNotEqual(found['thbase']['DelayThread'], 0x1f)
+        self.assertNotEqual(found['thbase']['GetSystemTime'], 0x20)
 
 
 if __name__ == '__main__':
