@@ -50,6 +50,7 @@ class C1231LR:
         self.inventory = CardInventory(self.directory)
         self.layouts = CardLayout(self.directory)
         self._dispensed_design = None
+        self._issued_new_stock = False
         self.layout_errors = 0
         if selected_card is not None and selected_card != 'blank' and not valid_saved_name(selected_card):
             raise ValueError('selected card must be blank or a numbered player card')
@@ -126,7 +127,11 @@ class C1231LR:
                     self._card_lock = try_lock_card(self.directory, name)
                 except (OSError, ValueError):
                     pass  # Artwork safety must not undo a magnetic save.
-            if self.selected_card is None or self.selected_card == 'blank':
+            if (self._issued_new_stock or self.selected_card is None or
+                    self.selected_card == 'blank'):
+                # Original 0xB0 is a new player's purchase: select the newly
+                # issued card, without overwriting the old player's card.
+                # Standalone manual research snapshots preserve selection.
                 self.selected_card = name
                 self.auto_selection_enabled = True
                 self._publish_selected_card()
@@ -150,6 +155,7 @@ class C1231LR:
         except (OSError, ValueError, RuntimeError, TimeoutError):
             self.layout_errors += 1
         self._dispensed_design = None
+        self._issued_new_stock = False
         self.dirty = False
         self.tracks = [b'', b'', b'']
         self._loaded_name = None
@@ -316,6 +322,7 @@ class C1231LR:
             if self.dirty:
                 self._commit_card()
             self._release_card_lock()
+            self._issued_new_stock = False
             self.position = 0x30
             self.print_queue.clear()
             self.print_layers.clear()
@@ -323,6 +330,7 @@ class C1231LR:
             self._dispensed_design = None
         elif cmd == 0xB0:  # dispense: native Cobra helper settles to R/W head
             if self.position == 0x30:
+                self._issued_new_stock = True
                 self.position = 0x31
                 self.tracks = [b'', b'', b'']
                 self.dirty = False
@@ -637,6 +645,7 @@ class C1231LR:
                 self.position = 0x34  # eject position
             elif self.polls >= 4:
                 self.position = 0x30
+                self._issued_new_stock = False
                 self._release_card_lock()
                 self._dispensed_design = None
             if self.polls >= 5:
