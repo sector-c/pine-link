@@ -1,0 +1,238 @@
+"""Reader uses the hub's one PINE socket; no bridge subprocess is spawned."""
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import socket
+import tempfile
+import threading
+import unittest
+
+from arcade_profiles import EX
+from hub.arbitration import ArbitrationState, ProtocolChoice
+from hub.manager import HubManager, EndpointState
+from hub.node import ProcessIdentity
+from hub.reader_auto import ReaderAuto
+from hub.reader_lease import HubReaderDriver
+from protocol_registry import load
+from tests.hub_synthetic_backend import SyntheticHubBackend
+
+
+IDENTITY = ProcessIdentity(321, 999, 'test-boot')
+
+
+def selected_ex():
+    permission = load(Path(__file__).resolve().parents[1] /
+                      'protocols/cobra.ex.reader.protocol').reader
+    choice = ProtocolChoice.from_arcade(EX, reader=permission)
+    return choice, ArbitrationState(choice, 1, None, None, False)
+
+
+class ReaderBackend(SyntheticHubBackend):
+    observation_only = True
+    @staticmethod
+    def process_identity(pid):
+        return IDENTITY if pid == IDENTITY.pid else None
+
+
+class Peer:
+    def __init__(self):
+        self.pin_count = 0
+        self.unpin_count = 0
+        self.closes = 0
+        self.pinned = False
+    def connection_snapshot(self):
+        return (7, IDENTITY.pid)
+    def pin_connection(self, epoch):
+        assert epoch == 7 and not self.pinned
+        self.pinned = True
+        self.pin_count += 1
+    def unpin_connection(self, epoch):
+        assert epoch == 7 and self.pinned
+        self.pinned = False
+        self.unpin_count += 1
+    def close(self):
+        self.closes += 1
+    def connection_is_pinned(self, epoch):
+        return epoch == 7 and self.pinned
+
+
+class FakeBridge:
+    used_clients = []
+    def __init__(self, peer, reader, epoch, **kwargs):
+        assert epoch == 7
+        self.used_clients.append(peer)
+        self.initial_handshake_logged = False
+    def step(self):
+        self.initial_handshake_logged = True
+
+
+class HubLeaseTests(unittest.TestCase):
+    def setUp(self):
+        self.peer = Peer()
+        self.choice, self.selection = selected_ex()
+        self.hub = HubManager(
+            ('28011',), client_factory=lambda _: self.peer,
+            backend=ReaderBackend(), identity_provider=ReaderBackend.process_identity,
+            registry_provider=lambda: None, reader_qualification=True)
+        self.addCleanup(self.hub.close)
+        entry = self.hub._endpoints['28011']
+        entry.info = (('nm00021', 'test', 'v'), 0)
+        entry.generation = 3
+        entry.connection_epoch = 7
+        entry.process = IDENTITY
+        entry.choice = self.choice
+        entry.observed_identity = self.choice.identity
+        entry.protocol_id = self.choice.id
+        entry.engine = self.choice.engine
+        entry.match = 'observation-only'
+        entry.protocol_relation = 'selected'
+        self.hub._arbiter.selected = self.choice
+        self.token = entry.token()
+
+    def driver(self):
+        session = SimpleNamespace(slot=1, endpoint='28011', token=self.token,
+                                  protocol_id='cobra.ex', adapter_id='sanwa_c1231lr')
+        return HubReaderDriver(session)
+
+    def test_single_hub_client_is_pinned_and_released(self):
+        driver = self.driver()
+        sid = self.hub.start_reader_session('28011', driver, expected_token=self.token)
+        self.assertIs(driver.client, self.peer)
+        self.assertEqual(self.peer.pin_count, 1)
+        self.assertEqual(self.hub.snapshot()[0].session, sid)
+        self.hub._discover()  # no second probe or connection while leased
+        self.assertEqual(self.peer.pin_count, 1)
+        self.assertTrue(self.hub.stop_session(sid))
+        self.assertEqual(self.peer.unpin_count, 1)
+        self.assertEqual(self.peer.closes, 1)
+
+    def test_unauthorized_identity_and_stale_generation_are_denied(self):
+        driver = self.driver()
+        with self.assertRaises(ValueError):
+            self.hub.start_reader_session('28011', driver,
+                                          expected_token=replace(self.token, generation=99))
+        self.hub._endpoints['28011'].observed_identity = ('wrong',)
+        with self.assertRaises(ValueError):
+            self.hub.start_reader_session('28011', driver, expected_token=self.token)
+        self.assertEqual(self.peer.pin_count, 0)
+
+    def test_reader_opt_in_required_even_for_fingerprinted_arcade(self):
+        self.hub._reader_qualification = False
+        with self.assertRaises(ValueError):
+            self.hub.start_reader_session('28011', self.driver(), expected_token=self.token)
+
+    def test_worker_receives_exact_hub_peer_and_quiesces_before_release(self):
+        FakeBridge.used_clients.clear()
+        driver = self.driver()
+        driver.session.socket = Path('/unused-model.sock')
+        with patch('hub.reader_lease.HubReaderDriver._connect_model', return_value=SimpleNamespace(close=lambda:None)), \
+             patch('arcade_profiles.identify', return_value=EX), \
+             patch('hub.reader_lease.OwnerBridge', FakeBridge):
+            sid = self.hub.start_reader_session('28011', driver, expected_token=self.token)
+            driver.start()
+            self.assertTrue(driver.handshake.wait(timeout=2))
+            self.assertTrue(driver.poll((self.peer,)))
+            self.assertTrue(self.hub.stop_session(sid))
+        self.assertTrue(driver.done.is_set())
+        self.assertFalse(driver.worker.is_alive())
+        self.assertEqual(FakeBridge.used_clients, [self.peer])
+        self.assertEqual(self.peer.unpin_count, 1)
+
+
+class FakeModel:
+    def __init__(self, command):
+        self.command = command
+        self.code = None
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.socket.bind(command[1])
+        self.socket.listen(1)
+    def poll(self):
+        return self.code
+    def terminate(self):
+        self.code = -15
+        self.socket.close()
+    def wait(self, timeout):
+        return self.code
+
+
+class AutoIntegrationTests(unittest.TestCase):
+    def test_reader_auto_leases_existing_client_and_does_not_spawn_bridge(self):
+        with tempfile.TemporaryDirectory() as root:
+            processes = []
+            client = Peer()
+            selected, selection = selected_ex()
+            token = SimpleNamespace()  # real node token populated below
+            node = EndpointState(endpoint='/tmp/pcsx2-lease-test.sock',
+                address='/tmp/pcsx2-lease-test.sock', slot=1, generation=3,
+                info=(('nm00021', 'test', 'v'), 0), connection_epoch=7,
+                process=IDENTITY, match='observation-only', protocol_id='cobra.ex',
+                engine='system2x6-observe-v1', observed_identity=selected.identity,
+                protocol_relation='selected')
+            class LeaseHub:
+                sid = 5
+                driver = None
+                def start_reader_session(self, endpoint, driver, *, expected_token):
+                    assert endpoint == node.endpoint and expected_token == node.token
+                    self.driver = driver
+                    driver.bind(client, expected_token)
+                    return self.sid
+                def lease_current(self, sid, expected_token):
+                    return sid == self.sid
+                def stop_session(self, sid):
+                    self.driver.close((client,))
+                    return True
+            hub = LeaseHub()
+            def spawn(command, **kwargs):
+                self.assertNotIn('--pine', command)
+                model = FakeModel(command)
+                processes.append(model)
+                return model
+            notices = []
+            mgr = ReaderAuto('/bin/true', Path(root)/'cards', popen=spawn,
+                             process_identity=lambda pid:IDENTITY,
+                             hub=hub, notice=notices.append)
+            FakeBridge.used_clients.clear()
+            with patch('arcade_profiles.identify', return_value=EX), \
+                 patch('hub.reader_lease.OwnerBridge', FakeBridge):
+                mgr.advance((node,), selection)
+                self.assertEqual(len(processes), 1)
+                mgr.advance((node,), selection)
+                self.assertIsNotNone(hub.driver)
+                self.assertTrue(hub.driver.handshake.wait(timeout=2))
+                mgr.advance((replace(node, session=hub.sid),), selection)
+                self.assertTrue(mgr.active[node.endpoint].authenticated)
+                self.assertEqual(len(processes), 1)
+                mgr.advance((replace(node, session=hub.sid, info=(node.info[0], 2)),), selection)
+                self.assertFalse(mgr.active)
+                self.assertTrue(hub.driver.done.is_set())
+                self.assertEqual(FakeBridge.used_clients, [client])
+                self.assertTrue(any('READER CONNECTED' in n for n in notices))
+            mgr.close()
+
+
+class RegistryRevocationTests(unittest.TestCase):
+    def test_revoked_or_missing_protocol_cannot_start_or_remain_leased(self):
+        choice, selected = selected_ex()
+        good = SimpleNamespace(id=choice.id, engine=choice.engine, reader=choice.reader)
+        entries = {choice.identity: good}
+        with tempfile.TemporaryDirectory() as root:
+            manager = ReaderAuto(None, Path(root)/'cards', permission_provider=lambda:
+                                 SimpleNamespace(entries=entries))
+            try:
+                self.assertTrue(manager._live_permission(selected))
+                entries.clear()
+                self.assertFalse(manager._live_permission(selected))
+                entries[choice.identity] = SimpleNamespace(id=choice.id,
+                    engine=choice.engine, reader=None)
+                self.assertFalse(manager._live_permission(selected))
+                entries[choice.identity] = good
+                self.assertTrue(manager._live_permission(selected))
+                manager.permission_provider = lambda: (_ for _ in ()).throw(OSError('registry unavailable'))
+                self.assertFalse(manager._live_permission(selected))
+            finally:
+                manager.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

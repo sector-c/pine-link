@@ -1,7 +1,7 @@
 """Opt-in protocol-authorized reader auto-admission driven by the persistent hub.
 
-This is an independently owned *reader* process pair, not a PINE multiplayer
-lease. No guest writes are made by this module. It never chooses a protocol:
+The hub-owned mode leases the existing PINE client to an in-process reader
+worker, while only the isolated card model remains a child process. It never chooses a protocol:
 the hub must first select a fingerprinted, writer-enabled protocol. All child
 handles are those created here; we never signal a PID supplied by the guest.
 """
@@ -40,6 +40,8 @@ class ReaderSession:
     log_file: object
     reader: object
     bridge: object = None
+    lease_sid: int = None
+    lease_driver: object = None
     log_offset: int = 0
     authenticated: bool = False
     detach_requested: bool = False
@@ -59,7 +61,8 @@ class ReaderAuto:
     """
 
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
-                 popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None):
+                 popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
+                 hub=None, permission_provider=None):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -84,6 +87,8 @@ class ReaderAuto:
         self.popen = popen
         self.process_identity = process_identity or get_backend().process_identity
         self.notice = notice
+        self.hub = hub
+        self.permission_provider = permission_provider
         self.active = {}
         self.last_attempt = {}
         self.wait_until = {}
@@ -125,6 +130,23 @@ class ReaderAuto:
             return (node.process.pid > 0 and node.process.start_ticks > 0 and
                     self.process_identity(node.process.pid) == node.process)
         except (OSError, RuntimeError, ValueError):
+            return False
+
+    def _live_permission(self, selected):
+        """Recheck writer authorization while discovery is suspended by a lease."""
+        if self.permission_provider is None:
+            return True
+        spec = self._selected_adapter(selected)
+        if spec is None:
+            return False
+        choice = selected.selected
+        try:
+            registry = self.permission_provider()
+            declaration = registry.entries.get(choice.identity)
+            return (declaration is not None and declaration.id == choice.id and
+                    declaration.engine == choice.engine and
+                    declaration.reader == choice.reader)
+        except (OSError, RuntimeError, ValueError, AttributeError):
             return False
 
     def _spawn(self, node, selected):
@@ -192,6 +214,23 @@ class ReaderAuto:
             if not (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists()):
                 return
             reader_opts = ['--reader-socket', str(s.socket)]
+        if self.hub is not None:
+            # The hub already owns this PINE client. Pin and hand the exact
+            # client object to a worker; NEVER start a second PINE process.
+            from .reader_lease import HubReaderDriver
+            driver = HubReaderDriver(
+                s, windows=self.host_platform == 'win32',
+                tcp_port=read_port(s.port_file) if self.reader_tcp else None)
+            sid = self.hub.start_reader_session(s.endpoint, driver, expected_token=s.token)
+            try:
+                driver.start()
+            except BaseException:
+                self.hub.stop_session(sid)
+                raise
+            s.lease_sid = sid
+            s.lease_driver = driver
+            self.notice(f'READER BRIDGE STARTED slot={s.slot} mode=hub-lease')
+            return
         command = [sys.executable, '-m', s.bridge_module,
                    '--pine', s.address, *reader_opts,
                    '--disposable-guest-writes', '--coalesce-identical-status',
@@ -235,6 +274,22 @@ class ReaderAuto:
             return False
 
     def _stop(self, s, reason):
+        # Never stop the model before the in-process worker has relinquished
+        # its borrowed PINE connection. HubManager quarantines uncertain
+        # cleanup instead of allowing discovery to reuse the connection.
+        if self.hub is not None and s.lease_sid is not None:
+            try:
+                if self.hub.lease_current(s.lease_sid, s.token):
+                    if not self.hub.stop_session(s.lease_sid):
+                        raise RuntimeError('reader PINE lease cleanup failed')
+                elif not s.lease_driver.done.is_set():
+                    raise RuntimeError('reader PINE lease lost while worker is alive')
+                s.lease_sid = None
+            except (OSError, RuntimeError, ValueError) as exc:
+                s.detach_requested = True
+                self.quarantined.add(s.endpoint)
+                self.notice(f'READER QUARANTINED slot={s.slot}: {exc}')
+                return False
         # Always detach the PINE writer *before* stopping its model, and
         # confirm process exit. A non-cooperative writer is quarantined; do
         # not create a second writer against the same guest.
@@ -254,7 +309,22 @@ class ReaderAuto:
             self.quarantined.add(s.endpoint)
             self.notice(f'READER QUARANTINED slot={s.slot} bridge did not exit')
             return False
-        if self.host_platform == 'win32' and s.bridge is None and s.reader is not None and s.reader.poll() is None:
+        if s.lease_driver is not None and s.reader is not None and s.reader.poll() is None:
+            # The borrowed worker already ended and closed its model socket.
+            # An authenticated model may be committing a card on disconnect:
+            # wait for it rather than force-killing it, on EITHER platform.
+            if s.lease_driver.model_connected:
+                try:
+                    s.reader.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.quarantined.add(s.endpoint)
+                    self.notice(f'READER QUARANTINED slot={s.slot} model commit/exit unconfirmed')
+                    return False
+            elif not self._terminated(s.reader, timeout=2):
+                self.quarantined.add(s.endpoint)
+                self.notice(f'READER QUARANTINED slot={s.slot} unconnected model did not exit')
+                return False
+        if self.host_platform == 'win32' and s.bridge is None and s.lease_driver is None and s.reader is not None and s.reader.poll() is None:
             # The model never accepted a client, so it cannot be committing
             # card bytes. It is safe to stop its blocked accept loop.
             if not self._terminated(s.reader, timeout=2):
@@ -286,6 +356,7 @@ class ReaderAuto:
         if self.closed:
             return
         now = self.clock()
+        live_permission = self._live_permission(selected)
         nodes = {n.endpoint: n for n in nodes}
         for endpoint, s in tuple(self.active.items()):
             node = nodes.get(endpoint)
@@ -293,17 +364,20 @@ class ReaderAuto:
                 self._stop(s, 'detachment-retry')
             elif (node is None or node.token != s.token or
                   node.info is None or node.info[1] not in (0, 1) or
-                  node.protocol_id != s.protocol_id or node.session or
-                  node.discovery_issue or node.quarantined or
+                  node.protocol_id != s.protocol_id or node.session not in (0, s.lease_sid) or
+                  node.discovery_issue or node.quarantined or not live_permission or
                   self._selected_adapter(selected) is None or
                   selected.selected.reader != s.permission or
                   self._selected_adapter(selected).adapter != s.adapter_id or
-                  not self._safe_node_for_session(node, selected)):
+                  not self._safe_node_for_session(node, selected, s.lease_sid)):
                 self._stop(s, 'guest-ended-or-identity-changed')
             elif (s.reader.poll() is not None or
-                  s.bridge is not None and s.bridge.poll() is not None):
+                  s.bridge is not None and s.bridge.poll() is not None or
+                  s.lease_driver is not None and s.lease_driver.done.is_set()):
+                if s.lease_driver is not None and s.lease_driver.error is not None:
+                    self.notice(f'READER BRIDGE ERROR slot={s.slot}: {s.lease_driver.error}')
                 self._stop(s, 'reader-or-bridge-exited')
-            elif s.bridge is None:
+            elif s.bridge is None and s.lease_driver is None:
                 try:
                     if (s.port_file.is_file() if self.reader_tcp else
                             (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists())):
@@ -313,6 +387,12 @@ class ReaderAuto:
                 except (OSError, RuntimeError, ValueError) as exc:
                     self.notice(f'READER BRIDGE ERROR slot={s.slot}: {exc}')
                     self._stop(s, 'bridge-start-failed')
+            elif s.lease_driver is not None:
+                if s.lease_driver.handshake.is_set() and not s.authenticated:
+                    s.authenticated = True
+                    self.notice(f'READER CONNECTED slot={s.slot} protocol={s.protocol_id} adapter={s.adapter_id}')
+                if not s.authenticated and now - s.started_at > 90:
+                    self._stop(s, 'fresh-handshake-timeout')
             else:
                 try:
                     self._read_log(s)
@@ -327,7 +407,7 @@ class ReaderAuto:
                     self.last_attempt.get(endpoint) == node.token or
                     now < self.wait_until.get(endpoint, 0)):
                 continue
-            if self._safe_node(node, selected):
+            if live_permission and self._safe_node(node, selected):
                 # Latch the attempt even if process creation fails. Never
                 # retry on the same potentially stale UART generation.
                 self.last_attempt[endpoint] = node.token
@@ -337,13 +417,13 @@ class ReaderAuto:
                     self.notice(f'READER START FAILED slot={node.slot}: {e}')
                     self.wait_until[endpoint] = self.clock() + self.cooldown
 
-    def _safe_node_for_session(self, node, selected):
+    def _safe_node_for_session(self, node, selected, own_session=None):
         # Allow pause without detaching; the bridge suspends UART writes.
         if node.info is None or node.info[1] not in (0, 1):
             return False
-        if node.info[1] == 1:
+        if node.info[1] == 1 or (own_session is not None and node.session == own_session):
             from dataclasses import replace
-            node = replace(node, info=(node.info[0], 0))
+            node = replace(node, info=(node.info[0], 0), session=0)
         return self._safe_node(node, selected)
 
     def close(self):

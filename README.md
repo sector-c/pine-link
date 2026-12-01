@@ -109,6 +109,23 @@ authenticated loopback TCP for its built-in reader subprocess (no Python AF_UNIX
 python pine_link.py --reader-auto --confirm-disposable --slots 28011
 ```
 
+**Windows double-click launchers (in the repository root):** `TEST_COBRA_EX_READER.cmd`
+tests the EX reader on port `28011`, `TEST_COBRA_JP_READER.cmd` tests the JP reader
+on port `28012`, and `TEST_COBRA_EX_LINK.cmd` tests two EX cabinets with ports
+`28011` and `28012`. Start the corresponding launcher, then **cold-boot**
+the emulator(s) with PINE enabled on those ports. Each cabinet must have its
+own persistent PCSX2 data (SRAM/dongles included). The scripts find `py -3`
+or `python`, run from their own folder, preserve the `--confirm-disposable`
+safety opt-in and leave the console open on exit. Reader tests last at most
+600 seconds; EX link qualification lasts at most 180 seconds. Do not run
+reader and multiplayer launchers concurrently against the same emulator.
+
+The opted-in reader now borrows the **hub-owned PINE connection** under a
+restricted single-node session lease instead of spawning a second emulator
+PINE client. Only the isolated virtual-card model runs in a child process.
+An uncertain worker shutdown quarantines the endpoint rather than reusing
+an active writer. The standalone research bridge is retained separately.
+
 On Windows, the hub must corroborate the PCSX2 TCP peer PID **and process
 creation time**; it will not write when that evidence is unavailable. Windows
 reset safety is not guaranteed, and native Windows PCSX2x6 card-test success
