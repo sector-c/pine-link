@@ -119,6 +119,10 @@ class OwnerBridge(b.StockUartBridge):
         self.last_vm_state=None
         self.vm_shutdown_observed=0
         self.vm_pauses_observed=0
+        # Diagnostic metadata only: never retain card payloads in fault logs.
+        self.last_command=None
+        self.last_reply_command=None
+        self.step_phase='waiting-for-guest'
 
     def _invalidate_host_session(self, reason):
         """Discard outstanding traffic. Never replay it in a new guest epoch."""
@@ -255,6 +259,7 @@ class OwnerBridge(b.StockUartBridge):
                                     now-self.invalid_tx_since>0.020):
                                 print('OWNER_FONT_7A_FIRMWARE_NAK',length,flush=True)
                                 frame=bytes(self.pending_tx[:length])
+                                self.last_command=frame[2]
                                 self.reader.sendall(frame)
                                 self.reply_stream.request(frame)
                                 self.sent_packets[0x7a]+=1
@@ -272,6 +277,8 @@ class OwnerBridge(b.StockUartBridge):
                     raise b.BridgeRejected('TX packet bad checksum')
             else:
                 raise b.BridgeRejected('invalid outbound UART stream')
+            if len(frame)>1:
+                self.last_command=frame[2]
             self.reader.sendall(frame)
             self.reply_stream.request(frame)
             if len(frame)>1:
@@ -335,6 +342,7 @@ class OwnerBridge(b.StockUartBridge):
         self.last_publish=now
         self.reader_reply_wait_since=None
         if frame[0]==2:
+            self.last_reply_command=frame[2]
             self.delivered[frame[2]]+=1
             self.last_status_frame=frame if len(frame)==8 else None
 
@@ -345,13 +353,17 @@ class OwnerBridge(b.StockUartBridge):
 
     def step(self):
         # No guest UART accesses while paused or after observed shutdown.
+        self.step_phase='observe-vm'
         if not self._observe_vm():
             return False
         self._verify_connection()
         if not self.accepted:
+            self.step_phase='attach-guest'
             return self.try_attach()
+        self.step_phase='verify-guest'
         m=b._read_globals(self.peer)
         ee=self._verify_guest(m)
+        self.step_phase='sample-tx'
         distance=(m['tx_prod']-self.tx_cursor)%b.TX_CAP
         if distance>224:
             raise b.BridgeRejected('IOP TX ring overrun/ambiguous cursor epoch')
@@ -368,9 +380,13 @@ class OwnerBridge(b.StockUartBridge):
             self.tx_cursor=m['tx_prod']
             self.tx_bytes+=len(data)
             self.tx_batches+=1
+        self.step_phase='forward-command'
         self._validated_outbound()
+        self.step_phase='receive-reader-reply'
         self._drain_reader()
+        self.step_phase='publish-reader-reply'
         self._commit_reply(m,ee)
+        self.step_phase='idle'
         return True
 
     def summary(self):

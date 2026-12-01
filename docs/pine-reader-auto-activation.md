@@ -88,8 +88,10 @@ via the appropriate local PINE transport. Two other conditions are required:
 - The original IOP UART globals, opcode fingerprint, and original RX zero
   cursors must match the compiled owner bridge. Too-late attachment fails
   closed. The actual original `0x10` / C1231LR response establishes readiness.
-- Every new attempt must use a new hub node generation after a stopped session;
-  a three-second cooldown alone never authorizes reusing stale UART data.
+- Every new hub-owned reader attempt must use a new verified emulator process
+  after a stopped session. A new PINE connection or hub discovery generation is
+  not evidence of a fresh VM. A three-second cooldown alone never authorizes
+  reusing stale UART data.
 
 The supervisor owns both subprocesses and shuts down the PINE-writing bridge
 **before** its model. If the bridge will not cooperatively exit, that endpoint
@@ -98,8 +100,10 @@ reader buffers are discarded, prior cards remain on disk, and discovery keeps
 scanning the same configured endpoints. Pausing suspends reader UART traffic.
 
 Console events: `READER STARTING`, `READER BRIDGE STARTED`, `READER CONNECTED`,
-`READER DETACHED`, `READER START FAILED`, and `READER QUARANTINED`. Neither the
-model's raw byte logs nor personal card contents are emitted.
+`READER DETACHED`, `READER START FAILED`, `READER BRIDGE ERROR`,
+`READER RESTART REQUIRED`, and `READER QUARANTINED`. The hub emits
+`SESSION_FAULTED` with the original worker exception, bridge phase and latest
+command IDs. Neither raw card payloads nor personal card contents are emitted.
 
 ## Known limitations
 
@@ -115,9 +119,10 @@ model's raw byte logs nor personal card contents are emitted.
   reader timing qualification and combined Cobra multiplayer remain pending.
 - This feature is an experimental adapter, not general user-card support.
 
-The automatic discovery hub itself is not restarted: only adapter subprocesses
-come and go. For the qualified safe reset method, detach the reader before VM
-Shut Down, then Start File to trigger a fresh guest generation.
+The automatic discovery hub itself need not restart: its leased reader worker
+and isolated card-model subprocess come and go. Stop the reader before shutting
+ down the VM. Fully exit PCSX2 and cold-start a new emulator process before
+ rearming the reader; same-process VM resets are not qualified.
 
 ## Protocol-defined reader permission
 

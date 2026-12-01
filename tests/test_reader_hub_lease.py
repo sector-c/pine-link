@@ -140,6 +140,57 @@ class HubLeaseTests(unittest.TestCase):
         self.assertEqual(self.peer.unpin_count, 1)
 
 
+    def test_worker_fault_reaches_hub_before_session_is_released(self):
+        from research.loco.stock_uart_bridge_probe import BridgeRejected
+
+        class FaultBridge(FakeBridge):
+            last_command = 0x53
+            last_reply_command = 0x7A
+            step_phase = 'publish-reader-reply'
+            def step(self):
+                raise BridgeRejected('reader reply blocked by guest-owned EE queue')
+
+        driver = self.driver()
+        with patch('hub.reader_lease.HubReaderDriver._connect_model',
+                   return_value=SimpleNamespace(close=lambda: None)), \
+             patch('arcade_profiles.identify', return_value=EX), \
+             patch('hub.reader_lease.OwnerBridge', FaultBridge):
+            sid = self.hub.start_reader_session('28011', driver, expected_token=self.token)
+            driver.start()
+            self.assertTrue(driver.done.wait(timeout=2))
+            with patch.object(self.hub, '_discover'), patch.object(self.hub, '_arbitrate'):
+                self.hub.tick()
+        events = self.hub.drain_events()
+        fault = next(e for e in events if e.kind == 'session_faulted')
+        self.assertEqual(fault.session, sid)
+        self.assertIn('BridgeRejected: reader reply blocked', fault.detail)
+        self.assertIn('phase=publish-reader-reply', fault.detail)
+        self.assertIn('last_command=0x53', fault.detail)
+        self.assertIn('last_reply=0x7A', fault.detail)
+        self.assertEqual(self.hub.snapshot()[0].session, 0)
+        self.assertEqual(self.peer.unpin_count, 1)
+
+    def test_new_pine_epoch_cannot_rearm_same_emulator_process(self):
+        sid = self.hub.start_reader_session('28011', self.driver(), expected_token=self.token)
+        self.assertTrue(self.hub.stop_session(sid))
+        entry = self.hub._endpoints['28011']
+        entry.info = (('nm00021', 'test', 'v'), 0)
+        entry.generation = 4
+        entry.connection_epoch = 8
+        entry.process = IDENTITY
+        entry.choice = self.choice
+        entry.observed_identity = self.choice.identity
+        entry.protocol_id = self.choice.id
+        entry.engine = self.choice.engine
+        entry.match = 'observation-only'
+        entry.protocol_relation = 'selected'
+        self.token = entry.token()
+        with patch.object(self.peer, 'connection_snapshot', return_value=(8, IDENTITY.pid)):
+            with self.assertRaisesRegex(RuntimeError, 'restart required'):
+                self.hub.start_reader_session('28011', self.driver(), expected_token=self.token)
+        self.assertEqual(self.peer.pin_count, 1)
+
+
 class FakeModel:
     def __init__(self, command):
         self.command = command
@@ -208,6 +259,83 @@ class AutoIntegrationTests(unittest.TestCase):
                 self.assertTrue(hub.driver.done.is_set())
                 self.assertEqual(FakeBridge.used_clients, [client])
                 self.assertTrue(any('READER CONNECTED' in n for n in notices))
+            mgr.close()
+
+
+class ReaderFaultRecoveryTests(unittest.TestCase):
+    def test_fault_survives_rediscovery_and_requires_new_process(self):
+        selected, selection = selected_ex()
+        now = [10.0]
+        node = EndpointState(endpoint='28011', address='28011', slot=1,
+            generation=3, info=(('nm00021', 'test', 'v'), 0),
+            connection_epoch=7, process=IDENTITY, match='observation-only',
+            protocol_id='cobra.ex', engine='system2x6-observe-v1',
+            observed_identity=selected.identity, protocol_relation='selected')
+        identity = [IDENTITY]
+        notices = []
+        with tempfile.TemporaryDirectory() as root:
+            manager = ReaderAuto(None, Path(root)/'cards', host_platform='win32',
+                clock=lambda: now[0], hub=SimpleNamespace(lease_current=lambda *args: False),
+                process_identity=lambda pid: identity[0], notice=notices.append)
+            # Use Windows-format process evidence; transport generation changes
+            # but the PID and creation time remain identical.
+            identity[0] = replace(IDENTITY, boot_id='windows-filetime')
+            node = replace(node, process=identity[0])
+            handshake = threading.Event()
+            handshake.set()
+            done = threading.Event()
+            done.set()
+            driver = SimpleNamespace(handshake=handshake, done=done,
+                error=RuntimeError('original failure'), failure_detail='phase=sample-tx original failure',
+                model_connected=True)
+            reader = SimpleNamespace(poll=lambda: 0)
+            log_path = Path(root)/'bridge.log'
+            log_path.touch()
+            with log_path.open('w') as log:
+                old = SimpleNamespace(endpoint=node.endpoint, token=node.token,
+                    slot=1, protocol_id='cobra.ex', adapter_id='sanwa_c1231lr',
+                    lease_sid=1, lease_driver=driver, reader=reader, bridge=None,
+                    authenticated=False, detach_requested=False, failure_reported=False,
+                    log_path=log_path, log_offset=0, log_pending='', log_file=log,
+                    run_dir=SimpleNamespace(cleanup=lambda: None))
+                manager.active[node.endpoint] = old
+                manager.last_attempt[node.endpoint] = node.token
+                manager.attempted_processes.add(node.process)
+                rediscovered = replace(node, generation=4, connection_epoch=8)
+                with patch.object(manager, '_spawn') as spawn:
+                    manager.advance((rediscovered,), selection)
+                    self.assertNotIn(node.endpoint, manager.active)
+                    now[0] += 4
+                    manager.advance((rediscovered,), selection)
+                    manager.advance((replace(rediscovered, generation=5, connection_epoch=9),), selection)
+                    spawn.assert_not_called()
+                    self.assertEqual(sum('READER BRIDGE ERROR' in n for n in notices), 1)
+                    self.assertTrue(any('original failure' in n for n in notices))
+                    self.assertEqual(sum('READER RESTART REQUIRED' in n for n in notices), 1)
+                    identity[0] = replace(identity[0], start_ticks=identity[0].start_ticks+1)
+                    fresh = replace(rediscovered, process=identity[0], generation=6, connection_epoch=10)
+                    manager.advance((fresh,), selection)
+                    spawn.assert_called_once_with(fresh, selection)
+            manager.active.clear()
+            manager.close()
+
+
+class ModelFailureLogTests(unittest.TestCase):
+    def test_model_failure_emits_only_sanitized_exception_class_once(self):
+        notices = []
+        with tempfile.TemporaryDirectory() as root:
+            mgr = ReaderAuto(None, Path(root)/'cards', host_platform='win32',
+                             notice=notices.append)
+            path = Path(root)/'bridge.log'
+            path.write_text('READER MODEL FAILED: OSError\n'
+                            'unrelated private text\n'
+                            'READER MODEL FAILED: OSError\n', encoding='utf-8')
+            session = SimpleNamespace(slot=1, protocol_id='cobra.ex',
+                log_path=path, log_offset=0, log_pending='',
+                authenticated=False, model_failure_reported=False)
+            mgr._read_log(session)
+            mgr._read_log(session)
+            self.assertEqual(notices, ['READER MODEL FAILED slot=1: OSError'])
             mgr.close()
 
 
