@@ -17,7 +17,7 @@ import time
 from platforms import get_backend
 from reader_permissions import authorized_reader
 from adapters.reader.loopback import new_secret, read_port
-from .reader_paths import reader_cards_dir
+from .reader_paths import reader_cards_dir, reader_slot_dir
 from adapters.reader.card_inventory import CardInventory, valid_saved_name
 
 
@@ -170,9 +170,14 @@ class ReaderAuto:
         if spec is None:
             raise ValueError('reader protocol authorization disappeared')
         slot = node.slot
-        # Each exact game protocol and cabinet gets independent persistent cards.
-        # Do not silently migrate/overwrite legacy cards from prior layouts.
-        card_dir = reader_cards_dir(self.state_dir, selected.selected.id, slot)
+        # One shared card library per exact game; independent state per slot.
+        # External research reader binaries retain their original per-slot
+        # storage because they have not been qualified for concurrent access.
+        slot_dir = reader_slot_dir(self.state_dir, selected.selected.id, slot)
+        slot_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+        card_dir = (reader_cards_dir(self.state_dir, selected.selected.id, slot)
+                    if self.reader_exe is None else
+                    self.state_dir / 'games' / selected.selected.id / f'slot-{slot}' / 'cards')
         card_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
         selected_card = self.selected_cards.get(slot)
         # The optional external legacy reader has its own storage format.
@@ -203,7 +208,7 @@ class ReaderAuto:
                 new_secret(auth_file)
             if self.reader_exe is None:
                 model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
-                                 str(sock), str(card_dir)]
+                                 str(sock), str(card_dir), '--slot-state-dir', str(slot_dir)]
                 if self.print_capture:
                     model_command.append('--print-capture')
                 if selected_card is not None:
