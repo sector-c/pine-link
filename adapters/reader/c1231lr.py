@@ -455,7 +455,7 @@ class C1231LR:
                 return  # Manual insertion takes priority over preselection.
             if self.auto_selection_enabled and self.selected_card != 'blank':
                 self.insert_existing_card(self.selected_card)
-            elif self.state == 0x34 and (self.selected_card == 'blank' or
+            elif self.state == 0x34 and self.polls >= 4 and (self.selected_card == 'blank' or
                     (not self.auto_selection_enabled and not self.inventory.names())):
                 self.insert_blank_card()
         if self.current == 0xA0 and self.state == 0x34:
@@ -483,8 +483,8 @@ class C1231LR:
     def _enquiry(self):
         self._consume_insertion_requests()
         self.polls += 1
-        if self.current == 0x33 and self.waiting_existing_card:
-            self.state = 0x34  # WAITING_FOR_CARD, without fabricated data
+        if self.current == 0x33 and self.waiting_existing_card and self.polls >= 2:
+            self.state = 0x34  # first ENQ stays RUNNING, then WAITING
         if self.current == 0x33 and self.blank_read_pending:
             if self.polls == 1:
                 self.state = 0x33  # R=31 P=30 S=33
