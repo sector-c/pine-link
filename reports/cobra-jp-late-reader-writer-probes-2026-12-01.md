@@ -263,3 +263,52 @@ silently change. The working early-start default reader path stays
 unchanged in `main`. Late reader hot-attach remains unavailable until
 the real bundled reader and subsequent `0xB0/0x53/0x33/0x80`
 lifecycle work on both EX and JP, with original guest reset safety.
+
+
+## Additional discriminator: JIT enabled, patch BEFORE first init, join second
+
+A new paired, independently isolated **Cobra EX CBR2 and Cobra JP CBR1**
+control kept the IOP recompiler **enabled** (`EnableIOP = true`)
+and installed the same three **source-verified 96-byte limit**
+instructions while the original IOP UART was initialized but **all
+four TX/RX cursors were still 0**. The reader intentionally did **not**
+answer the first original `0x10` initialization. It witnessed the
+first request become consumed at TX `9/9` and only began forwarding
+real reader responses upon the second original `0x10` at TX `18/18`.
+
+| Trial | IOP CPU mode | When TX patch installed | When original reader joined | Fonts accepted | Original eject commands | Fatal TX cursor failure |
+|---|---|---|---|---:|---:|---|
+| EX | JIT **enabled** | Before first init, TX/RX 0 | Second genuine retry, TX 18/18 | **32** | **6** | **No** |
+| JP | JIT **enabled** | Before first init, TX/RX 0 | Second genuine retry, TX 18/18 | **32** | **3** | **No** |
+| EX previous | JIT enabled | After first init, TX 9/9 | Second genuine retry | 3 at 96-byte budget | 0 | **Yes** |
+| JP previous | JIT enabled | After first init, TX 9/9 | Second genuine retry | 3 at 96-byte budget | 0 | **Yes** |
+| EX+JP previous | IOP interpreter | After first init, TX 9/9 | Second genuine retry | **32 each** | 6/3 | **No** |
+
+EX completed its entire bounded 86-second bridge run and its isolated
+PCSX2 process exited normally. JP reached all 32 font registrations
+and three ejections with no cursor-bound fault; its independent bounded
+bridge ran to normal timeout. **The same simplified lab reader model**
+was used in all rows; the tests did not navigate a full card read/write
+service cycle or use the production hub lease.
+
+The key result is that **late acknowledgement itself is compatible
+with IOP JIT on both revisions**. The problematic path is **late
+installation of the transmit-budget IOP code modification while JIT is
+already executing those routines**, or an equivalent elapsed-game
+state correlated with late patching. Installing the patch before the
+first initialization allows the subsequent second-retry handshake to
+proceed normally. The earlier interpreter-only successful late
+patches add independent evidence of a JIT-sensitive execution/cache
+timing interaction.
+
+This does not prove the exact PCSX2 dynamic recompiler defect and does
+NOT justify installing code while already executing. A JIT-enabled
+guest that has **already missed its first init** remains **unsafe to
+patch late** under current mainline reader admission. Disabling
+recompilation in an isolated emulator profile *before boot* is a
+**potential opt-in research compatibility route**, not an automatic
+configuration change PiNE.LINK can silently impose after a game has
+started.
+
+Both controls left every project user's primary emulator, game files,
+save cards and released `main` untouched.
