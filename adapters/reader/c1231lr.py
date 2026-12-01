@@ -41,7 +41,7 @@ class C1231LR:
     """One independent reader process using a shared per-game card library."""
 
     def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None,
-                 slot_directory=None, event_callback=None):
+                 slot_directory=None, event_callback=None, auto_insert_selected=True):
         self.event_callback = event_callback
         self.directory = Path(directory)  # shared inventory and artwork
         self.slot_directory = Path(slot_directory) if slot_directory is not None else self.directory
@@ -58,6 +58,10 @@ class C1231LR:
         self.selected_card = (selected_card if selected_card is not None
                               else self._restore_selected_card())
         self.auto_selection_enabled = self.selected_card is not None
+        # An owned saved player is automatically offered only after the
+        # original game has observed WAITING_FOR_CARD for a real 0x33 read.
+        # Blank stock and unselected readers still require an explicit action.
+        self.auto_insert_selected = auto_insert_selected is True
         self._card_lock = None
         self._loaded_name = None
         self._loaded_original = None
@@ -511,17 +515,18 @@ class C1231LR:
     def _consume_insertion_requests(self):
         """Optional explicit operator handoff, polled only while waiting.
 
-        Selection only picks a default; it cannot trigger card insertion.
-        An original 0x33 must be waiting before an operator insertion event
-        changes physical position. An original 0x80 triggers eject; optional
+        A selection never places a card in the reader at boot. An original
+        0x33 must reach WAITING before a saved selected card is automatically
+        inserted; a queued operator insertion overrides that default.
+        Original 0x80 triggers eject; optional
         removal simply models the user taking the card after it reaches R=34.
         These marker files are private to one cabinet and never form guest
         UART commands.
         """
         self._consume_selection_marker()
         if self.current == 0x33 and self.waiting_existing_card:
-            # Selecting a player card is NOT a physical insertion. Cobra
-            # must observe WAITING until a human/operator explicitly inserts.
+            # A selected filename is not a physical insertion at boot.
+            # The original guest must receive a WAITING response first.
             marker = self.slot_directory / 'insert_card.request'
             if not marker.is_symlink():
                 try:
@@ -548,6 +553,16 @@ class C1231LR:
                         except OSError:
                             pass
                     return
+            # After at least one WAITING reply has reached Cobra, simulate
+            # its player reinserting the persistently selected saved card.
+            # Do NOT automatically insert a blank, guess an unselected card,
+            # or override an explicit pending request (including a busy card).
+            if (self.auto_insert_selected and self.auto_selection_enabled and
+                    self.state == 0x34 and self.polls >= 2 and
+                    self.selected_card is not None and self.selected_card != 'blank' and
+                    valid_saved_name(self.selected_card) and not marker.exists() and
+                    not marker.is_symlink()):
+                self.insert_existing_card(self.selected_card)
         if self.current == 0x80 and self.position == 0x34:
             marker = self.slot_directory / 'remove_card.request'
             if not marker.is_symlink():
