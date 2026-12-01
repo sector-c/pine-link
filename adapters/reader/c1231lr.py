@@ -34,7 +34,7 @@ def frame(command, position=0x30, error=0x30, state=0x30, data=b''):
 class C1231LR:
     """One isolated disposable reader and card spool per process."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, print_capture=False, print_sink=None):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.position = 0x30       # no card
@@ -52,6 +52,27 @@ class C1231LR:
         self.print_cycles = 0
         self.printer_active = False
         self.printer_error_pending = False
+        self.print_queue = []
+        self.pending_print = None
+        self.print_layers = []
+        self.capture_incomplete = False
+        self.print_sink = print_sink
+        if print_capture and self.print_sink is None:
+            # A capture worker is optional. Failure to launch one must not
+            # prevent a magnetic reader from starting.
+            try:
+                from .print_jobs import PrintJobSink
+                self.print_sink = PrintJobSink(self.directory)
+            except (OSError, RuntimeError):
+                self.print_sink = None
+
+    def _print_snapshot(self):
+        """Freeze all queued lines and each printable glyph definition."""
+        if len(self.print_queue) > 64:
+            self.capture_incomplete = True
+            return None
+        glyphs = {str(slot): list(data) for slot, data in self.fonts.items()}
+        return [dict(line, glyphs=glyphs) for line in self.print_queue]
 
     def _commit_card(self):
         if not self.dirty:
@@ -72,13 +93,29 @@ class C1231LR:
                 continue
             self.dirty = False
             self.tracks = [b'', b'', b'']
+            if self.print_sink is not None and self.print_layers and not self.capture_incomplete:
+                try:
+                    # The sink never renders or writes images here. It enqueues
+                    # a bounded immutable snapshot and returns immediately.
+                    self.print_sink.submit(self.directory / name, self.print_layers)
+                except Exception:
+                    # The virtual hardware must never report an export error.
+                    pass
+            self.print_layers = []
             return
         raise RuntimeError('virtual card directory is full')
 
     def close(self):
         # The native reference flushes a newly dispensed card when its model
         # exits. Do not discard a complete, acknowledged track on disconnect.
-        self._commit_card()
+        try:
+            self._commit_card()
+        finally:
+            if self.print_sink is not None:
+                try:
+                    self.print_sink.close()
+                except Exception:
+                    pass
 
     def request(self, packet):
         """Process one checked request frame or an ENQ; return reply bytes."""
@@ -104,15 +141,22 @@ class C1231LR:
         self.read_data = b''
         self.printer_active = False
         self.printer_error_pending = False
+        self.pending_print = None
         if cmd == 0x10:  # initialize
             if self.dirty:
                 self._commit_card()
             self.position = 0x30
+            self.print_queue.clear()
+            self.print_layers.clear()
+            self.capture_incomplete = False
         elif cmd == 0xB0:  # dispense: native Cobra helper settles to R/W head
             if self.position == 0x30:
                 self.position = 0x31
                 self.tracks = [b'', b'', b'']
                 self.dirty = False
+                self.print_queue.clear()
+                self.print_layers.clear()
+                self.capture_incomplete = False
         elif cmd == 0x53:  # write 69 bytes to selected track
             if (self.position != 0x31 or len(args) < 3 or
                     args[0] != 0x30 or args[2] not in (0x30, 0x31, 0x32) or
@@ -150,6 +194,18 @@ class C1231LR:
                 self.state = 0x33
                 self.printer_error_pending = True
             else:
+                # The original Printer::QueuePrintLine clears/appends before
+                # "print now"; a wait request still moves the head but
+                # produces no completed artwork on its own.
+                if args[1] == 0x30:
+                    self.print_queue.clear()
+                line = dict(mode=chr(args[0]), bufferControl=chr(args[1]),
+                            offset=args[2], data=list(args[3:]))
+                self.print_queue.append(line)
+                if len(self.print_queue) > 64 or args[0] not in (0x30, 0x31) or args[1] not in (0x30, 0x31):
+                    self.capture_incomplete = True
+                if args[0] == 0x30 and not self.capture_incomplete:
+                    self.pending_print = self._print_snapshot()
                 self.printer_active = True
         elif cmd == 0x7D:  # erase printed surface, same head-motion sequence
             if self.position == 0x30:
@@ -190,6 +246,14 @@ class C1231LR:
                 self.state = 0x30
                 self.printer_active = False
                 self.print_cycles += 1
+                if self.current == 0x7C and self.pending_print is not None:
+                    if len(self.print_layers) + len(self.pending_print) > 64:
+                        self.capture_incomplete = True
+                    else:
+                        self.print_layers.extend(self.pending_print)
+                elif self.current == 0x7D:
+                    self.print_layers.clear()
+                self.pending_print = None
         if self.current == 0x7E:
             # Barcode handler checks card presence in step 1; it remains
             # RUNNING_COMMAND through the step 2 terminal enquiry.
@@ -239,9 +303,9 @@ def _handle_client(client, model):
             client.sendall(model.request(packet))
 
 
-def serve(sock_path, card_dir):
+def serve(sock_path, card_dir, *, print_capture=False):
     """Serve a single supervised local client and stop on disconnect."""
-    model = C1231LR(card_dir)
+    model = C1231LR(card_dir, print_capture=print_capture)
     address = Path(sock_path)
     if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('local Unix-domain sockets are required for built-in reader')
@@ -268,10 +332,10 @@ def serve(sock_path, card_dir):
                 pass
 
 
-def serve_loopback(ready_file, secret_file, card_dir):
+def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False):
     """Windows-compatible localhost transport, authenticated per session."""
     from .loopback import HOST, accept_reader, record_port
-    model = C1231LR(card_dir)
+    model = C1231LR(card_dir, print_capture=print_capture)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
             server.bind((HOST, 0))
@@ -291,16 +355,19 @@ def main(argv=None):
     parser.add_argument('cards', type=Path)
     parser.add_argument('--tcp-ready-file', type=Path)
     parser.add_argument('--auth-file', type=Path)
+    parser.add_argument('--print-capture', action='store_true',
+                        help='optionally spool completed card print data; no renderer needed')
     args = parser.parse_args(argv)
     try:
         if args.tcp_ready_file is not None:
             if args.auth_file is None or not args.tcp_ready_file.is_absolute() or not args.auth_file.is_absolute():
                 parser.error('TCP reader requires absolute ready and auth files')
-            serve_loopback(args.tcp_ready_file, args.auth_file, args.cards)
+            serve_loopback(args.tcp_ready_file, args.auth_file, args.cards,
+                           print_capture=args.print_capture)
         else:
             if args.auth_file is not None:
                 parser.error('auth file requires TCP reader mode')
-            serve(args.socket, args.cards)
+            serve(args.socket, args.cards, print_capture=args.print_capture)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
         return 2

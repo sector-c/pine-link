@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import tempfile
 import time
 
 HOST = '127.0.0.1'
@@ -39,8 +40,23 @@ def read_secret(path):
 def record_port(path, port):
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError('invalid reader loopback port')
-    with Path(path).open('x', encoding='ascii') as stream:
-        stream.write(str(port) + '\n')
+    target = Path(path)
+    if target.exists():
+        raise FileExistsError('reader rendezvous file already exists')
+    # The supervisor checks for existence as its READY marker. Never expose
+    # a zero-byte or partial file while the child is still writing the port.
+    fd, temporary = tempfile.mkstemp(prefix='.reader-port-', dir=target.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='ascii') as stream:
+            stream.write(str(port) + '\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        if target.exists():
+            raise FileExistsError('reader rendezvous file already exists')
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def read_port(path):

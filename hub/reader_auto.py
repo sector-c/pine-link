@@ -65,7 +65,7 @@ class ReaderAuto:
 
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
                  popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
-                 hub=None, permission_provider=None):
+                 hub=None, permission_provider=None, print_capture=False):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -76,6 +76,9 @@ class ReaderAuto:
             raise ValueError('optional C1231LR reader binary must be executable')
         # Built-in Windows reader uses authenticated local TCP, without AF_UNIX.
         self.reader_tcp = self.host_platform == 'win32' and self.reader_exe is None
+        if print_capture and self.reader_exe is not None:
+            raise ValueError('print capture requires the bundled Python reader')
+        self.print_capture = print_capture is True
         if (self.host_platform == 'win32' and self.reader_exe is not None and
                 not hasattr(socket, 'AF_UNIX')):
             raise ValueError('legacy native reader needs AF_UNIX; omit --reader-exe for the built-in Windows reader')
@@ -182,6 +185,8 @@ class ReaderAuto:
             if self.reader_exe is None:
                 model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
                                  str(sock), str(card_dir)]
+                if self.print_capture:
+                    model_command.append('--print-capture')
                 if self.reader_tcp:
                     model_command.extend(['--tcp-ready-file', str(port_file),
                                           '--auth-file', str(auth_file)])
