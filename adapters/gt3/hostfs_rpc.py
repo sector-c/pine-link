@@ -90,6 +90,7 @@ class HostFsRpcSession:
         self.bus = RpcBus(guids, timeout=timeout, clock=clock)
         self.outbox = [deque() for _ in paths]
         self.urgent = [deque() for _ in paths]  # Synchronous PFIM/PFIS replies
+        self.callback_inflight = [False for _ in paths]
         self.wait_ack = [None for _ in paths]
         self.known_guests = [None for _ in paths]
         self.closed = False
@@ -110,6 +111,20 @@ class HostFsRpcSession:
     def _next_packet(self, i):
         queue = self.urgent[i] if self.urgent[i] else self.outbox[i]
         return queue.popleft()
+
+    def _eligible_urgent(self, i):
+        if not self.urgent[i]:
+            return False
+        packet = self.urgent[i][0]
+        if packet.service == PFIM:
+            # A remote original EE must receive and acknowledge its pending
+            # PFWE callback before the sender can publish the next PFIM key.
+            # Otherwise it can produce hundreds of events while the other
+            # console consumes only a few, overflowing the 64-event queue.
+            # This is transport-ACK (not proof of SIF callback application).
+            return all(not self.outbox[j] and not self.callback_inflight[j]
+                       for j in range(len(self.outbox)) if j != i)
+        return True
 
     def tick(self):
         if self.closed:
@@ -142,6 +157,7 @@ class HostFsRpcSession:
                             and latest.host_id == host_id
                             and latest.ack == seq and latest.kind in (K_PONG, K_DATA)):
                         self.wait_ack[i] = None
+                        self.callback_inflight[i] = False
             self.bus.tick()
             for i, bridge in enumerate(self.bridges):
                 for result in self.bus.completions(i):
@@ -151,10 +167,13 @@ class HostFsRpcSession:
                     self.callback_id += 1
                     self._enqueue(i, RpcPacket(EVENT, PFWE, self.callback_id,
                                                event.selector, event.payload))
-                if bridge.state == 'connected' and self.wait_ack[i] is None and (self.urgent[i] or self.outbox[i]):
-                    next_packet = self._next_packet(i)
+                if bridge.state == 'connected' and self.wait_ack[i] is None and (
+                        self._eligible_urgent(i) or self.outbox[i]):
+                    next_packet = (self.urgent[i].popleft() if self._eligible_urgent(i)
+                                   else self.outbox[i].popleft())
                     sent = bridge.send(next_packet.encode())
                     self.wait_ack[i] = (sent.seq, bridge.guest_id, bridge.host_id, self.clock())
+                    self.callback_inflight[i] = next_packet.kind == EVENT
                 elif (bridge.state == 'connected' and self.wait_ack[i] is None
                       and not self.outbox[i] and not self.urgent[i]
                       and self.clock() - self.last_host_ping[i] >= self.timeout / 3):
