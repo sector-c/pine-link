@@ -27,7 +27,7 @@ def eject(model):
 
 
 class SharedCardTests(unittest.TestCase):
-    def test_first_registered_card_becomes_persistent_socket_default(self):
+    def test_latest_issued_player_becomes_cabinet_default(self):
         with tempfile.TemporaryDirectory() as root:
             shared=reader_cards_dir(root,'cobra.ex',1)
             slot1=reader_slot_dir(root,'cobra.ex',1)
@@ -44,12 +44,13 @@ class SharedCardTests(unittest.TestCase):
             model.request(command(0xb0,b'1'))
             model.request(command(0x53,b'010'+b'B'*69))
             eject(model)
-            self.assertEqual(model.selected_card,'card.bin.1')
+            self.assertEqual(model.selected_card,'card.bin.2')
+            self.assertEqual((slot1/'selected_card.current').read_text().strip(),'card.bin.2')
             self.assertEqual((shared/'card.bin.1').read_bytes(),b'A'*69)
             self.assertEqual((shared/'card.bin.2').read_bytes(),b'B'*69)
             model.close()
             reopened=C1231LR(shared,slot_directory=slot1)
-            self.assertEqual(reopened.selected_card,'card.bin.1')
+            self.assertEqual(reopened.selected_card,'card.bin.2')
             reopened.close()
             other=C1231LR(shared,slot_directory=slot2)
             self.assertIsNone(other.selected_card)
