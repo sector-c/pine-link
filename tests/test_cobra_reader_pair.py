@@ -159,6 +159,28 @@ class CobraReaderPairTests(unittest.TestCase):
         self.assertIsNone(self.admission.advance())
         self.assertEqual(len(self.hub._sessions),2)
 
+    def test_original_pine_clients_are_reused_without_extra_pin(self):
+        # Reader and link must see the *same* two PINE clients; HubManager
+        # never opens another transport during cohort transfer.
+        clients = tuple(self.clients.values())
+        id_before = tuple(id(c) for c in clients)
+        sid=self.admission.advance()
+        self.assertEqual(tuple(id(c) for c in self.admission.driver.clients),id_before)
+        self.assertEqual(tuple(id(p.client) for p in self.admission.driver.link.peers),id_before)
+        self.assertEqual([c.pinned for c in clients],[1,1])
+        self.assertTrue(self.hub.stop_session(sid))
+
+    def test_linux_cli_explicit_combo_config_does_not_require_extra_service(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from hub.cli import main as cli_main
+        config=self.root/'combined.ini'
+        config.write_text('[PiNE.HUB]\\n',encoding='utf-8')
+        result=cli_main(['--config',str(config),'--slots',
+                         str(self.root/'a.sock'),str(self.root/'b.sock'),
+                         '--reader-auto','--cobra-auto','--check-config'])
+        self.assertEqual(result,0)
+
     def test_duplicate_or_unverified_reader_is_rejected(self):
         self.sessions[0].authenticated=False
         self.assertIsNone(self.admission.advance())
