@@ -105,6 +105,8 @@ class HostFsRpcSession:
                 refresh_seconds=key_refresh_seconds,clock=clock)
         self.bus = RpcBus(guids, timeout=timeout, clock=clock,
                           control_policy=self.key_policy)
+        self.bus_generation = self.bus.generation
+        self.stale_callbacks_discarded = 0
         self.outbox = [deque() for _ in paths]
         self.urgent = [deque() for _ in paths]  # Synchronous PFIM/PFIS replies
         self.callback_inflight = [False for _ in paths]
@@ -171,6 +173,18 @@ class HostFsRpcSession:
                         self.wait_ack[i] = None
                         self.callback_inflight[i] = False
             self.bus.tick()
+            if self.bus.generation != self.bus_generation:
+                # A genuine PFIM RESET discards old queued callbacks inside
+                # RpcBus, but a previous tick may have already moved them to
+                # this host's undelivered per-peer queues. Do not deliver old
+                # MESSAGE/STATUS records after the new generation's RESET.
+                # Never retract an in-flight mailbox DATA (await its ACK),
+                # and never discard synchronous PFIM/PFIS replies: their
+                # original EE callers could still be waiting on them.
+                self.stale_callbacks_discarded += sum(len(q) for q in self.outbox)
+                for q in self.outbox:
+                    q.clear()
+                self.bus_generation = self.bus.generation
             for i, bridge in enumerate(self.bridges):
                 for result in self.bus.completions(i):
                     service = PFIS if result.payload else PFIM
