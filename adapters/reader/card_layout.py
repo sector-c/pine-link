@@ -37,7 +37,11 @@ class CardLayout:
 
     def __init__(self, cards):
         self.cards = Path(cards)
-        self.designs = self.cards.parent / 'designs'
+        # Normal hub layout: slot-N/{cards,designs}. Standalone research
+        # models may pass an arbitrary card directory; never inspect an
+        # unrelated sibling in /tmp in that case.
+        self.designs = (self.cards.parent / 'designs' if self.cards.name == 'cards'
+                        else self.cards / 'designs')
         self.path = self.cards / LAYOUT_NAME
         self.lock_path = self.cards / (LAYOUT_NAME + '.lock')
         if self.cards.is_symlink() or not self.cards.is_dir():
@@ -84,8 +88,8 @@ class CardLayout:
         for name, entry in cards.items():
             if (not valid_saved_name(name) or not isinstance(entry, dict) or
                     set(entry) != {'design', 'source'} or
-                    not valid_design_name(entry['design']) or
-                    entry['source'] not in ('random', 'override', 'inherited')):
+                    not valid_design_name(entry.get('design')) or
+                    entry.get('source') not in ('random', 'override', 'inherited')):
                 raise ValueError('invalid card layout entry')
         return cards
 
@@ -136,7 +140,6 @@ class CardLayout:
     def remember(self, name, design=None, *, source='random'):
         """Set only the FIRST assignment. Never overwrite player overrides.
 
-        For an existing card with no assignment, use the current pool once.
         For a just-dispensed card, pass the layout selected at 0xB0, so adding
         new SVGs before ejection does not silently change the chosen design.
         """
