@@ -46,6 +46,7 @@ class ReaderSession:
     authenticated: bool = False
     detach_requested: bool = False
     failure_reported: bool = False
+    model_failure_reported: bool = False
     started_at: float = 0.0
     log_pending: str = ''
     stop_file: Path = None
@@ -190,7 +191,10 @@ class ReaderAuto:
                     model_command.append('--quiet')
             reader = self.popen(model_command,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, close_fds=True,
+                                # The built-in model emits only a sanitized
+                                # exception class; do not collect native reader logs.
+                                stderr=log_file if self.reader_exe is None else subprocess.DEVNULL,
+                                close_fds=True,
                                 cwd=str(Path(__file__).resolve().parents[1]))
             current = ReaderSession(node.endpoint, node.token, slot, node.address,
                                     selected.selected.id, spec.adapter, spec.bridge_module,
@@ -265,6 +269,13 @@ class ReaderAuto:
         if any(line.strip() == f'{HANDSHAKE_MARKER} verified {s.protocol_id}' for line in lines) and not s.authenticated:
             s.authenticated = True
             self.notice(f'READER CONNECTED slot={s.slot} protocol={s.protocol_id} adapter={s.adapter_id}')
+        for line in lines:
+            marker = 'READER MODEL FAILED: '
+            if line.startswith(marker) and not s.model_failure_reported:
+                kind = line[len(marker):].strip()
+                if kind.isidentifier() and len(kind) <= 80:
+                    s.model_failure_reported = True
+                    self.notice(f'READER MODEL FAILED slot={s.slot}: {kind}')
 
     @staticmethod
     def _terminated(process, timeout):
