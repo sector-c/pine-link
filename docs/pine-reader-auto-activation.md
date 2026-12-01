@@ -19,6 +19,52 @@ returning-player `0x33` read, so a blank card is expected to produce a
 magnetic read error, not a valid player registration. The earlier boot-time
 CARD R/W LINK ERROR is a distinct problem and is not explained by that choice.
 
+## Physical card lifecycle (new, experimental)
+
+**Selected player is not physically inserted.** On boot, during an idle game,
+and following a completed eject, the reader reports `R=30`. The persistent
+`selected_card.current` only identifies which player can be inserted next.
+
+Cobra's original `0x33` enters RUNNING (`30 30 33`) and then WAITING
+(`30 30 34`). It remains waiting until an explicit local operator action:
+
+```bat
+Start.cmd --card-insert 1 --revision ex
+Start.cmd --card-insert 2:card.bin.3 --revision ex
+Start.cmd --card-insert 1:blank --revision jp
+```
+
+`--card-insert 1` uses the slot's saved default; with a truly empty shared
+library it inserts unrecorded blank stock. `--card-swap 2:card.bin.3` only
+changes the chosen player and never simulates physical insertion. There is no
+requirement to register a player card before the device can detect insertion.
+Inserting a completely blank card into a *returning-player* read produces
+CARD R/W READ ERROR, not a legitimate player identity.
+
+On the original `0x80` eject, the card visits the eject position (`R=34`)
+and the existing reader returns to no-card (`R=30`). To explicitly simulate
+the human taking the ejected card at that position, use:
+
+```bat
+Start.cmd --card-remove 1 --revision ex
+```
+
+That optional request applies only after the game's eject and cannot grab
+a card from inside the mechanism or force a guest UART command. A legitimate
+new-card purchase/dispense is different: the original game's `0xB0`
+dispenses fresh blank stock internally, followed by its own `0x53` write,
+`0x80` eject, and automatic per-slot default selection of the new player.
+
+**Live EX qualification (2026-12-01):** A cold-booted stock PCSX2x6 service
+CHECK CARD DATA sent `0x33`. With empty inventory and no insertion request,
+Cobra stayed at PLEASE INSERT CARD, `30 30 34`. On a separate cold boot
+with the physical blank insertion queued, Cobra received `31 30 33`,
+`31 31 33`, `31 31 30` and displayed CARD R/W READ ERROR as expected.
+This is a test of card detection and read error, **not** yet a successful
+normal gameplay new-card purchase or registered-card re-read on Windows.
+On the first boot, the bridge later rejected a transient EE queue layout
+before an insertion attempt; that independently deserves investigation.
+
 ## Numbered player cards and operator selection
 
 The built-in virtual reader treats `card.bin` as a **reserved, zero-byte
