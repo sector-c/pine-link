@@ -70,9 +70,11 @@ class SharedCardTests(unittest.TestCase):
             self.assertEqual(inventory.load('card.bin.1'),b'Z'*69)
             eject(first)
             self.assertTrue(second.insert_existing_card('card.bin.1'))
+            first.request(command(0x33,b'010'))
             self.assertFalse(first.insert_existing_card('card.bin.1'))
+            second.close()  # process exit also releases a card lock
+            self.assertTrue(first.insert_existing_card('card.bin.1'))
             first.close()
-            second.close()
             self.assertEqual(inventory.load('card.bin.1'),b'Z'*69)
 
     def test_gui_swap_marker_is_slot_local_and_inventory_is_game_shared(self):
