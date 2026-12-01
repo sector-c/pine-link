@@ -59,6 +59,11 @@ class LateInitWitness:
         if vm == 2:
             raise original.BridgeRejected('late-init witness VM shut down')
         if vm == 1:
+            # We cannot prove that an operator pause didn't include a
+            # same-process reset. Before baseline is fine; afterward, a
+            # paused/resumed guest needs a new owner generation fence.
+            if self.previous is not None:
+                raise original.BridgeRejected('late-init witness VM paused after baseline')
             return None
         if vm != 0:
             raise original.BridgeRejected('late-init witness VM status unknown')
@@ -67,6 +72,10 @@ class LateInitWitness:
         # never silently reclassified as waiting-for-boot.
         before = original._read_globals(self.peer)
         if before['state'] != 0x004E2111:
+            if self.previous is not None:
+                # A module disappearing/reinitializing is *not* a fresh
+                # init retry. Never carry prior ring cursors across it.
+                raise original.BridgeRejected('late-init original UART vanished after baseline')
             return False
         original._check_globals(before)
         original._check_original_code(self.peer)

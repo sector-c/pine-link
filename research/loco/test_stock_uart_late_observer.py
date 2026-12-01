@@ -273,6 +273,22 @@ class LateInitWitnessTests(unittest.TestCase):
         p.m['state']=0x004E2111
         self.assertEqual(w.sample().kind,'baseline-only')
 
+    def test_module_disappearing_after_baseline_invalidates_retry_epoch(self):
+        p,w=self.setup()
+        self.assertEqual(w.sample().kind,'baseline-only')
+        p.m['state']=0
+        with self.assertRaisesRegex(b.BridgeRejected,'vanished after baseline'):
+            w.sample()
+        self.assertEqual(w.retries,0)
+
+    def test_pause_after_baseline_refuses_unfenced_resume(self):
+        p,w=self.setup()
+        self.assertEqual(w.sample().kind,'baseline-only')
+        p.status=1
+        with self.assertRaisesRegex(b.BridgeRejected,'paused after baseline'):
+            w.sample()
+        self.assertEqual(w.retries,0)
+
     def test_pine_epoch_loss_is_rejected(self):
         p,w=self.setup()
         w.sample()
