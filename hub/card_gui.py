@@ -102,7 +102,7 @@ def main(argv=None):
             try:
                 designs = self.picker.design_pool()
                 if not designs:
-                    messagebox.showinfo('Card designs', 'Put SVG files in this cabinet\'s designs folder first.', parent=root)
+                    messagebox.showinfo('Card designs', 'Put SVG files in the shared game\'s designs folder first.', parent=root)
                     return
                 current = self.picker.design_for(self.current)
                 chosen = simpledialog.askstring('Choose card SVG',
