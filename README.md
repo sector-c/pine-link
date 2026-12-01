@@ -76,6 +76,31 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
+## Cobra linked multiplayer with two independent card readers (Linux research)
+
+**New opt-in shared PINE cohort:** On two supported original Cobra EX or JP
+PCXS2x6 Linux guests, `--reader-auto --cobra-auto` starts one independent
+reader per cabinet, waits for both original UART handshakes and transfers
+the two **existing pinned PINE connections** to one native Cobra link relay.
+The card readers remain completely isolated and use their existing per-game,
+per-slot card directories; no reader-to-reader networking occurs.
+
+```bash
+python pine_link.py --reader-auto --cobra-auto \
+  --slots /absolute/pcsx2-cabinet-1.sock /absolute/pcsx2-cabinet-2.sock \
+  --reader-card 1:card.bin.1 --reader-card 2:card.bin.2
+```
+
+The combined cohort is **experimental**, not yet qualified with two
+simultaneously playing emulators or concurrent printer traffic. The
+`Pine.call()` connection lock prevents protocol interleaving but cannot
+guarantee low latency during card operations. Card model commit and writer
+cleanup must finish before the cohort releases either PINE pin; uncertain
+cleanup quarantines the affected combined session. Windows combination
+remains disabled; Windows link-only and reader-only admission are unchanged.
+
+See [the unified Cobra reader/link design, safety and live test gates](docs/pine-cobra-dual-reader-link.md).
+
 ## Automatic Cobra EX/JP card reader (opt-in, Linux / Windows research)
 
 PiNE.LINK can start the original-IOP-UART C1231LR reader automatically when the
@@ -145,8 +170,9 @@ optional **Next Card / Previous Card** desktop picker, launch
 Player nicknames live in `card_labels.json` metadata, not in magnetic
 bytes. The picker only queues a request; original game `0x33` is required
 for insertion. See [reader operation and migration](docs/pine-reader-auto-activation.md).
-This does not yet combine the independent reader and multiplayer PINE
-leases; `--cobra-auto --reader-auto` remains prohibited.
+The joint Linux reader-first cohort is now an experimental opt-in via
+`--reader-auto --cobra-auto`. Windows joint admission is still prohibited;
+original two-player gameplay plus concurrent print qualification is pending.
 
 **Experimental service-menu card insertion:** When Cobra displays PLEASE
 INSERT CARD, explicitly create `insert_card.request` containing the saved
