@@ -44,8 +44,8 @@ class PrintJobCaptureTests(unittest.TestCase):
             eject(model)
             model.close()
             base = Path(temp)
-            self.assertEqual((base/'card.bin').read_bytes(), b'A'*69)
-            job = json.loads((base/'card.print.json').read_text())
+            self.assertEqual((base/'card.bin.1').read_bytes(), b'A'*69)
+            job = json.loads((base/'card.1.print.json').read_text())
             self.assertEqual(job['schema'], 'cta-print-job-v2')
             self.assertEqual([(p['mode'],p['bufferControl'],p['offset'],bytes(p['data']))
                               for p in job['passes']],
@@ -67,8 +67,8 @@ class PrintJobCaptureTests(unittest.TestCase):
             model.request(command(0x53, b'010'+b'B'*69))
             eject(model)
             model.close()
-            self.assertEqual((Path(temp)/'card.bin').read_bytes(), b'B'*69)
-            self.assertFalse((Path(temp)/'card.print.json').exists())
+            self.assertEqual((Path(temp)/'card.bin.1').read_bytes(), b'B'*69)
+            self.assertFalse((Path(temp)/'card.1.print.json').exists())
 
     def test_sequential_cards_do_not_share_stale_prints_or_fonts(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -82,12 +82,12 @@ class PrintJobCaptureTests(unittest.TestCase):
                 eject(model)
             model.close()
             base=Path(temp)
-            one=json.loads((base/'card.print.json').read_text())
-            two=json.loads((base/'card.1.print.json').read_text())
+            one=json.loads((base/'card.1.print.json').read_text())
+            two=json.loads((base/'card.2.print.json').read_text())
             self.assertEqual(one['passes'][0]['glyphs']['8'][0],0xA5)
             self.assertEqual(two['passes'][0]['glyphs']['8'][0],0x5A)
-            self.assertEqual((base/'card.bin').read_bytes(),b'C'*69)
-            self.assertEqual((base/'card.bin.1').read_bytes(),b'D'*69)
+            self.assertEqual((base/'card.bin.1').read_bytes(),b'C'*69)
+            self.assertEqual((base/'card.bin.2').read_bytes(),b'D'*69)
 
     def test_interrupted_print_does_not_export(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -98,7 +98,7 @@ class PrintJobCaptureTests(unittest.TestCase):
             model.request(command(0x40))
             model.request(command(0x53,b'010'+b'E'*69))
             eject(model);model.close()
-            self.assertFalse((Path(temp)/'card.print.json').exists())
+            self.assertFalse((Path(temp)/'card.1.print.json').exists())
 
     def test_disabled_capture_never_writes_source(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -108,8 +108,8 @@ class PrintJobCaptureTests(unittest.TestCase):
             finish_print(model)
             model.request(command(0x53,b'010'+b'F'*69))
             eject(model);model.close()
-            self.assertEqual((Path(temp)/'card.bin').read_bytes(),b'F'*69)
-            self.assertFalse((Path(temp)/'card.print.json').exists())
+            self.assertEqual((Path(temp)/'card.bin.1').read_bytes(),b'F'*69)
+            self.assertFalse((Path(temp)/'card.1.print.json').exists())
 
     def test_writer_failure_is_not_a_hardware_failure(self):
         class BrokenSink:
@@ -125,7 +125,7 @@ class PrintJobCaptureTests(unittest.TestCase):
             model.request(command(0x53,b'010'+b'G'*69))
             eject(model)
             model.close()
-            self.assertEqual((Path(temp)/'card.bin').read_bytes(),b'G'*69)
+            self.assertEqual((Path(temp)/'card.bin.1').read_bytes(),b'G'*69)
 
     def test_paired_stems_are_sanitized(self):
         self.assertEqual(paired_stem('card.bin'),'card')
