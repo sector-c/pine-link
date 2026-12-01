@@ -13,6 +13,9 @@ class NativeLifecycleDriver:
     def __init__(self, guard, sampler):
         if type(guard) is not NativeSessionContinuity or not callable(sampler):
             raise ValueError('explicit lifecycle guard and trusted sampler required')
+        from research.gt3.native_lifecycle_evidence import NativeEvidenceCollector
+        if isinstance(sampler, NativeEvidenceCollector) and sampler.guard is not guard:
+            raise ValueError('native collector must use the same pinned guard')
         self.guard, self.sampler = guard, sampler
         self._peer = None
         self._latest = None
