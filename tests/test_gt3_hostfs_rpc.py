@@ -1,0 +1,112 @@
+"""Real compiled C IOP peer + host GT3 PFIM/PFIS/PFWE reference loop.
+
+The native file-backed C peer is compiled but not an IRX; no in-game SIF
+claims are implied. The original RPC model is the existing RpcBus.
+"""
+import tempfile
+from pathlib import Path
+import unittest
+
+from adapters.gt3.hostfs_rpc import (RpcPacket, RpcWireRejected,
+                                    HostFsRpcSession, REQUEST, RESPONSE, EVENT)
+from engines.ee_rpc_relay import PFIM, PFIS, PFWE, STATUS, MESSAGE, FRAME, REPLY, selector
+from tests.test_gt3_ioman_bridge import RealCFileBridgeTests, Guest
+
+class RpcCodecTests(unittest.TestCase):
+    def test_pfwe_and_pfis_limit(self):
+        packet=RpcPacket(RESPONSE, PFIS, 1, 0, b'x'*REPLY)
+        self.assertEqual(RpcPacket.decode(packet.encode()),packet)
+        self.assertLessEqual(len(packet.encode()),1024)
+        self.assertEqual(len(RpcPacket(EVENT,PFWE,2,STATUS,b'x'*76).encode()),100)
+        self.assertEqual(len(RpcPacket(REQUEST,PFIS,2,0x88000001,b'x'*FRAME).encode()),148)
+
+    def test_malformed_lengths_and_services_rejected(self):
+        for kind,service,sel,body in [
+            (REQUEST,PFIS,0,b''), (REQUEST,PFIM,0,b''),
+            (EVENT,PFWE,STATUS,b''), (EVENT,PFIM,STATUS,b'x'*76),
+            (RESPONSE,PFIS,0,b'x'*124)]:
+            with self.subTest(kind=kind,service=service),self.assertRaises(RpcWireRejected):
+                RpcPacket(kind,service,2,sel,body)
+        good=RpcPacket(REQUEST,PFIM,2,0,b'12345678').encode()
+        for change in (good[:-1],good[:6]+b'\x01'+good[7:], b'BAD!'+good[4:]):
+            with self.assertRaises(RpcWireRejected):RpcPacket.decode(change)
+
+
+class RpcHostLoopTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        RealCFileBridgeTests.setUpClass()
+        cls.dll=RealCFileBridgeTests.dll
+    @classmethod
+    def tearDownClass(cls):
+        RealCFileBridgeTests.tearDownClass()
+    def setUp(self):
+        self.tmpdir=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+        self.root=Path(self.tmpdir.name)
+        self.guests=[]
+        self.addCleanup(lambda:[g.close() for g in self.guests])
+        self.paths=[self.root/'player1',self.root/'player2']
+        for path in self.paths:path.mkdir()
+        self.host=HostFsRpcSession(self.paths,(b'PINE0001',b'PINE0002'))
+        self.addCleanup(self.host.close)
+        self.players=[self.guest(path) for path in self.paths]
+        self.responses=[[],[]]
+    def guest(self,root):
+        g=Guest(self.dll,root)
+        self.guests.append(g)
+        return g
+    def exchange(self,loops=40):
+        for _ in range(loops):
+            self.host.tick()
+            for i,guest in enumerate(self.players):
+                code=guest.tick()
+                self.assertEqual(code,0,f'guest {i} tick code {code}')
+                n,data=guest.receive()
+                if n>0:self.responses[i].append(RpcPacket.decode(data))
+            if self.host.closed:
+                raise AssertionError(self.host.fault)
+    def settle(self):
+        self.exchange(12)
+        self.assertTrue(all(p.connected for p in self.players))
+        self.assertTrue(any(x.kind==EVENT and x.selector==STATUS for x in self.responses[0]))
+        self.assertTrue(any(x.kind==EVENT and x.selector==STATUS for x in self.responses[1]))
+        self.responses=[[],[]]
+    def test_two_original_pfim_control_and_pfwe_message(self):
+        self.settle()
+        packet=RpcPacket(REQUEST,PFIM,5,0,b'abcdefgh')
+        self.assertEqual(self.players[0].data(packet.encode()),0)
+        self.exchange()
+        self.assertTrue(any(x.kind==RESPONSE and x.request_id==5 for x in self.responses[0]))
+        messages=[x for x in self.responses[1] if x.kind==EVENT and x.selector==MESSAGE]
+        self.assertTrue(messages)
+        self.assertEqual(messages[0].payload[4:],b'abcdefgh')
+    def test_two_original_pfis_requests_complete_with_full_reply(self):
+        self.settle()
+        for i in (0,1):
+            self.players[i].data(RpcPacket(REQUEST,PFIM,10+i,0xC0000000|(1<<27)).encode())
+        self.exchange(25)
+        self.responses=[[],[]]
+        # The original bus requires a mode-0 initial frame before mode-1
+        # exchange can consume the previous peer sequence.
+        for i in (0,1):
+            self.players[i].data(RpcPacket(REQUEST,PFIS,16+i,selector(0,1),
+                                          bytes([0x50+i])*FRAME).encode())
+        self.exchange(30)
+        self.responses=[[],[]]
+        for i in (0,1):
+            self.players[i].data(RpcPacket(REQUEST,PFIS,20+i,selector(1,2),
+                                          bytes([0x60+i])*FRAME).encode())
+        self.exchange(50)
+        for i in (0,1):
+            result=[x for x in self.responses[i] if x.kind==RESPONSE and x.request_id==20+i]
+            self.assertTrue(result,f'No PFIS completion for {i}: {self.host.fault}')
+            self.assertEqual(len(result[0].payload),REPLY)
+    def test_invalid_guest_frame_closes_session(self):
+        self.settle()
+        self.players[0].data(b'invalid-rpc-wire')
+        self.assertFalse(self.host.tick())
+        self.assertTrue(self.host.closed)
+        self.assertIn('invalid',self.host.fault)
+
+if __name__=='__main__':unittest.main()
