@@ -134,6 +134,43 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(obj.pending_tx)
         self.assertEqual(p.writes, [])
 
+    def test_jp_reconstructed_font_uses_only_verified_jp_cache(self):
+        from .test_stock_uart_font_source import glyph
+        import time
+        obj, _, reader = self.make_bridge()
+        obj.profile_id = 'cobra.jp'
+        obj.font_sampler = o.FontSampler('cobra.jp')
+        original = glyph(slot=9)
+        damaged = bytearray(original)
+        damaged[24:65] = b'\\x00' * 41
+        obj.font_sampler.verified = True
+        obj.font_sampler.frames[9] = original, time.monotonic()
+        obj.pending_tx.extend(damaged)
+        obj.pending_offsets.extend(range(len(damaged)))
+        with patch.object(obj, '_reread_tx_offsets', return_value=bytes(damaged)):
+            obj._validated_outbound()
+        self.assertEqual(reader.sendall.call_args.args[0], original)
+        self.assertEqual(obj.font_sampler.recoveries, 1)
+
+    def test_unrecovered_corrupt_font_is_never_forwarded_for_nak(self):
+        from .test_stock_uart_font_source import glyph
+        import time
+        obj, peer, reader = self.make_bridge()
+        damaged = bytearray(glyph(slot=11))
+        damaged[30:68] = b'\\x00' * 38
+        obj.font_sampler.verified = True
+        obj.pending_tx.extend(damaged)
+        obj.pending_offsets.extend(range(len(damaged)))
+        with patch.object(obj, '_reread_tx_offsets', return_value=bytes(damaged)):
+            obj._validated_outbound()
+            reader.sendall.assert_not_called()
+            self.assertEqual(len(obj.pending_tx), 81)
+            obj.invalid_tx_since = time.monotonic() - 1
+            with self.assertRaisesRegex(b.BridgeRejected, 'did not stabilize'):
+                obj._validated_outbound()
+        reader.sendall.assert_not_called()
+        self.assertEqual(peer.writes, [])
+
     def test_stale_font_cache_does_not_replace_torn_frame(self):
         from .test_stock_uart_font_source import glyph
         import time
