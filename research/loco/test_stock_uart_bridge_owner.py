@@ -61,6 +61,12 @@ class FakeGuest:
                                rx_cons=0,rx_prod=0)
         self.writes=[]
         self.pinned=True
+        self.vm_state=0
+        self.vm_error=None
+    def vm_status(self):
+        if self.vm_error is not None:
+            raise self.vm_error
+        return self.vm_state
     def connection_is_pinned(self,epoch):return self.pinned
     def connection_snapshot(self):return (1,123)
     def words(self,addrs):
@@ -166,5 +172,80 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(staged[0],struct.pack('<BIB',4,b.IOP+b.RX_BUF,6))
         self.assertEqual(staged[1],struct.pack('<BII',6,b.IOP+b.GLOBAL+0x28,1))
         self.assertTrue(all(b'\x90\xb2\x59\x00' not in msg for msg in staged))
+
+
+class VmShutdownObservationTests(unittest.TestCase):
+    def make_active(self):
+        peer=FakeGuest()
+        obj=o.OwnerBridge(peer,MagicMock(),1)
+        obj.accepted=True
+        obj.initial_pid=123
+        obj.ee_previous=(100,100,0)
+        obj.ee_initialized=True
+        obj.prev_rx=dict(peer.global_state)
+        obj.last_fingerprint=1e20
+        obj.tx_cursor=0
+        return obj,peer
+
+    def test_shutdown_discards_pending_without_guest_writes(self):
+        obj,p=self.make_active()
+        obj.reply_stream.request(b'\x05')
+        obj.reply_stream.frames.append(packet())
+        obj.reply_stream.buf.extend(b'\x02\x06')
+        obj.pending_tx.extend(b'\x02\x07')
+        obj.pending_offsets.extend([0,1])
+        p.vm_state=2
+        with self.assertRaisesRegex(b.BridgeRejected,'VM shutdown detected'):
+            obj.step()
+        self.assertEqual(p.writes,[])
+        self.assertFalse(obj.reply_stream.requests)
+        self.assertFalse(obj.reply_stream.frames)
+        self.assertFalse(obj.reply_stream.buf)
+        self.assertFalse(obj.pending_tx)
+        self.assertFalse(obj.pending_offsets)
+
+    def test_paused_guest_does_not_receive_uart(self):
+        obj,p=self.make_active()
+        obj.reply_stream.frames.append(packet())
+        p.vm_state=1
+        self.assertFalse(obj.step())
+        self.assertEqual(p.writes,[])
+        self.assertEqual(obj.vm_pauses_observed,1)
+        p.vm_state=0
+        self.assertTrue(obj._observe_vm(clock=lambda:obj.last_vm_status_check+1))
+
+    def test_missing_vm_status_invalidates_session(self):
+        obj,p=self.make_active()
+        obj.reply_stream.request(b'\x05')
+        p.vm_error=TimeoutError('socket timed out')
+        with self.assertRaisesRegex(b.BridgeRejected,'VM status lost'):
+            obj.step()
+        self.assertEqual(p.writes,[])
+        self.assertEqual(obj.vm_shutdown_observed,0)
+        self.assertFalse(obj.reply_stream.requests)
+
+    def test_transition_sampling_interval(self):
+        obj,p=self.make_active()
+        obj._observe_vm(clock=lambda:10)
+        p.vm_state=2
+        self.assertTrue(obj._observe_vm(clock=lambda:10.01))
+        with self.assertRaisesRegex(b.BridgeRejected,'shutdown detected'):
+            obj._observe_vm(clock=lambda:10.12)
+
+    def test_unknown_vm_status_fails_closed(self):
+        obj,p=self.make_active();p.vm_state=99
+        with self.assertRaisesRegex(b.BridgeRejected,'unknown VM status'):
+            obj.step()
+        self.assertEqual(p.writes,[])
+
+    def test_unattached_offline_wait_does_not_invalidate_future_guest(self):
+        p=FakeGuest()
+        obj=o.OwnerBridge(p,MagicMock(),1)
+        p.vm_state=2
+        self.assertFalse(obj.step())
+        self.assertEqual(obj.vm_shutdown_observed,0)
+        p.vm_state=0
+        self.assertTrue(obj._observe_vm(clock=lambda:obj.last_vm_status_check+1))
+
 
 if __name__=='__main__':unittest.main()
