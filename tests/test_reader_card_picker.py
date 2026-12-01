@@ -25,7 +25,7 @@ class CardPickerTests(unittest.TestCase):
             self.assertEqual(one.cycle('card.bin.2',1), ('blank','Blank / New Player'))
             self.assertEqual(one.cycle('blank',-1), ('card.bin.2','BOB'))
             self.assertIsNone(one.current_selection())
-            (one.directory/'selected_card.current').write_text('card.bin.1\\n')
+            (one.directory/'selected_card.current').write_text('card.bin.1\n')
             self.assertEqual(one.current_selection(), 'card.bin.1')
             one.request('card.bin.2')
             self.assertEqual((one.directory/'select_card.request').read_text(), 'card.bin.2\n')
