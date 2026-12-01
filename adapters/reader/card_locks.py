@@ -7,19 +7,35 @@ a crashed cabinet does not strand another cabinet's player card forever.
 # SPDX-License-Identifier: GPL-3.0-only
 import os
 from pathlib import Path
-import sys
+import threading
 
 from .card_inventory import valid_saved_name
 
 
 class CardLock:
+    """OS-held card lease retained by the reader and pending print worker."""
+
     def __init__(self, handle):
         self.handle = handle
+        self._guard = threading.Lock()
+        self._holders = 1
+
+    def retain(self):
+        """Keep the card leased until an asynchronous print task finishes."""
+        with self._guard:
+            if self.handle is None:
+                raise RuntimeError('cannot retain released card lease')
+            self._holders += 1
+        return self
 
     def close(self):
-        handle, self.handle = self.handle, None
-        if handle is None:
-            return
+        with self._guard:
+            if self.handle is None:
+                return
+            self._holders -= 1
+            if self._holders:
+                return
+            handle, self.handle = self.handle, None
         try:
             if os.name == 'nt':
                 import msvcrt
