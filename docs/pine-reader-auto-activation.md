@@ -75,8 +75,10 @@ new managed-mode service flow can be retested end-to-end.
 **Limitations:** The named selection is per configured PiNE.LINK slot,
 not a physical PCB identity inferred from guest RAM. A process-held,
 cross-platform file lock protects each inserted numbered card from concurrent
-insertion or overwrite by another reader. The lock is released on eject or
-reader-process exit; selecting a busy card remains pending rather than
+insertion or overwrite by another reader. Normally it is released on eject
+or reader-process exit; if PiNE.Print has a queued JSON/PNG update, the lock
+remains held until that background write completes. Selecting a busy card
+remains pending rather than
 silently overwriting another cabinet's progress. The GUI is a
 separate optional Tkinter window, not yet the integrated hub status GUI.
 Card/print content decoding to infer player names is not implemented;
