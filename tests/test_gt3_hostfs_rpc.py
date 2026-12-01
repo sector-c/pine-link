@@ -78,6 +78,36 @@ class RpcHostResponsePriorityTests(unittest.TestCase):
             finally:session.close()
 
 
+class RpcHostObservedKeyExperimentTests(unittest.TestCase):
+    def test_opt_in_exact_retail_key_preserves_every_native_pfim_reply(self):
+        from research.gt3.session_key_announcements import OBSERVED_KEY
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'),
+                                      coalesce_observed_key=True,
+                                      key_refresh_seconds=2.0)
+            try:
+                for i in range(2): session.bus.callbacks(i)
+                for rid in range(1,301):
+                    session.bus.submit(0,rid,PFIM,0,OBSERVED_KEY)
+                    self.assertEqual(len(session.bus.completions(0)),1)
+                self.assertEqual(len(session.bus.callbacks(1)),1)
+                self.assertEqual(session.key_policy.coalesced,299)
+                self.assertEqual(session.key_policy.forwarded,1)
+            finally:session.close()
+
+    def test_key_policy_is_disabled_by_default_and_requires_explicit_optin(self):
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            with self.assertRaises(ValueError):
+                HostFsRpcSession(media,(b'PINE0001',b'PINE0002'),key_refresh_seconds=2.0)
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:self.assertIsNone(session.key_policy)
+            finally:session.close()
+
+
 class RpcSessionIdleHeartbeatTests(unittest.TestCase):
     def test_two_connected_idle_guests_remain_alive(self):
         from adapters.gt3.hostfs_bridge import SimulatedIop
