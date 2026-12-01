@@ -6,9 +6,10 @@ lifecycle model. The model uses authentic reader state and card bytes, without
 status-byte overrides or synthetic enquiries. This is research qualification,
 not production support for arbitrary games, reset modes or player cards.
 
-Only emulator writes: IOP UART RX data and its producer, after verifying free
-capacity and generation. Never writes EE memory, EE queue producer/consumer,
-guest instructions, PCSX2 executable, or player card files.
+Emulator writes are limited to checked IOP UART RX bytes/producer and, for
+explicitly authorized Cobra EX reader sessions, three independently verified
+IOP TX-code immediate operands. Never writes EE memory, any queue consumer,
+PCSX2 executable, or player card files.
 """
 import collections
 import json
@@ -22,6 +23,7 @@ import time
 from . import stock_uart_bridge_probe as b
 from .stock_uart_write_source import recover_frame, WRITE_HEADER, WRITE_TOTAL_SIZE
 from .stock_uart_font_source import FontSampler
+from .stock_uart_tx_budget import IopTxBudget
 
 EE_QUEUE=(0x0059B28C, 0x0059B290, 0x0059B294)
 EE_QUEUE_BUFFER=0x00CEDA80  # original EX observed layout
@@ -85,11 +87,13 @@ class ReplyStream:
 
 class OwnerBridge(b.StockUartBridge):
     def __init__(self, peer, reader, epoch, *, max_ee_backlog=8, max_delay=5, coalesce_status=False,
-                 expected_process=None, profile_id='cobra.ex'):
+                 expected_process=None, profile_id='cobra.ex',
+                 enable_iop_uart_tx_budget=False):
         if profile_id not in EE_QUEUE_LAYOUTS:
             raise b.BridgeRejected('unsupported reader writer revision')
         super().__init__(peer,reader,epoch)
         self.profile_id=profile_id
+        self.tx_budget=(IopTxBudget(profile_id) if enable_iop_uart_tx_budget else None)
         self.ee_queue_addresses,self.ee_queue_buffer=EE_QUEUE_LAYOUTS[profile_id]
         # None for Linux SO_PEERCRED; on Windows this is a corroborated TCP
         # observation, NOT a VM-reset lock or an owned emulator lease.
@@ -196,6 +200,13 @@ class OwnerBridge(b.StockUartBridge):
         self.prev_rx=b._read_globals(self.peer)
         if self.prev_rx['rx_prod'] != 0 or self.prev_rx['rx_cons'] != 0:
             raise b.BridgeRejected('fresh guest requires empty IOP RX cursors at attach')
+        # Verified original IOP code only, one-shot. This is an explicit
+        # reader feature, not generic patching from the protocol registry.
+        # Never touch the guest if the initial RX state is not fresh.
+        if self.tx_budget is not None:
+            self.tx_budget.install(self.peer)
+            print('OWNER_IOP_TX_BUDGET_INSTALLED',f'profile={self.profile_id}',
+                  'limit=255',flush=True)
         self.last_fingerprint=time.monotonic()
         print('OWNER_MODE_ATTACH', json.dumps({'pid':self.initial_pid,
               'ee':self.ee_previous, 'io':self.prev_rx['rx_prod']}),flush=True)
@@ -218,6 +229,8 @@ class OwnerBridge(b.StockUartBridge):
             if self._verified_peer_pid()!=self.initial_pid:
                 raise b.BridgeRejected('PCSX2 process identity changed')
             b._check_original_code(self.peer)
+            if self.tx_budget is not None and self.tx_budget.installed:
+                self.tx_budget.verify(self.peer)
             self.last_fingerprint=now
             self.reset_guard_checks+=1
         cur=self._ee_queue()
@@ -413,6 +426,8 @@ class OwnerBridge(b.StockUartBridge):
                 'host_backpressure_waits':self.status_waits,
                 'coalesced_identical_statuses':self.coalesced_replies,
                 'guest_guard_checks':self.reset_guard_checks,
+                'pine_iop_tx_budget_installed':bool(
+                    self.tx_budget is not None and self.tx_budget.installed),
                 'vm_shutdown_observed':self.vm_shutdown_observed,
                 'vm_pauses_observed':self.vm_pauses_observed,
                 'tx_bytes':self.tx_bytes, 'rx_bytes':self.rx_bytes,
@@ -530,7 +545,9 @@ def main(argv=None):
         c.pin_connection(snap[0])
         bridge=OwnerBridge(c,r,snap[0],max_ee_backlog=a.max_ee_backlog,
                            max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status,
-                           expected_process=expected_process,profile_id=a.profile_id)
+                           expected_process=expected_process,profile_id=a.profile_id,
+                           enable_iop_uart_tx_budget=(a.disposable_guest_writes and
+                                                      a.profile_id=='cobra.ex'))
         detached=run_bridge_loop(bridge,end,a.poll_ms,detach_requested)
         print(json.dumps({'status':'bridge_detached' if detached else 'bridge_expired',
                           'inherited_host_responses':0,
