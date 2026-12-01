@@ -21,6 +21,22 @@ class CardPicker:
         self.inventory = CardInventory(self.directory)
         self.labels_path = self.directory / 'card_labels.json'
 
+    def current_selection(self):
+        """Best-effort last accepted selection from the current reader."""
+        status = self.directory / 'selected_card.current'
+        if status.is_symlink():
+            return None
+        try:
+            if not status.is_file() or status.stat().st_size > 64:
+                return None
+            name = status.read_text(encoding='ascii').strip()
+            if name == 'blank':
+                return name
+            self.inventory.load(name)
+            return name
+        except (OSError, ValueError, UnicodeError):
+            return None
+
     def _labels(self):
         if self.labels_path.is_symlink():
             return {}
