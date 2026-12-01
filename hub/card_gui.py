@@ -39,7 +39,7 @@ def main(argv=None):
         def __init__(self, slot):
             self.slot = slot
             self.picker = CardPicker(cards_root, 'cobra.' + args.revision, slot)
-            self.current = 'blank'
+            self.current = self.picker.current_selection() or 'blank'
             frame = ttk.LabelFrame(root, text=f'Cabinet {slot}')
             frame.pack(fill='x', padx=16, pady=5, ipady=7)
             self.label = ttk.Label(frame, text='', font=('', 12, 'bold'))
@@ -57,12 +57,20 @@ def main(argv=None):
 
         def refresh(self):
             choices = dict(self.picker.choices())
+            pending = (self.picker.directory/'select_card.request').is_file()
+            accepted = self.picker.current_selection()
+            if not pending and accepted in choices:
+                self.current = accepted
             if self.current not in choices:
                 self.current = 'blank'
             self.label.config(text=choices[self.current])
             self.filename.config(text='Blank template' if self.current == 'blank' else self.current)
-            if (self.picker.directory/'select_card.request').is_file():
+            if pending:
                 self.status.config(text='Pending: reader will apply selection when safe')
+            elif accepted is None:
+                self.status.config(text='No automatic card selected yet')
+            else:
+                self.status.config(text='Reader selection: ' + accepted)
 
         def move(self, delta):
             try:
