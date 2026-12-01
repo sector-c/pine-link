@@ -38,6 +38,8 @@ class PrinterStatusTests(unittest.TestCase):
             for cmd, args in ((0x7B, b''), (0x7C, b'010HELLO'), (0x7D, b'')):
                 self.assertEqual(reader.request(packet(cmd, args)), bytes((ACK,)))
                 self.assertEqual(reader.request(bytes((ENQ,))),
+                                 frame(cmd, 0x30, error=0x35, state=0x33))
+                self.assertEqual(reader.request(bytes((ENQ,))),
                                  frame(cmd, 0x30, error=0x35))
             self.assertEqual(reader.print_cycles, 0)
 
@@ -49,7 +51,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(packet(0x7C, b'010HELLO')), bytes((ACK,)))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x32, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, state=0x33))
-            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31))
             self.assertEqual(reader.print_cycles, 1)
             self.assertEqual(reader.request(packet(0x53, b'010'+b'A'*69)), bytes((ACK,)))
@@ -67,9 +69,11 @@ class PrinterStatusTests(unittest.TestCase):
             reader = C1231LR(root)
             reader.request(packet(0xB0, b'1'))
             self.assertEqual(reader.request(packet(0x7C, b'01')), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, error=0x41, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, error=0x41))
             self.assertEqual(reader.request(packet(0x7D)), bytes((ACK,)))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x32, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x31, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x31, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x31))
             self.assertEqual(reader.print_cycles, 1)
@@ -78,6 +82,9 @@ class PrinterStatusTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             reader = C1231LR(root)
             self.assertEqual(reader.request(packet(0x7E)), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7E, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7E, error=0x38, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7E, error=0x38, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7E, error=0x38))
 
 
