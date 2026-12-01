@@ -9,6 +9,7 @@ The caller must still pass the independently verified PiNE.LINK writer admission
 
 import argparse
 import os
+import re
 from pathlib import Path
 import socket
 import sys
@@ -45,6 +46,9 @@ class C1231LR:
         self.tracks = [b'', b'', b'']
         self.read_data = b''
         self.read_pending = False
+        self.waiting_existing_card = False
+        self.read_mode = 0x30
+        self.read_track = 0
         self.cleaning_insert_armed = False
         self.cleaning_step = 0
         self.dirty = False
@@ -143,6 +147,9 @@ class C1231LR:
         self.error = 0x30
         self.read_data = b''
         self.read_pending = False
+        self.waiting_existing_card = False
+        self.read_mode = 0x30
+        self.read_track = 0
         self.cleaning_insert_armed = False
         self.cleaning_step = 0
         self.printer_active = False
@@ -171,17 +178,24 @@ class C1231LR:
             else:
                 self.tracks[args[2] - 0x30] = bytes(args[3:])
                 self.dirty = True
-        elif cmd == 0x33:  # read selected track
-            # The native reader performs the read at original command step 1.
-            # ENQ #1 is RUNNING with no data; ENQ #2 carries the track.
-            if (self.position != 0x31 or len(args) < 3 or
-                    args[2] not in (0x30, 0x31, 0x32) or
-                    not self.tracks[args[2] - 0x30]):
-                self.error = 0x31  # read error
+        elif cmd == 0x33:  # native two-enquiry read; optionally capture a saved card
+            if len(args) < 3 or args[0] not in (0x30, 0x31, 0x32) or args[2] not in (0x30, 0x31, 0x32):
+                self.error = 0x38
             else:
-                self.read_data = self.tracks[args[2] - 0x30]
-                self.read_pending = True
-                self.state = 0x33
+                self.read_mode = args[0]
+                self.read_track = args[2] - 0x30
+                if self.position == 0x30:
+                    # Unlike an ordinary read error, no-card waits for an
+                    # explicit operator insertion. No implicit card selection.
+                    self.waiting_existing_card = True
+                    self.state = 0x33
+                elif self.read_mode != 0x32 and not self.tracks[self.read_track]:
+                    self.error = 0x31
+                else:
+                    self.read_data = (b'' if self.read_mode == 0x32
+                                      else self.tracks[self.read_track])
+                    self.read_pending = True
+                    self.state = 0x33
         elif cmd == 0xA0:  # cleaning card moves ONLY after physical/virtual insertion
             # No cleaning card is implicitly created. Like original CardIo,
             # the first ENQ is RUNNING and subsequent ENQs wait for insertion.
@@ -237,6 +251,81 @@ class C1231LR:
             self.state = 0x32  # illegal command, not silent success
         return bytes((ACK,))
 
+    def insert_existing_card(self, filename):
+        """Insert one already-saved card only while 0x33 is waiting.
+
+        No paths, symlinks, empty tracks or arbitrary byte sequences are
+        accepted. A subsequent magnetic write creates a NEW numbered card;
+        the selected original card is never overwritten.
+        """
+        if not (self.current == 0x33 and self.waiting_existing_card
+                and self.position == 0x30
+                and isinstance(filename, str)
+                and re.fullmatch(r'card\\.bin(?:\\.[0-9]{1,3})?', filename)):
+            return False
+        target = self.directory / filename
+        try:
+            if target.is_symlink() or not target.is_file():
+                return False
+            payload = target.read_bytes()
+        except OSError:
+            return False
+        if len(payload) not in (TRACK_BYTES, 2 * TRACK_BYTES, 3 * TRACK_BYTES):
+            return False
+        tracks = [payload[i:i + TRACK_BYTES]
+                  for i in range(0, len(payload), TRACK_BYTES)]
+        while len(tracks) < 3:
+            tracks.append(b'')
+        if self.read_mode != 0x32 and not tracks[self.read_track]:
+            return False
+        self.tracks = tracks
+        self.dirty = False
+        self.position = 0x31
+        self.waiting_existing_card = False
+        self.read_data = (b'' if self.read_mode == 0x32
+                          else tracks[self.read_track])
+        self.read_pending = True
+        # Insertion is an external event between ENQs. Resume from the
+        # first native command step, so the next ENQ is the checked reply.
+        self.polls = 1
+        self.state = 0x33
+        return True
+
+    def _consume_insertion_requests(self):
+        """Optional explicit operator handoff, polled only while waiting.
+
+        These marker files are local to the per-game/per-slot card directory.
+        They are not interpreted as original guest UART commands.
+        """
+        if self.current == 0x33 and self.waiting_existing_card:
+            marker = self.directory / 'insert_card.request'
+            if marker.is_symlink():
+                return
+            try:
+                filename = marker.read_text(encoding='ascii') if marker.is_file() else None
+            except (OSError, UnicodeError):
+                return
+            if filename is not None:
+                try:
+                    marker.unlink()
+                except OSError:
+                    return
+                self.insert_existing_card(filename.strip())
+        if self.current == 0xA0 and self.state == 0x34:
+            marker = self.directory / 'cleaning_card.insert'
+            if marker.is_symlink():
+                return
+            try:
+                present = marker.is_file()
+            except OSError:
+                return
+            if present:
+                try:
+                    marker.unlink()
+                except OSError:
+                    return
+                self.insert_cleaning_card()
+
     def insert_cleaning_card(self):
         """Explicit, one-shot simulated cleaning-card insertion.
 
@@ -249,7 +338,10 @@ class C1231LR:
         return True
 
     def _enquiry(self):
+        self._consume_insertion_requests()
         self.polls += 1
+        if self.current == 0x33 and self.waiting_existing_card:
+            self.state = 0x34  # WAITING_FOR_CARD, without fabricated data
         if self.current == 0x33 and self.read_pending:
             if self.polls == 1:
                 self.state = 0x33
