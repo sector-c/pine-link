@@ -171,3 +171,95 @@ initialization was missed, and how can a future adapter rejoin at a
 *verified native UART quiescence/reinitialization* boundary without
 losing font bytes? More aggressive PINE polling or treating malformed
 indices as valid is not an adequate fix.
+
+
+## December 1 additional controls: IOP interpreter late join succeeds
+
+A new, separately isolated JP CBR1 experiment repeated the second-retry
+late join with **the same disposable simplified C1231LR research model and
+a guarded 96-byte IOP TX patch**. The only intended emulator execution
+setting difference was in that private PCSX2x6 profile:
+
+```ini
+[EmuCore/CPU/Recompiler]
+EnableIOP = false
+```
+
+The **stock PCSX2x6 v0.2.22** emulog confirmed
+`[Unsafe Settings] IOP Recompiler is not enabled`. No emulator binary
+was rebuilt, no original game files or dongles edited, and no existing
+user-running instance or normal PiNE.LINK main process contacted.
+
+For reproducibility, these two *disposable, separate-profile* runs used
+the same lab bridge and the same fixed, original-code-checked
+96-byte TX-budget substitution, after the first original init had been
+consumed at **9/9**, and joined on the original second init **18/18**:
+
+| Variable | IOP JIT enabled | IOP JIT disabled |
+|---|---|---|
+| Fresh original second `0x10` retry | Witnessed | Witnessed |
+| Original ACK + 8-byte status | Consumed | Consumed |
+| Original complete `0x7A` font commands | **3** | **32** |
+| Original `0x80` ejection commands | 0 | **3** |
+| Out-of-bounds TX drain index | **265 / capacity 256** | **None observed** |
+| Bridge outcome | Guard rejection | **Ordinary bounded 85-second completion, no exception** |
+| Emulator termination | Disposable cleanup | Disposable cleanup, return 0 |
+
+The JIT-enabled detailed run sampled original UART indices and
+independently re-read the **same invalid index 265 twice** at 33.2225
+seconds elapsed (writer index 78, drain index 265, RX 36/36).
+The preceding original TX writer index moved in 81-byte font intervals
+(100→181→6→7→8→9→90→91→172→253→78).
+The invalid value is not a product of a single torn PINE read.
+
+The interpreter run instead observed TX writer and drain frequently
+equal (e.g. 100/100 after the first 81-byte font), maintaining original
+ring bounds while ACK, status and font registrations progressed. Its
+bridge completion counter was `{0x10:1, 0x7A:32, 0x80:3}`, and the
+emulator itself exited normally after the isolated test cleanup.
+
+### Exact original TX-drain algorithm: 327,680 cases
+
+The original, read-only resident JP MIPS disassembly for
+`0x05EF84..0x05F064` bounds the send index from the TX writer,
+TX drain, capacity and transmit budget. The source-reflected
+`research/loco/stock_uart_tx_index_model.py` is an **offline model**,
+not instrumented IOP execution. The companion unit tests exhaust
+all **256 × 256 starting writer/drain index pairs**, for each budget
+`16, 82, 96, 128, 255`. All **327,680 tested combinations**
+keep the resulting drain index within `[0, 255]`.
+The model also rejects `265` outright as an invalid input, rather
+than modulo-normalizing it.
+
+This means the observed `265` cannot be explained by that
+**sequential model from valid stable starting values**. It could
+instead involve stale or mixed recompiled code, guest execution
+concurrency, an alternate source of index writes, a different runtime
+precondition, or transport/bridge timing. The controlled interpreter
+difference makes **IOP recompiler/live guest patch timing a strong
+candidate**, NOT a proven root cause. Its successful initialization
+does not yet prove genuine gameplay card read/write/print.
+
+### Original PCSX2x6 implementation check
+
+The original tagged emulator source
+`PS2Homebrew-arcade/pcsx2x6` `v0.2.22` has:
+- `pcsx2/PINE.cpp`: `MsgWrite32` calls `memWrite32` for a valid VM.
+- `pcsx2/IopMem.cpp`: IOP RAM `iopMemWrite32` invokes
+  `psxCpu->Clear(mem&~3, 1)` after a normal RAM word store.
+- No PINE message to request atomic pause/resume or a guest reset fence.
+  `MsgStatus` is observational, not a halt lease.
+
+Thus ordinary RAM writes **request** IOP recompilation invalidation,
+but those source paths do not prove safe synchronization with a
+currently executing block. We must not claim an identified PCSX2
+recompiler bug or a production-ready hot patch based solely on this
+one guest timing control.
+
+**Practical implication:** disabling the IOP recompiler *before game
+boot* could be a research compatibility path for genuine late
+handshake; it reduces performance and is not something PiNE.LINK should
+silently change. The working early-start default reader path stays
+unchanged in `main`. Late reader hot-attach remains unavailable until
+the real bundled reader and subsequent `0xB0/0x53/0x33/0x80`
+lifecycle work on both EX and JP, with original guest reset safety.
