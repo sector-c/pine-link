@@ -1,10 +1,11 @@
-/* DA07 research-only GT3 PDI1394 IOP probe, MIPS-I, stock PCSX2.
- * Proved live original-game PFIM/PFIS binding, HostFS late handshake,
- * original PFWE STATUS with one ACTUAL local node and i.LINK menu entry.
- * PFIM/PFIS callbacks are NOT a multiplayer relay. Do not auto-install.
- * Requires the project's independently compiled iop_hostfs_ioman.c/peer.c.
+/* DA09 research-only PDI1394.IRX, stock PCSX2 / GT3 USA v1.10.
+ * Original PFIM/PFIS SIF callbacks now proxy through one HostFS IOP worker.
+ * PFWE STATUS/MESSAGE/RESET bytes are supplied by the real paired host,
+ * never synthesized by the IRX. No production auto-install or hot unload.
  */
 #include <stdint.h>
+#include "../iop_gt3_sif_proxy.h"
+
 typedef struct {uint32_t attr,option;void (*thread)(void*);uint32_t stacksize,priority;} IopThread;
 typedef struct {uint32_t thread_id,active;void *link,*start,*end,*next;} RpcQueue;
 typedef struct {
@@ -34,115 +35,132 @@ extern unsigned char _exp_pdi1394[];
 extern int gt3_ioman_boot(void*,const G3IomanOps*,const unsigned char*);
 extern int gt3_ioman_poll(void*);
 extern int gt3_ioman_send(void*,const uint8_t*,unsigned);
+extern int gt3_ioman_receive(void*,uint8_t*,unsigned);
 extern int gt3_ioman_close(void*);
 extern unsigned gt3_ioman_bridge_sizeof(void);
 extern unsigned gt3_ioman_connected(const void*);
+extern int gt3_live_open(const gt3_proxy_io*);
+extern int gt3_live_tick(void);
+extern int gt3_live_call(uint32_t,uint32_t,const uint8_t*,unsigned,
+                         uint8_t*,unsigned,int (*)(int));
+extern unsigned gt3_live_fault(void);
 
-static RpcQueue q0,q1;
+static RpcQueue rpc_queue;
 static RpcServer s0,s1;
-static unsigned char pfim_buf[64] __attribute__((aligned(16)));
-static unsigned char pfis_buf[1024] __attribute__((aligned(16)));
+static uint8_t pfim_buf[64] __attribute__((aligned(16)));
+static uint8_t pfis_buf[1024] __attribute__((aligned(16)));
 static uint32_t host_bridge_buffer[1024] __attribute__((aligned(16)));
 static uint8_t nonce[16];
 static SifRpcClient ee_pfwe __attribute__((aligned(64)));
-static uint8_t status_before[76] __attribute__((aligned(64)));
-static volatile int status_accepted,status_attempted;
+static volatile int status_accepted,host_ready;
+static volatile uint32_t pfim_count,pfis_count;
 static const G3IomanOps host_io={open,close,read,write,lseek};
-static volatile int host_ready;
-static volatile uint32_t pfim_count,pfis_count,last_pfim_selector,last_pfis_selector;
 
 int g3_dummy(void){return 0;}
+/* NULL on relay failure: never return a fabricated PFIS frame. The original
+ * SIF dispatcher and EE client error path still need real-game validation. */
 static void *pfim(int fno,void *ptr,int size){
-    (void)ptr;(void)size;
-    pfim_count++;last_pfim_selector=(uint32_t)fno;
-    return pfim_buf;
+    int n;
+    pfim_count++;
+    if(size<0)return 0;
+    n=gt3_live_call(G3_PFIM,(uint32_t)fno,(const uint8_t*)ptr,
+                    (unsigned)size,pfim_buf,sizeof(pfim_buf),DelayThread);
+    return n==0 ? pfim_buf : 0;
 }
 static void *pfis(int fno,void *ptr,int size){
-    (void)ptr;(void)size;
-    pfis_count++;last_pfis_selector=(uint32_t)fno;
-    return pfis_buf;
+    int n;
+    pfis_count++;
+    if(size<0)return 0;
+    n=gt3_live_call(G3_PFIS,(uint32_t)fno,(const uint8_t*)ptr,
+                    (unsigned)size,pfis_buf,sizeof(pfis_buf),DelayThread);
+    return n==(int)G3_REPLY_BYTES ? pfis_buf : 0;
 }
-static void thread_pfim(void* unused){
-    (void)unused;sceSifSetRpcQueue(&q0,GetThreadId());
-    sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&q0);
-    sceSifRpcLoop(&q0);
+/* One queue/thread serializes both original EE services, even when one call
+ * waits on a paired console's PFIS frame. Two independent queues would race
+ * to publish into the single guest request slot. */
+static void thread_sif(void* unused){
+    (void)unused;
+    sceSifSetRpcQueue(&rpc_queue,GetThreadId());
+    sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&rpc_queue);
+    sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&rpc_queue);
+    sceSifRpcLoop(&rpc_queue);
 }
-static void thread_pfis(void* unused){
-    (void)unused;sceSifSetRpcQueue(&q1,GetThreadId());
-    sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&q1);
-    sceSifRpcLoop(&q1);
+static int live_connected(void *ctx) {
+    return (int)gt3_ioman_connected(ctx);
+}
+static int live_send(void *ctx,const uint8_t *data,unsigned n) {
+    return gt3_ioman_send(ctx,data,n);
+}
+static int live_poll(void *ctx) {
+    return gt3_ioman_poll(ctx);
+}
+static int live_receive(void *ctx,uint8_t *data,unsigned n) {
+    return gt3_ioman_receive(ctx,data,n);
+}
+/* The DA07 experiment proved explicitly initialized STACK ownership is
+ * required for the original IOP->EE SIF copy. Apply that to every callback.
+ * The 76-byte status is exactly the paired host's original-game topology. */
+static int live_pfwe(void *unused,uint32_t selector,
+                     const uint8_t *payload,unsigned count) {
+    G3Status stack_status __attribute__((aligned(16)));
+    volatile uint8_t *bytes=(volatile uint8_t*)&stack_status;
+    unsigned i,needed;
+    int result;
+    (void)unused;
+    if(selector==0xffffffffu)needed=76u;
+    else if(selector==0xfffffffcu)needed=12u;
+    else if(selector==0xfffffffeu)needed=0u;
+    else return -1;
+    if(count!=needed || (count && !payload) || !ee_pfwe.server)return -1;
+    for(i=0;i<76u;i++)bytes[i]=i<count?payload[i]:0;
+    result=sceSifCallRpc(&ee_pfwe,(int)selector,0,
+                         &stack_status,(int)count,0,0,0,0);
+    if(result==0 && selector==0xffffffffu)status_accepted=1;
+    return result;
 }
 static void thread_host(void* unused){
-    IopTime clk={0,0};uint32_t i,counter=0;
+    IopTime clk={0,0};
+    gt3_proxy_io io;
+    uint32_t i;
     (void)unused;
     if(gt3_ioman_bridge_sizeof()>sizeof(host_bridge_buffer))return;
     if(GetSystemTime(&clk)<0)return;
-    /* Research nonce only. An authenticated reset/savestate epoch is not proved. */
     for(i=0;i<16;i++)nonce[i]=(uint8_t)(
        (clk.lo>>(8*(i&3)))^(clk.hi>>(8*(i&3)))^(0x19+i*17)^(uintptr_t)&host_bridge_buffer);
     nonce[0]^=0x50;nonce[1]^=0x49;nonce[2]^=0x4e;nonce[3]^=0x45;
+
+    /* Do NOT accept host DATA until GT3 has registered its native PFWE EE
+     * service. Otherwise the host's first STATUS could be acknowledged and
+     * lost before i.LINK actually exists, or poison the live proxy. */
+    while(!ee_pfwe.server){
+        sceSifBindRpc(&ee_pfwe,0x45574650,0);
+        DelayThread(4000);
+    }
     if(gt3_ioman_boot(host_bridge_buffer,&host_io,nonce)!=0)return;
+    io.connected=live_connected;io.send=live_send;io.poll=live_poll;
+    io.receive=live_receive;io.event=live_pfwe;
+    io.bridge=host_bridge_buffer;io.event_ctx=0;
+    if(gt3_live_open(&io)!=0){
+        gt3_ioman_close(host_bridge_buffer);
+        return;
+    }
     host_ready=1;
     for(;;){
-        if(gt3_ioman_poll(host_bridge_buffer)<0)break;
-        if(gt3_ioman_connected(host_bridge_buffer) && !status_accepted){
-            /* IMPORTANT: stack ownership fixed the malformed global source.
-             * Report only the single locally connected node verified here. */
-            G3Status stack_status __attribute__((aligned(16)));
-            volatile uint8_t *bs=(volatile uint8_t*)&stack_status;
-            unsigned u;int result;
-            for(u=0;u<76;u++)bs[u]=0;
-            bs[0]='P';bs[1]='I';bs[2]='N';bs[3]='E';
-            bs[4]='0';bs[5]='0';bs[6]='0';bs[7]='1';
-            stack_status.node_count=1;stack_status.node_mask=1;
-            if(ee_pfwe.server==0){
-                sceSifBindRpc(&ee_pfwe,0x45574650,0);
-            }else{
-                status_attempted++;
-                for(u=0;u<76;u++)status_before[u]=bs[u];
-                result=sceSifCallRpc(&ee_pfwe,-1,0,&stack_status,76,0,0,0,0);
-                if(result==0)status_accepted=1;
-            }
-        }
-        if(gt3_ioman_connected(host_bridge_buffer))counter++;
-        /* Diagnostic messages are paced to avoid overwriting HELLO_ACK
-         * inside the two-record HostFS ring before the host has received it. */
-        if(gt3_ioman_connected(host_bridge_buffer) && counter==1200 && status_accepted){
-            uint8_t report[84];unsigned j;
-            report[0]='R';report[1]='A';report[2]='W';report[3]='B';
-            for(j=0;j<76;j++)report[4+j]=status_before[j];
-            for(j=0;j<4;j++)report[80+j]=(uint8_t)(status_attempted>>(8*j));
-            gt3_ioman_send(host_bridge_buffer,report,84);
-        }
-        if(gt3_ioman_connected(host_bridge_buffer) && counter==1400 && status_accepted){
-            uint8_t report[84];unsigned j;
-            report[0]='R';report[1]='A';report[2]='W';report[3]='I';
-            for(j=0;j<76;j++)report[4+j]=status_before[j];
-            for(j=0;j<4;j++)report[80+j]=(uint8_t)(status_attempted>>(8*j));
-            gt3_ioman_send(host_bridge_buffer,report,84);
-        }
-        if(gt3_ioman_connected(host_bridge_buffer) && (counter%250)==0){
-            uint8_t report[28];uint32_t values[6];unsigned j;
-            values[0]=pfim_count;values[1]=pfis_count;
-            values[2]=last_pfim_selector;values[3]=last_pfis_selector;
-            values[4]=status_accepted;values[5]=status_attempted;
-            report[0]='S';report[1]='I';report[2]='F';report[3]='S';
-            for(j=0;j<24;j++)report[4+j]=(uint8_t)(values[j/4]>>(8*(j&3)));
-            gt3_ioman_send(host_bridge_buffer,report,28);
-        }
-        DelayThread(8000);
+        if(gt3_live_tick()<0)break;
+        DelayThread(1000);
     }
-    gt3_ioman_close(host_bridge_buffer);host_ready=0;
+    /* A poisoned/disconnected generation is never silently reused. */
+    gt3_ioman_close(host_bridge_buffer);
+    host_ready=0;
 }
 int _start(int argc,void* argv){
-    IopThread a={0x02000000,0,thread_pfim,0x1800,29};
-    IopThread b={0x02000000,0,thread_pfis,0x1800,29};
-    IopThread c={0x02000000,0,thread_host,0x2000,32};
-    int ta,tb,tc;
+    IopThread a={0x02000000,0,thread_sif,0x2800,29};
+    IopThread b={0x02000000,0,thread_host,0x3000,32};
+    int ta,tb;
     (void)argc;(void)argv;
     if(RegisterLibraryEntries(_exp_pdi1394)!=0)return 1;
-    ta=CreateThread(&a);tb=CreateThread(&b);tc=CreateThread(&c);
-    if(ta<0||tb<0||tc<0)return 1;
-    if(StartThread(ta,0)<0||StartThread(tb,0)<0||StartThread(tc,0)<0)return 1;
+    ta=CreateThread(&a);tb=CreateThread(&b);
+    if(ta<0||tb<0)return 1;
+    if(StartThread(ta,0)<0||StartThread(tb,0)<0)return 1;
     return 0;
 }
