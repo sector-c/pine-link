@@ -99,6 +99,9 @@ class HubReaderDriver:
                 coalesce_status=True,
                 expected_process=self.token.process if self.windows else None,
                 profile_id=self.session.protocol_id,
+                # User opted in to reader-auto. This original-code-guarded
+                # PINE-only TX workaround is qualified for EX, not JP.
+                enable_iop_uart_tx_budget=self.session.protocol_id == 'cobra.ex',
             )
             phase = 'bridge-step'
             while not self.stop_requested.is_set():
