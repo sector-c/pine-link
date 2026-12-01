@@ -166,6 +166,7 @@ class LifecycleTests(unittest.TestCase):
             reader.sendall.assert_not_called()
             self.assertEqual(len(obj.pending_tx), 81)
             obj.invalid_tx_since = time.monotonic() - 1
+            obj.last_tx_resample = time.monotonic() - 1
             with self.assertRaisesRegex(b.BridgeRejected, 'did not stabilize'):
                 obj._validated_outbound()
         reader.sendall.assert_not_called()
