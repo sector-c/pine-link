@@ -38,7 +38,7 @@ def frame(command, position=0x30, error=0x30, state=0x30, data=b''):
 
 
 class C1231LR:
-    """One isolated disposable reader and card spool per process."""
+    """One independent reader process using a shared per-game card library."""
 
     def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None,
                  slot_directory=None):
