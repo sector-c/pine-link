@@ -1,0 +1,160 @@
+"""Player insertion, slot selection, ejection and removal are distinct events."""
+import tempfile
+from pathlib import Path
+import unittest
+
+from adapters.reader.c1231lr import C1231LR, ENQ, frame
+from adapters.reader.card_inventory import CardInventory
+from hub.card_picker import CardPicker
+from hub.card_swap import main as card_action
+from hub.reader_paths import reader_cards_dir, reader_slot_dir
+
+
+def request(cmd, extra=b''):
+    content = bytes((len(extra)+6, cmd,0,0,0)) + extra + b'\x03'
+    crc = 0
+    for value in content:
+        crc ^= value
+    return b'\x02' + content + bytes((crc,))
+
+
+def enq(model):
+    return model.request(bytes((ENQ,)))
+
+
+def eject(model):
+    model.request(request(0x80))
+    return [enq(model) for _ in range(5)]
+
+
+class PhysicalCardLifecycleTests(unittest.TestCase):
+    def test_selected_registered_card_waits_until_player_inserts_each_cycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards = reader_cards_dir(tmp,'cobra.ex',1)
+            slot = reader_slot_dir(tmp,'cobra.ex',1)
+            payload = b'A'*69
+            CardInventory(cards).create(payload)
+            picker=CardPicker(tmp,'cobra.ex',1)
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            self.assertEqual(m.position,0x30)
+            m.request(request(0x10,b'1'))
+            self.assertEqual(enq(m),frame(0x10,0x30))
+            self.assertEqual(eject(m)[-1],frame(0x80,0x30))
+            m.request(request(0x33,b'010'))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            for _ in range(8):
+                self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            self.assertEqual(m.position,0x30)
+            self.assertEqual(picker.current_selection(),'card.bin.1')
+            self.assertEqual(picker.insert(),'card.bin.1')
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x31,data=payload))
+            rps=eject(m)
+            self.assertEqual(rps[2],frame(0x80,0x34,state=0x33))
+            self.assertEqual(rps[-1],frame(0x80,0x30))
+            m.request(request(0x33,b'010'))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            for _ in range(4):
+                self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            self.assertEqual((cards/'card.bin.1').read_bytes(),payload)
+            m.close()
+
+    def test_empty_inventory_explicit_blank_becomes_read_error_not_new_player(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            m=C1231LR(cards,slot_directory=slot)
+            m.request(request(0x33,b'010'))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            self.assertEqual(card_action(['--card-insert','1','--revision','ex',
+                                         '--reader-state-dir',tmp]),0)
+            self.assertEqual((slot/'insert_card.request').read_text().strip(),'blank')
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x31,error=0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x31,error=0x31,state=0x30))
+            self.assertEqual(CardInventory(cards).names(),())
+            self.assertFalse((slot/'insert_card.request').exists())
+            m.close()
+
+    def test_new_card_dispense_does_not_require_player_insertion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.jp',1)
+            slot=reader_slot_dir(tmp,'cobra.jp',1)
+            m=C1231LR(cards,slot_directory=slot)
+            self.assertEqual(m.position,0x30)
+            m.request(request(0xB0,b'1'))
+            self.assertEqual(m.position,0x31)
+            m.request(request(0x53,b'010'+b'P'*69))
+            eject(m)
+            self.assertEqual((cards/'card.bin.1').read_bytes(),b'P'*69)
+            self.assertEqual((slot/'selected_card.current').read_text().strip(),'card.bin.1')
+            m.request(request(0x33,b'010'))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x30,state=0x34))
+            self.assertEqual(card_action(['--card-insert','1','--revision','jp',
+                                         '--reader-state-dir',tmp]),0)
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x31,data=b'P'*69))
+            eject(m)
+            m.close()
+
+    def test_busy_player_insertion_waits_until_other_cabinet_ejects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.jp',1)
+            CardInventory(cards).create(b'Z'*69)
+            one=CardPicker(tmp,'cobra.jp',1)
+            two=CardPicker(tmp,'cobra.jp',2)
+            a=C1231LR(cards,slot_directory=one.directory,selected_card='card.bin.1')
+            b=C1231LR(cards,slot_directory=two.directory,selected_card='card.bin.1')
+            a.request(request(0x33,b'010'));b.request(request(0x33,b'010'))
+            one.insert('card.bin.1');two.insert('card.bin.1')
+            self.assertEqual(enq(a),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(b),frame(0x33,0x30,state=0x33))
+            self.assertTrue((two.directory/'insert_card.request').is_file())
+            eject(a)
+            self.assertEqual(enq(b),frame(0x33,0x31,state=0x33))
+            self.assertFalse((two.directory/'insert_card.request').exists())
+            self.assertEqual(enq(b),frame(0x33,0x31,data=b'Z'*69))
+            eject(b);a.close();b.close()
+
+    def test_remove_request_takes_ejected_card_and_never_inserts_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            m=C1231LR(cards,slot_directory=slot)
+            m.request(request(0xB0,b'1'))
+            m.request(request(0x80))
+            self.assertEqual(enq(m),frame(0x80,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x80,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x80,0x34,state=0x33))
+            self.assertEqual(card_action(['--card-remove','1','--revision','ex',
+                                         '--reader-state-dir',tmp]),0)
+            self.assertEqual(enq(m),frame(0x80,0x30,state=0x33))
+            self.assertEqual(enq(m),frame(0x80,0x30,state=0x30))
+            self.assertFalse((slot/'remove_card.request').exists())
+            m.close()
+
+    def test_switch_selection_does_not_trigger_physical_insertion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cards=reader_cards_dir(tmp,'cobra.ex',1)
+            inventory=CardInventory(cards)
+            inventory.create(b'A'*69);inventory.create(b'B'*69)
+            slot=reader_slot_dir(tmp,'cobra.ex',1)
+            m=C1231LR(cards,slot_directory=slot,selected_card='card.bin.1')
+            self.assertEqual(card_action(['--card-swap','1:card.bin.2',
+                                         '--revision','ex','--reader-state-dir',tmp]),0)
+            enq(m)
+            self.assertEqual(m.selected_card,'card.bin.2')
+            self.assertEqual(m.position,0x30)
+            m.request(request(0x33,b'010'))
+            for _ in range(6):enq(m)
+            self.assertEqual(m.position,0x30)
+            self.assertEqual(card_action(['--card-insert','1','--revision','ex',
+                                         '--reader-state-dir',tmp]),0)
+            self.assertEqual(enq(m),frame(0x33,0x31,state=0x33))
+            self.assertEqual(enq(m),frame(0x33,0x31,data=b'B'*69))
+            eject(m);m.close()
+
+if __name__=='__main__':
+    unittest.main()
