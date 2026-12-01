@@ -30,7 +30,12 @@ jobs:
             tests.test_gt3_session_key_announcements \
             tests.test_gt3_da09_reference \
             tests.test_gt3_da09_pine_mailbox_contract \
-            tests.test_gt3_da09_race_reference
+            tests.test_gt3_da09_reset_barrier \
+            tests.test_gt3_da09_pine_race_stress \
+            tests.test_gt3_da09_race_reference \
+            tests.test_gt3_full_resident_host \
+            tests.test_gt3_relay_faults \
+            tests.test_gt3_late_worker
       - name: Compile-check the existing EE guest adapter without changing game files
         run: |
           sudo apt-get update -qq
