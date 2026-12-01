@@ -290,9 +290,10 @@ class C1231LR:
         self.read_data = (b'' if self.read_mode == 0x32
                           else tracks[self.read_track])
         self.read_pending = True
-        # Insertion is an external event between ENQs. Resume from the
-        # first native command step, so the next ENQ is the checked reply.
-        self.polls = 1
+        # Insertion is an external event between ENQs. The next enquiry
+        # reports BUSY at the read/write head; only the following enquiry
+        # returns the checked 69-byte track. Live JP verified this order.
+        self.polls = 0
         self.state = 0x33
         return True
 
