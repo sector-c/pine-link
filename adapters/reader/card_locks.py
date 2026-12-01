@@ -1,6 +1,7 @@
 """Per-card process locks for a shared Cobra card inventory.
 
-A lock is owned by the reader process while a card is physically inserted.
+A lock is owned by the reader process while a card is inserted, and can be
+retained by the asynchronous print worker until its output is complete.
 OS byte-range/advisory locks are released automatically on process exit, so
 a crashed cabinet does not strand another cabinet's player card forever.
 """
