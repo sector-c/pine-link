@@ -46,7 +46,7 @@ The original unmodified code at `0x002EC730` performs these checks:
 
 1. Consult its *internal* reader operation state through the value loaded from `-0x6C00($gp)`. A non-idle/pending operation does not start another dispense.
 2. Check current card position via `-0x6C08($gp)`. If it is not ASCII `'0'` (`0x30`, no card), store internal error/state `0x0F` rather than send a dispense.
-3. On an allowed path, construct the checked STX request with opcode `0xB0` at EX EE staging `0x00CFD570`, queue it through the original send routine, and set internal operation state `0x0C`.
+3. On an allowed path, construct the checked STX request with opcode `0xB0` at EX EE staging `0x00CFD570`, calculate its XOR checksum using `0x002ED190`, and set internal operation state `0x0C`. Serialization onto the IOP UART occurs later; this constructor does **not** itself prove a `0xB0` UART transmission.
 
 JP performs the same construction at `0x002EC8B0` with staging `0x00CFD770`.
 
@@ -79,3 +79,41 @@ In a fresh disposable EX boot with the *hub-leased single PINE client*, record a
 Before reading GP-relative data, independently determine the original guest's `$gp` value from a trusted ELF register-info/CPU-state source. **Do not invent a GP base** or write to the guest. Preserve the exact EX/JP executable fingerprint and attached VM generation; no reset during a lease.
 
 If state never advances to 1, debug the service-menu input or state-selector gate. If state reaches 1 but `0xB0` is absent, inspect the controller-state and position checks. If `0xB0` appears, inspect the host bridge's ACK/ENQ reply timing and card-head progression. Do not make PDF/PNG export part of this qualification.
+
+## Follow-up: live EX preflight / UART stall captured through actual PRINT START
+
+**Additional controlled evidence (2026-11-30 Arizona; UTC 2026-12-01):** Two separate isolated fresh EX emulator boots reproduced `CARD R/W ERROR`. On the first, the owner trace stayed attached until several seconds after PRINT START. On the second, the *same single pinned PINE connection* sampled verified guest EE data approximately every 75 ms **alongside** the UART owner. No second simultaneous PINE writer, guest-code patch, status override or injected printer-success reply was used. The separate original PCSX2x6 `ACUART:TX` log independently corroborates the transmitted command counts.
+
+**GP provenance limitation.** A post-error read-only EE snapshot contains one uniquely matching adjacent 32-bit R/P/S triple `30 30 30` at EE `0x0059B2E8/0x0059B2E4/0x0059B2E0`, which correlates with the native getter code's offsets to yield GP candidate `0x005A1EF0`. At this alignment the op-state getter points at `0x0059B2F0` and the service-test stage at `0x0059B48C`. Their **observed runtime transitions follow the original handler's branch structure**, but GP itself was not captured directly from the CPU register. Treat the base as a well-supported runtime inference restricted to this EX build, not a universal revision constant.
+
+| Second-boot trace (seconds from diagnostic start) | Native op | PRINT TEST stage | R / P / S |
+| --- | --- | --- | --- |
+| Immediately before PRINT START | `0x00` (idle) | `0` | `30 / 30 / 30` |
+| `99.648` | `0x0C` | `2` | `30 / 30 / 30` |
+| `99.799` | `0x0D` | `3` | `30 / 30 / 30` |
+| `99.876` | `0x0F` (internal error) | `4` | `30 / 30 / 30` |
+
+This **rules out** the earlier theory that the PRINT TEST stage never advanced or that the reader was already busy at the moment PRINT START was pressed. It entered the dispense preflight and reached op `0x0C`. That constructor explicitly writes an STX `0xB0` request at EX `0x00CFD570`, calculates its checksum, then marks the operation pending; the game therefore **attempted to dispense internally**. It does *not* establish that `0xB0` was serialized to the IOP UART.
+
+The second fresh run recorded **34 complete `0x7A` font registrations**, **46 ENQs** and **zero UART `0xB0` or `0x7C` frames** before, during and after PRINT START. The original emulator UART log yields the same counts. After those 34 complete fonts, the log holds **only 17 bytes of an unfinished 81-byte `0x7A` frame for slot `0x20` (32)**. The diagnostic outgoing parser had already been holding its three-byte header `02 4F 7A` **before** the PRINT START click. The font bitmap *source* was captured in EE staging earlier, but the final on-wire registration had not completed.
+
+After the failure, the original guest's queue cursors were observed through a separate **read-only** PINE session, once the UART owner had disconnected:
+
+| Cursor / state | Observed value |
+| --- | --- |
+| IOP TX consumer | `127` |
+| IOP TX producer | `10` |
+| IOP TX capacity | `256` |
+| Undrained IOP TX bytes, modulo capacity | **139** |
+| EE outgoing producer | `403` |
+| EE outgoing consumer | `394` |
+| EE producer/consumer difference | **9** |
+| IOP RX producer / consumer | `403 / 403` |
+
+The IOP TX cursor pair remained unchanged during two observations separated by two seconds. **Do not interpret the EE queue difference as nine known data bytes or claim a decoded B0 frame from that queue; its underlying storage contents were not validated here.** The native IOP TX stream's incomplete font frame and nonadvancing consumer are independent evidence of a transmit-side stall.
+
+### Engineering consequence
+
+The next qualification gate is **original IOP UART TX draining and the EE-to-IOP send scheduler**, not more arbitrary printer-status emulation, a PNG renderer, or the game service-menu input. Confirm why the original transmitter stops mid-`0x7A`, whether the IOP UART hardware-ready/interrupt condition is never satisfied, and whether the original send queue can progress under stock PCSX2x6. Preserve the original TX consumer and EE queue ownership while investigating. Never advance cursor values or force `R/P/S` to success without establishing the corresponding guest-side state and generation fences.
+
+This experiment still **fails PRINT TEST**; it does not qualify genuine `0x7C` printing or the released portable hub reader.
