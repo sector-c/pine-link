@@ -40,15 +40,19 @@ class InterpreterLateOwnerBridge(OwnerBridge):
     """Opt-in, never automatically dispatched; witness only *new* 0x10.
 
     The caller MUST already own one pinned, generation-checked PINE lease
-    and corroborate expected_start_ticks with the hub's verified
-    SO_PEERCRED Linux process identity before constructing this object.
+    and corroborate the complete expected_process_identity with the hub's
+    verified SO_PEERCRED Linux process identity before constructing this object.
     """
 
-    def __init__(self, peer, reader, epoch, *, profile_id, expected_start_ticks,
+    def __init__(self, peer, reader, epoch, *, profile_id, expected_process_identity,
                  mode_inspector=inspect_linux_iop_mode):
         if profile_id not in ('cobra.ex', 'cobra.jp'):
             raise uart.BridgeRejected('late reader needs an exact Cobra EX/JP fingerprint')
-        if type(expected_start_ticks) is not int or expected_start_ticks <= 0:
+        if (expected_process_identity is None or
+                type(getattr(expected_process_identity, 'pid', None)) is not int or
+                type(getattr(expected_process_identity, 'start_ticks', None)) is not int or
+                not getattr(expected_process_identity, 'boot_id', None) or
+                expected_process_identity.pid <= 0 or expected_process_identity.start_ticks <= 0):
             raise uart.BridgeRejected('late reader needs a verified process generation')
         super().__init__(peer, reader, epoch, profile_id=profile_id,
                          coalesce_status=True,
@@ -56,7 +60,7 @@ class InterpreterLateOwnerBridge(OwnerBridge):
                          expected_process=None)
         self.witness = LateInitWitness(peer, epoch)
         self.mode_inspector = mode_inspector
-        self.expected_start_ticks = expected_start_ticks
+        self.expected_process_identity = expected_process_identity
         self.tx_budget = LabIopTxBudget(profile_id)
         self.late_retry_start = None
         self.step_phase = 'late-retry-readonly-witness'
@@ -83,9 +87,9 @@ class InterpreterLateOwnerBridge(OwnerBridge):
         self.step_phase = 'late-retry-owner-verification'
         pid = self._verified_peer_pid()
         proc = process_identity(pid)
-        if proc is None or proc.start_ticks != self.expected_start_ticks:
+        if proc != self.expected_process_identity:
             raise uart.BridgeRejected('late reader process generation changed')
-        mode = self.mode_inspector(pid, self.expected_start_ticks)
+        mode = self.mode_inspector(pid, proc.start_ticks)
         if mode.mode != 'interpreter':
             raise uart.BridgeRejected('late IOP patch requires corroborated interpreter mode')
         identity = identify(self.peer)
