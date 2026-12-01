@@ -473,6 +473,74 @@ class HubManager:
         self._reader_attempted_processes.add(expected_token.process)
         return sid
 
+    def start_cobra_reader_pair_session(self, driver):
+        """Promote two already-authenticated reader leases without reconnecting.
+
+        Exact reviewed C1231LR+direct-Cobra implementation only. No new
+        writer or arbitrary arcade endpoint is admitted by this handoff.
+        Linux local Unix PINE only until Windows joint lease qualification.
+        """
+        from .cobra_reader_pair import CobraReaderPairDriver
+        from .cobra_direct import DirectCobraDriver, supported
+        from .reader_lease import HubReaderDriver
+        from reader_permissions import authorized_reader
+        self._require_open()
+        selected = self._arbiter.selected if self._arbiter is not None else None
+        if (not self._reader_qualification or type(driver) is not CobraReaderPairDriver
+                or type(driver.link) is not DirectCobraDriver
+                or not supported(self._backend)
+                or selected is None or selected.id not in ('cobra.ex', 'cobra.jp')
+                or self._arbiter.blocked or self._session_cleanup_uncertain
+                or self._reset_requested.is_set()):
+            raise ValueError('verified dual-reader Cobra admission required')
+        spec = authorized_reader(selected)
+        if spec is None or len(driver.sessions) != 2:
+            raise ValueError('Cobra pair requires authorized C1231LR readers')
+        sources, names, tokens = [], [], []
+        for reader_session, owner in zip(driver.sessions, driver.readers):
+            sid = reader_session.lease_sid
+            lease = self._sessions.get(sid)
+            entry = self._endpoints.get(reader_session.endpoint)
+            if (type(owner) is not HubReaderDriver or
+                    lease is None or lease.driver is not owner
+                    or len(lease.endpoints) != 1 or lease.endpoints[0] != reader_session.endpoint
+                    or lease.cobra or lease.native_monitor
+                    or entry is None or entry.session != sid
+                    or entry.choice != selected or entry.protocol_relation != 'selected'
+                    or entry.observed_identity != selected.identity
+                    or entry.info is None or entry.info[1] != 0
+                    or entry.match != spec.discovery_match or entry.engine != spec.engine
+                    or entry.quarantined or entry.discovery_issue
+                    or entry.process_owned
+                    or entry.token() != reader_session.token
+                    or reader_session.protocol_id != selected.id
+                    or reader_session.adapter_id != spec.adapter
+                    or reader_session.lease_driver is not owner
+                    or owner.client is not entry.client
+                    or owner.token != entry.token()
+                    or not owner.handshake.is_set() or owner.done.is_set()
+                    or owner.error is not None or reader_session.reader.poll() is not None
+                    or not self.lease_current(sid, reader_session.token)):
+                raise RuntimeError('reader lease not independently authenticated')
+            sources.append((sid, owner))
+            names.append(lease.endpoints[0])
+            tokens.append(lease.tokens[0])
+        if len(set(names)) != 2 or len({t.process for t in tokens}) != 2:
+            raise ValueError('distinct qualified Cobra process generations required')
+        if any(name for name in self._endpoints if
+               self._endpoints[name].protocol_relation == 'selected' and
+               name not in names):
+            raise ValueError('extra Cobra cabinet makes dual-reader pair ambiguous')
+        # DirectPeer.bind rechecks original roles and process generations;
+        # it does not arm guest writes. Existing reader workers continue
+        # using the exact same serialized Pine.call transports.
+        driver.link.bind(tuple(names), driver.clients, tuple(tokens), selected)
+        sid = self.transfer_sessions(tuple(sources), driver)
+        transferred = self._sessions[sid]
+        self._sessions[sid] = _Session(
+            transferred.endpoints, transferred.driver, transferred.tokens, cobra=True)
+        return sid
+
     def _direct_gt3_entry(self, endpoint, expected_token):
         """Pinned non-owned original GT3 Unix endpoint; no installation authority."""
         from platforms.linux import LinuxBackend
