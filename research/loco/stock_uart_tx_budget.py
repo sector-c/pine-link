@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""PINE-only Cobra EX IOP UART TX-budget workaround for stock PCSX2x6.
+"""PINE-only Cobra EX/JP IOP UART TX-budget workaround for stock PCSX2x6.
 
 The original game's 16550 transmitter sends at most 16 bytes per invocation,
 expecting a TX-empty hardware interrupt to resume. PCSX2x6 v0.2.22 does not
