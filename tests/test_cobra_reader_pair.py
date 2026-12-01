@@ -175,7 +175,7 @@ class CobraReaderPairTests(unittest.TestCase):
         from io import StringIO
         from hub.cli import main as cli_main
         config=self.root/'combined.ini'
-        config.write_text('[PiNE.HUB]\\n',encoding='utf-8')
+        config.write_text('[PiNE.HUB]\n',encoding='utf-8')
         result=cli_main(['--config',str(config),'--slots',
                          str(self.root/'a.sock'),str(self.root/'b.sock'),
                          '--reader-auto','--cobra-auto','--check-config'])
