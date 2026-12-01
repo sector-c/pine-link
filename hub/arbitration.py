@@ -11,6 +11,7 @@ class ProtocolChoice:
     engine: str
     nodes: int
     title: str = field(compare=False)
+    reader: object = field(default=None, compare=False)
 
     @property
     def capabilities(self):
@@ -21,13 +22,14 @@ class ProtocolChoice:
         return len(self.identity) == 4 and self.identity[0] == 'arcade'
 
     @classmethod
-    def from_arcade(cls, profile):
+    def from_arcade(cls, profile, *, reader=None):
         return cls(('arcade', profile.serial, profile.id, profile.elf_sha256),
-                   profile.id, profile.observer_engine, 2, profile.title)
+                   profile.id, profile.observer_engine, 2, profile.title, reader)
 
     @classmethod
     def from_profile(cls, profile):
-        return cls(profile.identity, profile.id, profile.engine, profile.nodes, profile.title)
+        return cls(profile.identity, profile.id, profile.engine, profile.nodes,
+                   profile.title, getattr(profile, 'reader', None))
 
 
 @dataclass(frozen=True)
@@ -75,7 +77,17 @@ class ProtocolArbiter:
         if self.selected is not None:
             if self.selected.identity in present:
                 self.empty_since = None
-                return ()
+                # Reader permissions are security-sensitive metadata, not a
+                # different multiplayer protocol identity. Update the chosen
+                # policy when the registry changes, and bump the generation
+                # so attached reader supervisors can detach immediately.
+                for _, choice in sorted(candidates, key=lambda row: row[0]):
+                    if choice.identity == self.selected.identity:
+                        if choice.reader != self.selected.reader:
+                            self._change(choice)
+                            events.append(('protocol_permission_changed', choice.id))
+                        break
+                return tuple(events)
             if self.empty_since is None:
                 self.empty_since = now
             if now - self.empty_since < self.grace:

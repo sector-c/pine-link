@@ -1,0 +1,18 @@
+{
+  "schema_version": 5,
+  "id": "cobra.ex",
+  "title": "Cobra: The Arcade EX C1231LR virtual card reader (experimental)",
+  "revision": {
+    "serial": "NM00021",
+    "elf_sha256": "61876aaebfd02ad8793ac9b887ee01432d91e8f47c896d5e50e8678fa8f34e89"
+  },
+  "engine": "system2x6-observe-v1",
+  "nodes": 2,
+  "peripherals": {
+    "reader": {
+      "enabled": true,
+      "adapter": "sanwa_c1231lr",
+      "guest_memory_writes": true
+    }
+  }
+}

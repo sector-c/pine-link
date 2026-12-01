@@ -1,0 +1,329 @@
+"""Opt-in protocol-authorized reader auto-admission driven by the persistent hub.
+
+This is an independently owned *reader* process pair, not a PINE multiplayer
+lease. No guest writes are made by this module. It never chooses a protocol:
+the hub must first select a fingerprinted, writer-enabled protocol. All child
+handles are those created here; we never signal a PID supplied by the guest.
+"""
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import subprocess
+import sys
+import socket
+import tempfile
+import time
+
+from platforms import get_backend
+from reader_permissions import authorized_reader
+
+
+HANDSHAKE_MARKER = 'OWNER_READER_HANDSHAKE'
+
+
+@dataclass
+class ReaderSession:
+    endpoint: str
+    token: object
+    slot: int
+    address: str
+    protocol_id: str
+    adapter_id: str
+    bridge_module: str
+    permission: object
+    run_dir: tempfile.TemporaryDirectory
+    socket: Path
+    cards: Path
+    log_path: Path
+    log_file: object
+    reader: object
+    bridge: object = None
+    log_offset: int = 0
+    authenticated: bool = False
+    detach_requested: bool = False
+    started_at: float = 0.0
+    log_pending: str = ''
+    stop_file: Path = None
+
+
+class ReaderAuto:
+    """One reader per positively fingerprinted, explicitly writer-enabled node.
+
+    A failed session is latched to its observed node generation. Reattempts
+    need a NEW hub generation *and* the configured cooldown. This prevents
+    respawning on stale UART buffers after reset or an unexpected child exit.
+    """
+
+    def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
+                 popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None):
+        self.host_platform = sys.platform if host_platform is None else host_platform
+        if self.host_platform not in ('linux', 'win32'):
+            raise ValueError('reader auto supports Linux and Windows only')
+        if self.host_platform == 'win32' and not hasattr(socket, 'AF_UNIX'):
+            raise ValueError('Windows 10+ AF_UNIX socket support is required')
+        self.reader_exe = Path(reader_exe).expanduser().resolve(strict=True)
+        if not self.reader_exe.is_file() or not os.access(self.reader_exe, os.X_OK):
+            raise ValueError('C1231LR reader binary must be an executable file')
+        self.state_dir = Path(state_dir).expanduser().resolve()
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.state_dir.is_dir():
+            raise ValueError('reader state directory is not a directory')
+        if not 0 <= cooldown <= 60:
+            raise ValueError('reader cooldown must be 0..60 seconds')
+        self.cooldown = cooldown
+        self.clock = clock
+        self.popen = popen
+        self.process_identity = process_identity or get_backend().process_identity
+        self.notice = notice
+        self.active = {}
+        self.last_attempt = {}
+        self.wait_until = {}
+        self.quarantined = set()
+        self.closed = False
+
+    @staticmethod
+    def _selected_adapter(selected):
+        if selected is None or getattr(selected, 'blocked', False):
+            return None
+        return authorized_reader(getattr(selected, 'selected', None))
+
+    @classmethod
+    def _eligible(cls, node, selected):
+        # Protocol permission alone is insufficient: the adapter catalogue
+        # pins exact executable identities and the hub independently verifies
+        # node identity, process generation and absence of other writers.
+        spec = cls._selected_adapter(selected)
+        if spec is None:
+            return False
+        choice = selected.selected
+        return (node.info is not None and node.info[1] == 0 and
+                node.protocol_id == choice.id and node.engine == choice.engine and
+                node.match == spec.discovery_match and
+                node.protocol_relation == 'selected' and node.observed_identity == choice.identity and
+                not node.session and not node.quarantined and not node.discovery_issue and
+                node.process is not None and node.connection_epoch is not None)
+
+    def _safe_node(self, node, selected):
+        if not self._eligible(node, selected):
+            return False
+        if ((self.host_platform == 'linux' and not node.address.startswith('/')) or
+                (self.host_platform == 'win32' and not
+                 (node.address.isdecimal() and 1 <= int(node.address) <= 65535))):
+            return False
+        if self.host_platform == 'win32' and node.process.boot_id != 'windows-filetime':
+            return False
+        try:
+            return (node.process.pid > 0 and node.process.start_ticks > 0 and
+                    self.process_identity(node.process.pid) == node.process)
+        except (OSError, RuntimeError, ValueError):
+            return False
+
+    def _spawn(self, node, selected):
+        spec = self._selected_adapter(selected)
+        if spec is None:
+            raise ValueError('reader protocol authorization disappeared')
+        slot = node.slot
+        # Preserve existing EX cards under slot-N/cards; put JP and future
+        # reader-capable protocols in their own namespaces. No migration or
+        # destructive card-file rewrite is performed.
+        revision=selected.selected.id
+        card_dir=(self.state_dir / f'slot-{slot}' / 'cards' if revision=='cobra.ex' else
+                  self.state_dir / f'slot-{slot}' / revision / 'cards')
+        card_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+        # Short, private socket path independent of the user's home length.
+        run_dir = tempfile.TemporaryDirectory(prefix=f'pine-r{slot}-')
+        sock = Path(run_dir.name) / 'r.sock'
+        # WinSock AF_UNIX sockaddr_un has a 108-byte pathname limit.
+        if len(os.fsencode(str(sock))) >= 107:
+            run_dir.cleanup()
+            raise ValueError('reader Unix socket pathname is too long; use a shorter TEMP path')
+        log_path = Path(run_dir.name) / 'bridge.log'
+        fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        log_file = os.fdopen(fd, 'w', buffering=1)
+        reader = None
+        try:
+            model_command = [str(self.reader_exe), str(sock), str(card_dir)]
+            if self.host_platform == 'win32':
+                model_command.append('--quiet')
+            reader = self.popen(model_command,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, close_fds=True)
+            current = ReaderSession(node.endpoint, node.token, slot, node.address,
+                                    selected.selected.id, spec.adapter, spec.bridge_module,
+                                    selected.selected.reader,
+                                    run_dir, sock, card_dir, log_path, log_file, reader,
+                                    started_at=self.clock(), stop_file=Path(run_dir.name) / 'detach.request')
+            self.notice(f'READER STARTING slot={slot} endpoint={node.endpoint} adapter={spec.adapter}')
+            return current
+        except BaseException:
+            if reader is not None and reader.poll() is None:
+                reader.terminate()
+                reader.wait(timeout=2)
+            log_file.close()
+            run_dir.cleanup()
+            raise
+
+    def _bridge_start(self, s):
+        if not (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists()):
+            return
+        command = [sys.executable, '-m', s.bridge_module,
+                   '--pine', s.address, '--reader-socket', str(s.socket),
+                   '--disposable-guest-writes', '--coalesce-identical-status',
+                   '--supervised', '--profile-id', s.protocol_id]
+        if self.host_platform == 'win32':
+            # The backend observes the TCP peer, but does not own it. Pin the
+            # observed Win32 process generation independently in the writer.
+            token = s.token
+            if token.process is None or token.process.boot_id != 'windows-filetime':
+                raise ValueError('Windows reader requires verified process generation')
+            command.extend(['--expected-pid', str(token.process.pid),
+                            '--expected-start-ticks', str(token.process.start_ticks),
+                            '--stop-file', str(s.stop_file)])
+        s.bridge = self.popen(command, stdin=subprocess.DEVNULL,
+                              stdout=s.log_file, stderr=subprocess.STDOUT,
+                              close_fds=True)
+        self.notice(f'READER BRIDGE STARTED slot={s.slot}')
+
+    def _read_log(self, s):
+        # The model logs no card data; only the bridge lifecycle is parsed.
+        with s.log_path.open('r', encoding='utf-8', errors='replace') as log:
+            log.seek(s.log_offset)
+            chunk = log.read(65536)
+            s.log_offset = log.tell()
+        data = s.log_pending + chunk
+        lines = data.split('\n')
+        s.log_pending = lines.pop()
+        if any(line.strip() == f'{HANDSHAKE_MARKER} verified {s.protocol_id}' for line in lines) and not s.authenticated:
+            s.authenticated = True
+            self.notice(f'READER CONNECTED slot={s.slot} protocol={s.protocol_id} adapter={s.adapter_id}')
+
+    @staticmethod
+    def _terminated(process, timeout):
+        if process is None or process.poll() is not None:
+            return True
+        process.terminate()
+        try:
+            process.wait(timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
+    def _stop(self, s, reason):
+        # Always detach the PINE writer *before* stopping its model, and
+        # confirm process exit. A non-cooperative writer is quarantined; do
+        # not create a second writer against the same guest.
+        if self.host_platform == 'win32' and s.bridge is not None and s.bridge.poll() is None:
+            # TerminateProcess is not cooperative on Windows: signal through a
+            # private file and wait for the bridge to finish its PINE step.
+            try:
+                s.stop_file.write_text('detach\n', encoding='ascii')
+                s.bridge.wait(timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
+                s.detach_requested = True
+                self.quarantined.add(s.endpoint)
+                self.notice(f'READER QUARANTINED slot={s.slot} writer detach unconfirmed')
+                return False
+        if not self._terminated(s.bridge, timeout=2):
+            s.detach_requested = True
+            self.quarantined.add(s.endpoint)
+            self.notice(f'READER QUARANTINED slot={s.slot} bridge did not exit')
+            return False
+        if self.host_platform == 'win32' and s.bridge is None and s.reader is not None and s.reader.poll() is None:
+            # The model never accepted a client, so it cannot be committing
+            # card bytes. It is safe to stop its blocked accept loop.
+            if not self._terminated(s.reader, timeout=2):
+                self.quarantined.add(s.endpoint)
+                return False
+        if self.host_platform == 'win32' and s.reader is not None and s.reader.poll() is None:
+            # Once the bridge closes its socket, the original model should
+            # return naturally. Never force-kill a possible card-file commit.
+            try:
+                s.reader.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.quarantined.add(s.endpoint)
+                self.notice(f'READER QUARANTINED slot={s.slot} model exit unconfirmed')
+                return False
+        if not self._terminated(s.reader, timeout=2):
+            self.quarantined.add(s.endpoint)
+            self.notice(f'READER QUARANTINED slot={s.slot} model did not exit')
+            return False
+        self._read_log(s)
+        s.log_file.close()
+        s.run_dir.cleanup()
+        self.active.pop(s.endpoint, None)
+        self.wait_until[s.endpoint] = self.clock() + self.cooldown
+        self.quarantined.discard(s.endpoint)
+        self.notice(f'READER DETACHED slot={s.slot} reason={reason} cooldown={self.cooldown:g}s')
+        return True
+
+    def advance(self, nodes, selected):
+        if self.closed:
+            return
+        now = self.clock()
+        nodes = {n.endpoint: n for n in nodes}
+        for endpoint, s in tuple(self.active.items()):
+            node = nodes.get(endpoint)
+            if s.detach_requested:
+                self._stop(s, 'detachment-retry')
+            elif (node is None or node.token != s.token or
+                  node.info is None or node.info[1] not in (0, 1) or
+                  node.protocol_id != s.protocol_id or node.session or
+                  node.discovery_issue or node.quarantined or
+                  self._selected_adapter(selected) is None or
+                  selected.selected.reader != s.permission or
+                  self._selected_adapter(selected).adapter != s.adapter_id or
+                  not self._safe_node_for_session(node, selected)):
+                self._stop(s, 'guest-ended-or-identity-changed')
+            elif (s.reader.poll() is not None or
+                  s.bridge is not None and s.bridge.poll() is not None):
+                self._stop(s, 'reader-or-bridge-exited')
+            elif s.bridge is None:
+                try:
+                    if (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists()):
+                        self._bridge_start(s)
+                    elif now - s.started_at > 10:
+                        self._stop(s, 'reader-start-timeout')
+                except (OSError, RuntimeError, ValueError) as exc:
+                    self.notice(f'READER BRIDGE ERROR slot={s.slot}: {exc}')
+                    self._stop(s, 'bridge-start-failed')
+            else:
+                try:
+                    self._read_log(s)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    self.notice(f'READER LOG ERROR slot={s.slot}: {exc}')
+                    self._stop(s, 'bridge-log-unavailable')
+                else:
+                    if not s.authenticated and now - s.started_at > 90:
+                        self._stop(s, 'fresh-handshake-timeout')
+        for endpoint, node in nodes.items():
+            if (endpoint in self.active or endpoint in self.quarantined or
+                    self.last_attempt.get(endpoint) == node.token or
+                    now < self.wait_until.get(endpoint, 0)):
+                continue
+            if self._safe_node(node, selected):
+                # Latch the attempt even if process creation fails. Never
+                # retry on the same potentially stale UART generation.
+                self.last_attempt[endpoint] = node.token
+                try:
+                    self.active[endpoint] = self._spawn(node, selected)
+                except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
+                    self.notice(f'READER START FAILED slot={node.slot}: {e}')
+                    self.wait_until[endpoint] = self.clock() + self.cooldown
+
+    def _safe_node_for_session(self, node, selected):
+        # Allow pause without detaching; the bridge suspends UART writes.
+        if node.info is None or node.info[1] not in (0, 1):
+            return False
+        if node.info[1] == 1:
+            from dataclasses import replace
+            node = replace(node, info=(node.info[0], 0))
+        return self._safe_node(node, selected)
+
+    def close(self):
+        if self.closed:
+            return
+        for s in tuple(self.active.values()):
+            self._stop(s, 'hub-shutdown')
+        self.closed = True
+        if self.active:
+            raise RuntimeError('reader writer did not detach; do not reset emulator')

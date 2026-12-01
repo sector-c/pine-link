@@ -70,3 +70,21 @@ Schema 3 is independently validated by `engines/ee_ss2_ring_relay.py` and restri
 ## Experimental schema 4: GT3 USA 1.10
 
 Schema 4 is a strictly pinned, metadata-only managed profile. It accepts only `polyphony.gt3.usa.1.10`, revision PBPX-95503 / 8AA991B0 / 1.10, `gt3-managed-v1`, `nodes` as a maximum configured capacity between 2 and 8 and `activation: explicit-managed-only` (the bundled profile permits eight; the launcher requires at least two). It contains no caller-supplied write locations or executable commands. It appears in `--list-protocols` and normal discovery reports the explicit managed launch requirement without writing. The managed CLI checks the bundled registry entry and invokes the existing independently guarded managed installer; it never attaches to an arbitrary pre-existing process. See [tester guide](docs/gt3-experimental-testing.md). Schemas 1–3 retain their existing behavior.
+
+
+## Experimental reader writer permissions (schema v5)
+
+The System 2x6 `schema_version: 5` reader declarations are data only. The
+`peripherals.reader` object requires exact `enabled`, `adapter`, and
+`guest_memory_writes` values. Enabling this flag does not grant access to an
+arbitrary game. `reader_permissions.py` independently whitelists each reader
+adapter for exact revision identities and the hub verifies the running game
+before starting the writer. The writer rechecks guest code, UART ring and
+session generation before publishing any bytes. The normal PCSX2 memory card
+and SRAM APIs are unaffected by this separate PINE guest-writer permission.
+
+Built-in experimental declarations: `protocols/cobra.ex.reader.protocol` and
+`protocols/cobra.jp.reader.protocol`. JP uses a revision-specific EE code
+signature for authenticated card write recovery. Both are opt-in via
+`--reader-auto`, with automatic activation disabled by default. Further
+reader-equipped games require a separately reviewed adapter and guest layout.

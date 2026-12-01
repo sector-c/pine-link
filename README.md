@@ -76,6 +76,43 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
+## Automatic Cobra EX/JP card reader (opt-in, Linux / Windows research)
+
+PiNE.LINK can start the original-IOP-UART C1231LR reader automatically when the
+persistent hub selects a **verified Cobra EX or JP** protocol. Reader support is
+**disabled by default**, and is separate from `--cobra-auto` multiplayer.
+Install/build the Cobra-specific reader model first (see
+[reader auto-activation](docs/pine-reader-auto-activation.md)), then run:
+
+```sh
+python pine_link.py --reader-auto \
+  --reader-exe /absolute/path/to/reader_socket_cobra_lifecycle \
+  --slots /absolute/pcsx2.sock
+```
+
+The original `--slot` / `--slots` arguments remain the same for the lifetime of
+the hub. Each verified Cobra EX or JP guest gets a revision-isolated reader and saved-card
+directory. When its VM shuts down, the old reader detaches; after a three-second
+cooldown, only a **fresh verified guest generation** can rearm it. Windows JP,
+unknown games and unverified process generations never activate the reader.
+Linux uses local PINE Unix sockets. Windows 10+ uses **loopback TCP PINE ports**,
+WinSock AF_UNIX for the private reader-model socket, and an additional
+`--confirm-disposable` research opt-in:
+
+```powershell
+python pine_link.py --reader-auto --confirm-disposable `
+  --reader-exe C:\PiNE\reader_socket_cobra_lifecycle.exe `
+  --slots 28011
+```
+
+On Windows, the hub must corroborate the PCSX2 TCP peer PID **and process
+creation time**; it will not write when that evidence is unavailable. Windows
+reset safety is not guaranteed, and native Windows PCSX2x6 card-test success
+still requires on-device qualification. It may miss a guest that has already
+sent its first UART initialization before the game fingerprint is visible. Restart the guest
+with PiNE.LINK already running in that case. An unexpected GUI Reset during an
+in-flight PINE write can still crash PCSX2x6; this is not a reset lock.
+
 ## Cobra direct connection (experimental EX/JP)
 
 On Linux, matching Cobra EX (CBR2) or JP (CBR1) cabinets can connect without the Cabinet Manager. Start two independently configured stock PCSX2x6 instances with distinct PINE Unix sockets, independent persistent data, and complementary native PCB identities. Start PiNE.LINK before or close to the two cold boots. Use disposable test profiles for now.
@@ -164,6 +201,7 @@ pine_link.ini                   editable defaults
 pine_config.py                  legacy two-peer and reserved LAN configuration
 pine_lan/                       PiNE.LAN configuration/interface foundation (no transport)
 pine_sol.py                      PiNE.SOL: local PINE transport and identity queries
+pine_reader.py                   PiNE.READER: experimental Sanwa card reader (standalone, opt-in)
 hub/                           eight-slot discovery, arbitration and retail admission
 pine_client.py                  legacy compatibility imports
 protocol_registry.py            strict profile validation and runtime lookup

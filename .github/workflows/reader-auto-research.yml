@@ -1,0 +1,66 @@
+name: Cobra EX/JP protocol-permitted reader auto-discovery (experimental)
+
+on:
+  push:
+    paths:
+      - 'hub/reader_auto.py'
+      - 'reader_permissions.py'
+      - 'protocol_registry.py'
+      - 'protocols/cobra.ex.reader.protocol'
+      - 'protocols/cobra.jp.reader.protocol'
+      - 'research/loco/stock_uart_write_source.py'
+      - 'tests/test_reader_protocol_jp.py'
+      - 'hub/cli.py'
+      - 'research/loco/stock_uart_bridge_owner.py'
+      - 'tests/test_reader_auto.py'
+      - 'tests/test_reader_auto_windows.py'
+      - 'research/loco/reader/reader_socket_cobra_lifecycle.cpp'
+      - 'research/loco/reader/build_with_prepared_yacardemu_windows.ps1'
+      - '.github/workflows/reader-auto-research.yml'
+  pull_request:
+    paths:
+      - 'hub/reader_auto.py'
+      - 'reader_permissions.py'
+      - 'protocol_registry.py'
+      - 'protocols/cobra.ex.reader.protocol'
+      - 'protocols/cobra.jp.reader.protocol'
+      - 'research/loco/stock_uart_write_source.py'
+      - 'tests/test_reader_protocol_jp.py'
+      - 'hub/cli.py'
+      - 'research/loco/stock_uart_bridge_owner.py'
+      - 'tests/test_reader_auto.py'
+      - 'tests/test_reader_auto_windows.py'
+      - 'research/loco/reader/reader_socket_cobra_lifecycle.cpp'
+      - 'research/loco/reader/build_with_prepared_yacardemu_windows.ps1'
+      - '.github/workflows/reader-auto-research.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reader-admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Syntax / import verification
+        run: python -m compileall -q hub research/loco tests/test_reader_auto.py
+      - name: Protocol activation and lifecycle regression
+        run: python -m unittest -v tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
+
+  windows-reader-admission:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Windows reader supervisor and process-generation tests
+        run: python -m unittest -v tests.test_reader_protocol_jp tests.test_reader_auto_windows
+      - name: Import and syntax checks
+        run: python -m compileall -q hub/reader_auto.py research/loco/stock_uart_bridge_owner.py

@@ -1,0 +1,18 @@
+{
+  "schema_version": 5,
+  "id": "cobra.jp",
+  "title": "Cobra: The Arcade JP C1231LR virtual card reader (experimental)",
+  "revision": {
+    "serial": "NM00021",
+    "elf_sha256": "1ff83980f604e51e3ededc036f7006bc17c60a3a6c2da18b5cc438e75af04e39"
+  },
+  "engine": "system2x6-observe-v1",
+  "nodes": 2,
+  "peripherals": {
+    "reader": {
+      "enabled": true,
+      "adapter": "sanwa_c1231lr",
+      "guest_memory_writes": true
+    }
+  }
+}

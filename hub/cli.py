@@ -42,19 +42,40 @@ def main(argv=None):
     cobra.add_argument('--cobra-windows-qualification', action='store_true',
                        help='explicit experimental Windows EX direct hub session')
     parser.add_argument('--confirm-disposable', action='store_true',
-                        help='independent EX test cabinets; required for Windows qualification')
+                        help='explicit consent for disposable Windows Cobra or reader qualification')
+    parser.add_argument('--reader-auto', action='store_true',
+                        help='opt in to protocol-permitted Cobra EX/JP C1231LR readers (Linux or Windows)')
+    parser.add_argument('--reader-exe', type=Path,
+                        help='prepared C1231LR reader_socket_cobra_lifecycle binary')
+    parser.add_argument('--reader-state-dir', type=Path,
+                        help='persistent per-slot virtual-card storage directory')
+    parser.add_argument('--reader-cooldown', type=float, default=3.0,
+                        help='seconds after detach before trying a new guest generation (default: 3)')
     parser.add_argument('--seconds', type=float, help='optional bounded run')
     parser.add_argument('--check-config', action='store_true', help='show resolved hub configuration without IPC')
     args = parser.parse_args(argv)
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
+    if args.reader_auto:
+        if sys.platform not in ('linux','win32'):
+            parser.error('--reader-auto requires Linux or Windows')
+        if sys.platform == 'win32' and not args.confirm_disposable:
+            parser.error('experimental Windows reader requires --confirm-disposable')
+        if args.cobra_auto or args.cobra_windows_qualification:
+            parser.error('--reader-auto cannot be combined with Cobra multiplayer admission yet')
+        if args.reader_exe is None:
+            parser.error('--reader-auto requires --reader-exe with a built C1231LR model')
+        if not math.isfinite(args.reader_cooldown) or not 0 <= args.reader_cooldown <= 60:
+            parser.error('--reader-cooldown must be finite 0..60')
+    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0:
+        parser.error('reader options require --reader-auto')
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
             parser.error('Cobra Windows qualification requires native Windows')
         if not args.confirm_disposable or args.seconds is None or not 1 <= args.seconds <= 1800:
             parser.error('Windows qualification requires --confirm-disposable and --seconds 1..1800')
-    elif args.confirm_disposable:
-        parser.error('--confirm-disposable is only for Windows Cobra qualification')
+    elif args.confirm_disposable and not (args.reader_auto and sys.platform == 'win32'):
+        parser.error('--confirm-disposable is only for Windows Cobra or reader qualification')
     if args.endpoints and (args.slot is not None or args.slots is not None):
         parser.error('positional endpoints cannot be combined with --slot or --slots')
     windows_store = None
@@ -69,6 +90,8 @@ def main(argv=None):
         if args.check_config:
             print(settings)
             return 0
+        if args.reader_auto and settings.cobra_auto:
+            parser.error('--reader-auto requires Cobra multiplayer auto to be disabled')
         if args.cobra_windows_qualification:
             from cobra_windows_session import WindowsStore
             windows_store = WindowsStore(Path(os.environ['LOCALAPPDATA']))
@@ -87,6 +110,19 @@ def main(argv=None):
     if settings.cobra_auto or windows_store is not None:
         from .cobra_direct import DirectCobraAdmission
         admission = DirectCobraAdmission(hub, windows_store=windows_store)
+    reader_auto = None
+    if args.reader_auto and not args.check_config:
+        from .reader_auto import ReaderAuto
+        try:
+            reader_auto = ReaderAuto(args.reader_exe,
+                                     args.reader_state_dir or (
+                                         Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'PiNE.LINK' / 'reader-auto'
+                                         if sys.platform == 'win32' else
+                                         Path.home() / '.local/share/pine-link/reader-auto'),
+                                     cooldown=args.reader_cooldown)
+        except (OSError, ValueError) as exc:
+            hub.close()
+            parser.error(str(exc))
     shutdown = threading.Event()
     try:
         with ShutdownController(shutdown):
@@ -105,9 +141,13 @@ def main(argv=None):
                         retail_admission.advance()
                         if admission:
                             admission.advance()
+                        if reader_auto:
+                            reader_auto.advance(hub.snapshot(), hub.protocol_snapshot())
                 deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
                 return hub.run(shutdown, deadline, report)
             finally:
+                if reader_auto:
+                    reader_auto.close()
                 hub.close()
     finally:
         # Also cover handler installation failure.

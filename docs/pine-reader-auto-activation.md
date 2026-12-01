@@ -1,0 +1,148 @@
+# PiNE.READER automatic activation, experimental opt-in
+
+The normal PiNE.LINK discovery hub now supervises explicitly permitted Cobra EX/JP reader processes
+**only** with explicit `--reader-auto`. It does not enable a reader for every
+arcade game or modify any PCSX2 executable. The default hub behavior remains
+unchanged and reader auto cannot currently be combined with `--cobra-auto`.
+
+## Prerequisites
+
+- Linux, stock PCSX2x6 v0.2.22, a local Unix PINE socket, and an independently
+  prepared/licensed C1231LR-derived model binary. Use the build script
+  `research/loco/reader/build_with_prepared_yacardemu.sh` and YACardEmu source.
+- Windows 10+ (with WinSock `AF_UNIX` support), the stock PCSX2x6 local PINE
+  TCP port, and the C1231LR model built with the supplied PowerShell/MSVC
+  script `research/loco/reader/build_with_prepared_yacardemu_windows.ps1` from
+  separately prepared licensed YACardEmu source.
+- Disposable Cobra EX or Cobra JP (CBR1) with their original verified guest code.
+  Both were tested with stock PCSX2x6 on Linux. The Windows implementation
+  has simulated lifecycle tests but not native Windows emulator card-test qualification.
+- The emulator and its game assets remain separately configured. This command
+  does not install patches, configure controls or manage BIOS/SRAM.
+
+```sh
+python pine_link.py --reader-auto \
+  --reader-exe /absolute/path/to/reader_socket_cobra_lifecycle \
+  --reader-state-dir ~/.local/share/pine-link/reader-auto \
+  --slots /absolute/path/to/pcsx2.sock
+```
+
+`--slot` / `--slots` remains the sole source of PINE endpoints, including when
+connections disappear. `--reader-cooldown 3` is the default. The persistent
+card store uses the historical EX `slot-N/cards` directory and a separate JP `slot-N/cobra.jp/cards` directory and is not erased on
+shutdown. Reader packet logging goes to `/dev/null` by default to avoid leaking
+card bytes; the bridge's internal temporary log records lifecycle events only.
+
+### Windows experimental command
+
+In the Visual Studio 2022 x64 developer PowerShell, compile the model:
+
+```powershell
+.\research\loco\reader\build_with_prepared_yacardemu_windows.ps1 C:\source\prepared-YACardEmu
+```
+
+Start PCSX2x6 with **PINE enabled on TCP 28011** (or the port you choose),
+then launch PiNE.LINK before Cobra cold-boots:
+
+```powershell
+python pine_link.py --reader-auto --confirm-disposable `
+  --reader-exe C:\PiNE\reader_socket_cobra_lifecycle.exe `
+  --reader-state-dir C:\PiNE\reader-state `
+  --slots 28011
+```
+
+On Windows, the bridge uses the same original IOP UART verification and
+frame parser, but the PINE connection is 127.0.0.1 TCP, and a separate WinSock
+AF_UNIX socket connects to the native reader model. Both reader and bridge
+processes are supervised. The bridge is bound to the observed Win32 PCSX2 PID
+**and creation FILETIME** (peer ownership observed through the local TCP table),
+not to SRAM contents. If identity cannot be corroborated, activation is refused.
+The Windows detach command uses a private `detach.request` file and waits for
+cooperative bridge exit. It never calls Windows `TerminateProcess` on the
+PINE-writing bridge. PCSX2 is never relaunched by PiNE.LINK; the original
+port configuration stays active across discovery cycles.
+
+Windows native card read/write, emulator-reset races and WinSock AF_UNIX behavior
+**still require a real Windows PCSX2x6 test** before calling Windows production
+support. Windows still requires a native JP card-cycle qualification.
+
+## Admission policy
+
+The hub must select the **built-in Cobra EX or JP executable fingerprint**, plus an explicit reader-enabled `.protocol` declaration for that exact digest. The node
+must be running, unleased, backed by a verified Linux process identity, and
+reachable via an absolute local Unix socket. Two other conditions are required:
+
+- The original IOP UART globals, opcode fingerprint, and original RX zero
+  cursors must match the compiled owner bridge. Too-late attachment fails
+  closed. The actual original `0x10` / C1231LR response establishes readiness.
+- Every new attempt must use a new hub node generation after a stopped session;
+  a three-second cooldown alone never authorizes reusing stale UART data.
+
+The supervisor owns both subprocesses and shuts down the PINE-writing bridge
+**before** its model. If the bridge will not cooperatively exit, that endpoint
+is quarantined and no second writer is launched. On a normal VM shutdown,
+reader buffers are discarded, prior cards remain on disk, and discovery keeps
+scanning the same configured endpoints. Pausing suspends reader UART traffic.
+
+Console events: `READER STARTING`, `READER BRIDGE STARTED`, `READER CONNECTED`,
+`READER DETACHED`, `READER START FAILED`, and `READER QUARANTINED`. Neither the
+model's raw byte logs nor personal card contents are emitted.
+
+## Known limitations
+
+- A fingerprint can become readable **after** Cobra has already transmitted
+  initialization. The bridge then rejects late attachment; reboot the guest
+  cleanly after starting PiNE.LINK. A separate early-bootstrap capability is
+  needed to eliminate this boot-time race.
+- Some VM resets do not report a stable shutdown status or preserve stale
+  SRAM. The hub does not clear SRAM and does not infer a new guest solely from
+  retained RAM. An unannounced GUI Reset can race active PINE writes and crash
+  the emulator. This reactive observer does **not** provide a safe reset fence.
+- Native Windows/TCP card operations are not yet live-qualified. Physical
+  reader timing qualification and combined Cobra multiplayer remain pending.
+- This feature is an experimental adapter, not general user-card support.
+
+The automatic discovery hub itself is not restarted: only adapter subprocesses
+come and go. For the qualified safe reset method, detach the reader before VM
+Shut Down, then Start File to trigger a fresh guest generation.
+
+## Protocol-defined reader permission
+
+PiNE.LINK's normal protocol selection supplies the writer permission. A
+schema-v5 System 2x6 protocol includes a strict `peripherals.reader` object:
+
+```json
+"peripherals": {
+  "reader": {
+    "enabled": true,
+    "adapter": "sanwa_c1231lr",
+    "guest_memory_writes": true
+  }
+}
+```
+
+Both `protocols/cobra.ex.reader.protocol` and
+`protocols/cobra.jp.reader.protocol` declare this permission with *different*
+original executable digests. The declaration **cannot** grant writes by
+itself: the built-in, non-extensible adapter catalogue independently permits
+only those two digests and binds them to a revision-aware writer. The bridge
+re-verifies the running executable before accepting any memory writes, and
+checks original IOP UART code, runtime capacity, and an empty RX ring.
+
+JP's nine EE card-write MIPS anchors were observed directly on its CBR1 game
+code, not copied from EX; they use a different verified staging frame location.
+If the runtime code, ring layout, write bytes, checksum or game identity differs,
+JP fails closed rather than applying the EX fallback.
+
+### Linux Cobra JP live qualification (2026-11-30)
+
+A disposable stock PCSX2x6 v0.2.22 JP CBR1 session independently identified
+`cobra.jp`, accepted original C1231LR handshake and reached `RPS: 30 30 30 /
+TEST START`. Two successive service-menu cycles sent genuine `0xB0` dispense,
+80-byte `0x53` writes, a 77-byte `0x33` readback and `0x80` eject. Both returned
+to `TEST START` without a visible error. The reader saved two separate 69-byte
+cards, each byte-matching its own observed write/readback. This qualifies the
+specific Linux guest configuration, not physical motor timing, Windows JP,
+unknown revisions or surprise attached Reset.
+
+Live JP qualification report: [Cobra JP CBR1 card cycles](pine-reader-cobra-jp-live-qualification.md).
