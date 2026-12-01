@@ -53,11 +53,11 @@ class CardPickerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             picker = CardPicker(td,'cobra.jp',1)
             track = bytes(range(69))
-            (picker.directory/'card.bin.1').write_bytes(track)
+            (picker.cards_directory/'card.bin.1').write_bytes(track)
             picker.set_nickname('card.bin.1','次郎')
             again = CardPicker(td,'cobra.jp',1)
             self.assertEqual(again.choices()[1],('card.bin.1','次郎'))
-            self.assertEqual((picker.directory/'card.bin.1').read_bytes(),track)
+            self.assertEqual((picker.cards_directory/'card.bin.1').read_bytes(),track)
 
 
 if __name__ == '__main__':
