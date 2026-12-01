@@ -41,7 +41,10 @@ class MailboxHost:
     Publish payload and result, then reply ID. Guest exclusively owns state.
     Guest timeout/poison and stale snapshots abort instead of replaying writes.
     """
-    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None, control_guard=None):
+    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None, control_guard=None, callback_ack_timeout=20.0):
+        if type(callback_ack_timeout) not in (int,float) or not 0 < callback_ack_timeout <= 60:
+            raise ValueError('bounded native PFWE callback acknowledgement timeout required')
+        self.callback_ack_timeout=callback_ack_timeout
         self.peers=tuple(peers)
         if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
         self.layouts = tuple(layouts) if layouts is not None else (MailboxLayout(),) * len(self.peers)
@@ -72,6 +75,7 @@ class MailboxHost:
         # The native EE worker exclusively clears event.state after consumption.
         self._published_callback=[None for _ in self.peers]
         self.callbacks_acknowledged=0
+        self._callback_published_at=[None for _ in self.peers]
         self.callback_backlog_limit=PFWE_FIFO_LIMIT
         # Host observations only. Publication does not prove guest consumption.
         self._traffic=[Counter() for _ in self.peers]
@@ -123,6 +127,7 @@ class MailboxHost:
         self.active.clear()
         self.last.clear()
         self._published_callback=[None for _ in self.peers]
+        self._callback_published_at=[None for _ in self.peers]
 
     def _step(self):
         # Observe native EE callback receipts before admitting new work.
@@ -134,7 +139,11 @@ class MailboxHost:
                 raise RuntimeError('guest poisoned callback state')
             if self._published_callback[i] is not None and state == 0:
                 self._published_callback[i]=None
+                self._callback_published_at[i]=None
                 self.callbacks_acknowledged+=1
+            elif (self._published_callback[i] is not None and
+                    self.bus.clock() - self._callback_published_at[i] > self.callback_ack_timeout):
+                raise RuntimeError('native PFWE callback receipt timed out')
             elif self._published_callback[i] is None and state == 1:
                 raise RuntimeError('unowned callback in EE event slot')
         # Validate every console and both lanes before admitting ANY request.
@@ -234,4 +243,5 @@ class MailboxHost:
                 if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
                 p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1
                 self._published_callback[i]=(e.selector,self.callback_generation)
+                self._callback_published_at[i]=self.bus.clock()
                 self._callback_traffic[i][e.selector]+=1
