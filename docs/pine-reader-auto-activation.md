@@ -7,6 +7,18 @@ unchanged. Linux-only, reader-first Cobra multiplayer is available as an
 **experimental** simultaneous `--reader-auto --cobra-auto` opt-in after both
 cabinet readers authenticate; original paired gameplay still needs testing.
 
+**Diagnostic for gameplay E51 / CARD R/W LINK ERROR:** Start
+`TEST_COBRA_READER.cmd` from the PiNE.LINK root (or pass
+`--reader-trace-cards` with `--reader-auto`). The console prints bounded,
+privacy-safe `OWNER_CARD_CMD` (original command ID and frame length) and
+`OWNER_CARD_RPS` (reply command, R/P/S status transitions). Neither trace
+shows magnetic card bytes, print contents or player information. If Cobra
+shows **"Do you have a Psychogun Card?"** and you have never registered one,
+choose **NO** to follow the new-player issuance path. **YES** exercises a
+returning-player `0x33` read, so a blank card is expected to produce a
+magnetic read error, not a valid player registration. The earlier boot-time
+CARD R/W LINK ERROR is a distinct problem and is not explained by that choice.
+
 ## Numbered player cards and operator selection
 
 The built-in virtual reader treats `card.bin` as a **reserved, zero-byte
