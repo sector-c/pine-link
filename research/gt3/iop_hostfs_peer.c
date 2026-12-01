@@ -35,6 +35,8 @@ typedef int (*gt3_file_write)(void *ctx, unsigned file, uint32_t offset,
 typedef struct {
     uint64_t tx_seq;
     uint64_t last_rx_seq;
+    uint64_t pending_tx_data; /* Preserve DATA until host ACKs its TX seq. */
+    uint32_t pending_tx_pong; /* At most one PONG follows unacknowledged DATA. */
     uint8_t guest_id[16];
     uint8_t host_id[16];
     uint32_t connected;
@@ -204,24 +206,46 @@ int gt3_peer_tick(gt3_peer *p) {
        bytes_equal(b+28,p->guest_id,16)) {
         bytes_copy(p->host_id,b+44,16);
         p->connected=1;
+        p->pending_tx_data=0; /* Fresh host epoch, no previous DATA receipt. */
+        p->pending_tx_pong=0;
         p->inbound_length=0;
         p->inbound_ready=0;
         return send_record(p,GT3_HELLO_ACK,b+64,16,seq);
     }
     if(!p->connected || !bytes_equal(b+44,p->host_id,16) ||
        !bytes_equal(b+28,p->guest_id,16)) return 0;
-    if(kind==GT3_PING)
-        return send_record(p,GT3_PONG,0,0,seq);
+    /* Host RX ACK is the guest TX sequence actually observed by the host.
+     * A guest DATA followed by incidental PONG must remain in both mailbox
+     * slots for the host's ordered scan, rather than erasing the request. */
+    if(p->pending_tx_data && get64(b+20)>=p->pending_tx_data) {
+        p->pending_tx_data=0;
+        p->pending_tx_pong=0;
+    }
+    if(kind==GT3_PING) {
+        /* Host scans both slots in order. Allow one PONG after the DATA,
+         * but do not generate a third record before host ACK arrives. */
+        if(p->pending_tx_data && p->pending_tx_pong) return 0;
+        if(send_record(p,GT3_PONG,0,0,seq)!=0) return -1;
+        if(p->pending_tx_data) p->pending_tx_pong=1;
+        return 0;
+    }
     if(kind==GT3_DATA) {
         /* Never silently replace a host frame the RPC worker has not read. */
         if(p->inbound_ready) return -1;
         bytes_copy(p->inbound,b+64,length);
         p->inbound_length=length;
         p->inbound_ready=1;
-        return send_record(p,GT3_PONG,0,0,seq);
+        /* Retain the host packet for the RPC worker. DATA and the first
+         * PONG remain in distinct TX slots for the host's ordered scan. */
+        if(p->pending_tx_data && p->pending_tx_pong) return -1;
+        if(send_record(p,GT3_PONG,0,0,seq)!=0) return -1;
+        if(p->pending_tx_data) p->pending_tx_pong=1;
+        return 0;
     }
     if(kind==GT3_CLOSE) {
         p->connected=0;
+        p->pending_tx_data=0;
+        p->pending_tx_pong=0;
         p->inbound_ready=0;
         p->inbound_length=0;
         bytes_zero(p->host_id,16);
@@ -231,8 +255,12 @@ int gt3_peer_tick(gt3_peer *p) {
 }
 
 int gt3_peer_data(gt3_peer *p, const uint8_t *payload, unsigned length) {
-    if(!p || !p->connected || !payload || length>GT3_PAYLOAD) return -1;
-    return send_record(p,GT3_DATA,payload,length,p->last_rx_seq);
+    if(!p || !p->connected || !payload || length>GT3_PAYLOAD ||
+       p->pending_tx_data) return -1;
+    if(send_record(p,GT3_DATA,payload,length,p->last_rx_seq)!=0) return -1;
+    p->pending_tx_data=p->tx_seq;
+    p->pending_tx_pong=0;
+    return 0;
 }
 unsigned gt3_peer_sizeof(void) {return (unsigned)sizeof(gt3_peer);}
 unsigned gt3_wire_slot_bytes(void) {return GT3_SLOT;}
