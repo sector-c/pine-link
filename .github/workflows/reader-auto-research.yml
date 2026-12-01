@@ -7,8 +7,10 @@ on:
       - 'hub/cobra_reader_pair.py'
       - 'hub/card_picker.py'
       - 'hub/card_gui.py'
+      - 'docs/pine-card-layout-pool.md'
       - 'tests/test_reader_card_picker.py'
       - 'tests/test_reader_card_inventory.py'
+      - 'tests/test_reader_card_layout.py'
       - 'tests/test_cobra_reader_pair.py'
       - 'tests/test_reader_builtin.py'
       - 'tests/test_reader_printer.py'
@@ -47,8 +49,10 @@ on:
       - 'hub/cobra_reader_pair.py'
       - 'hub/card_picker.py'
       - 'hub/card_gui.py'
+      - 'docs/pine-card-layout-pool.md'
       - 'tests/test_reader_card_picker.py'
       - 'tests/test_reader_card_inventory.py'
+      - 'tests/test_reader_card_layout.py'
       - 'tests/test_cobra_reader_pair.py'
       - 'tests/test_reader_builtin.py'
       - 'tests/test_reader_printer.py'
@@ -98,7 +102,7 @@ jobs:
       - name: Syntax / import verification
         run: python -m compileall -q hub research/loco tests/test_reader_auto.py tests/test_reader_paths.py
       - name: Protocol activation and lifecycle regression
-        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_printer tests.test_reader_print_capture tests.test_reader_card_inventory tests.test_reader_card_picker tests.test_cobra_reader_pair tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows tests.test_reader_hub_lease tests.test_windows_launchers research.loco.test_stock_uart_bridge_owner research.loco.test_stock_uart_tx_budget research.loco.test_stock_uart_font_source research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
+        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_printer tests.test_reader_print_capture tests.test_reader_card_inventory tests.test_reader_card_layout tests.test_reader_card_picker tests.test_cobra_reader_pair tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows tests.test_reader_hub_lease tests.test_windows_launchers research.loco.test_stock_uart_bridge_owner research.loco.test_stock_uart_tx_budget research.loco.test_stock_uart_font_source research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
 
   windows-reader-admission:
     runs-on: windows-latest
@@ -109,6 +113,6 @@ jobs:
         with:
           python-version: '3.13'
       - name: Windows reader supervisor and process-generation tests
-        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_printer tests.test_reader_print_capture tests.test_reader_card_inventory tests.test_reader_card_picker tests.test_cobra_reader_pair tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto_windows tests.test_windows_launchers
+        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_printer tests.test_reader_print_capture tests.test_reader_card_inventory tests.test_reader_card_layout tests.test_reader_card_picker tests.test_cobra_reader_pair tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto_windows tests.test_windows_launchers
       - name: Import and syntax checks
         run: python -m compileall -q adapters/reader hub/reader_auto.py hub/reader_lease.py hub/manager.py hub/reader_paths.py research/loco/stock_uart_bridge_owner.py research/loco/stock_uart_font_source.py
