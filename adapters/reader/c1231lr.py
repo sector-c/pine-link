@@ -45,6 +45,12 @@ class C1231LR:
         self.tracks = [b'', b'', b'']
         self.read_data = b''
         self.dirty = False
+        # Printer protocol state is intentionally independent of file output.
+        # Glyphs are 24x24 monochrome images (72 bytes per slot). No print
+        # image or personal card contents are written by the head simulator.
+        self.fonts = {}
+        self.print_cycles = 0
+        self.printer_active = False
 
     def _commit_card(self):
         if not self.dirty:
@@ -95,6 +101,7 @@ class C1231LR:
         self.state = 0x30
         self.error = 0x30
         self.read_data = b''
+        self.printer_active = False
         if cmd == 0x10:  # initialize
             if self.dirty:
                 self._commit_card()
@@ -121,10 +128,33 @@ class C1231LR:
                 self.read_data = self.tracks[args[2] - 0x30]
         elif cmd == 0x80:  # eject; status advances on following ENQs
             self.state = 0x33
-        elif cmd in (0x20, 0x40, 0x78, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E,
-                     0xC0, 0xC1, 0xF5):
-            # Cosmetic/status controls used by Cobra are acknowledged. Printer
-            # output itself is not emulated by this minimal card-only adapter.
+        elif cmd == 0x7A:  # register font, even before a card is dispensed
+            # The reference reader accepts registration without card motion.
+            # It ignores unrecognized font lengths rather than guessing data.
+            if len(args) == 73:
+                self.fonts[args[0]] = bytes(args[1:])
+        elif cmd == 0x7B:  # print image: reference reports P=0x35 without card
+            if self.position == 0x30:
+                self.error = 0x35
+        elif cmd == 0x7C:  # queued/instant text printing
+            if len(args) < 3:
+                self.error = 0x41
+            elif self.position == 0x30:
+                self.error = 0x35
+            else:
+                self.printer_active = True
+                self.print_cycles += 1
+        elif cmd == 0x7D:  # erase printed surface, same head-motion sequence
+            if self.position == 0x30:
+                self.error = 0x35
+            else:
+                self.printer_active = True
+                self.print_cycles += 1
+        elif cmd == 0x7E:  # barcode requires an inserted card
+            if self.position == 0x30:
+                self.error = 0x38
+        elif cmd in (0x20, 0x40, 0x78, 0xC0, 0xC1, 0xF5):
+            # Single-step controls: no card transport or printed-file output.
             pass
         else:
             self.state = 0x32  # illegal command, not silent success
@@ -132,6 +162,19 @@ class C1231LR:
 
     def _enquiry(self):
         self.polls += 1
+        if self.printer_active and self.current in (0x7C, 0x7D):
+            # Original YACardEmu CardIo: thermal -> read/write head ->
+            # completed, with S=0x33 while moving and S=0x30 when idle.
+            if self.polls == 1:
+                self.position = 0x32
+                self.state = 0x33
+            elif self.polls == 2:
+                self.position = 0x31
+                self.state = 0x33
+            else:
+                self.position = 0x31
+                self.state = 0x30
+                self.printer_active = False
         if self.current == 0x80:
             if self.polls == 3 and self.position == 0x31:
                 self._commit_card()
