@@ -136,15 +136,22 @@ class C1231LR:
         self.tracks = [b'', b'', b'']
         self._loaded_name = None
         self._loaded_original = None
-        if self.print_sink is not None and self.print_layers and not self.capture_incomplete:
+        if self.print_sink is not None and not self.capture_incomplete:
             try:
-                if existing_player and hasattr(self.print_sink, 'submit'):
-                    self.print_sink.submit(self.directory / name, self.print_layers,
-                                           replace_existing=True)
-                else:
-                    self.print_sink.submit(self.directory / name, self.print_layers)
+                if self.print_layers:
+                    # A successfully printed card has a fresh job; the sink
+                    # also creates/replaces its paired PNG asynchronously.
+                    if existing_player:
+                        self.print_sink.submit(self.directory / name, self.print_layers,
+                                               replace_existing=True)
+                    else:
+                        self.print_sink.submit(self.directory / name, self.print_layers)
+                elif hasattr(self.print_sink, 'refresh'):
+                    # Magnetic-only updates still refresh an assigned SVG
+                    # or existing print source, without fabricating 0x7C.
+                    self.print_sink.refresh(self.directory / name)
             except Exception:
-                # Print export is optional; hardware status is independent.
+                # Rendering is optional; never change original card ACK.
                 pass
         self.print_layers = []
 
