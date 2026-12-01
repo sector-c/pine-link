@@ -2,7 +2,7 @@
 """Single-lease original-code-guarded Cobra EX IOP TX transmit-budget tests."""
 import unittest
 from .stock_uart_tx_budget import (
-    IOP, GUARDED_WORDS, IopTxBudget, TxBudgetRejected,
+    IOP, GUARDED_WORDS, JP_GUARDED_WORDS, IopTxBudget, TxBudgetRejected,
 )
 
 
@@ -39,9 +39,20 @@ class TxBudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(TxBudgetRejected,'twice'):
             adapter.install(g)
 
-    def test_jp_is_not_assumed_identical(self):
-        with self.assertRaisesRegex(TxBudgetRejected,'only qualified for Cobra EX'):
-            IopTxBudget('cobra.jp')
+    def test_independently_verified_jp_installs_same_guest_code_budget(self):
+        self.assertEqual(JP_GUARDED_WORDS, GUARDED_WORDS)
+        g=Guest()
+        adapter=IopTxBudget('cobra.jp')
+        self.assertEqual(adapter.guarded_words, JP_GUARDED_WORDS)
+        adapter.install(g)
+        self.assertTrue(adapter.verify(g))
+        self.assertEqual(g.writes,[[(addr,new) for addr,_,new in JP_GUARDED_WORDS]])
+
+    def test_unknown_revision_is_not_treated_as_jp(self):
+        for revision in ('cobra.jpn','cobra.ex.unverified','gt3',''):
+            with self.subTest(revision=revision), self.assertRaisesRegex(
+                    TxBudgetRejected,'independently qualified Cobra EX/JP'):
+                IopTxBudget(revision)
 
     def test_rejects_any_unrecognized_or_existing_patch_without_writes(self):
         for index in range(3):
@@ -53,20 +64,24 @@ class TxBudgetTests(unittest.TestCase):
             self.assertEqual(g.writes,[])
 
     def test_partial_commit_must_not_replay_or_claim_success(self):
-        g=Guest(failure='partial'); adapter=IopTxBudget('cobra.ex')
-        with self.assertRaisesRegex(RuntimeError,'during write'):
-            adapter.install(g)
-        self.assertFalse(adapter.installed)
-        self.assertEqual(len(g.writes),1)
-        with self.assertRaisesRegex(TxBudgetRejected,'unknown or already-modified'):
-            adapter.install(g)
-        self.assertEqual(len(g.writes),1)
+        for revision in ('cobra.ex','cobra.jp'):
+            with self.subTest(revision=revision):
+                g=Guest(failure='partial'); adapter=IopTxBudget(revision)
+                with self.assertRaisesRegex(RuntimeError,'during write'):
+                    adapter.install(g)
+                self.assertFalse(adapter.installed)
+                self.assertEqual(len(g.writes),1)
+                with self.assertRaisesRegex(TxBudgetRejected,'unknown or already-modified'):
+                    adapter.install(g)
+                self.assertEqual(len(g.writes),1)
 
     def test_code_reload_fails_guest_generation_check(self):
-        g=Guest();adapter=IopTxBudget('cobra.ex');adapter.install(g)
-        g.memory[GUARDED_WORDS[1][0]]=GUARDED_WORDS[1][1]
-        with self.assertRaisesRegex(TxBudgetRejected,'code changed'):
-            adapter.verify(g)
+        for revision in ('cobra.ex','cobra.jp'):
+            with self.subTest(revision=revision):
+                g=Guest();adapter=IopTxBudget(revision);adapter.install(g)
+                g.memory[GUARDED_WORDS[1][0]]=GUARDED_WORDS[1][1]
+                with self.assertRaisesRegex(TxBudgetRejected,'code changed'):
+                    adapter.verify(g)
 
     def test_preserves_unchanged_memory_on_prewrite_failure(self):
         g=Guest(failure='before');adapter=IopTxBudget('cobra.ex')

@@ -8,7 +8,7 @@ import tempfile
 import threading
 import unittest
 
-from arcade_profiles import EX
+from arcade_profiles import EX, JP
 from hub.arbitration import ArbitrationState, ProtocolChoice
 from hub.manager import HubManager, EndpointState
 from hub.node import ProcessIdentity
@@ -145,6 +145,38 @@ class HubLeaseTests(unittest.TestCase):
         self.assertIs(FakeBridge.captured_options[0]['enable_iop_uart_tx_budget'], True)
         self.assertEqual(self.peer.unpin_count, 1)
 
+
+    def test_jp_worker_uses_pinned_hub_peer_and_enabled_verified_tx_patch(self):
+        permission = load(Path(__file__).resolve().parents[1] /
+                          'protocols/cobra.jp.reader.protocol').reader
+        choice = ProtocolChoice.from_arcade(JP, reader=permission)
+        entry = self.hub._endpoints['28011']
+        entry.choice = choice
+        entry.observed_identity = choice.identity
+        entry.protocol_id = choice.id
+        entry.engine = choice.engine
+        self.hub._arbiter.selected = choice
+        self.token = entry.token()
+        session = SimpleNamespace(slot=1, endpoint='28011', token=self.token,
+                                  protocol_id='cobra.jp', adapter_id='sanwa_c1231lr')
+        driver = HubReaderDriver(session)
+        driver.session.socket = Path('/unused-model.sock')
+        FakeBridge.used_clients.clear()
+        FakeBridge.captured_options.clear()
+        with patch('hub.reader_lease.HubReaderDriver._connect_model',
+                   return_value=SimpleNamespace(close=lambda:None)), \\
+             patch('arcade_profiles.identify', return_value=JP), \\
+             patch('hub.reader_lease.OwnerBridge', FakeBridge):
+            sid = self.hub.start_reader_session('28011', driver, expected_token=self.token)
+            driver.start()
+            self.assertTrue(driver.handshake.wait(timeout=2))
+            self.assertTrue(self.hub.stop_session(sid))
+        self.assertTrue(driver.done.is_set())
+        self.assertEqual(FakeBridge.used_clients, [self.peer])
+        self.assertEqual(len(FakeBridge.captured_options), 1)
+        self.assertEqual(FakeBridge.captured_options[0]['profile_id'], 'cobra.jp')
+        self.assertIs(FakeBridge.captured_options[0]['enable_iop_uart_tx_budget'], True)
+        self.assertEqual(self.peer.unpin_count, 1)
 
     def test_worker_fault_reaches_hub_before_session_is_released(self):
         from research.loco.stock_uart_bridge_probe import BridgeRejected

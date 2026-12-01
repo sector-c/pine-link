@@ -547,7 +547,7 @@ def main(argv=None):
                            max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status,
                            expected_process=expected_process,profile_id=a.profile_id,
                            enable_iop_uart_tx_budget=(a.disposable_guest_writes and
-                                                      a.profile_id=='cobra.ex'))
+                                                      a.profile_id in ('cobra.ex','cobra.jp')))
         detached=run_bridge_loop(bridge,end,a.poll_ms,detach_requested)
         print(json.dumps({'status':'bridge_detached' if detached else 'bridge_expired',
                           'inherited_host_responses':0,
