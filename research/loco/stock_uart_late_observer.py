@@ -9,7 +9,6 @@ research VM. No PINE reset fence exists: an unannounced reset remains unsafe.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 from dataclasses import dataclass
-import struct
 import time
 
 from . import stock_uart_bridge_probe as original
@@ -59,11 +58,10 @@ class LateInitWitness:
             return None
         if vm != 0:
             raise original.BridgeRejected('late-init witness VM status unknown')
-        try:
-            before = original._read_globals(self.peer)
-        except RuntimeError:
-            # Until the original module exists, wait without any guest write.
-            return False
+        # A not-yet-loaded module returns a nonmatching state marker below.
+        # Malformed PINE responses or short snapshots must be HARD failures,
+        # never silently reclassified as waiting-for-boot.
+        before = original._read_globals(self.peer)
         if before['state'] != 0x004E2111:
             return False
         original._check_globals(before)
