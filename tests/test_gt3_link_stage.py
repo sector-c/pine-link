@@ -130,7 +130,7 @@ class LinkStageTests(unittest.TestCase):
         process = SimpleNamespace(pid=1234, start_ticks=10)
         backend = Mock()
         backend.process_identity.return_value = process
-        backend.socket_key.return_value = ('unix', 44, 55)
+        backend.socket_key.return_value = (44, 55)
         client = self.peer
         client.pin_connection = Mock()
         client.unpin_connection = Mock()
