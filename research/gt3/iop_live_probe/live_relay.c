@@ -8,7 +8,7 @@
  * volatile phase is published LAST after a compiler barrier. No emulator
  * patching, synthetic peer data or replacement responses.
  */
-#include "iop_gt3_sif_proxy.h"
+#include "../iop_gt3_sif_proxy.h"
 #include <stdint.h>
 
 #define LIVE_IDLE 0u
@@ -40,9 +40,6 @@ static void compiler_fence(void) {
 }
 static void copy_bytes(uint8_t *dst,const uint8_t *src,unsigned n) {
     unsigned i;for(i=0;i<n;i++)dst[i]=src[i];
-}
-static void zero_bytes(uint8_t *dst,unsigned n) {
-    unsigned i;for(i=0;i<n;i++)dst[i]=0;
 }
 static void poison(void) {
     live.poisoned=1;
