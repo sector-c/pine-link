@@ -291,6 +291,21 @@ class ReaderAuto:
             self.quarantined.add(s.endpoint)
             self.notice(f'READER QUARANTINED slot={s.slot} bridge did not exit')
             return False
+        if s.lease_driver is not None and s.reader is not None and s.reader.poll() is None:
+            # The borrowed worker already ended and closed its model socket.
+            # An authenticated model may be committing a card on disconnect:
+            # wait for it rather than force-killing it, on EITHER platform.
+            if s.lease_driver.model_connected:
+                try:
+                    s.reader.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.quarantined.add(s.endpoint)
+                    self.notice(f'READER QUARANTINED slot={s.slot} model commit/exit unconfirmed')
+                    return False
+            elif not self._terminated(s.reader, timeout=2):
+                self.quarantined.add(s.endpoint)
+                self.notice(f'READER QUARANTINED slot={s.slot} unconnected model did not exit')
+                return False
         if self.host_platform == 'win32' and s.bridge is None and s.lease_driver is None and s.reader is not None and s.reader.poll() is None:
             # The model never accepted a client, so it cannot be committing
             # card bytes. It is safe to stop its blocked accept loop.
