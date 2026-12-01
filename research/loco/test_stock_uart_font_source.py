@@ -17,7 +17,8 @@ def glyph(slot=3, seed=17):
 
 
 class Peer:
-    def __init__(self, frame, *, correct_code=True):
+    def __init__(self, frame, *, correct_code=True, profile_id='cobra.ex'):
+        self.profile_id = profile_id
         self.frame = frame
         self.correct_code = correct_code
         self.queries = 0
@@ -25,12 +26,13 @@ class Peer:
     def words(self, addresses):
         addresses = tuple(addresses)
         self.queries += 1
-        if addresses == tuple(f.EX_CODE):
-            words = list(f.EX_CODE.values())
+        code, source = f.REVISION_LAYOUT[self.profile_id]
+        if addresses == tuple(code):
+            words = list(code.values())
             if not self.correct_code:
                 words[0] ^= 1
             return words
-        assert addresses == tuple(range(f.FONT_SOURCE, f.FONT_SOURCE + 84, 4))
+        assert addresses == tuple(range(source, source + 84, 4))
         return struct.unpack('<21I', self.frame + b'\x00' * 3)
 
 
@@ -68,10 +70,29 @@ class FontRecoveryTests(unittest.TestCase):
         self.assertEqual(sampler.frames, {})
         self.assertIsNone(sampler.recover(glyph(), now=2))
 
-    def test_no_unverified_jp_code_reuse(self):
+    def test_jp_uses_own_verified_code_and_source(self):
+        frame = glyph(7)
         sampler = f.FontSampler('cobra.jp')
-        self.assertFalse(sampler.sample(Peer(glyph()), now=1))
+        self.assertTrue(sampler.sample(Peer(frame, profile_id='cobra.jp'), now=1))
+        torn = bytearray(frame)
+        torn[31:66] = bytes(35)
+        self.assertEqual(sampler.recover(bytes(torn), now=1.1), frame)
+        self.assertEqual(sampler.recoveries, 1)
+
+    def test_unverified_jp_fingerprint_fails_closed(self):
+        sampler = f.FontSampler('cobra.jp')
+        self.assertFalse(sampler.sample(Peer(glyph(), profile_id='cobra.jp', correct_code=False), now=1))
         self.assertEqual(sampler.frames, {})
+
+    def test_sampling_is_bounded(self):
+        peer = Peer(glyph())
+        sampler = f.FontSampler('cobra.ex')
+        self.assertTrue(sampler.sample(peer, now=1))
+        queries = peer.queries
+        self.assertFalse(sampler.sample(peer, now=1.002))
+        self.assertEqual(peer.queries, queries)
+        self.assertFalse(sampler.sample(peer, now=1.01))
+        self.assertGreater(peer.queries, queries)
 
     def test_redefinition_replaces_only_same_slot(self):
         first = glyph(4, seed=1)
