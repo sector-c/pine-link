@@ -130,18 +130,13 @@ class HostFsRpcSession:
         return queue.popleft()
 
     def _eligible_urgent(self, i):
-        if not self.urgent[i]:
-            return False
-        packet = self.urgent[i][0]
-        if packet.service == PFIM:
-            # A remote original EE must receive and acknowledge its pending
-            # PFWE callback before the sender can publish the next PFIM key.
-            # Otherwise it can produce hundreds of events while the other
-            # console consumes only a few, overflowing the 64-event queue.
-            # This is transport-ACK (not proof of SIF callback application).
-            return all(not self.outbox[j] and not self.callback_inflight[j]
-                       for j in range(len(self.outbox)) if j != i)
-        return True
+        # Never make a synchronous PFIM/PFIS completion depend on another
+        # peer's callback deliveries. Two original EE callers can be blocked
+        # in PFIM simultaneously, and the old cross-peer gate could then
+        # withhold BOTH responses forever. HostFS still serializes one
+        # delivery per guest; duplicate-key coalescing is a separate
+        # explicitly opt-in research policy.
+        return bool(self.urgent[i])
 
     def tick(self):
         if self.closed:
