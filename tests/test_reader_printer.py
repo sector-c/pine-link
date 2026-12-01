@@ -32,6 +32,24 @@ class PrinterStatusTests(unittest.TestCase):
             reader.close()
             self.assertFalse(list(Path(root).iterdir()))
 
+    def test_cleaning_is_waiting_for_card_not_illegal_command(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader=C1231LR(root)
+            self.assertEqual(reader.request(packet(0xA0)),bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,state=0x34))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,state=0x34))
+            self.assertEqual(reader.position,0x30)
+            self.assertTrue(reader.insert_cleaning_card())
+            self.assertFalse(reader.insert_cleaning_card())
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x31,state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x32,state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x34,state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x30))
+            self.assertFalse(reader.insert_cleaning_card())
+            reader.close()
+            self.assertEqual(list(Path(root).iterdir()),[])
+
     def test_print_without_card_is_print_error_not_success(self):
         with tempfile.TemporaryDirectory() as root:
             reader = C1231LR(root)
@@ -57,6 +75,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(packet(0x53, b'010'+b'A'*69)), bytes((ACK,)))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x53, 0x31))
             self.assertEqual(reader.request(packet(0x33, b'010')), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x33, 0x31, state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))), frame(0x33, 0x31, data=b'A'*69))
             reader.request(packet(0x80))
             for _ in range(5):
