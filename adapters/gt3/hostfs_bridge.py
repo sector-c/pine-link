@@ -138,9 +138,26 @@ class Mailbox:
             os.close(fd)
         if len(data) != FILE_BYTES:
             raise BridgeRejected('short mailbox read')
+        return max(self.read_all_from_bytes(data), key=lambda v: v.seq, default=None)
+
+    @staticmethod
+    def read_all_from_bytes(data):
         records = (Frame.decode(data[:SLOT_BYTES]), Frame.decode(data[SLOT_BYTES:]))
-        return max((v for v in records if v is not None),
-                   key=lambda v: v.seq, default=None)
+        return tuple(sorted((v for v in records if v is not None), key=lambda v: v.seq))
+
+    def read_all(self, name):
+        if name not in (TX_NAME, RX_NAME):
+            raise BridgeRejected('unrecognized mailbox')
+        fd = _fd(self.media / name, os.O_RDONLY)
+        try:
+            if os.fstat(fd).st_size != FILE_BYTES:
+                raise BridgeRejected('mailbox layout changed')
+            data = os.read(fd, FILE_BYTES)
+        finally:
+            os.close(fd)
+        if len(data) != FILE_BYTES:
+            raise BridgeRejected('short mailbox read')
+        return self.read_all_from_bytes(data)
 
     def write(self, name, frame):
         if name not in (TX_NAME, RX_NAME) or type(frame) is not Frame:
@@ -218,46 +235,50 @@ class HostBridge:
             self._last_liveness = None
             self._hello_seq = 0
             self._challenge = b''
-        frame = self.mailbox.read(TX_NAME)
-        if frame is None or frame.seq <= self._guest_seq:
-            return self.state
-        self._guest_seq = frame.seq
-        if frame.guest_id == ZERO_ID:
-            return self.state
-        if frame.guest_id != self._guest_id:
-            self._guest_id = frame.guest_id
-            self.state = 'awaiting-ack'
-            self._challenge = self._rng(16)
-            self._hello_seq = self._send(K_HELLO, self._challenge).seq
-            self._hello_started = now
-            return self.state
-        if self.state == 'awaiting-ack':
-            if (frame.kind == K_HELLO_ACK and frame.host_id == self.host_id
-                    and frame.ack == self._hello_seq
-                    and frame.payload == self._challenge):
-                self.state = 'connected'
-                self._last_liveness = now
-                self._hello_started = None
-                self._send(K_PING)
-            return self.state
-        if self.state == 'connected':
-            if frame.host_id != self.host_id:
-                self.state = 'stale-reconnect-required'
-                self._last_liveness = None
-                return self.state
-            if frame.kind == K_CLOSE:
-                self.state = 'awaiting-adapter'
-                self._last_liveness = None
-            elif frame.kind in (K_PONG, K_DATA):
-                self._last_liveness = now
-                if frame.kind == K_DATA:
-                    self._received.append(frame.payload)
-            return self.state
-        if frame.kind == K_READY:
-            self.state = 'awaiting-ack'
-            self._challenge = self._rng(16)
-            self._hello_seq = self._send(K_HELLO, self._challenge).seq
-            self._hello_started = now
+        # Consume BOTH validated TX slots in sequence, not only newest.
+        # Original IOP DATA immediately followed by a PONG can occupy both
+        # slots before our next poll. Newest-only reading silently dropped
+        # original EE PFIM requests and later poisoned the 7s SIF wait.
+        for frame in self.mailbox.read_all(TX_NAME):
+            if frame.seq <= self._guest_seq:
+                continue
+            self._guest_seq = frame.seq
+            if frame.guest_id == ZERO_ID:
+                continue
+            if frame.guest_id != self._guest_id:
+                self._guest_id = frame.guest_id
+                self.state = 'awaiting-ack'
+                self._challenge = self._rng(16)
+                self._hello_seq = self._send(K_HELLO, self._challenge).seq
+                self._hello_started = now
+                continue
+            if self.state == 'awaiting-ack':
+                if (frame.kind == K_HELLO_ACK and frame.host_id == self.host_id
+                        and frame.ack == self._hello_seq
+                        and frame.payload == self._challenge):
+                    self.state = 'connected'
+                    self._last_liveness = now
+                    self._hello_started = None
+                    self._send(K_PING)
+                continue
+            if self.state == 'connected':
+                if frame.host_id != self.host_id:
+                    self.state = 'stale-reconnect-required'
+                    self._last_liveness = None
+                    continue
+                if frame.kind == K_CLOSE:
+                    self.state = 'awaiting-adapter'
+                    self._last_liveness = None
+                elif frame.kind in (K_PONG, K_DATA):
+                    self._last_liveness = now
+                    if frame.kind == K_DATA:
+                        self._received.append(frame.payload)
+                continue
+            if frame.kind == K_READY:
+                self.state = 'awaiting-ack'
+                self._challenge = self._rng(16)
+                self._hello_seq = self._send(K_HELLO, self._challenge).seq
+                self._hello_started = now
         return self.state
 
     def send(self, payload):
