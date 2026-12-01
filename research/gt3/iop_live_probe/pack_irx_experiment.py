@@ -52,19 +52,48 @@ def pack(linked,target):
         if row['name']=='.bss': continue
         if row['off']+row['size']>len(b): raise ValueError('out of bounds image')
         image[row['addr']:row['addr']+row['size']]=b[row['off']:row['off']+row['size']]
+    # Original Sony IOP loader consumes each HI16 with exactly the next LO16,
+    # and does NOTHING for a standalone LO16. Clang/LLD sometimes reuse one
+    # LUI with several low-half references, silently aliasing module globals
+    # when additional LO16 relocations are left untouched.
+    #
+    # Emit loader-supported R_MIPS_16 for such standalone LO16 references.
+    # This is a research repair for the observed relocation-base displacement,
+    # not a general substitute for ps2sdk srxfixup: modules with HIGH-half
+    # carry differences across these uses require further rewriting.
     allowed={2,4,5,6}
     relocs={}
+    standalone_repairs={}
     for row in rows:
         if row['name'] in ('.rel.text','.rel.rodata','.rel.data','.rel.got'):
             if row['size']%8:raise ValueError('non-ELF32 relocation section')
-            rel=[]
+            source=[]
             for i in range(row['off'],row['off']+row['size'],8):
                 addr,info=struct.unpack_from('<II',b,i)
                 typ=info&0xff
                 if typ not in allowed or addr%4 or addr>=len(image):
                     raise ValueError('unsupported relocation '+hex(typ)+' at '+hex(addr))
+                source.append((addr,typ,info>>8))
+            source.sort(key=lambda ent:ent[0])
+            rel=[]; converted=0; pending_hi=None
+            for i,(addr,typ,sym) in enumerate(source):
+                if typ==5:
+                    if pending_hi is not None:
+                        raise ValueError('unpaired MIPS HI16 at '+hex(pending_hi))
+                    if i+1==len(source) or source[i+1][1]!=6 or source[i+1][2]!=sym:
+                        raise ValueError('HI16 without immediately adjacent LO16 of same symbol')
+                    pending_hi=addr
+                elif typ==6:
+                    if pending_hi is not None:
+                        pending_hi=None
+                    else:
+                        typ=1
+                        converted+=1
                 rel.append((addr,typ))
-            relocs[row['name']]=sorted(rel)
+            if pending_hi is not None:
+                raise ValueError('unpaired final HI16 at '+hex(pending_hi))
+            standalone_repairs[row['name']]=converted
+            relocs[row['name']]=rel
     names=['','.iopmod',*[r['name'] for r in mem],
            *[n for n in ('.rel.text','.rel.rodata','.rel.data','.rel.got') if n in relocs],
            '.shstrtab','.symtab','.strtab']
@@ -118,7 +147,8 @@ def pack(linked,target):
     sh('.strtab',3,0,0,stroff,1,align_to=1)
     Path(target).write_bytes(out)
     return {'bytes':len(out),'image':len(image),'bss':bss['size'],
-            'sections':names,'relocs':{k:len(v) for k,v in relocs.items()}}
+            'sections':names,'relocs':{k:len(v) for k,v in relocs.items()},
+            'standalone_lo16_repaired':standalone_repairs}
 
 if __name__=='__main__':
     import json
