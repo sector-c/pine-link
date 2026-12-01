@@ -1,8 +1,7 @@
-"""Optional non-blocking, card-paired CTA print-job source capture.
+"""Asynchronous, card-paired Cobra print capture plus atomic PNG export.
 
-This is NOT a renderer. The printer status machine never waits on disk,
-JavaScript, PDF export, fonts, or image codecs. Only successfully completed
-printer commands can contribute to a card's final print-job snapshot.
+Only original completed print passes enter this writer; expensive artwork
+rasterization never occurs in the C1231LR command/status callback.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 import json
@@ -12,90 +11,136 @@ import queue
 import tempfile
 import threading
 
+from .card_inventory import valid_saved_name
+from .print_render import render_job_png
+
+MAX_JOB_BYTES=1048576
+
 
 def paired_stem(card_path):
-    """Match card.bin -> card, card.bin.1 -> card.1; no arbitrary paths."""
-    name = Path(card_path).name
-    if name == "card.bin":
-        return "card"
-    prefix = "card.bin."
-    if name.startswith(prefix) and name[len(prefix):].isascii() and name[len(prefix):].isdigit():
-        return "card." + name[len(prefix):]
-    raise ValueError("not a generated virtual card filename")
+    """card.bin -> card; card.bin.1 -> card.1, never arbitrary paths."""
+    name=Path(card_path).name
+    if name=='card.bin':
+        return 'card'
+    if valid_saved_name(name):
+        return 'card.'+name.split('.')[-1]
+    raise ValueError('not a generated virtual card filename')
+
+
+def _atomic_write(path,body,*,replace):
+    temporary=None
+    try:
+        if path.is_symlink() or (path.exists() and not replace):
+            raise ValueError('print output exists or is a symbolic link')
+        with tempfile.NamedTemporaryFile(mode='wb',dir=path.parent,
+                                         prefix='.pine-print-',delete=False) as output:
+            temporary=output.name
+            output.write(body)
+            output.flush()
+            os.fsync(output.fileno())
+        if path.is_symlink() or (path.exists() and not replace):
+            raise ValueError('print destination changed during save')
+        os.replace(temporary,path)
+        temporary=None
+    finally:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
 
 
 class PrintJobSink:
-    """Bounded optional writer with an independent worker and atomic files."""
+    """One bounded writer for both original print-source JSON and preview PNG."""
 
-    def __init__(self, cards, *, max_pending=8):
-        self.cards = Path(cards)
-        self.tasks = queue.Queue(maxsize=max_pending)
-        self.dropped = 0
-        self.failures = 0
-        self.saved = 0
-        self.closed = False
-        self.worker = threading.Thread(target=self._run, name="pine-reader-print-jobs", daemon=True)
+    def __init__(self,cards,*,max_pending=8):
+        self.cards=Path(cards)
+        self.tasks=queue.Queue(maxsize=max_pending)
+        self.dropped=0
+        self.failures=0
+        self.saved=0
+        self.images_saved=0
+        self.render_failures=0
+        self.closed=False
+        self.worker=threading.Thread(target=self._run,name='pine-reader-print-jobs',daemon=True)
         self.worker.start()
 
-    def submit(self, card_path, completed_passes, *, replace_existing=False):
-        if self.closed or not completed_passes:
+    def _enqueue(self,card_path,record,replace):
+        if self.closed:
             return False
         try:
-            target = self.cards / (paired_stem(card_path) + ".print.json")
-            # The caller already built an independent, generation-local
-            # snapshot. The writer owns this immutable JSON-serializable data.
-            record = {"schema": "cta-print-job-v2", "passes": completed_passes}
-            self.tasks.put_nowait((target, record, replace_existing is True))
+            stem=paired_stem(card_path)
+            if stem=='card':
+                raise ValueError('no image for the zero-byte blank card marker')
+            self.tasks.put_nowait((stem,record,replace is True))
             return True
-        except (queue.Full, ValueError, TypeError):
-            self.dropped += 1
+        except (queue.Full,ValueError,TypeError):
+            self.dropped+=1
             return False
+
+    def submit(self,card_path,completed_passes,*,replace_existing=False):
+        """Save complete original print passes and create/replace matching PNG."""
+        if not completed_passes:
+            return False
+        record={'schema':'cta-print-job-v2','passes':completed_passes}
+        return self._enqueue(card_path,record,replace_existing)
+
+    def refresh(self,card_path):
+        """On magnetic-only rewrite, rerender previous job with current design.
+
+        If no print job exists, create the blank/design-only PNG. Do not
+        fabricate a print-job JSON from a read or magnetic write.
+        """
+        return self._enqueue(card_path,None,True)
 
     def _run(self):
         while True:
-            task = self.tasks.get()
+            task=self.tasks.get()
             try:
                 if task is None:
                     return
-                target, record, replace_existing = task
-                tmp_name = None
+                stem,record,replace=task
+                source=self.cards/(stem+'.print.json')
+                image=self.cards/(stem+'.png')
+                if record is not None:
+                    try:
+                        body=json.dumps(record,separators=(',',':'),
+                                        ensure_ascii=True).encode('utf-8')
+                        if len(body)>MAX_JOB_BYTES:
+                            raise ValueError('print-source size limit')
+                        _atomic_write(source,body,replace=replace)
+                        self.saved+=1
+                    except (OSError,ValueError,TypeError,OverflowError):
+                        self.failures+=1
+                        continue
+                else:
+                    record={'schema':'cta-print-job-v2','passes':[]}
+                    try:
+                        if source.is_symlink():
+                            raise ValueError('unsafe source symlink')
+                        if source.is_file():
+                            if source.stat().st_size>MAX_JOB_BYTES:
+                                raise ValueError('prior source size limit')
+                            record=json.loads(source.read_text(encoding='utf-8'))
+                    except (OSError,UnicodeError,ValueError,TypeError):
+                        # Do not destroy prior source or output on bad metadata.
+                        self.render_failures+=1
+                        continue
                 try:
-                    # The renderer's 1 MiB input bound is also enforced at
-                    # capture, before creating a durable incomplete artifact.
-                    body = json.dumps(record, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-                    if len(body) > 1048576 or target.is_symlink() or (target.exists() and not replace_existing):
-                        raise ValueError("print job size or target conflict")
-                    with tempfile.NamedTemporaryFile(
-                            mode="wb", dir=self.cards, prefix=".printer-", suffix=".tmp",
-                            delete=False) as output:
-                        tmp_name = output.name
-                        output.write(body)
-                        output.flush()
-                        os.fsync(output.fileno())
-                    if target.is_symlink() or (target.exists() and not replace_existing):
-                        raise FileExistsError("print job target conflict")
-                    os.replace(tmp_name, target)
-                    tmp_name = None
-                    self.saved += 1
-                except (OSError, ValueError, TypeError, OverflowError):
-                    self.failures += 1
-                finally:
-                    if tmp_name is not None:
-                        try:
-                            os.unlink(tmp_name)
-                        except OSError:
-                            pass
+                    card_name='card.bin.'+stem.split('.',1)[1]
+                    png=render_job_png(record,cards=self.cards,card_name=card_name)
+                    _atomic_write(image,png,replace=True)
+                    self.images_saved+=1
+                except Exception:
+                    # Rendering failure never changes a magnetic card ACK,
+                    # original JSON capture or previous complete PNG image.
+                    self.render_failures+=1
             finally:
                 self.tasks.task_done()
 
     def close(self):
         if self.closed:
             return
-        self.closed = True
+        self.closed=True
         try:
-            # Model teardown happens after guest ownership ends; bounded
-            # waiting here cannot stall an in-flight printer acknowledgement.
-            self.tasks.put(None, timeout=1)
+            self.tasks.put(None,timeout=1)
             self.worker.join(timeout=3)
         except queue.Full:
-            self.dropped += 1
+            self.dropped+=1
