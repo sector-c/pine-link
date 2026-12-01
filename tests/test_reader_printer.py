@@ -1,0 +1,85 @@
+"""Printer protocol qualification: original C1231LR status progression, no artwork writes."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from adapters.reader.c1231lr import ACK, ENQ, NACK, C1231LR, frame
+
+
+def packet(cmd, data=b''):
+    body = bytes((len(data) + 6, cmd, 0, 0, 0)) + data + b'\x03'
+    crc = 0
+    for value in body:
+        crc ^= value
+    return b'\x02' + body + bytes((crc,))
+
+
+class PrinterStatusTests(unittest.TestCase):
+    def test_checked_font_upload_requires_no_card_and_does_not_print(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            bitmap = bytes(range(72))
+            glyph = packet(0x7A, b'\x05' + bitmap)
+            self.assertEqual(len(glyph), 81)
+            self.assertEqual(reader.request(glyph), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7A))
+            self.assertEqual(reader.fonts[5], bitmap)
+            self.assertEqual(reader.print_cycles, 0)
+            bad = bytearray(glyph)
+            bad[-1] ^= 0x01
+            self.assertEqual(reader.request(bytes(bad)), bytes((NACK,)))
+            self.assertEqual(reader.fonts[5], bitmap)
+            reader.close()
+            self.assertFalse(list(Path(root).iterdir()))
+
+    def test_print_without_card_is_print_error_not_success(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            for cmd, args in ((0x7B, b''), (0x7C, b'010HELLO'), (0x7D, b'')):
+                self.assertEqual(reader.request(packet(cmd, args)), bytes((ACK,)))
+                self.assertEqual(reader.request(bytes((ENQ,))),
+                                 frame(cmd, 0x30, error=0x35))
+            self.assertEqual(reader.print_cycles, 0)
+
+    def test_text_print_moves_thermal_to_read_write_then_completes(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            self.assertEqual(reader.request(packet(0xB0, b'1')), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0xB0, 0x31))
+            self.assertEqual(reader.request(packet(0x7C, b'010HELLO')), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x32, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31))
+            self.assertEqual(reader.print_cycles, 1)
+            self.assertEqual(reader.request(packet(0x53, b'010'+b'A'*69)), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x53, 0x31))
+            self.assertEqual(reader.request(packet(0x33, b'010')), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x33, 0x31, data=b'A'*69))
+            reader.request(packet(0x80))
+            for _ in range(5):
+                reader.request(bytes((ENQ,)))
+            self.assertEqual((Path(root)/'card.bin').read_bytes(), b'A'*69)
+            self.assertFalse(list(Path(root).glob('*.png')))
+
+    def test_erase_motion_and_short_text_packet_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            reader.request(packet(0xB0, b'1'))
+            self.assertEqual(reader.request(packet(0x7C, b'01')), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7C, 0x31, error=0x41))
+            self.assertEqual(reader.request(packet(0x7D)), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x32, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x31, state=0x33))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7D, 0x31))
+            self.assertEqual(reader.print_cycles, 1)
+
+    def test_barcode_without_card_is_illegal_request(self):
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            self.assertEqual(reader.request(packet(0x7E)), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x7E, error=0x38))
+
+
+if __name__ == '__main__':
+    unittest.main()
