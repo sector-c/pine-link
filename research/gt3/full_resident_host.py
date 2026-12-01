@@ -204,8 +204,10 @@ class FullResidentHost:
             return self.status()
         except BaseException:
             self.stage = Stage.FAULTED
-            self.host.faulted = True
-            self.host.bus.close()
+            # Native RPC/callback slots can be guest-owned after a PINE fault.
+            # Retire only unsent host work. No replay, guest rewrite or hot-free.
+            # MailboxHost.retire() is idempotent if step() already retired it.
+            self.host.retire()
             raise
 
     def status(self):
