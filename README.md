@@ -89,6 +89,14 @@ booting Cobra (see [reader auto-activation](docs/pine-reader-auto-activation.md)
 python pine_link.py --reader-auto --slots /absolute/pcsx2.sock
 ```
 
+Optionally capture completed printer commands beside each portable card (JSON
+source; the separate CTA renderer can later save the smaller PNG or 100%-quality
+JPEG as `card.png` or `card.jpg`):
+
+```sh
+python pine_link.py --reader-auto --reader-capture-prints --slots /absolute/pcsx2.sock
+```
+
 By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
 `reader/games/cobra.ex/slot-1/cards/` for EX and
 `reader/games/cobra.jp/slot-1/cards/` for JP. Each game protocol and cabinet
