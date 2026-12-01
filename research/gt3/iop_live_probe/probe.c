@@ -53,8 +53,21 @@ extern unsigned gt3_live_phase(void);
  * Place the persistent original PFIM/PFIS registration descriptors in
  * initialized .data while investigating that earlier unrelated overwrite.
  * No game/EE memory is patched; service registrations remain original. */
+/* A native SIF queue must never alias its first server object. The
+ * previously adjacent 0x18-byte queue and 0x44-byte PFIM server let even
+ * a single out-of-layout store clobber the PFIM SID without a canary.
+ * This is an experiment, not an assertion that the BIOS writes beyond
+ * the documented six-word queue structure. */
+typedef struct {
+    RpcQueue value;
+    volatile uint32_t fence[16];
+} GuardedRpcQueue;
+static GuardedRpcQueue q1_region={
+    .value={.thread_id=0xffffffffu},
+    .fence={0x51503130u,0x51503131u,0x51503132u,0x51503133u}
+};
+#define q1 (q1_region.value)
 static RpcQueue q0;
-static RpcQueue q1={.thread_id=0xffffffffu};
 static RpcServer s0={.sid=0x4D494650u},s1={.sid=0x53494650u};
 /* DMA target needs runtime alignment, irrespective of IRX load base. */
 static uint8_t pfim_storage[64+63] __attribute__((aligned(16)));
@@ -179,7 +192,7 @@ static void thread_pfwe(void* unused) {
  * production profiles do not carry the diagnostic file. */
 static int dbg_fd=-1;
 static void debug_snapshot(void) {
-    uint32_t b[42];
+    uint32_t b[51];
     if(dbg_fd<0)return;
     b[0]=0x47443347;b[1]=0x31474244;
     b[2]=pfim_count;b[3]=pfis_count;
@@ -212,6 +225,15 @@ static void debug_snapshot(void) {
     b[36]=created_pfim_tid;b[37]=created_pfis_tid;
     b[38]=queue_polls[0];b[39]=queue_exec[0];
     b[40]=queue_polls[1];b[41]=queue_exec[1];
+    /* Verify actual runtime object adjacency, queue ownership and whether
+     * the next words after the documented 0x18-byte ABI were touched. */
+    b[42]=(uint32_t)(uintptr_t)&q1;
+    b[43]=(uint32_t)(uintptr_t)&s0;
+    b[44]=(uint32_t)(uintptr_t)&s1;
+    b[45]=q1_region.fence[0];b[46]=q1_region.fence[1];
+    b[47]=q1_region.fence[2];b[48]=q1_region.fence[3];
+    b[49]=q1.link ? (uint32_t)(uintptr_t)q1.link : 0u;
+    b[50]=0x31504751u;
     if(lseek(dbg_fd,0,0)!=0)return;
     (void)write(dbg_fd,b,sizeof(b));
 }
