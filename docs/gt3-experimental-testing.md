@@ -1,3 +1,5 @@
+> Historical note: standalone `cabinet_*` preparation/migration commands were removed from the maintained codebase; use explicitly configured PCSX2 profiles.
+
 # GT3 USA 1.10 provisional community testing
 
 **Experimental, Linux-only, two to eight local nodes (two-console managed live evidence).** This is not a stable release or physical PS2 hardware bridge. Use an owned original GT3 USA v1.10 ISO (PBPX-95503 / 8AA991B0 / 1.10), stock PCSX2 (2.9.129 tested), Python 3.10+, clang and lld, and two to eight independent disposable PCSX2 data directories. No game, firmware or emulator binary is supplied.
@@ -17,7 +19,7 @@ python pine_link.py --gt3-managed --pcsx2 ./emulators/pcsx2/AppRun \
   --disposable
 ```
 
-Run from the repository root for these example relative paths, substituting your actual executable, owned ISO and separately prepared disposable profiles. Explicit relative CLI paths resolve from the working directory, not the script directory. Absolute paths remain valid, including media on a separate drive. Keep the relative layout intact when moving the installation. The ordinary INI path rules and Cabinet Manager schema-2 portability are described in the [README](../README.md#portable-installation-paths) and [Cabinet Manager portability guide](cabinet-manager-portability.md); the optional experimental [GT3 cabinet group](cabinet-manager-storage-and-gt3.md) can now be supplied with `--cabinet-group`, while Windows managed launch remains unsupported.
+Run from the repository root for example relative paths, substituting your actual executable, owned ISO and separately prepared disposable profiles. Relative CLI paths resolve from the working directory, not the script directory. Use explicit `--pcsx2`, `--iso` and `--profiles` arguments. The retired `--cabinet-group` option is no longer accepted; native Windows GT3 managed launch remains unsupported.
 
 Use the executable and data-directory roots accepted by your PCSX2 installation. The wrapper accepts 2–8 distinct profile paths and launches every process using private local runtime/socket directories. Wait until all games have initialized at the title screen or Arcade menu, before entering i.LINK Battle. Pause all using PCSX2's emulator pause control (not the game's pause menu); press Enter in the launcher only after all are paused. If validation refuses, let the launcher close all processes, and retry from fresh boots. Never resume during installation. When the launcher reports installation successful, resume all VMs. Enter Arcade > i.LINK Battle on every node.
 

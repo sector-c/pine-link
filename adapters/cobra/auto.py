@@ -15,8 +15,8 @@ from functools import partial
 
 from arcade_profiles import EX, JP
 from platforms import get_backend
-from cobra_direct import ReadOnlyPeer
-from cobra_direct_session import session
+from adapters.cobra.direct import ReadOnlyPeer
+from adapters.cobra.direct_session import session
 from research.cobra_continuous_ex_jp_candidate import run
 
 

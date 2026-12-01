@@ -170,7 +170,7 @@ def main(argv=None):
     try:
         backend = get_backend()
         if sys.platform == 'win32':
-            from cobra_windows_direct import check_windows_pair
+            from adapters.cobra.windows_direct import check_windows_pair
             from arcade_profiles import EX
             result = check_windows_pair(args.endpoints, args.startup_timeout, backend=backend,
                                         client_factory=Pine, startup_factory=lambda peers: Startup(peers, profile=EX))

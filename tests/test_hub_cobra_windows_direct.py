@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from arcade_profiles import EX, JP
-from cobra_windows_session import WindowsStore
+from adapters.cobra.windows_session import WindowsStore
 from hub.cobra_direct import DirectCobraAdmission, DirectCobraDriver, supported
 from hub.manager import HubManager
 from platforms.process import ProcessIdentity

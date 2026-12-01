@@ -34,7 +34,7 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
     last = None; last_registry = None; waiting = False; exit_status = 0
     blocked = (); restart_waiting = False
     if cobra_auto:
-        from cobra_auto import eligible, connect_pair, observed_generations, EvidenceRetention
+        from adapters.cobra.auto import eligible, connect_pair, observed_generations, EvidenceRetention
         retention = EvidenceRetention()
     while not shutdown.is_set() and time.monotonic()<deadline:
         # Refresh only outside a live session; loaded profiles are immutable snapshots.
@@ -121,13 +121,13 @@ def main(argv=None):
         from research.gt3.managed_cli import main as gt3_cli
         return gt3_cli(argv[1:])
     if argv[:1] == ['--cobra-windows-direct-session']:
-        from cobra_windows_session import main as windows_session
+        from adapters.cobra.windows_session import main as windows_session
         return windows_session(argv[1:])
     if argv[:1] == ['--cobra-direct-session']:
-        from cobra_direct_session import main as cobra_session
+        from adapters.cobra.direct_session import main as cobra_session
         return cobra_session(argv[1:])
     if argv[:1] == ['--cobra-direct-check']:
-        from cobra_direct import main as cobra_check
+        from adapters.cobra.direct import main as cobra_check
         return cobra_check(argv[1:])
     if argv[:1] == ['--cobra-managed']:
         from research.cobra_managed import main as cobra_cli

@@ -1,3 +1,5 @@
+> Historical note: standalone `cabinet_*` preparation/migration commands were removed from the maintained codebase; use explicitly configured PCSX2 profiles.
+
 # Cobra CBRLOAD-free hotfix qualification
 
 The default Cabinet Manager path reads the existing PS2-format Cobra dongle in

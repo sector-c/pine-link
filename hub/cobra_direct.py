@@ -7,10 +7,10 @@ import time
 
 from arcade_discovery import select_arcade_pair
 from arcade_profiles import EX, JP
-from cobra_auto import EvidenceRetention
-from cobra_direct_session import DirectPeer, Cancelled, run_pinned
+from adapters.cobra.auto import EvidenceRetention
+from adapters.cobra.direct_session import DirectPeer, Cancelled, run_pinned
 from research.cobra_continuous_ex_jp_candidate import run
-from cobra_windows_session import WindowsDirectPeer, WindowsStore
+from adapters.cobra.windows_session import WindowsDirectPeer, WindowsStore
 from platforms.windows import WindowsBackend
 from .arbitration import ProtocolChoice
 

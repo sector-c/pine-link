@@ -3,10 +3,7 @@ name: Cobra Windows direct admission
 on:
   pull_request:
     paths:
-      - 'cobra_direct.py'
-      - 'cobra_windows_direct.py'
-      - 'cobra_windows_session.py'
-      - 'cobra_direct_session.py'
+      - 'adapters/cobra/**'
       - 'pine_link.py'
       - 'hub/cobra_direct.py'
       - 'hub/manager.py'

@@ -1,3 +1,5 @@
+> Historical note: standalone `cabinet_*` preparation/migration commands were removed from the maintained codebase; use explicitly configured PCSX2 profiles.
+
 # WIN-06 Windows profile isolation (candidate)
 
 Based on WIN-05 commit bd53cba8. No change to production managed-launch or
@@ -5,13 +7,7 @@ writable relay admission. GitHub Actions are not enabled by this change.
 
 ## Everyday-use candidate: persistent cabinet groups
 
-Persistent groups are one intended managed-profile model. The newer,
-separate Cobra-only portable experiment uses cabinet_prepare.py and
-cabinet_launch.py; it does not change this WIN-06 legacy group's fixed
-executable/profile assumptions. See
-[cabinet portability](cabinet-manager-portability.md) and
-[portability audit](portable-first-project-audit.md). The
-original disposable provisioner remains an explicit qualification tool.
+Persistent groups are an optional legacy Windows managed-profile model; the former Cobra-only `cabinet_prepare.py` and `cabinet_launch.py` utilities have been removed. The normal PiNE.LINK discovery hub and protocol adapters require no managed cabinet group. See [portability audit](portable-first-project-audit.md).
 
 ### Preferred: register existing independent cabinet profiles (zero copy)
 

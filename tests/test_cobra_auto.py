@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from arcade_profiles import EX, JP
-from cobra_auto import connect_pair, eligible, EvidenceRetention, observed_generations
+from adapters.cobra.auto import connect_pair, eligible, EvidenceRetention, observed_generations
 from pine_config import parse_args
 from pine_link import main, supervise
 from platforms.base import Capabilities
@@ -44,9 +44,9 @@ class AutoTests(unittest.TestCase):
 
     def route(self, a=None, b=None, *, enabled=True, supported=True, result=0):
         a, b = a or self.a, b or self.b
-        with patch('cobra_auto.eligible', return_value=supported), \
-             patch('cobra_auto.observed_generations', return_value=self.generations), \
-             patch('cobra_auto.connect_pair', return_value=result) as connect, \
+        with patch('adapters.cobra.auto.eligible', return_value=supported), \
+             patch('adapters.cobra.auto.observed_generations', return_value=self.generations), \
+             patch('adapters.cobra.auto.connect_pair', return_value=result) as connect, \
              patch.object(self.stop, 'wait', side_effect=lambda _: self.stop.set()), \
              contextlib.redirect_stdout(io.StringIO()):
             status = supervise(a,b,self.stop,time.monotonic()+1,.001,PROTOCOLS,cobra_auto=enabled)
@@ -107,13 +107,13 @@ class AutoTests(unittest.TestCase):
             self.assertTrue(stop.is_set())
             return 130
         root=self.root/'private';root.mkdir(mode=0o700)
-        with patch('cobra_auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
+        with patch('adapters.cobra.auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(connect_pair(self.a,self.b,self.stop,float('inf'),backend=self.backend,session_factory=direct,generations=self.generations,retention=EvidenceRetention()),0)
 
     def test_jp_handoff_uses_no_ex_phase89_policy(self):
         direct=Mock(return_value=0)
         root=self.root/'private';root.mkdir(mode=0o700)
-        with patch('cobra_auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
+        with patch('adapters.cobra.auto.tempfile.mkdtemp',return_value=str(root)), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(connect_pair(self.a,self.b,self.stop,float('inf'),backend=self.backend,
                              session_factory=direct,generations=self.generations,retention=EvidenceRetention(),profile=JP),0)
         self.assertIs(direct.call_args.kwargs['profile'], JP)
@@ -133,18 +133,18 @@ class AutoTests(unittest.TestCase):
                 self.stop.set()
                 return 0
             return 1
-        with patch('cobra_auto.eligible',return_value=True), \
-             patch('cobra_auto.observed_generations',side_effect=lambda *a:next(observations)), \
-             patch('cobra_auto.connect_pair',side_effect=connect) as handoff, \
+        with patch('adapters.cobra.auto.eligible',return_value=True), \
+             patch('adapters.cobra.auto.observed_generations',side_effect=lambda *a:next(observations)), \
+             patch('adapters.cobra.auto.connect_pair',side_effect=connect) as handoff, \
              contextlib.redirect_stdout(io.StringIO()):
             status=supervise(self.a,self.b,self.stop,time.monotonic()+2,.001,PROTOCOLS,cobra_auto=True)
         self.assertEqual(status,1)  # earlier fault remains visible on eventual exit
         self.assertEqual([c.kwargs['generations'] for c in handoff.call_args_list],[old,fresh])
 
     def test_unverified_generation_never_hands_off(self):
-        with patch('cobra_auto.eligible',return_value=True), \
-             patch('cobra_auto.observed_generations',return_value=None), \
-             patch('cobra_auto.connect_pair') as connect, \
+        with patch('adapters.cobra.auto.eligible',return_value=True), \
+             patch('adapters.cobra.auto.observed_generations',return_value=None), \
+             patch('adapters.cobra.auto.connect_pair') as connect, \
              patch.object(self.stop,'wait',side_effect=lambda _:self.stop.set()), \
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(supervise(self.a,self.b,self.stop,time.monotonic()+1,.001,PROTOCOLS,cobra_auto=True),0)
@@ -166,7 +166,7 @@ class AutoTests(unittest.TestCase):
         unrelated=self.root/'unrelated';unrelated.mkdir()
         retention=EvidenceRetention()
         original=tempfile.mkdtemp
-        with patch('cobra_auto.tempfile.mkdtemp',side_effect=lambda **kw:original(dir=self.root,**kw)):
+        with patch('adapters.cobra.auto.tempfile.mkdtemp',side_effect=lambda **kw:original(dir=self.root,**kw)):
             paths=[retention.new().parent for _ in range(5)]
         self.assertFalse(paths[0].exists() or paths[1].exists())
         self.assertTrue(all(p.exists() for p in paths[2:]))

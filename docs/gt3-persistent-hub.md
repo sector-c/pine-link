@@ -1,3 +1,5 @@
+> Historical note: standalone `cabinet_*` preparation/migration commands were removed from the maintained codebase; use explicitly configured PCSX2 profiles.
+
 # GT3 persistent i.LINK hub roadmap
 
 Current experimental managed launch supports 2–8 fixed local nodes. This is not an eight-racer claim, LAN support, or automatic attachment to unrelated running emulators. Earlier native multi-console experiments and synthetic eight-node frame exchange do not prove dynamic membership.
@@ -83,6 +85,7 @@ PH-06.03 (partial): the Linux managed hub now supports explicitly allowed **auto
 
 PH-06.03 live auto-stage follow-up: two fresh original Linux GT3 consoles were independently discovered/paused and automatically staged under explicitly approved owned slots, with retained process identity and clean cleanup. The result observer and same-cohort reentry tracker remain diagnostic; completed race/results and next-race live proof are pending. See [live staging evidence](gt3-ph06-03-live-autostage.md).
 
-## Optional cabinet group
+## Managed GT3 profiles
 
-The experimental Linux [GT3 Cabinet Manager](cabinet-manager-storage-and-gt3.md) supplies relocatable disposable profiles and media through `--cabinet-group PATH --disposable`. The existing explicit launch arguments remain supported. This does not change hub admission or bus behavior and requires separate live qualification.
+Use `--pcsx2`, `--iso`, `--profiles` and `--disposable` with independent profiles.
+The retired `--cabinet-group` route is no longer supported.
