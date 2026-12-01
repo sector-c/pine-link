@@ -25,6 +25,10 @@ class LateInitSample:
     tx_consumer: int = -1
     retries: int = 0
     observed_at: float = 0.0
+    # A conservative handoff hint for a *single* complete new 0x10 frame.
+    # This is NOT an authorization to publish anything to the guest.
+    new_init_start: int = -1
+    new_init_count: int = 0
 
 
 class LateInitWitness:
@@ -130,6 +134,9 @@ class LateInitWitness:
         if original._read_globals(self.peer) != m:
             return LateInitSample('unstable-cursors',m['tx_prod'],m['tx_cons'],
                                   self.retries,now)
+        # If the STX frame spans multiple stable samples, the original
+        # message begins at the earlier fragment, not the most recent cursor.
+        frame_start = (old['tx_prod'] - len(self.pending)) % original.TX_CAP
         combined = self.pending + fragment
         expected = original.INIT
         completed = 0
@@ -145,5 +152,11 @@ class LateInitWitness:
         self.retries += completed
         if completed:
             self.last_new_retry_at = now
+        # A pending tail, more than one observed frame, or unconsumed TX
+        # cannot be forwarded as a single exact reader request. The bridge
+        # may inspect this hint only after all independent owner checks.
+        single = (completed == 1 and not combined and
+                  m['tx_prod'] == m['tx_cons'])
         return LateInitSample('witnessed-new-init' if completed else 'partial-new-tx',
-                              m['tx_prod'],m['tx_cons'],self.retries,now)
+                              m['tx_prod'],m['tx_cons'],self.retries,now,
+                              frame_start if single else -1, completed)
