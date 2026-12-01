@@ -101,6 +101,24 @@ remains disabled; Windows link-only and reader-only admission are unchanged.
 
 See [the unified Cobra reader/link design, safety and live test gates](docs/pine-cobra-dual-reader-link.md).
 
+## Per-cabinet Cobra card artwork pools and design overrides (framework)
+
+PiNE.READER now supports a separate **per-cabinet SVG design pool** and the
+persistent metadata filename **`card_layout.json`**. Add your own `.svg`
+artwork to `reader/games/cobra.jp/slot-1/designs/` (or `cobra.ex`, another
+slot). When the original game issues a blank-card `0xB0` dispense, the
+reader randomly selects a local SVG; when the card's genuine magnetic
+track is committed as `card.bin.N`, that assignment is saved in
+`reader/games/<game>/slot-N/cards/card_layout.json`.
+
+The existing desktop card selector (`--reader-cards-ui`) can show and
+override each saved player's design. Overrides do not touch their magnetic
+data or change the original printer's acknowledgements; the selection
+persists across returning-player rewrites. Missing SVGs or an empty pool
+do not prevent normal card operation. There is still **no automatic PNG
+composition**: PiNE.Print can consume these assignments in a later step.
+
+See [the card layout metadata and SVG pool specification](docs/pine-card-layout-pool.md).
 ## Automatic Cobra EX/JP card reader (opt-in, Linux / Windows research)
 
 PiNE.LINK can start the original-IOP-UART C1231LR reader automatically when the
