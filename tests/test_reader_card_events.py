@@ -61,7 +61,7 @@ class ReaderCardEventTests(unittest.TestCase):
             hub._read_log(s)
             self.assertEqual(len(notices),3)
             self.assertIn(str(cards/'card.bin.1'),notices[0])
-            self.assertIn('Start.cmd --card-insert 1 --revision ex',notices[2])
+            self.assertIn('automatic reinsertion pending',notices[2])
             hub._read_log(s)
             self.assertEqual(len(notices),3)
             with log_path.open('a',encoding='utf-8') as log:
@@ -70,6 +70,23 @@ class ReaderCardEventTests(unittest.TestCase):
             self.assertEqual(len(notices),4)
             self.assertIn('READER CARD UPDATED',notices[3])
             self.assertNotIn('secret',' '.join(notices))
+            hub.close()
+
+    def test_blank_waiting_still_displays_manual_insertion_hint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            notices=[]
+            hub=ReaderAuto(None,Path(temp)/'root',notice=notices.append)
+            path=Path(temp)/'reader.log'
+            path.write_text('READER_CARD_EVENT WAITING blank\\n'
+                            'READER_CARD_EVENT WAITING -\\n',encoding='utf-8')
+            s=SimpleNamespace(log_path=path,log_offset=0,log_pending='',
+                              authenticated=True,model_failure_reported=False,
+                              slot=2,cards=reader_cards_dir(temp,'cobra.jp',2),
+                              protocol_id='cobra.jp',adapter_id='sanwa_c1231lr')
+            hub._read_log(s)
+            self.assertEqual(len(notices),2)
+            self.assertTrue(all('Start.cmd --card-insert 2 --revision jp' in x
+                                for x in notices))
             hub.close()
 
     def test_logger_failure_does_not_affect_purchase(self):
