@@ -22,14 +22,15 @@ class FakeChild:
         self.alive = True
         self.refuse_detach = False
         self.sock = None
-        if argv[0] == sys.executable:
+        if '--profile-id' in argv:
             kwargs['stdout'].write('OWNER_MODE_ATTACH {"pid":321}\n')
             revision=argv[argv.index('--profile-id')+1]
             kwargs['stdout'].write(f'OWNER_READER_HANDSHAKE verified {revision}\n')
             kwargs['stdout'].flush()
         else:
             self.sock = socket.socket(socket.AF_UNIX)
-            self.sock.bind(argv[1]); self.sock.listen(1)
+            path = argv[3] if 'adapters.reader.c1231lr' in argv else argv[1]
+            self.sock.bind(path); self.sock.listen(1)
 
     def poll(self):
         return self.code
@@ -75,6 +76,27 @@ class ReaderAutoTests(unittest.TestCase):
     def advance(self, node=None, selection=None):
         if node is None:node = self.node
         self.manager.advance([node], self.selection if selection is None else selection)
+
+    def test_builtin_model_runs_as_standard_library_python_module(self):
+        self.manager.close()
+        self.manager = ReaderAuto(None, Path(self.tmp.name) / 'cards',
+                                  clock=lambda: self.clock[0],
+                                  popen=lambda argv, **kwargs: self._builtin_spawn(argv, kwargs),
+                                  process_identity=lambda pid: self.process,
+                                  notice=self.messages.append)
+        self.addCleanup(self.manager.close)
+        self.advance()
+        self.assertEqual(self.spawned[0].argv[:3],
+                         [sys.executable, '-m', 'adapters.reader.c1231lr'])
+        self.assertEqual(self.spawned[0].argv[-1],
+                         str(Path(self.tmp.name) / 'cards/games/cobra.ex/slot-1/cards'))
+        self.advance(); self.advance()
+        self.assertTrue(self.manager.active[self.node.endpoint].authenticated)
+
+    def _builtin_spawn(self, argv, kwargs):
+        child = FakeChild(argv, kwargs)
+        self.spawned.append(child)
+        return child
 
     def test_fingerprint_selects_and_starts_once_and_verifies_real_handshake_marker(self):
         self.advance()

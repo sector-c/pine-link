@@ -1,0 +1,217 @@
+"""Minimal built-in C1231LR-compatible Cobra card transport.
+
+Implements the narrow packet/status and magnetic track behavior observed during
+Cobra EX/JP service-menu qualification. This is independently maintained Python
+code, not a YACardEmu executable or a replacement for a physical card reader.
+The caller must still pass the independently verified PiNE.LINK writer admission.
+"""
+# SPDX-License-Identifier: GPL-3.0-only
+
+import argparse
+import os
+from pathlib import Path
+import socket
+import sys
+
+STX, ETX, ENQ, ACK, NACK = 0x02, 0x03, 0x05, 0x06, 0x15
+TRACK_BYTES = 69
+MAX_FRAME = 260
+
+
+def frame(command, position=0x30, error=0x30, state=0x30, data=b''):
+    """Return the observed C1231LR STX/count/command/status/data/ETX/XOR wire frame."""
+    body = bytes((command, position, error, state)) + data
+    count = len(body) + 2
+    if count > 255:
+        raise ValueError('C1231LR reply exceeds one-byte length')
+    content = bytes((count,)) + body + bytes((ETX,))
+    check = 0
+    for value in content:
+        check ^= value
+    return bytes((STX,)) + content + bytes((check,))
+
+
+class C1231LR:
+    """One isolated disposable reader and card spool per process."""
+
+    def __init__(self, directory):
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.position = 0x30       # no card
+        self.current = 0x10
+        self.state = 0x30
+        self.error = 0x30
+        self.polls = 0
+        self.tracks = [b'', b'', b'']
+        self.read_data = b''
+        self.dirty = False
+
+    def _commit_card(self):
+        if not self.dirty:
+            return
+        payload = b''.join(self.tracks)
+        if not payload or len(payload) % TRACK_BYTES:
+            raise ValueError('refusing an incomplete virtual card')
+        # A dispensed card is new, never an implicit request to overwrite
+        # another card. Exclusive create also handles filename races safely.
+        for index in range(1000):
+            name = 'card.bin' + (f'.{index}' if index else '')
+            try:
+                with (self.directory / name).open('xb') as stream:
+                    stream.write(payload)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except FileExistsError:
+                continue
+            self.dirty = False
+            self.tracks = [b'', b'', b'']
+            return
+        raise RuntimeError('virtual card directory is full')
+
+    def close(self):
+        # The native reference flushes a newly dispensed card when its model
+        # exits. Do not discard a complete, acknowledged track on disconnect.
+        self._commit_card()
+
+    def request(self, packet):
+        """Process one checked request frame or an ENQ; return reply bytes."""
+        if packet == bytes((ENQ,)):
+            return self._enquiry()
+        if len(packet) < 8 or packet[0] != STX or packet[1] != len(packet) - 2 or packet[-2] != ETX:
+            return bytes((NACK,))
+        checksum = 0
+        for value in packet[1:]:
+            checksum ^= value
+        if checksum:
+            return bytes((NACK,))
+        cmd = packet[2]
+        args = packet[6:-2]  # discard the three host-status bytes
+        # Preempting an eject completes any previous physical ejection.
+        if self.current == 0x80 and self.dirty:
+            self._commit_card()
+            self.position = 0x30
+        self.current = cmd
+        self.polls = 0
+        self.state = 0x30
+        self.error = 0x30
+        self.read_data = b''
+        if cmd == 0x10:  # initialize
+            if self.dirty:
+                self._commit_card()
+            self.position = 0x30
+        elif cmd == 0xB0:  # dispense: native Cobra helper settles to R/W head
+            if self.position == 0x30:
+                self.position = 0x31
+                self.tracks = [b'', b'', b'']
+                self.dirty = False
+        elif cmd == 0x53:  # write 69 bytes to selected track
+            if (self.position != 0x31 or len(args) < 3 or
+                    args[0] != 0x30 or args[2] not in (0x30, 0x31, 0x32) or
+                    len(args[3:]) != TRACK_BYTES):
+                self.error = 0x38  # illegal request
+            else:
+                self.tracks[args[2] - 0x30] = bytes(args[3:])
+                self.dirty = True
+        elif cmd == 0x33:  # read selected track
+            if (self.position != 0x31 or len(args) < 3 or
+                    args[2] not in (0x30, 0x31, 0x32) or
+                    not self.tracks[args[2] - 0x30]):
+                self.error = 0x31  # read error
+            else:
+                self.read_data = self.tracks[args[2] - 0x30]
+        elif cmd == 0x80:  # eject; status advances on following ENQs
+            self.state = 0x33
+        elif cmd in (0x20, 0x40, 0x78, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E,
+                     0xC0, 0xC1, 0xF5):
+            # Cosmetic/status controls used by Cobra are acknowledged. Printer
+            # output itself is not emulated by this minimal card-only adapter.
+            pass
+        else:
+            self.state = 0x32  # illegal command, not silent success
+        return bytes((ACK,))
+
+    def _enquiry(self):
+        self.polls += 1
+        if self.current == 0x80:
+            if self.polls == 3 and self.position == 0x31:
+                self._commit_card()
+                self.position = 0x34  # eject position
+            elif self.polls >= 4:
+                self.position = 0x30
+            if self.polls >= 5:
+                self.state = 0x30
+        result = frame(self.current, self.position, self.error, self.state, self.read_data)
+        # Reference sends card readback exactly once.
+        self.read_data = b''
+        return result
+
+
+def serve(sock_path, card_dir):
+    """Serve a single supervised local client and stop on disconnect."""
+    model = C1231LR(card_dir)
+    address = Path(sock_path)
+    if not hasattr(socket, 'AF_UNIX'):
+        raise RuntimeError('local Unix-domain sockets are required for built-in reader')
+    if len(os.fsencode(str(address))) >= 107:
+        raise ValueError('reader socket path too long')
+    bound = False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+            # The supervisor gives each reader a fresh private temporary dir.
+            if address.exists():
+                raise FileExistsError(f'reader socket already exists: {address}')
+            server.bind(str(address))
+            bound = True
+            server.listen(1)
+            print('READER MODEL READY', flush=True)
+            with server.accept()[0] as client:
+                pending = bytearray()
+                while True:
+                    chunk = client.recv(4096)
+                    if not chunk:
+                        break
+                    pending.extend(chunk)
+                    if len(pending) > 16384:
+                        raise ValueError('reader request backlog exceeded limit')
+                    while pending:
+                        if pending[0] == ENQ:
+                            n = 1
+                        elif pending[0] == STX:
+                            if len(pending) < 2:
+                                break
+                            n = pending[1] + 2
+                            if n < 8 or n > MAX_FRAME:
+                                raise ValueError('invalid reader request size')
+                        else:
+                            # A framing error is never an instruction to save
+                            # or modify card data.
+                            del pending[0]
+                            continue
+                        if len(pending) < n:
+                            break
+                        packet = bytes(pending[:n]); del pending[:n]
+                        client.sendall(model.request(packet))
+    finally:
+        model.close()
+        if bound:
+            try:
+                address.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('socket', type=Path)
+    parser.add_argument('cards', type=Path)
+    args = parser.parse_args(argv)
+    try:
+        serve(args.socket, args.cards)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
