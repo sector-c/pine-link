@@ -149,7 +149,7 @@ def stop_old_reader(pid, socket_path, *, is_reader=_reader_process,
     raise LifecycleRejected('old reader process still active; no new epoch permitted')
 
 
-def prepare(bridge_pid, pine, state_path, *, old_reader_pid=None,
+def prepare(bridge_pid, pine, state_path, *, bridge_log, old_reader_pid=None,
             old_reader_socket=None, stop_reader=stop_old_reader,
             detach_bridge=detach, snapshot=_pine_snapshot,
             start_ticks=process_start_ticks):
@@ -159,12 +159,14 @@ def prepare(bridge_pid, pine, state_path, *, old_reader_pid=None,
         raise LifecycleRejected('lifecycle state already exists; refusing replay')
     if (old_reader_pid is None) != (old_reader_socket is None):
         raise LifecycleRejected('old reader PID and socket must be supplied together')
-    detached = detach_bridge(bridge_pid, pine)
+    detached = detach_bridge(bridge_pid, pine, bridge_log=bridge_log)
     if detached.get('status') != 'bridge_detached':
         raise LifecycleRejected('bridge detach did not finish')
     if old_reader_pid is not None:
         stop_reader(old_reader_pid, old_reader_socket)
     (identity, vm_status), emulator_pid = snapshot(str(pine))
+    if type(detached.get('emulator_pid')) is not int or detached['emulator_pid'] != emulator_pid:
+        raise LifecycleRejected('detached bridge and PINE emulator identities differ')
     if vm_status not in (0, 1):
         raise LifecycleRejected('guest not running or paused at detach boundary')
     if identity[0].lower() != 'nm00021':
@@ -181,16 +183,23 @@ def prepare(bridge_pid, pine, state_path, *, old_reader_pid=None,
     return state
 
 
-def shutdown_probe(path):
-    """Only confirmed PINE VM shutdown rejection counts as 'offline'."""
+def shutdown_probe(path, expected_pid=None):
+    """Query PINE VM status on its own; metadata rejection is not shutdown.
+
+    Status observation is not an atomic reset execution boundary.
+    """
+    peer = Pine(str(path))
     try:
-        (identity, status), _ = _pine_snapshot(str(path))
-    except RuntimeError as e:
-        if str(e) == 'PINE rejected command':
-            return 'shutdown'
-        raise LifecycleRejected(f'unrecognized PINE error at shutdown: {e}') from e
-    except (OSError, EOFError, TimeoutError) as e:
-        raise LifecycleRejected(f'PINE transport lost, not a proven VM shutdown: {e}') from e
+        status = peer.vm_status()
+        snapshot = peer.connection_snapshot()
+        if snapshot is None or snapshot[1] is None:
+            raise LifecycleRejected('PINE peer PID unavailable during shutdown')
+        if expected_pid is not None and snapshot[1] != expected_pid:
+            raise LifecycleRejected('PINE peer changed during shutdown')
+    except (OSError, EOFError, TimeoutError, RuntimeError, ValueError) as exc:
+        raise LifecycleRejected(f'PINE shutdown status unverified: {exc}') from exc
+    finally:
+        peer.close()
     if status == 2:
         return 'shutdown'
     if status in (0, 1):
@@ -207,7 +216,8 @@ def confirm_offline(state_path, *, probe=shutdown_probe, sleep=time.sleep,
         raise LifecycleRejected('invalid shutdown sampling bounds')
     for i in range(samples):
         _same_emulator(state, start_ticks)
-        observed = probe(state['pine'])
+        observed = (probe(state['pine'], expected_pid=state['emulator_pid'])
+                    if probe is shutdown_probe else probe(state['pine']))
         if observed != 'shutdown':
             raise LifecycleRejected('guest still running; do not arm new reader')
         if i != samples - 1:
@@ -236,7 +246,9 @@ def arm(state_path, *, reader_exe, reader_socket, cards_dir, code_root,
     if state['phase'] != 'offline':
         raise LifecycleRejected('new guest attachment not permitted without offline phase')
     _same_emulator(state, start_ticks)
-    if probe(state['pine']) != 'shutdown':
+    observed = (probe(state['pine'], expected_pid=state['emulator_pid'])
+                if probe is shutdown_probe else probe(state['pine']))
+    if observed != 'shutdown':
         raise LifecycleRejected('guest already started; cannot safely arm fresh bridge')
     paths = [Path(reader_exe), Path(reader_socket), Path(cards_dir),
              Path(code_root), Path(log_dir)]
@@ -326,6 +338,7 @@ def main(argv=None):
     prepare_args.add_argument('--state', required=True, type=Path)
     prepare_args.add_argument('--pine', required=True, type=Path)
     prepare_args.add_argument('--bridge-pid', type=int, required=True)
+    prepare_args.add_argument('--bridge-log', type=Path, required=True)
     prepare_args.add_argument('--old-reader-pid', type=int)
     prepare_args.add_argument('--old-reader-socket', type=Path)
     offline_args = sub.add_parser('offline')
@@ -340,6 +353,7 @@ def main(argv=None):
     try:
         if args.action == 'prepare':
             state = prepare(args.bridge_pid, args.pine, args.state,
+                            bridge_log=args.bridge_log,
                             old_reader_pid=args.old_reader_pid,
                             old_reader_socket=args.old_reader_socket)
         elif args.action == 'offline':
