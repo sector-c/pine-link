@@ -127,6 +127,28 @@ class PrintJobCaptureTests(unittest.TestCase):
             model.close()
             self.assertEqual((Path(temp)/'card.bin.1').read_bytes(),b'G'*69)
 
+
+    def test_existing_player_print_job_is_replaced_on_managed_reprint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            old, new = b'R'*69, b'S'*69
+            (base/'card.bin.1').write_bytes(old)
+            (base/'card.1.print.json').write_text('{"previous":"print"}')
+            model = C1231LR(temp, print_capture=True, selected_card='card.bin.1')
+            model.request(command(0x33, b'010'))
+            model.request(bytes((ENQ,)))
+            model.request(bytes((ENQ,)))
+            model.request(command(0x7C, b'00\\x02NEW PLAYER CARD'))
+            finish_print(model)
+            model.request(command(0x53, b'010' + new))
+            eject(model)
+            model.close()
+            self.assertEqual((base/'card.bin.1').read_bytes(), new)
+            self.assertEqual((base/'card.bin.1.bak').read_bytes(), old)
+            record=json.loads((base/'card.1.print.json').read_text())
+            self.assertEqual(record['schema'],'cta-print-job-v2')
+            self.assertEqual(bytes(record['passes'][0]['data']), b'NEW PLAYER CARD')
+
     def test_paired_stems_are_sanitized(self):
         self.assertEqual(paired_stem('card.bin'),'card')
         self.assertEqual(paired_stem('card.bin.1'),'card.1')
