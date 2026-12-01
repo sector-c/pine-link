@@ -51,13 +51,13 @@ class LateOwnerTests(unittest.TestCase):
         peer=OwnerFake(profile)
         bridge=InterpreterLateOwnerBridge(
             peer, MagicMock(), 14, profile_id=profile,
-            expected_start_ticks=900,
+            expected_process_identity=SimpleNamespace(pid=321,start_ticks=900,boot_id='boot'),
             mode_inspector=lambda pid,ticks:IopModeEvidence(mode,'synthetic evidence'))
         return peer,bridge
 
     def attempt(self,bridge,*,profile='cobra.jp',start_ticks=900):
         with patch('research.loco.stock_uart_late_owner.process_identity',
-                   return_value=SimpleNamespace(pid=321,start_ticks=start_ticks)),\
+                   return_value=SimpleNamespace(pid=321,start_ticks=start_ticks,boot_id='boot')),\
              patch('research.loco.stock_uart_late_owner.identify',
                    return_value=SimpleNamespace(id=profile)):
             return bridge.try_attach()
@@ -122,6 +122,16 @@ class LateOwnerTests(unittest.TestCase):
             self.attempt(b,start_ticks=901)
         self.assertEqual(p.calls_write,[])
 
+    def test_boot_generation_change_rejected_before_any_write(self):
+        p,b=self.owner()
+        p.append(uart.INIT);self.assertFalse(self.attempt(b))
+        p.append(uart.INIT)
+        with patch('research.loco.stock_uart_late_owner.process_identity',
+                   return_value=SimpleNamespace(pid=321,start_ticks=900,boot_id='new-boot')):
+            with self.assertRaisesRegex(uart.BridgeRejected,'generation'):
+                b.try_attach()
+        self.assertEqual(p.calls_write,[])
+
     def test_different_original_game_identity_fails_before_patch(self):
         p,b=self.owner()
         p.append(uart.INIT);self.assertFalse(self.attempt(b))
@@ -162,13 +172,13 @@ class LateOwnerTests(unittest.TestCase):
         with self.assertRaisesRegex(uart.BridgeRejected,'exact Cobra'):
             InterpreterLateOwnerBridge(
                 OwnerFake(), MagicMock(),14,profile_id='other',
-                expected_start_ticks=900)
+                expected_process_identity=SimpleNamespace(pid=321,start_ticks=900,boot_id='boot'))
 
     def test_missing_verified_generation_fails_before_probe(self):
         with self.assertRaisesRegex(uart.BridgeRejected,'verified process generation'):
             InterpreterLateOwnerBridge(
                 OwnerFake(),MagicMock(),14,profile_id='cobra.jp',
-                expected_start_ticks=0)
+                expected_process_identity=SimpleNamespace(pid=321,start_ticks=0,boot_id='boot'))
 
 
 if __name__ == '__main__':
