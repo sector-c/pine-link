@@ -27,7 +27,18 @@ def detach(pid, pine_endpoint, *, timeout=10.0, sender=os.kill,
            check_pid=_bridge_process, sleeper=time.sleep, clock=time.monotonic):
     if pid <= 1 or not check_pid(pid):
         raise RuntimeError('PID is not the qualified owner bridge; refusing to signal')
-    sender(pid, signal.SIGTERM)
+    if sender is os.kill:
+        # Bind the signal to the verified process, not an easily reused PID.
+        fd = os.pidfd_open(pid)
+        try:
+            if not check_pid(pid):
+                raise RuntimeError('bridge identity changed before SIGTERM')
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+        finally:
+            os.close(fd)
+    else:
+        # Explicit test injection; production callers always use pidfd.
+        sender(pid, signal.SIGTERM)
     deadline = clock() + timeout
     while clock() < deadline:
         if not check_pid(pid):
