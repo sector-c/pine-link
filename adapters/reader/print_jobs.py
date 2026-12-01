@@ -50,6 +50,8 @@ def _atomic_write(path,body,*,replace):
 class PrintJobSink:
     """One bounded writer for both original print-source JSON and preview PNG."""
 
+    supports_card_lock = True
+
     def __init__(self,cards,*,max_pending=8):
         self.cards=Path(cards)
         self.tasks=queue.Queue(maxsize=max_pending)
@@ -62,33 +64,38 @@ class PrintJobSink:
         self.worker=threading.Thread(target=self._run,name='pine-reader-print-jobs',daemon=True)
         self.worker.start()
 
-    def _enqueue(self,card_path,record,replace):
+    def _enqueue(self,card_path,record,replace,card_lock=None):
         if self.closed:
             return False
+        retained = None
         try:
             stem=paired_stem(card_path)
             if stem=='card':
                 raise ValueError('no image for the zero-byte blank card marker')
-            self.tasks.put_nowait((stem,record,replace is True))
+            if card_lock is not None:
+                retained = card_lock.retain()
+            self.tasks.put_nowait((stem,record,replace is True,retained))
             return True
-        except (queue.Full,ValueError,TypeError):
+        except (queue.Full,ValueError,TypeError,RuntimeError):
+            if retained is not None:
+                retained.close()
             self.dropped+=1
             return False
 
-    def submit(self,card_path,completed_passes,*,replace_existing=False):
+    def submit(self,card_path,completed_passes,*,replace_existing=False,card_lock=None):
         """Save complete original print passes and create/replace matching PNG."""
         if not completed_passes:
             return False
         record={'schema':'cta-print-job-v2','passes':completed_passes}
-        return self._enqueue(card_path,record,replace_existing)
+        return self._enqueue(card_path,record,replace_existing,card_lock)
 
-    def refresh(self,card_path):
+    def refresh(self,card_path,*,card_lock=None):
         """On magnetic-only rewrite, rerender previous job with current design.
 
         If no print job exists, create the blank/design-only PNG. Do not
         fabricate a print-job JSON from a read or magnetic write.
         """
-        return self._enqueue(card_path,None,True)
+        return self._enqueue(card_path,None,True,card_lock)
 
     def _run(self):
         while True:
@@ -96,7 +103,7 @@ class PrintJobSink:
             try:
                 if task is None:
                     return
-                stem,record,replace=task
+                stem,record,replace,card_lock=task
                 source=self.cards/(stem+'.print.json')
                 image=self.cards/(stem+'.png')
                 if record is not None:
@@ -133,6 +140,10 @@ class PrintJobSink:
                     # original JSON capture or previous complete PNG image.
                     self.render_failures+=1
             finally:
+                if task is not None:
+                    lease = task[3]
+                    if lease is not None:
+                        lease.close()
                 self.tasks.task_done()
 
     def close(self):
