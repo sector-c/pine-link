@@ -21,7 +21,7 @@ Combined Cobra multiplayer+reader sessions are **Linux-only experimental**.
 A completed original print job and subsequent magnetic card save produces:
 
 ```text
-reader/games/cobra.jp/slot-1/
+reader/games/cobra.jp/
 ├── designs/
 │   ├── blue.svg              # optional user-supplied
 │   └── gold.svg
@@ -69,10 +69,10 @@ encoding.
 
 Full-color rendering over the user's SVG is optional. If both **Pillow**
 and **CairoSVG** are installed and an assigned SVG is present in the
-cabinet's `designs/` folder, PiNE.Print composites the SVG onto a white
+game revision's `designs/` folder, PiNE.Print composites the SVG onto a white
 640×1016 portrait canvas, then paints the dynamic captured data.
 
-The SVG path validates per-cabinet filenames and rejects external references,
+The SVG path validates local per-game design filenames and rejects external references,
 scripts, external CSS, embedded images, foreign objects and DTD/entity
 declarations before rendering. This is still experimental and should be used
 only with local, user-provided artwork. The optional rasterizer does not
