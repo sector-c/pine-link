@@ -41,6 +41,9 @@ typedef struct {
     gt3_file_read reader;
     gt3_file_write writer;
     void *context;
+    uint8_t inbound[1024];
+    uint32_t inbound_length;
+    uint32_t inbound_ready;
 } gt3_peer;
 
 /* Only the 64-byte header + actual payload + 16-byte tail is meaningful;
@@ -201,14 +204,26 @@ int gt3_peer_tick(gt3_peer *p) {
        bytes_equal(b+28,p->guest_id,16)) {
         bytes_copy(p->host_id,b+44,16);
         p->connected=1;
+        p->inbound_length=0;
+        p->inbound_ready=0;
         return send_record(p,GT3_HELLO_ACK,b+64,16,seq);
     }
     if(!p->connected || !bytes_equal(b+44,p->host_id,16) ||
        !bytes_equal(b+28,p->guest_id,16)) return 0;
-    if(kind==GT3_PING || kind==GT3_DATA)
+    if(kind==GT3_PING)
         return send_record(p,GT3_PONG,0,0,seq);
+    if(kind==GT3_DATA) {
+        /* Never silently replace a host frame the RPC worker has not read. */
+        if(p->inbound_ready) return -1;
+        bytes_copy(p->inbound,b+64,length);
+        p->inbound_length=length;
+        p->inbound_ready=1;
+        return send_record(p,GT3_PONG,0,0,seq);
+    }
     if(kind==GT3_CLOSE) {
         p->connected=0;
+        p->inbound_ready=0;
+        p->inbound_length=0;
         bytes_zero(p->host_id,16);
         return send_record(p,GT3_READY,0,0,seq);
     }
@@ -221,3 +236,16 @@ int gt3_peer_data(gt3_peer *p, const uint8_t *payload, unsigned length) {
 }
 unsigned gt3_peer_sizeof(void) {return (unsigned)sizeof(gt3_peer);}
 unsigned gt3_wire_slot_bytes(void) {return GT3_SLOT;}
+
+/* Retrieve exactly one host-to-guest DATA record after tick. On overflow,
+ * tick rejects the new record; it must never silently drop a SIF response. */
+int gt3_peer_take(gt3_peer *p, uint8_t *out, unsigned capacity) {
+    unsigned n;
+    if(!p || !p->inbound_ready) return 0;
+    n=p->inbound_length;
+    if(!out || capacity<n) return -1;
+    bytes_copy(out,p->inbound,n);
+    p->inbound_length=0;
+    p->inbound_ready=0;
+    return (int)n;
+}
