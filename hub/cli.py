@@ -54,9 +54,32 @@ def main(argv=None):
                         help='persistent per-slot virtual-card storage directory')
     parser.add_argument('--reader-cooldown', type=float, default=3.0,
                         help='seconds after detach before trying a new guest generation (default: 3)')
+    parser.add_argument('--gt3-game-workspace', type=Path,
+                        help='per-slot GT3 game data directory for experimental boot staging')
+    parser.add_argument('--gt3-prepare-iso', type=Path,
+                        help='one-time original GT3 ISO staging before game boot (research-only)')
+    parser.add_argument('--gt3-profile-source', type=Path,
+                        help='existing PCSX2 settings/BIOS source; copy into private per-game profile')
+    parser.add_argument('--gt3-prepare-slot', type=int, default=1,
+                        help='GT3 workspace logical slot A1..A8 (default A1)')
+    parser.add_argument('--gt3-prepare-experimental', action='store_true',
+                        help='explicit consent to original-module HostFS staging, NOT multiplayer')
+    parser.add_argument('--gt3-startup-observe', action='store_true',
+                        help='monitor both GT3 startup orders; never enables guest writes')
     parser.add_argument('--seconds', type=float, help='optional bounded run')
     parser.add_argument('--check-config', action='store_true', help='show resolved hub configuration without IPC')
     args = parser.parse_args(argv)
+    if args.gt3_prepare_iso is not None or args.gt3_startup_observe or args.gt3_profile_source is not None:
+        if args.gt3_game_workspace is None:
+            parser.error('GT3 boot staging/observation requires --gt3-game-workspace')
+        if sys.platform != 'linux':
+            parser.error('experimental GT3 HostFS startup integration is Linux-only')
+    if args.gt3_prepare_iso is not None and not args.gt3_prepare_experimental:
+        parser.error('GT3 original-loader staging requires --gt3-prepare-experimental')
+    if args.gt3_prepare_experimental and args.gt3_prepare_iso is None:
+        parser.error('--gt3-prepare-experimental requires --gt3-prepare-iso')
+    if args.gt3_prepare_slot not in range(1,9):
+        parser.error('--gt3-prepare-slot must be in 1..8')
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
     if args.gt3_direct_observe and sys.platform != 'linux':
@@ -93,6 +116,31 @@ def main(argv=None):
         if args.check_config:
             print(settings)
             return 0
+        if args.gt3_prepare_iso is not None:
+            from adapters.gt3.startup import prepare_slot
+            try:
+                prepared_gt3 = prepare_slot(args.gt3_prepare_iso, args.gt3_game_workspace,
+                                            args.gt3_prepare_slot, confirm_disposable=True)
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            print('GT3 PREPARED:', prepared_gt3.directory,
+                  'original IOP module only; multiplayer adapter not installed', flush=True)
+            print('GT3 PRIVATE ISO:', prepared_gt3.iso, flush=True)
+            print('GT3 PATCH:', prepared_gt3.patch, flush=True)
+            args.gt3_startup_observe = True
+        if args.gt3_profile_source is not None:
+            from adapters.gt3.startup import inspect_slot, prepare_private_pcsx2_profile
+            try:
+                target = inspect_slot(args.gt3_game_workspace, args.gt3_prepare_slot)
+                index = settings.slot_ids.index(args.gt3_prepare_slot)
+                port = int(settings.endpoints[index])
+                home = prepare_private_pcsx2_profile(target, args.gt3_profile_source,
+                                                       pine_port=port)
+            except (OSError, ValueError, IndexError, TypeError) as exc:
+                parser.error('cannot create isolated GT3 PCSX2 profile: ' + str(exc))
+            print('GT3 PRIVATE PROFILE:', home,
+                  '(Linux XDG_CONFIG_HOME; original PCSX2 profile unchanged)',flush=True)
+            args.gt3_startup_observe = True
         if args.reader_auto and settings.cobra_auto:
             parser.error('--reader-auto requires Cobra multiplayer auto to be disabled')
         if args.cobra_windows_qualification:
@@ -130,6 +178,10 @@ def main(argv=None):
     if args.gt3_direct_observe:
         from adapters.gt3.observer import DirectGt3Observer
         gt3_observer = DirectGt3Observer(hub)
+    gt3_startup = None
+    if args.gt3_startup_observe:
+        from adapters.gt3.startup import Gt3StartupSupervisor
+        gt3_startup = Gt3StartupSupervisor(hub, args.gt3_game_workspace, settings.slot_ids)
     shutdown = threading.Event()
     try:
         with ShutdownController(shutdown):
@@ -154,9 +206,15 @@ def main(argv=None):
                             for row in gt3_observer.advance():
                                 print('GT3 DIRECT', row.slot, row.endpoint, row.state, row.detail,
                                       '(read-only; installation disabled)', flush=True)
+                        if gt3_startup:
+                            for row in gt3_startup.advance():
+                                print('GT3 STARTUP', row.slot, row.state,
+                                      row.detail, '(no automatic guest writes)', flush=True)
                 deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
                 return hub.run(shutdown, deadline, report)
             finally:
+                if gt3_startup:
+                    gt3_startup.close()
                 if reader_auto:
                     reader_auto.close()
                 hub.close()
