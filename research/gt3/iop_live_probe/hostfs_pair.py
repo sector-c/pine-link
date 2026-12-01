@@ -15,12 +15,12 @@ from engines.ee_rpc_relay import PFIM, PFIS
 
 
 def run(media, guids, *, seconds=180.0, interval=0.001,
-        report_interval=5.0, clock=time.monotonic, sleep=time.sleep, report=print):
+        report_interval=5.0, transport_timeout=20.0, clock=time.monotonic, sleep=time.sleep, report=print):
     if not 0 < seconds <= 3600 or not 0 < interval <= .05 or not 0 < report_interval <= 60:
         raise ValueError('bounded relay duration and poll intervals required')
     names={PFIM: 'pfim', PFIS: 'pfis'}
     counts=[Counter() for _ in media]
-    with_session=HostFsRpcSession(media, guids)
+    with_session=HostFsRpcSession(media, guids, timeout=transport_timeout)
     # Strictly passive tracing: delegate each original submission unchanged.
     original=with_session.bus.submit
 
@@ -62,12 +62,13 @@ def main(argv=None):
                    metavar=('A_GUID','B_GUID'))
     p.add_argument('--seconds',type=float,default=180)
     p.add_argument('--poll-ms',type=float,default=1)
+    p.add_argument('--transport-timeout',type=float,default=20)
     args=p.parse_args(argv)
     try:
         guids=tuple(g.encode('ascii') for g in args.guids)
         if len(set(guids))!=2 or any(len(x)!=8 for x in guids):
             p.error('each unique GUID must be exactly eight ASCII bytes')
-        return run(args.media,guids,seconds=args.seconds,interval=args.poll_ms/1000)
+        return run(args.media,guids,seconds=args.seconds,interval=args.poll_ms/1000,transport_timeout=args.transport_timeout)
     except (ValueError,OSError) as exc:
         p.error(str(exc))
 
