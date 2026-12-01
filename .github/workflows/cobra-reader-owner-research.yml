@@ -1,0 +1,38 @@
+name: Cobra reader owner-mode research checks
+
+on:
+  pull_request:
+    paths:
+      - 'research/loco/stock_uart_bridge_owner.py'
+      - 'research/loco/stock_uart_bridge_probe.py'
+      - 'research/loco/stock_uart_write_source.py'
+      - 'research/loco/managed_vm_lifecycle.py'
+      - 'research/loco/stop_stock_reader_for_reset.py'
+      - 'research/loco/test_stock_uart_bridge_owner.py'
+      - 'research/loco/test_managed_vm_lifecycle.py'
+      - 'research/loco/test_stop_stock_reader_for_reset.py'
+      - '.github/workflows/cobra-reader-owner-research.yml'
+  push:
+    branches:
+      - research/loco-phase1-sanwa-foundation
+    paths:
+      - 'research/loco/**'
+      - '.github/workflows/cobra-reader-owner-research.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-owner-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile original-UART reader research
+        run: python -m compileall -q research/loco/stock_uart_bridge_owner.py research/loco/stock_uart_bridge_probe.py research/loco/stock_uart_write_source.py research/loco/managed_vm_lifecycle.py research/loco/stop_stock_reader_for_reset.py
+      - name: Guarded reader and restart regression tests
+        run: python -m unittest -v research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
