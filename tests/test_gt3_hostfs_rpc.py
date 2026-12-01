@@ -32,6 +32,36 @@ class RpcCodecTests(unittest.TestCase):
             with self.assertRaises(RpcWireRejected):RpcPacket.decode(change)
 
 
+class RpcHostResponsePriorityTests(unittest.TestCase):
+    def test_original_pfim_response_bypasses_prior_peer_callback_flood(self):
+        # The blocked EE original SIF caller cannot progress until RESPONSE.
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:
+                for j in range(40):
+                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,b'\\0'*12))
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,41,0))
+                self.assertEqual(session._next_packet(0).kind,RESPONSE)
+                self.assertEqual([session._next_packet(0).request_id for _ in range(40)],list(range(1,41)))
+                self.assertEqual((len(session.urgent[0]),len(session.outbox[0])),(0,0))
+            finally:session.close()
+
+    def test_shared_queue_bound_includes_urgent_responses(self):
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:
+                for j in range(63):
+                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,b'\\0'*12))
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,99,0))
+                with self.assertRaises(RpcWireRejected):
+                    session._enqueue(0,RpcPacket(RESPONSE,PFIM,100,0))
+            finally:session.close()
+
+
 class RpcSessionIdleHeartbeatTests(unittest.TestCase):
     def test_two_connected_idle_guests_remain_alive(self):
         from adapters.gt3.hostfs_bridge import SimulatedIop
