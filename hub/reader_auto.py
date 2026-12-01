@@ -45,6 +45,7 @@ class ReaderSession:
     log_offset: int = 0
     authenticated: bool = False
     detach_requested: bool = False
+    failure_reported: bool = False
     started_at: float = 0.0
     log_pending: str = ''
     stop_file: Path = None
@@ -55,9 +56,10 @@ class ReaderSession:
 class ReaderAuto:
     """One reader per positively fingerprinted, explicitly writer-enabled node.
 
-    A failed session is latched to its observed node generation. Reattempts
-    need a NEW hub generation *and* the configured cooldown. This prevents
-    respawning on stale UART buffers after reset or an unexpected child exit.
+    For the hub-owned writer, a reader attempt is latched to the verified
+    emulator process identity, not just the PINE transport epoch. A replacement
+    process and the configured cooldown are required before automatic rearming.
+    In-process VM reset cannot yet supply a reliable fresh-boot fence.
     """
 
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
@@ -91,6 +93,8 @@ class ReaderAuto:
         self.permission_provider = permission_provider
         self.active = {}
         self.last_attempt = {}
+        self.attempted_processes = set()
+        self.restart_notices = set()
         self.wait_until = {}
         self.quarantined = set()
         self.closed = False
@@ -273,6 +277,17 @@ class ReaderAuto:
         except subprocess.TimeoutExpired:
             return False
 
+    def _report_worker_result(self, s):
+        driver = s.lease_driver
+        if driver is None:
+            return
+        if driver.handshake.is_set() and not s.authenticated:
+            s.authenticated = True
+            self.notice(f'READER CONNECTED slot={s.slot} protocol={s.protocol_id} adapter={s.adapter_id}')
+        if driver.error is not None and not s.failure_reported:
+            s.failure_reported = True
+            self.notice(f'READER BRIDGE ERROR {driver.failure_detail or str(driver.error)}')
+
     def _stop(self, s, reason):
         # Never stop the model before the in-process worker has relinquished
         # its borrowed PINE connection. HubManager quarantines uncertain
@@ -290,6 +305,9 @@ class ReaderAuto:
                 self.quarantined.add(s.endpoint)
                 self.notice(f'READER QUARANTINED slot={s.slot}: {exc}')
                 return False
+        # Check the worker AFTER lease cleanup as well: its original exception
+        # must survive hub rediscovery, even if it failed during detachment.
+        self._report_worker_result(s)
         # Always detach the PINE writer *before* stopping its model, and
         # confirm process exit. A non-cooperative writer is quarantined; do
         # not create a second writer against the same guest.
@@ -360,8 +378,11 @@ class ReaderAuto:
         nodes = {n.endpoint: n for n in nodes}
         for endpoint, s in tuple(self.active.items()):
             node = nodes.get(endpoint)
+            self._report_worker_result(s)
             if s.detach_requested:
                 self._stop(s, 'detachment-retry')
+            elif s.lease_driver is not None and s.lease_driver.done.is_set() and s.lease_driver.error is not None:
+                self._stop(s, 'reader-worker-fault')
             elif (node is None or node.token != s.token or
                   node.info is None or node.info[1] not in (0, 1) or
                   node.protocol_id != s.protocol_id or node.session not in (0, s.lease_sid) or
@@ -374,8 +395,6 @@ class ReaderAuto:
             elif (s.reader.poll() is not None or
                   s.bridge is not None and s.bridge.poll() is not None or
                   s.lease_driver is not None and s.lease_driver.done.is_set()):
-                if s.lease_driver is not None and s.lease_driver.error is not None:
-                    self.notice(f'READER BRIDGE ERROR slot={s.slot}: {s.lease_driver.error}')
                 self._stop(s, 'reader-or-bridge-exited')
             elif s.bridge is None and s.lease_driver is None:
                 try:
@@ -388,9 +407,6 @@ class ReaderAuto:
                     self.notice(f'READER BRIDGE ERROR slot={s.slot}: {exc}')
                     self._stop(s, 'bridge-start-failed')
             elif s.lease_driver is not None:
-                if s.lease_driver.handshake.is_set() and not s.authenticated:
-                    s.authenticated = True
-                    self.notice(f'READER CONNECTED slot={s.slot} protocol={s.protocol_id} adapter={s.adapter_id}')
                 if not s.authenticated and now - s.started_at > 90:
                     self._stop(s, 'fresh-handshake-timeout')
             else:
@@ -408,9 +424,19 @@ class ReaderAuto:
                     now < self.wait_until.get(endpoint, 0)):
                 continue
             if live_permission and self._safe_node(node, selected):
-                # Latch the attempt even if process creation fails. Never
-                # retry on the same potentially stale UART generation.
+                # Hub teardown closes the pinned socket and rediscovery bumps
+                # the node generation. Neither proves that the guest rebooted.
+                if self.hub is not None and node.process in self.attempted_processes:
+                    key = (endpoint, node.process)
+                    if key not in self.restart_notices:
+                        self.restart_notices.add(key)
+                        self.notice(f'READER RESTART REQUIRED slot={node.slot} pid={node.process.pid}: '
+                                    'close and cold-start PCSX2; PINE reconnection is not a fresh guest')
+                    continue
+                # Latch the attempt even if model startup fails.
                 self.last_attempt[endpoint] = node.token
+                if self.hub is not None:
+                    self.attempted_processes.add(node.process)
                 try:
                     self.active[endpoint] = self._spawn(node, selected)
                 except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
