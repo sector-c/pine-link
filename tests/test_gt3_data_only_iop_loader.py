@@ -138,7 +138,14 @@ class OriginalIopDataRouteTests(unittest.TestCase):
             with patch('research.gt3.data_only_iop_loader.verify_iso',return_value=mapping):
                 result=stage_original_modules(iso,dest,confirm_disposable=True)
             self.assertEqual(result['code_hook_changes'],0)
-            self.assertEqual(os.stat(iso).st_ino,os.stat(dest/'media/GT3.iso').st_ino)
+            self.assertNotEqual(os.stat(iso).st_ino,os.stat(dest/'media/GT3.iso').st_ino)
+            self.assertIn(result['iso_copy_mode'],('copy','reflink'))
+            self.assertEqual(hashlib.sha256(iso.read_bytes()).hexdigest(),initial)
+            clone=dest/'media/GT3.iso'
+            clone.chmod(0o600)
+            with clone.open('r+b') as stream:
+                stream.seek(1024)
+                stream.write(b'private')
             self.assertEqual(hashlib.sha256(iso.read_bytes()).hexdigest(),initial)
             self.assertEqual((dest/'patches/PBPX-95503_8AA991B0.pnach').read_text(),PNACH)
             for name in MODULES:
@@ -146,13 +153,13 @@ class OriginalIopDataRouteTests(unittest.TestCase):
             with self.assertRaises(DataRouteRejected):
                 stage_original_modules(iso,dest,confirm_disposable=True)
 
-    def test_failed_hardlink_cleans_up_without_game_modification(self):
+    def test_failed_private_copy_cleans_up_without_game_modification(self):
         with tempfile.TemporaryDirectory() as td:
             iso=Path(td)/'game.iso'
             mapping=fake_iso(iso)
             dest=Path(td)/'stage'
             with (patch('research.gt3.data_only_iop_loader.verify_iso',return_value=mapping),
-                  patch('research.gt3.data_only_iop_loader.os.link',side_effect=OSError('cross drive')),
+                  patch('research.gt3.data_only_iop_loader.private_iso_copy',side_effect=OSError('no space')),
                   self.assertRaises(OSError)):
                 stage_original_modules(iso,dest,confirm_disposable=True)
             self.assertFalse(dest.exists())
