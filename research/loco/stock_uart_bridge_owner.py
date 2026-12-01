@@ -88,11 +88,13 @@ class ReplyStream:
 class OwnerBridge(b.StockUartBridge):
     def __init__(self, peer, reader, epoch, *, max_ee_backlog=8, max_delay=5, coalesce_status=False,
                  expected_process=None, profile_id='cobra.ex',
-                 enable_iop_uart_tx_budget=False):
+                 enable_iop_uart_tx_budget=False, trace_cards=False):
         if profile_id not in EE_QUEUE_LAYOUTS:
             raise b.BridgeRejected('unsupported reader writer revision')
         super().__init__(peer,reader,epoch)
         self.profile_id=profile_id
+        self.trace_cards=trace_cards is True
+        self._last_card_rps=None
         self.tx_budget=(IopTxBudget(profile_id) if enable_iop_uart_tx_budget else None)
         self.ee_queue_addresses,self.ee_queue_buffer=EE_QUEUE_LAYOUTS[profile_id]
         # None for Linux SO_PEERCRED; on Windows this is a corroborated TCP
@@ -298,6 +300,12 @@ class OwnerBridge(b.StockUartBridge):
                           f'op=0x{frame[2]:02X}',
                           f'bytes={len(frame)}', flush=True)
             self.reader.sendall(frame)
+            if self.trace_cards and len(frame)>1 and frame[2] in (0x10,0x33,0xB0,0x53,0x80):
+                # Command number and wire length only. Never print track,
+                # font, nickname or print-source bytes.
+                print('OWNER_CARD_CMD',f'profile={self.profile_id}',
+                      f'op=0x{frame[2]:02X}',f'bytes={len(frame)}',flush=True)
+                self._last_card_rps=None
             self.reply_stream.request(frame)
             if len(frame)>1:
                 self.last_status_frame=None
@@ -312,6 +320,19 @@ class OwnerBridge(b.StockUartBridge):
         except BlockingIOError:
             return
         self.reply_stream.receive(response)
+
+    def _trace_card_response(self, frame):
+        # Called only AFTER a frame was actually published into the guest RX
+        # ring. Repeated polls are coalesced in diagnostics, never on the wire.
+        if not self.trace_cards or len(frame)<8 or frame[0]!=2 or frame[2] not in (0x10,0x33,0xB0,0x53,0x80):
+            return
+        current=(frame[2],frame[3],frame[4],frame[5])
+        if current==self._last_card_rps:
+            return
+        self._last_card_rps=current
+        print('OWNER_CARD_RPS',f'profile={self.profile_id}',
+              f'op=0x{current[0]:02X}',f'R={current[1]:02X}',
+              f'P={current[2]:02X}',f'S={current[3]:02X}',flush=True)
 
     def _commit_reply(self, m, ee):
         if not self.reply_stream.frames:
@@ -360,6 +381,7 @@ class OwnerBridge(b.StockUartBridge):
         self.last_publish=now
         self.reader_reply_wait_since=None
         if frame[0]==2:
+            self._trace_card_response(frame)
             self.last_reply_command=frame[2]
             if frame[2] in (0x7B, 0x7C, 0x7D, 0x7E) and len(frame)>=8:
                 # Status/command metadata only. Never dump text, fonts or
@@ -478,6 +500,8 @@ def main(argv=None):
     p.add_argument('--max-delay',type=float,default=5.0)
     p.add_argument('--disposable-guest-writes',action='store_true')
     p.add_argument('--coalesce-identical-status',action='store_true')
+    p.add_argument('--trace-cards',action='store_true',
+                   help='print only card command IDs and R/P/S transitions, no card bytes')
     a=p.parse_args(argv)
     windows = sys.platform == 'win32'
     reader_tcp = a.reader_tcp_port is not None
@@ -547,7 +571,8 @@ def main(argv=None):
                            max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status,
                            expected_process=expected_process,profile_id=a.profile_id,
                            enable_iop_uart_tx_budget=(a.disposable_guest_writes and
-                                                      a.profile_id in ('cobra.ex','cobra.jp')))
+                                                      a.profile_id in ('cobra.ex','cobra.jp')),
+                            trace_cards=a.trace_cards)
         detached=run_bridge_loop(bridge,end,a.poll_ms,detach_requested)
         print(json.dumps({'status':'bridge_detached' if detached else 'bridge_expired',
                           'inherited_host_responses':0,
