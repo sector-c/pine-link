@@ -102,6 +102,7 @@ class HubReaderDriver:
                 # User opted in to reader-auto. This original-code-guarded
                 # PINE-only TX workaround uses verified EX/JP IOP guards.
                 enable_iop_uart_tx_budget=self.session.protocol_id in ('cobra.ex', 'cobra.jp'),
+                trace_cards=getattr(self.session, 'trace_cards', False),
             )
             phase = 'bridge-step'
             while not self.stop_requested.is_set():
