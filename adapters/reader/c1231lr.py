@@ -407,6 +407,24 @@ class C1231LR:
         self.state = 0x33
         return True
 
+    def insert_blank_card(self):
+        """Insert unrecorded stock without fabricating magnetic data."""
+        if not (self.current == 0x33 and self.waiting_existing_card
+                and self.position == 0x30):
+            return False
+        self.tracks = [b'', b'', b'']
+        self._loaded_name = self._loaded_original = None
+        self._dispensed_design = None
+        self.dirty = False
+        self.position = 0x31
+        self.waiting_existing_card = False
+        self.read_data = b''
+        self.read_pending = self.read_mode == 0x32
+        self.error = 0x30 if self.read_pending else 0x31
+        self.state = 0x33 if self.read_pending else 0x30
+        self.polls = 0
+        return True
+
     def _consume_insertion_requests(self):
         """Optional explicit operator handoff, polled only while waiting.
 
@@ -433,6 +451,9 @@ class C1231LR:
                 return  # Manual insertion takes priority over preselection.
             if self.auto_selection_enabled and self.selected_card != 'blank':
                 self.insert_existing_card(self.selected_card)
+            elif self.state == 0x34 and (self.selected_card == 'blank' or
+                    (not self.auto_selection_enabled and not self.inventory.names())):
+                self.insert_blank_card()
         if self.current == 0xA0 and self.state == 0x34:
             # The maintenance card is virtual and independent of player data.
             # Preserve compatibility with explicit legacy insertion markers.
