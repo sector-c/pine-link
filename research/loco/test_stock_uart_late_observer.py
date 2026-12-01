@@ -32,6 +32,7 @@ class FakeReadOnlyPeer:
         return self.status
 
     def words(self, addresses):
+        addresses = tuple(addresses)
         self.calls += 1
         global_offsets = dict(zip((0,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c),
                            ('state','tx_ptr','tx_cap','tx_cons','tx_prod',
