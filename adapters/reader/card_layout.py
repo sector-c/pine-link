@@ -1,0 +1,183 @@
+"""Portable per-cabinet SVG layout assignments, never magnetic card contents.
+
+One directory per game and cabinet:
+  slot-N/designs/*.svg             user supplied, optional
+  slot-N/cards/card_layout.json    per-player persistent design choice
+
+An actual 0xB0 dispense chooses a design; only a committed magnetic card
+gets a persistent assignment. The reader's UART replies never depend on SVGs.
+No rendering is performed by this module. A future renderer reads the same
+card_layout.json on each render to see an override, without a guest write.
+"""
+# SPDX-License-Identifier: GPL-3.0-only
+
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import tempfile
+import time
+
+from .card_inventory import CardInventory, valid_saved_name
+
+SCHEMA = 'pine-card-layout-v1'
+LAYOUT_NAME = 'card_layout.json'
+DESIGN_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,78}\.svg\Z')
+MAX_META_BYTES = 131072
+MAX_SVG_BYTES = 4194304
+
+
+def valid_design_name(name):
+    return isinstance(name, str) and DESIGN_NAME.fullmatch(name) is not None
+
+
+class CardLayout:
+    """Design inventory and atomic, cross-process serialized card metadata."""
+
+    def __init__(self, cards):
+        self.cards = Path(cards)
+        self.designs = self.cards.parent / 'designs'
+        self.path = self.cards / LAYOUT_NAME
+        self.lock_path = self.cards / (LAYOUT_NAME + '.lock')
+        if self.cards.is_symlink() or not self.cards.is_dir():
+            raise ValueError('layout requires an existing non-symlink cards directory')
+
+    def pool(self):
+        """Return only local, regular, reasonably bounded SVG filename choices."""
+        if self.designs.is_symlink():
+            raise ValueError('refusing linked cabinet design directory')
+        if not self.designs.exists():
+            return ()
+        if not self.designs.is_dir():
+            raise ValueError('cabinet design pool is not a directory')
+        names = []
+        for path in self.designs.iterdir():
+            if not valid_design_name(path.name) or path.is_symlink():
+                continue
+            try:
+                if path.is_file() and 0 < path.stat().st_size <= MAX_SVG_BYTES:
+                    names.append(path.name)
+            except OSError:
+                continue
+        return tuple(sorted(names))
+
+    def draw(self):
+        """Select at original dispenser request time; None means no art pool."""
+        names = self.pool()
+        return secrets.choice(names) if names else None
+
+    def _load(self):
+        if self.path.is_symlink():
+            raise ValueError('refusing linked card layout metadata')
+        if not self.path.exists():
+            return {}
+        if not self.path.is_file() or self.path.stat().st_size > MAX_META_BYTES:
+            raise ValueError('invalid card layout metadata file')
+        data = json.loads(self.path.read_text(encoding='utf-8'))
+        if (not isinstance(data, dict) or data.get('schema') != SCHEMA or
+                not isinstance(data.get('cards'), dict)):
+            raise ValueError('unsupported card layout metadata')
+        cards = data['cards']
+        if len(cards) > 999:
+            raise ValueError('card layout metadata exceeds card inventory')
+        for name, entry in cards.items():
+            if (not valid_saved_name(name) or not isinstance(entry, dict) or
+                    set(entry) != {'design', 'source'} or
+                    not valid_design_name(entry['design']) or
+                    entry['source'] not in ('random', 'override', 'inherited')):
+                raise ValueError('invalid card layout entry')
+        return cards
+
+    def assignment(self, name):
+        if not valid_saved_name(name):
+            raise ValueError('not a numbered player card')
+        value = self._load().get(name)
+        return dict(value) if value is not None else None
+
+    def _write(self, entries):
+        body = json.dumps({'schema': SCHEMA, 'cards': entries},
+                          ensure_ascii=True, sort_keys=True, indent=2).encode('utf-8')
+        if len(body) > MAX_META_BYTES:
+            raise ValueError('card layout metadata limit exceeded')
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='wb', dir=self.cards,
+                                             prefix='.pine-layout-', delete=False) as file:
+                temporary = file.name
+                file.write(body)
+                file.flush()
+                os.fsync(file.fileno())
+            if self.path.is_symlink():
+                raise ValueError('refusing linked card layout metadata')
+            os.replace(temporary, self.path)
+            temporary = None
+        finally:
+            if temporary is not None:
+                Path(temporary).unlink(missing_ok=True)
+
+    def _acquire(self):
+        # Exclusive create works on Windows and Unix. Fail closed if another
+        # writer is stuck; do not guess whether an interrupted writer is alive.
+        deadline = time.monotonic() + 1.0
+        while True:
+            try:
+                fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                os.close(fd)
+                return
+            except FileExistsError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('card layout is locked; do not remove a live lock')
+                time.sleep(0.025)
+
+    def _release(self):
+        self.lock_path.unlink()
+
+    def remember(self, name, design=None, *, source='random'):
+        """Set only the FIRST assignment. Never overwrite player overrides.
+
+        For an existing card with no assignment, use the current pool once.
+        For a just-dispensed card, pass the layout selected at 0xB0, so adding
+        new SVGs before ejection does not silently change the chosen design.
+        """
+        if not valid_saved_name(name):
+            raise ValueError('not a numbered player card')
+        if design is not None and not valid_design_name(design):
+            raise ValueError('unsafe card design filename')
+        if source not in ('random', 'inherited'):
+            raise ValueError('unsupported automatic design source')
+        self._acquire()
+        try:
+            entries = self._load()
+            if name in entries:
+                return dict(entries[name])
+            available = self.pool()
+            if design is not None and design not in available:
+                design = None
+            if design is None:
+                # If an explicitly dispensed card had no pool at 0xB0,
+                # don't assign art created later while the card is in head.
+                return None
+            entries[name] = {'design': design, 'source': source}
+            self._write(entries)
+            return dict(entries[name])
+        finally:
+            self._release()
+
+    def override(self, name, design):
+        """UI-side override for an existing player card, without guest writes."""
+        if not valid_saved_name(name) or not valid_design_name(design):
+            raise ValueError('unsafe player card or design name')
+        # Confirm the card really exists and is complete. This is metadata,
+        # not a way to generate a synthetic 69-byte game track.
+        CardInventory(self.cards).load(name)
+        self._acquire()
+        try:
+            if design not in self.pool():
+                raise ValueError('design not found in this cabinet SVG pool')
+            entries = self._load()
+            entries[name] = {'design': design, 'source': 'override'}
+            self._write(entries)
+            return dict(entries[name])
+        finally:
+            self._release()
