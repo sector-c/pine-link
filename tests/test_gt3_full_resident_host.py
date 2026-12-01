@@ -3,7 +3,7 @@ import struct
 import unittest
 
 from research.gt3.full_resident_host import (
-    MemoryPeer, _LateWorkerHost, FullResidentHost, FullHostFault)
+    MemoryPeer, _LateWorkerHost, FullResidentHost, FullHostFault, Stage)
 from research.gt3.mailbox_host import MailboxLayout, MAGIC
 from research.gt3.hook_audit import AuditRejected
 from tests.test_gt3_reloc_hooks import guest_elf
@@ -116,6 +116,37 @@ class MemoryIOTests(unittest.TestCase):
                              {'changes':[]},explicitly_disposable=True)
         self.assertFalse(p1.written)
         self.assertFalse(p2.written)
+
+
+
+class ResidentHostRetirementTests(unittest.TestCase):
+    def test_preflight_failure_retires_ee_host_without_native_writes(self):
+        class RetireSpy:
+            def __init__(self): self.retires=0
+            def retire(self): self.retires+=1
+        h=FullResidentHost.__new__(FullResidentHost)
+        h.host=RetireSpy()
+        h.stage=Stage.ACTIVE
+        def reject(): raise FullHostFault('native hook changed')
+        h._verify=reject
+        with self.assertRaisesRegex(FullHostFault,'native hook changed'):
+            h.poll()
+        self.assertEqual(h.stage,Stage.FAULTED)
+        self.assertEqual(h.host.retires,1)
+
+    def test_interrupted_reply_publication_retires_host(self):
+        class RetireSpy:
+            def __init__(self): self.retires=0
+            def step(self): raise RuntimeError('PINE write interrupted')
+            def retire(self): self.retires+=1
+        h=FullResidentHost.__new__(FullResidentHost)
+        h.host=RetireSpy()
+        h.stage=Stage.ACTIVE
+        h._verify=lambda: None
+        with self.assertRaisesRegex(RuntimeError,'PINE write interrupted'):
+            h.poll()
+        self.assertEqual(h.stage,Stage.FAULTED)
+        self.assertEqual(h.host.retires,1)
 
 
 if __name__=='__main__':

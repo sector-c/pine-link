@@ -3,6 +3,8 @@ import struct
 from collections import Counter, deque
 from dataclasses import dataclass
 from engines.ee_rpc_relay import RpcBus, PFIM, PFIS, REPLY, FAILURE, FUTURE
+from research.gt3.da09_reference import (
+    PFWE_FIFO_LIMIT, request_shape_valid, callback_shape_valid)
 BASE=0x00110000
 SLOT=(BASE,BASE+0x500)
 EVENT=BASE+0xa00
@@ -39,7 +41,10 @@ class MailboxHost:
     Publish payload and result, then reply ID. Guest exclusively owns state.
     Guest timeout/poison and stale snapshots abort instead of replaying writes.
     """
-    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None, control_guard=None):
+    def __init__(self, peers, bus=None, coalesce_keys=False, layouts=None, session_tokens=None, control_guard=None, callback_ack_timeout=20.0):
+        if type(callback_ack_timeout) not in (int,float) or not 0 < callback_ack_timeout <= 60:
+            raise ValueError('bounded native PFWE callback acknowledgement timeout required')
+        self.callback_ack_timeout=callback_ack_timeout
         self.peers=tuple(peers)
         if not 2<=len(self.peers)<=8: raise ValueError('2..8 endpoints required')
         self.layouts = tuple(layouts) if layouts is not None else (MailboxLayout(),) * len(self.peers)
@@ -66,6 +71,13 @@ class MailboxHost:
         self.control_guard=control_guard
         self.callback_generation=self.bus.generation
         self.stale_callbacks_discarded=0
+        # A callback is not acknowledged merely because the host published it.
+        # The native EE worker exclusively clears event.state after consumption.
+        self._published_callback=[None for _ in self.peers]
+        self.callbacks_acknowledged=0
+        self._callback_acked_by_peer=[0 for _ in self.peers]
+        self._callback_published_at=[None for _ in self.peers]
+        self.callback_backlog_limit=PFWE_FIFO_LIMIT
         # Host observations only. Publication does not prove guest consumption.
         self._traffic=[Counter() for _ in self.peers]
         self._callback_traffic=[Counter() for _ in self.peers]
@@ -75,8 +87,16 @@ class MailboxHost:
         keys=('pfim_requests','pfis_requests','pfim_completions_published',
               'pfis_completions_published','pfis_frames_submitted',
               'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies')
+        now=self.bus.clock()
         return {'topology_generation':self.bus.generation,
                 'peers':[dict({k:row[k] for k in keys}, peer=i,
+                              callbacks_acknowledged=self._callback_acked_by_peer[i],
+                              pfwe_pending=len(self.events[i]),
+                              pfwe_inflight=self._published_callback[i] is not None,
+                              pfwe_inflight_generation=(self._published_callback[i][1]
+                                  if self._published_callback[i] is not None else None),
+                              pfwe_ack_age_ms=(round((now-self._callback_published_at[i])*1000,3)
+                                  if self._callback_published_at[i] is not None else None),
                               callbacks_published_by_selector={
                                   f'0x{sel:08x}':n for sel,n in self._callback_traffic[i].items()})
                          for i,row in enumerate(self._traffic)]}
@@ -97,11 +117,45 @@ class MailboxHost:
         except (OSError, EOFError, RuntimeError, ValueError, struct.error):
             # A PINE write or submit may already have happened. No replay,
             # reattachment, or speculative recovery after a partial failure.
-            self.faulted=True
-            self.bus.close()
+            self.retire()
             raise
 
+    def retire(self):
+        """Fail closed without changing native guest-owned callback/RPC slots.
+
+        A published callback may still be executing in the original EE worker.
+        Never clear its memory, reattach, or replay a partial reply.
+        """
+        if self.faulted:
+            return
+        self.faulted=True
+        self.bus.close()
+        for queue in self.events:
+            self.stale_callbacks_discarded += len(queue)
+            queue.clear()
+        self.active.clear()
+        self.last.clear()
+        self._published_callback=[None for _ in self.peers]
+        self._callback_published_at=[None for _ in self.peers]
+
     def _step(self):
+        # Observe native EE callback receipts before admitting new work.
+        # Never reuse a mailbox or infer success while event.state is busy.
+        for i,(p,layout) in enumerate(zip(self.peers,self.layouts)):
+            self.verify(p,layout)
+            state=p.read(layout.event)
+            if state not in (0,1):
+                raise RuntimeError('guest poisoned callback state')
+            if self._published_callback[i] is not None and state == 0:
+                self._published_callback[i]=None
+                self._callback_published_at[i]=None
+                self.callbacks_acknowledged+=1
+                self._callback_acked_by_peer[i]+=1
+            elif (self._published_callback[i] is not None and
+                    self.bus.clock() - self._callback_published_at[i] > self.callback_ack_timeout):
+                raise RuntimeError('native PFWE callback receipt timed out')
+            elif self._published_callback[i] is None and state == 1:
+                raise RuntimeError('unowned callback in EE event slot')
         # Validate every console and both lanes before admitting ANY request.
         # This prevents a malformed second console from partially advancing
         # the first console's host-side bus state in the same poll.
@@ -118,7 +172,7 @@ class MailboxHost:
                     if self.active[key]!=rid: raise RuntimeError('request changed in flight')
                     continue
                 if not 0<rid<0x80000000 or rid<=self.last.get(key,0): raise RuntimeError('stale request id')
-                valid=(n==(8 if sel>>30==0 else 0) and reply_n==0) if lane==0 else (n==124 and reply_n==REPLY)
+                valid=request_shape_valid(lane,sel,n,reply_n)
                 if not valid: raise RuntimeError('invalid request lengths')
                 data=p.block(addr+32,n) if n else b''
                 if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
@@ -148,6 +202,10 @@ class MailboxHost:
         if self.bus.generation != self.callback_generation:
             if self.bus.generation < self.callback_generation:
                 raise RuntimeError('RPC topology generation regressed')
+            # A previously published callback is already guest-owned and
+            # cannot be safely retracted through PINE. Preserve its ticket;
+            # the new generation's RESET/STATUS stays queued until the EE
+            # worker clears the old event slot, in original FIFO order.
             for q in self.events:
                 self.stale_callbacks_discarded += len(q)
                 q.clear()
@@ -183,12 +241,17 @@ class MailboxHost:
                         self.coalesced+=1
                         continue
                 self.events[i].append(event)
-                if len(self.events[i])>4096:raise RuntimeError('callback queue exceeded safety limit')
+                if len(self.events[i])>self.callback_backlog_limit:
+                    raise RuntimeError('DA09-compatible PFWE callback backlog exhausted')
             self.verify(p,layout)
-            if self.events[i] and self.can_publish_callback(p,layout) and p.read(layout.event)==0:
+            if (self.events[i] and self._published_callback[i] is None
+                    and self.can_publish_callback(p,layout) and p.read(layout.event)==0):
                 e=self.events[i].popleft()
-                if len(e.payload)>76: raise RuntimeError('oversized callback')
+                if not callback_shape_valid(e.selector,e.payload):
+                    raise RuntimeError('invalid DA09 PFWE callback shape')
                 p.write_block(layout.event+4,struct.pack('<III',e.selector,len(e.payload),0)+e.payload.ljust(76,b'\0'))
                 if p.read(layout.event)!=0: raise RuntimeError('callback mailbox changed')
                 p.write_block(layout.event,struct.pack('<I',1));self.callbacks+=1
+                self._published_callback[i]=(e.selector,self.callback_generation)
+                self._callback_published_at[i]=self.bus.clock()
                 self._callback_traffic[i][e.selector]+=1
