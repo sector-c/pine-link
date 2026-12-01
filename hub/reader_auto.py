@@ -62,7 +62,7 @@ class ReaderAuto:
 
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
                  popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
-                 hub=None):
+                 hub=None, permission_provider=None):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -88,6 +88,7 @@ class ReaderAuto:
         self.process_identity = process_identity or get_backend().process_identity
         self.notice = notice
         self.hub = hub
+        self.permission_provider = permission_provider
         self.active = {}
         self.last_attempt = {}
         self.wait_until = {}
@@ -129,6 +130,23 @@ class ReaderAuto:
             return (node.process.pid > 0 and node.process.start_ticks > 0 and
                     self.process_identity(node.process.pid) == node.process)
         except (OSError, RuntimeError, ValueError):
+            return False
+
+    def _live_permission(self, selected):
+        """Recheck writer authorization while discovery is suspended by a lease."""
+        if self.permission_provider is None:
+            return True
+        spec = self._selected_adapter(selected)
+        if spec is None:
+            return False
+        choice = selected.selected
+        try:
+            registry = self.permission_provider()
+            declaration = registry.entries.get(choice.identity)
+            return (declaration is not None and declaration.id == choice.id and
+                    declaration.engine == choice.engine and
+                    declaration.reader == choice.reader)
+        except (OSError, RuntimeError, ValueError, AttributeError):
             return False
 
     def _spawn(self, node, selected):
@@ -338,6 +356,7 @@ class ReaderAuto:
         if self.closed:
             return
         now = self.clock()
+        live_permission = self._live_permission(selected)
         nodes = {n.endpoint: n for n in nodes}
         for endpoint, s in tuple(self.active.items()):
             node = nodes.get(endpoint)
@@ -346,7 +365,7 @@ class ReaderAuto:
             elif (node is None or node.token != s.token or
                   node.info is None or node.info[1] not in (0, 1) or
                   node.protocol_id != s.protocol_id or node.session not in (0, s.lease_sid) or
-                  node.discovery_issue or node.quarantined or
+                  node.discovery_issue or node.quarantined or not live_permission or
                   self._selected_adapter(selected) is None or
                   selected.selected.reader != s.permission or
                   self._selected_adapter(selected).adapter != s.adapter_id or
@@ -388,7 +407,7 @@ class ReaderAuto:
                     self.last_attempt.get(endpoint) == node.token or
                     now < self.wait_until.get(endpoint, 0)):
                 continue
-            if self._safe_node(node, selected):
+            if live_permission and self._safe_node(node, selected):
                 # Latch the attempt even if process creation fails. Never
                 # retry on the same potentially stale UART generation.
                 self.last_attempt[endpoint] = node.token
