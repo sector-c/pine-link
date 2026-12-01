@@ -134,6 +134,63 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(obj.pending_tx)
         self.assertEqual(p.writes, [])
 
+    def test_printer_diagnostics_exclude_payload_bytes(self):
+        obj, peer, reader = self.make_bridge()
+        command = packet(0x7C, b'010SENSITIVE-PRINT-CONTENT')
+        obj.pending_tx.extend(command)
+        obj.pending_offsets.extend(range(len(command)))
+        with patch('builtins.print') as log:
+            obj._validated_outbound()
+            obj.reply_stream.frames.append(packet(0x7C, bytes((0x31, 0x30, 0x33))))
+            obj._commit_reply(peer.global_state, (100, 100, 0))
+        reader.sendall.assert_called_once_with(command)
+        messages = ' '.join(' '.join(map(str, call.args)) for call in log.call_args_list)
+        self.assertIn('OWNER_PRINTER_CMD', messages)
+        self.assertIn('OWNER_PRINTER_RPS', messages)
+        self.assertIn('op=0x7C', messages)
+        self.assertIn('R=31', messages)
+        self.assertIn('P=30', messages)
+        self.assertIn('S=33', messages)
+        self.assertNotIn('SENSITIVE-PRINT-CONTENT', messages)
+
+    def test_jp_reconstructed_font_uses_only_verified_jp_cache(self):
+        from .test_stock_uart_font_source import glyph
+        import time
+        obj, _, reader = self.make_bridge()
+        obj.profile_id = 'cobra.jp'
+        obj.font_sampler = o.FontSampler('cobra.jp')
+        original = glyph(slot=9)
+        damaged = bytearray(original)
+        damaged[24:65] = bytes(41)
+        obj.font_sampler.verified = True
+        obj.font_sampler.frames[9] = original, time.monotonic()
+        obj.pending_tx.extend(damaged)
+        obj.pending_offsets.extend(range(len(damaged)))
+        with patch.object(obj, '_reread_tx_offsets', return_value=bytes(damaged)):
+            obj._validated_outbound()
+        self.assertEqual(reader.sendall.call_args.args[0], original)
+        self.assertEqual(obj.font_sampler.recoveries, 1)
+
+    def test_unrecovered_corrupt_font_is_never_forwarded_for_nak(self):
+        from .test_stock_uart_font_source import glyph
+        import time
+        obj, peer, reader = self.make_bridge()
+        damaged = bytearray(glyph(slot=11))
+        damaged[30:68] = bytes(38)
+        obj.font_sampler.verified = True
+        obj.pending_tx.extend(damaged)
+        obj.pending_offsets.extend(range(len(damaged)))
+        with patch.object(obj, '_reread_tx_offsets', return_value=bytes(damaged)):
+            obj._validated_outbound()
+            reader.sendall.assert_not_called()
+            self.assertEqual(len(obj.pending_tx), 81)
+            obj.invalid_tx_since = time.monotonic() - 1
+            obj.last_tx_resample = time.monotonic() - 1
+            with self.assertRaisesRegex(b.BridgeRejected, 'did not stabilize'):
+                obj._validated_outbound()
+        reader.sendall.assert_not_called()
+        self.assertEqual(peer.writes, [])
+
     def test_stale_font_cache_does_not_replace_torn_frame(self):
         from .test_stock_uart_font_source import glyph
         import time
