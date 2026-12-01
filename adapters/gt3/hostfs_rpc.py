@@ -94,6 +94,7 @@ class HostFsRpcSession:
         self.closed = False
         self.fault = ''
         self.callback_id = 0
+        self.last_host_ping = [self.clock() for _ in paths]
 
     def _enqueue(self, i, packet):
         queue = self.outbox[i]
@@ -145,6 +146,11 @@ class HostFsRpcSession:
                     next_packet = self.outbox[i].popleft()
                     sent = bridge.send(next_packet.encode())
                     self.wait_ack[i] = (sent.seq, bridge.guest_id, bridge.host_id, self.clock())
+                elif (bridge.state == 'connected' and self.wait_ack[i] is None
+                      and not self.outbox[i]
+                      and self.clock() - self.last_host_ping[i] >= self.timeout / 3):
+                    bridge.ping()
+                    self.last_host_ping[i] = self.clock()
             return True
         except (ValueError, RuntimeError, OSError) as exc:
             self.fault = str(exc)
