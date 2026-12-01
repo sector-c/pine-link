@@ -119,7 +119,7 @@ class HubManager:
                  interval=.5, event_limit=256, retry_initial=0.0, retry_max=8.0,
                  clock=time.monotonic, resolver=None, registry_provider=None,
                  slot_ids=None, identity_provider=None, protocol_grace=5.0, backend=None,
-                 windows_cobra_qualification=False):
+                 windows_cobra_qualification=False, reader_qualification=False):
         backend = get_backend() if backend is None else backend
         if client_factory is None:
             client_factory = lambda endpoint: Pine(endpoint, backend=backend)
@@ -143,6 +143,7 @@ class HubManager:
             raise ValueError('invalid logical slot IDs')
         self._backend = backend
         self._windows_cobra_qualification = windows_cobra_qualification is True
+        self._reader_qualification = reader_qualification is True
         self._identity_provider = identity_provider
         self._endpoints = {}
         self._sessions = {}
@@ -428,7 +429,43 @@ class HubManager:
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens,
                                    cobra=True, direct_windows=windows)
 
-    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False):
+    def start_reader_session(self, endpoint, driver, *, expected_token):
+        """Restricted reader-only handoff of an existing, fingerprinted PINE client.
+
+        This is NOT generic writable arcade admission. The reader is explicitly
+        opted in, selected, identity-pinned and limited to the reviewed adapter.
+        """
+        from reader_permissions import authorized_reader
+        from .reader_lease import HubReaderDriver
+        self._require_open()
+        if not self._reader_qualification or type(driver) is not HubReaderDriver:
+            raise ValueError('explicit hub reader qualification driver required')
+        name = normalize_endpoint(endpoint)
+        entry = self._endpoints.get(name)
+        selected = self._arbiter.selected if self._arbiter is not None else None
+        spec = authorized_reader(selected)
+        if (entry is None or selected is None or self._arbiter.blocked or
+                self._session_cleanup_uncertain or spec is None or
+                entry.info is None or entry.info[1] not in (0, 1) or
+                entry.choice != selected or entry.protocol_relation != 'selected' or
+                entry.observed_identity != selected.identity or
+                entry.match != spec.discovery_match or entry.engine != spec.engine or
+                entry.session or entry.quarantined or entry.discovery_issue or
+                entry.connection_epoch is None or entry.process is None or
+                entry.token() != expected_token or
+                driver.session.endpoint != name or driver.session.token != expected_token or
+                driver.session.protocol_id != selected.id or
+                driver.session.adapter_id != spec.adapter or
+                driver.windows != (getattr(self._backend, 'full_process_evidence', False) is True)):
+            raise ValueError('reader endpoint generation or permission not qualified')
+        if self._transport_identity(entry) != (
+                expected_token.connection_epoch, expected_token.process, expected_token.process_owned):
+            raise RuntimeError('reader peer generation changed before lease')
+        return self._start_session((name,), driver, expected_tokens=(expected_token,),
+                                   reader_mode=True)
+
+    def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False,
+                       reader_mode=False):
         self._require_open()
         names = tuple(normalize_endpoint(e) for e in endpoints)
         if not names or len(set(names)) != len(names):
@@ -450,7 +487,7 @@ class HubManager:
                 raise ValueError('endpoint does not match selected protocol')
             if sum(len(s.endpoints) for s in self._sessions.values()) + len(names) > selected.nodes:
                 raise ValueError('selected protocol capacity exceeded')
-        if getattr(self._backend, 'observation_only', False) is True and not direct_windows:
+        if getattr(self._backend, 'observation_only', False) is True and not (direct_windows or reader_mode):
             raise RuntimeError('qualification backend is observation-only')
         if getattr(self._backend, 'cobra_qualification_only', False) is True and not cobra:
             raise RuntimeError('Cobra qualification backend refuses generic admission')
@@ -470,7 +507,7 @@ class HubManager:
                     not self._arbiter.selected.observation_only or len(names) != 2 or not all(arcade)
                     or any(t.connection_epoch is None or t.process is None for t in tokens)):
                 raise ValueError('selected owned Cobra pair required')
-        elif any(arcade):
+        elif any(arcade) and not reader_mode:
             raise ValueError('arcade observation-only; use explicit arcade admission')
         pinned = []
         try:
@@ -484,6 +521,8 @@ class HubManager:
             if cobra:
                 driver.bind(names, tuple(self._endpoints[n].client for n in names),
                             tokens, self._arbiter.selected)
+            if reader_mode:
+                driver.bind(self._endpoints[names[0]].client, tokens[0])
         except BaseException:
             for entry, epoch in reversed(pinned):
                 entry.client.unpin_connection(epoch)
