@@ -141,7 +141,7 @@ class LifecycleTests(unittest.TestCase):
         obj.pending_offsets.extend(range(len(command)))
         with patch('builtins.print') as log:
             obj._validated_outbound()
-            obj.reply_stream.frames.append(packet(0x7C, b'\\x31\\x30\\x33'))
+            obj.reply_stream.frames.append(packet(0x7C, bytes((0x31, 0x30, 0x33))))
             obj._commit_reply(peer.global_state, (100, 100, 0))
         reader.sendall.assert_called_once_with(command)
         messages = ' '.join(' '.join(map(str, call.args)) for call in log.call_args_list)
