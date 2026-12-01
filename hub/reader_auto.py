@@ -213,7 +213,8 @@ class ReaderAuto:
                 new_secret(auth_file)
             if self.reader_exe is None:
                 model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
-                                 str(sock), str(card_dir), '--slot-state-dir', str(slot_dir)]
+                                 str(sock), str(card_dir), '--slot-state-dir', str(slot_dir),
+                                 '--card-events']
                 if self.print_capture:
                     model_command.append('--print-capture')
                 if selected_card is not None:
@@ -309,6 +310,23 @@ class ReaderAuto:
             s.authenticated = True
             self.notice(f'READER CONNECTED slot={s.slot} protocol={s.protocol_id} adapter={s.adapter_id}')
         for line in lines:
+            # The model stderr is a child channel. Forward only an allowlisted
+            # card action and a safe inventory filename, never magnetic data.
+            if line.startswith('READER_CARD_EVENT '):
+                parts = line.split(' ')
+                if (len(parts) == 3 and parts[1] in
+                        ('CREATED', 'UPDATED', 'SELECTED', 'INSERTED',
+                         'EJECTED', 'REMOVED', 'WAITING') and
+                        (parts[2] in ('-', 'blank') or valid_saved_name(parts[2]))):
+                    if parts[1] == 'CREATED':
+                        self.notice(f'READER CARD CREATED slot={s.slot} file={s.cards / parts[2]}')
+                    elif parts[1] == 'WAITING':
+                        revision = 'jp' if s.protocol_id == 'cobra.jp' else 'ex'
+                        self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
+                                    f'insert with Start.cmd --card-insert {s.slot} '
+                                    f'--revision {revision}')
+                    else:
+                        self.notice(f'READER CARD {parts[1]} slot={s.slot} card={parts[2]}')
             marker = 'READER MODEL FAILED: '
             if line.startswith(marker) and not s.model_failure_reported:
                 kind = line[len(marker):].strip()
@@ -427,6 +445,13 @@ class ReaderAuto:
         live_permission = self._live_permission(selected)
         nodes = {n.endpoint: n for n in nodes}
         for endpoint, s in tuple(self.active.items()):
+            if self.reader_exe is None:
+                try:
+                    self._read_log(s)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    self.notice(f'READER LOG ERROR slot={s.slot}: {exc}')
+                    self._stop(s, 'reader-log-unavailable')
+                    continue
             node = nodes.get(endpoint)
             self._report_worker_result(s)
             if s.detach_requested:
@@ -460,14 +485,15 @@ class ReaderAuto:
                 if not s.authenticated and now - s.started_at > 90:
                     self._stop(s, 'fresh-handshake-timeout')
             else:
-                try:
-                    self._read_log(s)
-                except (OSError, RuntimeError, ValueError) as exc:
-                    self.notice(f'READER LOG ERROR slot={s.slot}: {exc}')
-                    self._stop(s, 'bridge-log-unavailable')
-                else:
-                    if not s.authenticated and now - s.started_at > 90:
-                        self._stop(s, 'fresh-handshake-timeout')
+                if self.reader_exe is not None:
+                    try:
+                        self._read_log(s)
+                    except (OSError, RuntimeError, ValueError) as exc:
+                        self.notice(f'READER LOG ERROR slot={s.slot}: {exc}')
+                        self._stop(s, 'bridge-log-unavailable')
+                        continue
+                if not s.authenticated and now - s.started_at > 90:
+                    self._stop(s, 'fresh-handshake-timeout')
         for endpoint, node in nodes.items():
             if (endpoint in self.active or endpoint in self.quarantined or
                     self.last_attempt.get(endpoint) == node.token or
