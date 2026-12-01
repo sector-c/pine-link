@@ -88,7 +88,7 @@ class ReaderAutoTests(unittest.TestCase):
         self.advance()
         self.assertEqual(self.spawned[0].argv[:3],
                          [sys.executable, '-m', 'adapters.reader.c1231lr'])
-        self.assertEqual(self.spawned[0].argv[-1],
+        self.assertEqual(self.spawned[0].argv[4],
                          str(Path(self.tmp.name) / 'cards/games/cobra.ex/cards'))
         self.advance(); self.advance()
         self.assertTrue(self.manager.active[self.node.endpoint].authenticated)
