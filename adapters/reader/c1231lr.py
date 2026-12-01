@@ -96,6 +96,7 @@ class C1231LR:
         payload = b''.join(self.tracks)
         if not payload or len(payload) % TRACK_BYTES:
             raise ValueError('refusing an incomplete virtual card')
+        existing_player = self._loaded_name is not None
         if self._loaded_name is None:
             # Newly dispensed blank medium gets the next unused player number.
             name = self.inventory.create(payload)
@@ -111,7 +112,11 @@ class C1231LR:
         self._loaded_original = None
         if self.print_sink is not None and self.print_layers and not self.capture_incomplete:
             try:
-                self.print_sink.submit(self.directory / name, self.print_layers)
+                if existing_player and hasattr(self.print_sink, 'submit'):
+                    self.print_sink.submit(self.directory / name, self.print_layers,
+                                           replace_existing=True)
+                else:
+                    self.print_sink.submit(self.directory / name, self.print_layers)
             except Exception:
                 # Print export is optional; hardware status is independent.
                 pass
