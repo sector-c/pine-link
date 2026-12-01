@@ -65,6 +65,46 @@ normal gameplay new-card purchase or registered-card re-read on Windows.
 On the first boot, the bridge later rejected a transient EE queue layout
 before an insertion attempt; that independently deserves investigation.
 
+## Purchase-to-next-game console diagnostics
+
+The bundled reader now emits **sanitized card lifecycle events to the normal
+PiNE.LINK console**, not just the UART handshake. A successful new-card
+purchase and eject should produce events like these, for the correct cabinet
+slot (filenames/numbers are examples):
+
+```text
+READER CARD CREATED slot=1 file=.../reader/games/cobra.ex/cards/card.bin.1
+READER CARD SELECTED slot=1 card=card.bin.1
+READER CARD EJECTED slot=1 card=card.bin.1
+READER CARD REMOVED slot=1 card=card.bin.1
+```
+
+The *selected* file is now the cabinet's default, but it is **not inserted**.
+On the next game, when Cobra asks whether the player has a card, choose YES
+and **physically insert** the selected card through the desktop card picker
+(**Insert selected card**) or from a second terminal:
+
+```bat
+Start.cmd --card-insert 1 --revision ex
+```
+
+The normal console will report `READER CARD WAITING slot=1
+selected=card.bin.1` and show that command. When Cobra starts its real
+`0x33` read, the reader reports `READER CARD INSERTED` and returns the
+saved original magnetic bytes. No PiNE.LINK or emulator restart is required
+between games. The `--card-swap` command changes the selected card, **not**
+the reader's physical position.
+
+If the console never prints **CREATED** when the game ejects a purchased card,
+look for a missing or failed original `0x53` write and `0x80` eject instead
+of assuming that a successful printer pass means a player file was saved.
+If CREATED/SELECTED appear but INSERTED does not, check the waiting command,
+operator insertion request and other-cabinet card lock. Events contain
+filenames and actions only, never magnetic contents or printable card data.
+The event channel never changes game ACKs, and logging failures do not block
+card persistence. With an explicitly configured external
+`--reader-exe`, these built-in model events are not available.
+
 ## Numbered player cards and operator selection
 
 The built-in virtual reader treats `card.bin` as a **reserved, zero-byte
