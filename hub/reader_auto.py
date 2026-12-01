@@ -18,6 +18,7 @@ from platforms import get_backend
 from reader_permissions import authorized_reader
 from adapters.reader.loopback import new_secret, read_port
 from .reader_paths import reader_cards_dir
+from adapters.reader.card_inventory import CardInventory, valid_saved_name
 
 
 HANDSHAKE_MARKER = 'OWNER_READER_HANDSHAKE'
@@ -65,7 +66,7 @@ class ReaderAuto:
 
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
                  popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
-                 hub=None, permission_provider=None, print_capture=False):
+                 hub=None, permission_provider=None, print_capture=False, selected_cards=None):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -79,6 +80,13 @@ class ReaderAuto:
         if print_capture and self.reader_exe is not None:
             raise ValueError('print capture requires the bundled Python reader')
         self.print_capture = print_capture is True
+        self.selected_cards = dict(selected_cards or {})
+        if self.reader_exe is not None and self.selected_cards:
+            raise ValueError('preselected cards require the bundled Python reader')
+        if any(type(slot) is not int or not 1 <= slot <= 8 or
+               choice != 'blank' and not valid_saved_name(choice)
+               for slot, choice in self.selected_cards.items()):
+            raise ValueError('unsafe selected reader card')
         if (self.host_platform == 'win32' and self.reader_exe is not None and
                 not hasattr(socket, 'AF_UNIX')):
             raise ValueError('legacy native reader needs AF_UNIX; omit --reader-exe for the built-in Windows reader')
@@ -166,6 +174,17 @@ class ReaderAuto:
         # Do not silently migrate/overwrite legacy cards from prior layouts.
         card_dir = reader_cards_dir(self.state_dir, selected.selected.id, slot)
         card_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+        selected_card = self.selected_cards.get(slot)
+        # The optional external legacy reader has its own storage format.
+        # Never migrate or replace its files behind its back.
+        if self.reader_exe is None:
+            inventory = CardInventory(card_dir)
+            if selected_card not in (None, 'blank'):
+                # Preflight before process launch. C1231LR rechecks on insert.
+                try:
+                    inventory.load(selected_card)
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f'selected card unavailable for slot {slot}') from exc
         # Short, private socket path independent of the user's home length.
         run_dir = tempfile.TemporaryDirectory(prefix=f'pine-r{slot}-')
         sock = Path(run_dir.name) / 'r.sock'
@@ -187,6 +206,8 @@ class ReaderAuto:
                                  str(sock), str(card_dir)]
                 if self.print_capture:
                     model_command.append('--print-capture')
+                if selected_card is not None:
+                    model_command.extend(['--selected-card', selected_card])
                 if self.reader_tcp:
                     model_command.extend(['--tcp-ready-file', str(port_file),
                                           '--auth-file', str(auth_file)])

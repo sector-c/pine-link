@@ -30,7 +30,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(bytes(bad)), bytes((NACK,)))
             self.assertEqual(reader.fonts[5], bitmap)
             reader.close()
-            self.assertFalse(list(Path(root).iterdir()))
+            self.assertEqual(sorted(p.name for p in Path(root).iterdir()), ['card.bin'])
 
     def test_cleaning_is_waiting_for_card_not_illegal_command(self):
         with tempfile.TemporaryDirectory() as root:
@@ -48,12 +48,12 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x30))
             self.assertFalse(reader.insert_cleaning_card())
             reader.close()
-            self.assertEqual(list(Path(root).iterdir()),[])
+            self.assertEqual(sorted(p.name for p in Path(root).iterdir()), ['card.bin'])
 
     def test_wait_for_existing_card_and_read_on_second_enquiry(self):
         with tempfile.TemporaryDirectory() as root:
             directory=Path(root)
-            saved=directory/'card.bin'
+            saved=directory/'card.bin.1'
             payload=bytes(range(69))
             saved.write_bytes(payload)
             reader=C1231LR(directory)
@@ -62,8 +62,8 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,state=0x34))
             self.assertFalse(reader.insert_existing_card('../card.bin'))
             self.assertFalse(reader.insert_existing_card('card.bin.1000'))
-            self.assertTrue(reader.insert_existing_card('card.bin'))
-            self.assertFalse(reader.insert_existing_card('card.bin'))
+            self.assertTrue(reader.insert_existing_card('card.bin.1'))
+            self.assertFalse(reader.insert_existing_card('card.bin.1'))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31,state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))),
                              frame(0x33,0x31,data=payload))
@@ -72,7 +72,7 @@ class PrinterStatusTests(unittest.TestCase):
             for _ in range(5):reader.request(bytes((ENQ,)))
             reader.close()
             self.assertEqual(saved.read_bytes(),payload)
-            self.assertEqual(sorted(p.name for p in directory.iterdir()),['card.bin'])
+            self.assertEqual(sorted(p.name for p in directory.iterdir()),['card.bin','card.bin.1'])
 
     def test_card_insert_request_is_explicit_local_and_rejects_invalid_names(self):
         with tempfile.TemporaryDirectory() as root:
@@ -98,11 +98,11 @@ class PrinterStatusTests(unittest.TestCase):
     def test_capture_mode_inserts_existing_card_without_disclosing_readback(self):
         with tempfile.TemporaryDirectory() as root:
             directory=Path(root)
-            (directory/'card.bin').write_bytes(b'A'*69)
+            (directory/'card.bin.1').write_bytes(b'A'*69)
             reader=C1231LR(directory)
             self.assertEqual(reader.request(packet(0x33,b'200')),bytes((ACK,)))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,state=0x34))
-            self.assertTrue(reader.insert_existing_card('card.bin'))
+            self.assertTrue(reader.insert_existing_card('card.bin.1'))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31,state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31))
             reader.close()
@@ -122,7 +122,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x34,state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x30))
             reader.close()
-            self.assertEqual(list(directory.iterdir()),[])
+            self.assertEqual(sorted(p.name for p in directory.iterdir()),['card.bin'])
 
     def test_print_without_card_is_print_error_not_success(self):
         with tempfile.TemporaryDirectory() as root:
@@ -154,7 +154,7 @@ class PrinterStatusTests(unittest.TestCase):
             reader.request(packet(0x80))
             for _ in range(5):
                 reader.request(bytes((ENQ,)))
-            self.assertEqual((Path(root)/'card.bin').read_bytes(), b'A'*69)
+            self.assertEqual((Path(root)/'card.bin.1').read_bytes(), b'A'*69)
             self.assertFalse(list(Path(root).glob('*.png')))
 
     def test_cobra_ex_live_print_test_sequence_with_four_poll_cycles(self):
@@ -187,7 +187,7 @@ class PrinterStatusTests(unittest.TestCase):
             for _ in range(5):
                 reader.request(bytes((ENQ,)))
             reader.close()
-            self.assertEqual((Path(root) / 'card.bin').read_bytes(), track)
+            self.assertEqual((Path(root) / 'card.bin.1').read_bytes(), track)
             self.assertEqual(list(Path(root).glob('*.png')), [])
 
     def test_erase_motion_and_short_text_packet_error(self):

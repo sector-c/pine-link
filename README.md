@@ -128,6 +128,26 @@ By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
 slot is independent. A custom `--reader-state-dir` overrides the default.
 Existing cards from old AppData paths are never moved or overwritten automatically.
 
+**Cobra virtual player-card inventory (experimental):** `card.bin` is now
+the zero-byte **blank template**, and registered players are stored as
+`card.bin.1`, `card.bin.2`, etc. A complete old-style `card.bin`
+player track is migrated to a free numbered file without overwriting
+existing player cards. With an explicitly selected player, subsequent
+magnetic updates replace that player's numbered file atomically and
+keep the previous track in `card.bin.N.bak`. Unselected/manual research
+insertion retains append-only snapshots to protect the qualified JP
+Transfer/Restore experiments.
+
+Select a card per independent cabinet with `--reader-card 1:card.bin.2
+--reader-card 2:card.bin.5` (or `--reader-card 1:blank`). For an
+optional **Next Card / Previous Card** desktop picker, launch
+`python pine_link.py --reader-cards-ui --revision jp --slots 1 2`.
+Player nicknames live in `card_labels.json` metadata, not in magnetic
+bytes. The picker only queues a request; original game `0x33` is required
+for insertion. See [reader operation and migration](docs/pine-reader-auto-activation.md).
+This does not yet combine the independent reader and multiplayer PINE
+leases; `--cobra-auto --reader-auto` remains prohibited.
+
 **Experimental service-menu card insertion:** When Cobra displays PLEASE
 INSERT CARD, explicitly create `insert_card.request` containing the saved
 basename (for example `card.bin.2`) in that game's `cards/` directory.

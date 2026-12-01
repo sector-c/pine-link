@@ -5,6 +5,66 @@ The normal PiNE.LINK discovery hub now supervises explicitly permitted Cobra EX/
 arcade game or modify any PCSX2 executable. The default hub behavior remains
 unchanged and reader auto cannot currently be combined with `--cobra-auto`.
 
+## Numbered player cards and operator selection
+
+The built-in virtual reader treats `card.bin` as a **reserved, zero-byte
+blank-card marker**, not a fabricated magnetic track. New gameplay-created
+cards start at `card.bin.1`, then `card.bin.2`, etc. Each EX/JP game
+revision and cabinet slot has its own inventory. A preexisting legacy
+69/138/207-byte `card.bin` is moved to the next free numbered name at
+reader/inventory initialization; player files are never overwritten by
+migration. Invalid legacy files and symlinks fail closed. Back up portable
+card directories before upgrading from earlier releases.
+
+**One preselected player per cabinet (CLI):** For example, on Windows:
+
+```powershell
+python pine_link.py --reader-auto --confirm-disposable --slots 28011 28012 --reader-card 1:card.bin.4 --reader-card 2:card.bin.1
+```
+
+Use `--reader-card 1:blank` to begin with an unregistered card in cabinet
+1. On Linux, use absolute Unix PINE sockets in `--slots` and omit the
+Windows disposable flag. Card selectors require the included Python
+reader, not `--reader-exe`. No automatic selection occurs if the flag
+is absent. Files must already exist as safe, complete numbered player
+cards; invalid names or unavailable files fail before the model starts.
+
+**Optional desktop picker:**
+
+```powershell
+python pine_link.py --reader-cards-ui --revision jp --slots 1 2
+```
+
+This opens independent previous/next selectors for the cabinets. Each
+player card can have a 1–32-character **nickname** stored in
+`card_labels.json`; card contents are never altered to change a label.
+The picker writes a tiny atomic `select_card.request` marker within the
+relevant slot's directory. The reader consumes it only at a safe original
+status enquiry. A queued selection is not proof of insertion; it can be
+held until the current read/write/print/eject finishes. A selected numbered
+card is automatically inserted **only after Cobra sends a real `0x33`**;
+no synthetic game command is created.
+
+**Managed save behavior:** With an explicitly selected card (CLI or
+picker), rewrites to that physical player card update the same numbered
+`.bin` atomically, preserving the previous 69/138/207-byte contents in
+`card.bin.N.bak`. New dispensed cards always get the next free number;
+`blank` selection follows the newly issued card. Without an explicit
+managed selection, manual `insert_card.request` preserves the older
+research service-menu behavior: a rewritten source card is saved as a new
+numbered snapshot rather than overwriting the source. This protects the
+previously qualified JP transfer/restore research sequence until the
+new managed-mode service flow can be retested end-to-end.
+
+**Limitations:** The named selection is per configured PiNE.LINK slot,
+not a physical PCB identity inferred from guest RAM. The GUI is a
+separate optional Tkinter window, not yet the integrated hub status GUI.
+Card/print content decoding to infer player names is not implemented;
+nicknames are user-assigned. These improvements **do not** remove the
+existing exclusion between `--reader-auto` and `--cobra-auto`.
+Simultaneous native pair play with two active readers still requires
+coordinated hub/PINE lease integration and live validation.
+
 ## Prerequisites
 
 - Linux, stock PCSX2x6 v0.2.22 and a local Unix PINE socket.

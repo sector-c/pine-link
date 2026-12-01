@@ -40,11 +40,12 @@ class BuiltinCardModelTests(unittest.TestCase):
                 self.assertEqual(model.request(b'\x05'),frame(0x33,0x31,data=payload))
                 self.assertEqual(model.request(request(0x80)),bytes([ACK]))
                 self.assertEqual([model.request(b'\x05')[2] for _ in range(6)],[0x80]*6)
-                name='card.bin' if card==0 else 'card.bin.1'
+                name='card.bin.1' if card==0 else 'card.bin.2'
                 self.assertEqual((directory/name).read_bytes(),payload)
-            self.assertEqual(sorted(x.name for x in directory.iterdir()),['card.bin','card.bin.1'])
+            self.assertEqual(sorted(x.name for x in directory.iterdir()),['card.bin','card.bin.1','card.bin.2'])
             model.close()
-            self.assertEqual((directory/'card.bin').read_bytes(),payload)
+            self.assertEqual((directory/'card.bin').read_bytes(),b'')
+            self.assertEqual((directory/'card.bin.1').read_bytes(),payload)
 
     def test_bad_checksum_never_writes_a_card(self):
         with tempfile.TemporaryDirectory() as td:
@@ -54,7 +55,7 @@ class BuiltinCardModelTests(unittest.TestCase):
             self.assertEqual(model.request(request(0x53,b'010'+bytes(69))),bytes([ACK]))
             self.assertEqual(model.request(b'\x05')[4],0x38)
             model.close()
-            self.assertFalse(list(Path(td).glob('card.bin*')))
+            self.assertFalse(list(Path(td).glob('card.bin.[0-9]*')))
 
     def test_unfinished_valid_card_is_saved_on_model_disconnect(self):
         with tempfile.TemporaryDirectory() as td:
@@ -62,19 +63,20 @@ class BuiltinCardModelTests(unittest.TestCase):
             model.request(request(0xB0,b'\x31'))
             model.request(request(0x53,b'010'+bytes([0xaa])*69))
             model.close()
-            self.assertEqual((Path(td)/'card.bin').read_bytes(),bytes([0xaa])*69)
+            self.assertEqual((Path(td)/'card.bin.1').read_bytes(),bytes([0xaa])*69)
 
     def test_new_card_does_not_overwrite_previous_saved_card(self):
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)
-            (path/'card.bin').write_bytes(b'important old card')
+            (path/'card.bin').write_bytes(b'I'*69)
             model=C1231LR(path)
             model.request(request(0xB0,b'\x31'))
             model.request(request(0x53,b'010'+bytes([0xcc])*69))
             model.request(request(0x80))
             for _ in range(5):model.request(b'\x05')
-            self.assertEqual((path/'card.bin').read_bytes(),b'important old card')
-            self.assertEqual((path/'card.bin.1').read_bytes(),bytes([0xcc])*69)
+            self.assertEqual((path/'card.bin').read_bytes(),b'')
+            self.assertEqual((path/'card.bin.1').read_bytes(),b'I'*69)
+            self.assertEqual((path/'card.bin.2').read_bytes(),bytes([0xcc])*69)
 
     def test_real_tcp_process_card_cycle_no_afunix(self):
         with tempfile.TemporaryDirectory() as td:
@@ -111,7 +113,7 @@ class BuiltinCardModelTests(unittest.TestCase):
                     for _ in range(5): transfer(b'\x05')
                 proc.wait(timeout=5)
                 self.assertEqual(proc.returncode,0)
-                self.assertEqual((cards/'card.bin').read_bytes(),data)
+                self.assertEqual((cards/'card.bin.1').read_bytes(),data)
             finally:
                 if proc.poll() is None:
                     proc.terminate(); proc.wait(timeout=5)
@@ -175,9 +177,118 @@ class BuiltinCardModelTests(unittest.TestCase):
                     for _ in range(5):transfer(b'\x05')
                 proc.wait(timeout=5)
                 self.assertEqual(proc.returncode,0)
-                self.assertEqual((cards/'card.bin').read_bytes(),data)
+                self.assertEqual((cards/'card.bin.1').read_bytes(),data)
             finally:
                 if proc.poll() is None:
                     proc.terminate();proc.wait(timeout=5)
+
+
+    def test_reserved_blank_and_selected_player_rewrite_preserve_backup(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)
+            original = bytes(range(69))
+            updated = bytes([0x42]) * 69
+            (path/'card.bin.1').write_bytes(original)
+            model = C1231LR(path, selected_card='card.bin.1')
+            self.assertEqual((path/'card.bin').read_bytes(), b'')
+            model.request(request(0x33, b'010'))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, state=0x33))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=original))
+            model.request(request(0x53, b'010'+updated))
+            model.request(request(0x80))
+            for _ in range(5):
+                model.request(b'\x05')
+            self.assertEqual((path/'card.bin.1').read_bytes(), updated)
+            self.assertEqual((path/'card.bin.1.bak').read_bytes(), original)
+            self.assertFalse((path/'card.bin.2').exists())
+            model.request(request(0x33, b'010'))
+            model.request(b'\x05')
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=updated))
+            model.close()
+
+    def test_blank_template_issues_next_number_and_selects_new_player(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)
+            model = C1231LR(path, selected_card='blank')
+            self.assertEqual((path/'card.bin').stat().st_size, 0)
+            model.request(request(0xB0, b'1'))
+            new = bytes([0x29]) * 69
+            model.request(request(0x53, b'010' + new))
+            model.request(request(0x80))
+            for _ in range(5):
+                model.request(b'\x05')
+            self.assertEqual(model.selected_card, 'card.bin.1')
+            self.assertEqual((path/'card.bin.1').read_bytes(), new)
+            model.request(request(0x33, b'010'))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, state=0x33))
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=new))
+
+    def test_runtime_selection_marker_changes_next_card_only_when_safe(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)
+            a, b = b'A'*69, b'B'*69
+            (path/'card.bin.1').write_bytes(a)
+            (path/'card.bin.2').write_bytes(b)
+            model = C1231LR(path, selected_card='card.bin.1')
+            (path/'select_card.request').write_text('card.bin.2', encoding='ascii')
+            model.request(b'\x05')  # idle ENQ consumes the GUI selection
+            self.assertEqual(model.selected_card, 'card.bin.2')
+            model.request(request(0x33, b'010'))
+            model.request(b'\x05')
+            self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=b))
+            (path/'select_card.request').write_text('card.bin.1', encoding='ascii')
+            model.request(b'\x05')  # inserted card remains in the head
+            self.assertEqual(model.selected_card, 'card.bin.2')
+            self.assertTrue((path/'select_card.request').exists())
+            model.request(request(0x80))
+            for _ in range(5):
+                model.request(b'\x05')
+            model.request(b'\x05')
+            self.assertEqual(model.selected_card, 'card.bin.1')
+            self.assertFalse((path/'select_card.request').exists())
+
+    def test_migrate_old_card_bin_without_overwriting_player_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)
+            (path/'card.bin').write_bytes(b'L'*69)
+            (path/'card.bin.1').write_bytes(b'P'*69)
+            model = C1231LR(path)
+            self.assertEqual((path/'card.bin').stat().st_size, 0)
+            self.assertEqual((path/'card.bin.1').read_bytes(), b'P'*69)
+            self.assertEqual((path/'card.bin.2').read_bytes(), b'L'*69)
+            model.close()
+            another = C1231LR(path)
+            another.close()
+            self.assertEqual(sorted(p.name for p in path.iterdir()),
+                             ['card.bin','card.bin.1','card.bin.2'])
+
+
+    def test_manual_research_insertion_keeps_source_and_new_write_separate(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            old = b'R'*69
+            new = b'S'*69
+            (folder/'card.bin.1').write_bytes(old)
+            model = C1231LR(folder)  # no opted-in managed player selection
+            model.request(request(0x33, b'010'))
+            self.assertTrue(model.insert_existing_card('card.bin.1'))
+            model.request(b'\x05')
+            model.request(b'\x05')
+            model.request(request(0x53, b'010'+new))
+            model.request(request(0x80))
+            for _ in range(5):
+                model.request(b'\x05')
+            model.close()
+            self.assertEqual((folder/'card.bin.1').read_bytes(), old)
+            self.assertEqual((folder/'card.bin.2').read_bytes(), new)
+            self.assertFalse((folder/'card.bin.1.bak').exists())
+
+    def test_invalid_legacy_card_fails_closed_without_replacement(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)
+            (path/'card.bin').write_bytes(b'corrupt legacy')
+            with self.assertRaises(ValueError):
+                C1231LR(path)
+            self.assertEqual((path/'card.bin').read_bytes(), b'corrupt legacy')
 
 if __name__=='__main__':unittest.main()

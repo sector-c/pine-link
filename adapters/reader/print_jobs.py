@@ -37,7 +37,7 @@ class PrintJobSink:
         self.worker = threading.Thread(target=self._run, name="pine-reader-print-jobs", daemon=True)
         self.worker.start()
 
-    def submit(self, card_path, completed_passes):
+    def submit(self, card_path, completed_passes, *, replace_existing=False):
         if self.closed or not completed_passes:
             return False
         try:
@@ -45,7 +45,7 @@ class PrintJobSink:
             # The caller already built an independent, generation-local
             # snapshot. The writer owns this immutable JSON-serializable data.
             record = {"schema": "cta-print-job-v2", "passes": completed_passes}
-            self.tasks.put_nowait((target, record))
+            self.tasks.put_nowait((target, record, replace_existing is True))
             return True
         except (queue.Full, ValueError, TypeError):
             self.dropped += 1
@@ -57,13 +57,13 @@ class PrintJobSink:
             try:
                 if task is None:
                     return
-                target, record = task
+                target, record, replace_existing = task
                 tmp_name = None
                 try:
                     # The renderer's 1 MiB input bound is also enforced at
                     # capture, before creating a durable incomplete artifact.
                     body = json.dumps(record, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-                    if len(body) > 1048576 or target.exists():
+                    if len(body) > 1048576 or target.is_symlink() or (target.exists() and not replace_existing):
                         raise ValueError("print job size or target conflict")
                     with tempfile.NamedTemporaryFile(
                             mode="wb", dir=self.cards, prefix=".printer-", suffix=".tmp",
@@ -72,8 +72,8 @@ class PrintJobSink:
                         output.write(body)
                         output.flush()
                         os.fsync(output.fileno())
-                    if target.exists():
-                        raise FileExistsError("print job already exists")
+                    if target.is_symlink() or (target.exists() and not replace_existing):
+                        raise FileExistsError("print job target conflict")
                     os.replace(tmp_name, target)
                     tmp_name = None
                     self.saved += 1

@@ -13,6 +13,9 @@ import re
 from pathlib import Path
 import socket
 import sys
+import tempfile
+
+from .card_inventory import CardInventory, valid_saved_name
 
 STX, ETX, ENQ, ACK, NACK = 0x02, 0x03, 0x05, 0x06, 0x15
 TRACK_BYTES = 69
@@ -35,9 +38,15 @@ def frame(command, position=0x30, error=0x30, state=0x30, data=b''):
 class C1231LR:
     """One isolated disposable reader and card spool per process."""
 
-    def __init__(self, directory, *, print_capture=False, print_sink=None):
+    def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None):
         self.directory = Path(directory)
-        self.directory.mkdir(parents=True, exist_ok=True)
+        self.inventory = CardInventory(self.directory)
+        if selected_card is not None and selected_card != 'blank' and not valid_saved_name(selected_card):
+            raise ValueError('selected card must be blank or a numbered player card')
+        self.selected_card = selected_card
+        self.auto_selection_enabled = selected_card is not None
+        self._loaded_name = None
+        self._loaded_original = None
         self.position = 0x30       # no card
         self.current = 0x10
         self.state = 0x30
@@ -73,6 +82,7 @@ class C1231LR:
                 self.print_sink = PrintJobSink(self.directory)
             except (OSError, RuntimeError):
                 self.print_sink = None
+        self._publish_selected_card()
 
     def _print_snapshot(self):
         """Freeze all queued lines and each printable glyph definition."""
@@ -88,30 +98,102 @@ class C1231LR:
         payload = b''.join(self.tracks)
         if not payload or len(payload) % TRACK_BYTES:
             raise ValueError('refusing an incomplete virtual card')
-        # A dispensed card is new, never an implicit request to overwrite
-        # another card. Exclusive create also handles filename races safely.
-        for index in range(1000):
-            name = 'card.bin' + (f'.{index}' if index else '')
+        existing_player = self._loaded_name is not None and self.auto_selection_enabled
+        if not existing_player:
+            # A newly dispensed card, or a research/manual inserted card,
+            # creates a separate snapshot. Only explicit managed selection
+            # authorizes in-place updates; preserve qualified JP service
+            # transfer/restore's non-destructive manual insertion behavior.
+            name = self.inventory.create(payload)
+            if self.selected_card == 'blank':
+                self.selected_card = name
+                self._publish_selected_card()
+        else:
+            # A rewritten inserted card stays with its original player.
+            name = self._loaded_name
+            self.inventory.update(name, self._loaded_original, payload)
+        self.dirty = False
+        self.tracks = [b'', b'', b'']
+        self._loaded_name = None
+        self._loaded_original = None
+        if self.print_sink is not None and self.print_layers and not self.capture_incomplete:
             try:
-                with (self.directory / name).open('xb') as stream:
-                    stream.write(payload)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-            except FileExistsError:
-                continue
-            self.dirty = False
-            self.tracks = [b'', b'', b'']
-            if self.print_sink is not None and self.print_layers and not self.capture_incomplete:
-                try:
-                    # The sink never renders or writes images here. It enqueues
-                    # a bounded immutable snapshot and returns immediately.
+                if existing_player and hasattr(self.print_sink, 'submit'):
+                    self.print_sink.submit(self.directory / name, self.print_layers,
+                                           replace_existing=True)
+                else:
                     self.print_sink.submit(self.directory / name, self.print_layers)
-                except Exception:
-                    # The virtual hardware must never report an export error.
-                    pass
-            self.print_layers = []
+            except Exception:
+                # Print export is optional; hardware status is independent.
+                pass
+        self.print_layers = []
+
+    def select_card(self, filename):
+        """Choose the next real card read without inventing a guest request."""
+        if (self.position != 0x30 or
+                not (self.state == 0x30 or
+                     self.current == 0x33 and self.waiting_existing_card) or
+                filename != 'blank' and not valid_saved_name(filename)):
+            return False
+        if filename != 'blank':
+            try:
+                self.inventory.load(filename)
+            except (OSError, ValueError):
+                return False
+        self.selected_card = filename
+        self.auto_selection_enabled = True
+        self._publish_selected_card()
+        return True
+
+    def _publish_selected_card(self):
+        """Best-effort UI metadata, never part of a magnetic ACK or game state."""
+        target = self.directory / 'selected_card.current'
+        if target.is_symlink():
             return
-        raise RuntimeError('virtual card directory is full')
+        if self.selected_card is None:
+            # Clear stale selection from an earlier managed reader session.
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return
+        name = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='ascii',
+                                             dir=self.directory, prefix='.pine-current-',
+                                             delete=False) as stream:
+                name = stream.name
+                stream.write(self.selected_card + '\n')
+            if not target.is_symlink():
+                os.replace(name, target)
+                name = None
+        except OSError:
+            pass
+        finally:
+            if name is not None:
+                try:
+                    os.unlink(name)
+                except OSError:
+                    pass
+
+    def _consume_selection_marker(self):
+        marker = self.directory / 'select_card.request'
+        if marker.is_symlink() or self.position != 0x30:
+            return
+        if not (self.state == 0x30 or
+                self.current == 0x33 and self.waiting_existing_card):
+            return
+        try:
+            if not marker.is_file() or marker.stat().st_size > 64:
+                return
+            selection = marker.read_text(encoding='ascii').strip()
+        except (OSError, UnicodeError):
+            return
+        try:
+            marker.unlink()
+        except OSError:
+            return
+        self.select_card(selection)
 
     def close(self):
         # The native reference flushes a newly dispensed card when its model
@@ -169,6 +251,8 @@ class C1231LR:
                 self.position = 0x31
                 self.tracks = [b'', b'', b'']
                 self.dirty = False
+                self._loaded_name = None
+                self._loaded_original = None
                 self.print_queue.clear()
                 self.print_layers.clear()
                 self.capture_incomplete = False
@@ -258,30 +342,13 @@ class C1231LR:
         return bytes((ACK,))
 
     def insert_existing_card(self, filename):
-        """Insert one already-saved card only while 0x33 is waiting.
-
-        No paths, symlinks, empty tracks or arbitrary byte sequences are
-        accepted. A subsequent magnetic write creates a NEW numbered card;
-        the selected original card is never overwritten.
-        """
+        """Insert a checked saved card only while original 0x33 is waiting."""
         if not (self.current == 0x33 and self.waiting_existing_card
-                and self.position == 0x30
-                and isinstance(filename, str)
-                and re.fullmatch(r'card\.bin(?:\.[0-9]{1,3})?', filename)):
+                and self.position == 0x30 and valid_saved_name(filename)):
             return False
-        target = self.directory / filename
         try:
-            if (target.is_symlink() or not target.is_file()
-                    or target.stat().st_size not in
-                    (TRACK_BYTES, 2 * TRACK_BYTES, 3 * TRACK_BYTES)):
-                return False
-            # Maximum 207 bytes. Never load unrestricted files from a
-            # directory that may contain cards from previous sessions.
-            with target.open('rb') as stream:
-                payload = stream.read(3 * TRACK_BYTES + 1)
-        except OSError:
-            return False
-        if len(payload) not in (TRACK_BYTES, 2 * TRACK_BYTES, 3 * TRACK_BYTES):
+            payload = self.inventory.load(filename)
+        except (OSError, ValueError):
             return False
         tracks = [payload[i:i + TRACK_BYTES]
                   for i in range(0, len(payload), TRACK_BYTES)]
@@ -290,15 +357,17 @@ class C1231LR:
         if self.read_mode != 0x32 and not tracks[self.read_track]:
             return False
         self.tracks = tracks
+        self._loaded_name = filename
+        self._loaded_original = payload
+        if self.auto_selection_enabled:
+            self.selected_card = filename
+            self._publish_selected_card()
         self.dirty = False
         self.position = 0x31
         self.waiting_existing_card = False
         self.read_data = (b'' if self.read_mode == 0x32
                           else tracks[self.read_track])
         self.read_pending = True
-        # Insertion is an external event between ENQs. The next enquiry
-        # reports BUSY at the read/write head; only the following enquiry
-        # returns the checked 69-byte track. Live JP verified this order.
         self.polls = 0
         self.state = 0x33
         return True
@@ -309,6 +378,7 @@ class C1231LR:
         These marker files are local to the per-game/per-slot card directory.
         They are not interpreted as original guest UART commands.
         """
+        self._consume_selection_marker()
         if self.current == 0x33 and self.waiting_existing_card:
             marker = self.directory / 'insert_card.request'
             if marker.is_symlink():
@@ -325,6 +395,9 @@ class C1231LR:
                 except OSError:
                     return
                 self.insert_existing_card(filename.strip())
+                return  # Manual insertion takes priority over preselection.
+            if self.auto_selection_enabled and self.selected_card != 'blank':
+                self.insert_existing_card(self.selected_card)
         if self.current == 0xA0 and self.state == 0x34:
             marker = self.directory / 'cleaning_card.insert'
             if marker.is_symlink():
@@ -465,9 +538,9 @@ def _handle_client(client, model):
             client.sendall(model.request(packet))
 
 
-def serve(sock_path, card_dir, *, print_capture=False):
+def serve(sock_path, card_dir, *, print_capture=False, selected_card=None):
     """Serve a single supervised local client and stop on disconnect."""
-    model = C1231LR(card_dir, print_capture=print_capture)
+    model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card)
     address = Path(sock_path)
     if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('local Unix-domain sockets are required for built-in reader')
@@ -494,10 +567,10 @@ def serve(sock_path, card_dir, *, print_capture=False):
                 pass
 
 
-def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False):
+def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False, selected_card=None):
     """Windows-compatible localhost transport, authenticated per session."""
     from .loopback import HOST, accept_reader, record_port
-    model = C1231LR(card_dir, print_capture=print_capture)
+    model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
             server.bind((HOST, 0))
@@ -519,17 +592,20 @@ def main(argv=None):
     parser.add_argument('--auth-file', type=Path)
     parser.add_argument('--print-capture', action='store_true',
                         help='optionally spool completed card print data; no renderer needed')
+    parser.add_argument('--selected-card', type=str, default=None,
+                        help='blank or numbered player card for original 0x33 read')
     args = parser.parse_args(argv)
     try:
         if args.tcp_ready_file is not None:
             if args.auth_file is None or not args.tcp_ready_file.is_absolute() or not args.auth_file.is_absolute():
                 parser.error('TCP reader requires absolute ready and auth files')
             serve_loopback(args.tcp_ready_file, args.auth_file, args.cards,
-                           print_capture=args.print_capture)
+                           print_capture=args.print_capture, selected_card=args.selected_card)
         else:
             if args.auth_file is not None:
                 parser.error('auth file requires TCP reader mode')
-            serve(args.socket, args.cards, print_capture=args.print_capture)
+            serve(args.socket, args.cards, print_capture=args.print_capture,
+                  selected_card=args.selected_card)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
         return 2
