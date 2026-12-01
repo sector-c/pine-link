@@ -28,11 +28,11 @@ def main(argv=None):
     root = tk.Tk()
     root.title('PiNE.LINK | Cobra Player Cards')
     root.resizable(True, False)
-    root.geometry('520x' + str(max(230, 145 * len(args.slots) + 90)))
+    root.geometry('520x' + str(max(290, 195 * len(args.slots) + 90)))
     cards_root = args.reader_state_dir or default_reader_state_dir()
     head = ttk.Label(root, text='Cobra card selectors', font=('', 15, 'bold'))
     head.pack(padx=16, pady=(15, 4), anchor='w')
-    ttk.Label(root, text='Card changes are queued until the original reader is idle.').pack(
+    ttk.Label(root, text='Selection is separate from physical insertion and removal.').pack(
         padx=16, pady=(0, 12), anchor='w')
 
     class Panel:
@@ -52,6 +52,10 @@ def main(argv=None):
             ttk.Button(bar, text='Next ▶', command=lambda:self.move(1)).pack(side='left', padx=6)
             ttk.Button(bar, text='Rename', command=self.rename).pack(side='left', padx=6)
             ttk.Button(bar, text='Design…', command=self.choose_design).pack(side='left', padx=6)
+            actions = ttk.Frame(frame)
+            actions.pack(pady=(0, 8))
+            ttk.Button(actions, text='Insert selected card', command=self.insert).pack(side='left', padx=6)
+            ttk.Button(actions, text='Take ejected card', command=self.remove).pack(side='left', padx=6)
             self.design = ttk.Label(frame, text='Design: not assigned')
             self.design.pack()
             self.status = ttk.Label(frame, text='No card request queued')
@@ -78,7 +82,11 @@ def main(argv=None):
                         if assigned is not None else 'Design: none assigned'))
                 except (OSError, RuntimeError, ValueError):
                     self.design.config(text='Design: metadata unavailable')
-            if pending:
+            if (self.picker.directory/'insert_card.request').is_file():
+                self.status.config(text='Insertion queued: waiting for Cobra to request the card')
+            elif (self.picker.directory/'remove_card.request').is_file():
+                self.status.config(text='Removal queued: waiting for eject position')
+            elif pending:
                 self.status.config(text='Pending: reader will apply selection when safe')
             elif accepted is None:
                 self.status.config(text='No automatic card selected yet')
@@ -94,6 +102,22 @@ def main(argv=None):
                 self.refresh()
             except (OSError, ValueError) as exc:
                 messagebox.showerror('Card selection failed', str(exc), parent=root)
+
+        def insert(self):
+            try:
+                name = self.picker.insert(self.current)
+                self.status.config(text=f'Insertion queued for {name}; waits for Cobra read')
+                self.refresh()
+            except (OSError, ValueError) as exc:
+                messagebox.showerror('Card insertion failed', str(exc), parent=root)
+
+        def remove(self):
+            try:
+                self.picker.remove()
+                self.status.config(text='Removal queued; applies only at eject position')
+                self.refresh()
+            except (OSError, ValueError) as exc:
+                messagebox.showerror('Card removal failed', str(exc), parent=root)
 
         def choose_design(self):
             if self.current == 'blank':
