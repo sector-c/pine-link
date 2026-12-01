@@ -97,6 +97,17 @@ class LateOwnerTests(unittest.TestCase):
         self.assertFalse(b.accepted)
         self.assertEqual(p.calls_write,[])
 
+    def test_stale_witness_age_is_rejected_before_IOP_patch(self):
+        import time
+        p,b=self.owner()
+        p.append(uart.INIT);self.assertFalse(self.attempt(b))
+        p.append(uart.INIT)
+        b.witness.clock=lambda:time.monotonic()-2.0
+        with self.assertRaisesRegex(uart.BridgeRejected,'stale'):
+            self.attempt(b)
+        self.assertEqual(p.calls_write,[])
+        self.assertFalse(b.accepted)
+
     def test_recompiler_mode_is_rejected_before_writes(self):
         p,b=self.owner(mode='recompiler')
         p.append(uart.INIT);self.assertFalse(self.attempt(b))
