@@ -53,6 +53,8 @@ class Peer:
         self.unpin_count += 1
     def close(self):
         self.closes += 1
+    def connection_is_pinned(self, epoch):
+        return epoch == 7 and self.pinned
 
 
 class FakeBridge:
