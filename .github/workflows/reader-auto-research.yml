@@ -9,6 +9,10 @@ on:
       - 'hub/reader_lease.py'
       - 'hub/manager.py'
       - 'tests/test_reader_hub_lease.py'
+      - 'tests/test_windows_launchers.py'
+      - 'TEST_COBRA_EX_READER.cmd'
+      - 'TEST_COBRA_JP_READER.cmd'
+      - 'TEST_COBRA_EX_LINK.cmd'
       - 'hub/reader_paths.py'
       - 'tests/test_reader_paths.py'
       - 'reader_permissions.py'
@@ -32,6 +36,10 @@ on:
       - 'hub/reader_lease.py'
       - 'hub/manager.py'
       - 'tests/test_reader_hub_lease.py'
+      - 'tests/test_windows_launchers.py'
+      - 'TEST_COBRA_EX_READER.cmd'
+      - 'TEST_COBRA_JP_READER.cmd'
+      - 'TEST_COBRA_EX_LINK.cmd'
       - 'hub/reader_paths.py'
       - 'tests/test_reader_paths.py'
       - 'reader_permissions.py'
@@ -64,7 +72,7 @@ jobs:
       - name: Syntax / import verification
         run: python -m compileall -q hub research/loco tests/test_reader_auto.py tests/test_reader_paths.py
       - name: Protocol activation and lifecycle regression
-        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows tests.test_reader_hub_lease research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
+        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto tests.test_reader_auto_windows tests.test_reader_hub_lease tests.test_windows_launchers research.loco.test_stock_uart_bridge_owner research.loco.test_managed_vm_lifecycle research.loco.test_stop_stock_reader_for_reset
 
   windows-reader-admission:
     runs-on: windows-latest
@@ -75,6 +83,6 @@ jobs:
         with:
           python-version: '3.13'
       - name: Windows reader supervisor and process-generation tests
-        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto_windows
+        run: python -m unittest -v tests.test_reader_builtin tests.test_reader_paths tests.test_reader_protocol_jp tests.test_reader_auto_windows tests.test_windows_launchers
       - name: Import and syntax checks
         run: python -m compileall -q adapters/reader hub/reader_auto.py hub/reader_lease.py hub/manager.py hub/reader_paths.py research/loco/stock_uart_bridge_owner.py
