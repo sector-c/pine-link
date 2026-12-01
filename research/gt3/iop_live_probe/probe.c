@@ -87,6 +87,9 @@ static uint8_t pfwe_payload[76] __attribute__((aligned(16)));
 static volatile uint32_t pfim_count,pfis_count,pfim_fail,pfis_fail,last_pfim_selector,last_pfis_selector;
 static volatile uint32_t pfim_tid_seen,pfis_tid_seen,created_pfim_tid,
                          created_pfis_tid,queue_polls[2],queue_exec[2];
+static volatile uint32_t qtid_at_setup,qtid_after_registration,
+                         qtid_after_assignment,qtid_before_first_poll,
+                         qtid_after_first_poll,qtid_first_bad_poll;
 static const G3IomanOps host_io={open,close,read,write,lseek};
 
 int g3_dummy(void){return 0;}
@@ -122,12 +125,20 @@ static void thread_pfis(void *unused){
     pfis_tid_seen=(uint32_t)GetThreadId();
     if(tid<=0)return;
     sceSifSetRpcQueue(&q1,tid);
+    qtid_at_setup=q1.thread_id;
     sceSifRegisterRpc(&s0,0x4D494650,pfim,pfim_buf,0,0,&q1);
     sceSifRegisterRpc(&s1,0x53494650,pfis,pfis_buf,0,0,&q1);
+    qtid_after_registration=q1.thread_id;
     q1.thread_id=(uint32_t)tid;
+    qtid_after_assignment=q1.thread_id;
     for(;;){
-        RpcServer *req=sceSifGetNextRequest(&q1);
+        RpcServer *req;
+        if(queue_polls[1]==0)qtid_before_first_poll=q1.thread_id;
+        req=sceSifGetNextRequest(&q1);
         queue_polls[1]++;
+        if(queue_polls[1]==1)qtid_after_first_poll=q1.thread_id;
+        if(q1.thread_id!=(uint32_t)tid && !qtid_first_bad_poll)
+            qtid_first_bad_poll=queue_polls[1];
         if(req){
             if(req==&s0)queue_exec[0]++;
             else if(req==&s1)queue_exec[1]++;
@@ -192,7 +203,7 @@ static void thread_pfwe(void* unused) {
  * production profiles do not carry the diagnostic file. */
 static int dbg_fd=-1;
 static void debug_snapshot(void) {
-    uint32_t b[51];
+    uint32_t b[58];
     if(dbg_fd<0)return;
     b[0]=0x47443347;b[1]=0x31474244;
     b[2]=pfim_count;b[3]=pfis_count;
@@ -234,6 +245,10 @@ static void debug_snapshot(void) {
     b[47]=q1_region.fence[2];b[48]=q1_region.fence[3];
     b[49]=q1.link ? (uint32_t)(uintptr_t)q1.link : 0u;
     b[50]=0x31504751u;
+    b[51]=qtid_at_setup;b[52]=qtid_after_registration;
+    b[53]=qtid_after_assignment;b[54]=qtid_before_first_poll;
+    b[55]=qtid_after_first_poll;b[56]=qtid_first_bad_poll;
+    b[57]=0x31544944u;
     if(lseek(dbg_fd,0,0)!=0)return;
     (void)write(dbg_fd,b,sizeof(b));
 }
