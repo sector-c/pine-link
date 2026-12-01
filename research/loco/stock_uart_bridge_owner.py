@@ -279,6 +279,11 @@ class OwnerBridge(b.StockUartBridge):
                 raise b.BridgeRejected('invalid outbound UART stream')
             if len(frame)>1:
                 self.last_command=frame[2]
+                if frame[2] in (0x7B, 0x7C, 0x7D, 0x7E):
+                    print('OWNER_PRINTER_CMD',
+                          f'profile={self.profile_id}',
+                          f'op=0x{frame[2]:02X}',
+                          f'bytes={len(frame)}', flush=True)
             self.reader.sendall(frame)
             self.reply_stream.request(frame)
             if len(frame)>1:
@@ -343,6 +348,14 @@ class OwnerBridge(b.StockUartBridge):
         self.reader_reply_wait_since=None
         if frame[0]==2:
             self.last_reply_command=frame[2]
+            if frame[2] in (0x7B, 0x7C, 0x7D, 0x7E) and len(frame)>=8:
+                # Status/command metadata only. Never dump text, fonts or
+                # magnetic card data into the console diagnostics.
+                print('OWNER_PRINTER_RPS',
+                      f'profile={self.profile_id}',
+                      f'op=0x{frame[2]:02X}',
+                      f'R={frame[3]:02X}', f'P={frame[4]:02X}',
+                      f'S={frame[5]:02X}', flush=True)
             self.delivered[frame[2]]+=1
             self.last_status_frame=frame if len(frame)==8 else None
 
