@@ -62,9 +62,11 @@ class ReaderAuto:
             raise ValueError('reader auto supports Linux and Windows only')
         if self.host_platform == 'win32' and not hasattr(socket, 'AF_UNIX'):
             raise ValueError('Windows 10+ AF_UNIX socket support is required')
-        self.reader_exe = Path(reader_exe).expanduser().resolve(strict=True)
-        if not self.reader_exe.is_file() or not os.access(self.reader_exe, os.X_OK):
-            raise ValueError('C1231LR reader binary must be an executable file')
+        self.reader_exe = (Path(reader_exe).expanduser().resolve(strict=True)
+                           if reader_exe is not None else None)
+        if self.reader_exe is not None and (not self.reader_exe.is_file() or
+                                            not os.access(self.reader_exe, os.X_OK)):
+            raise ValueError('optional C1231LR reader binary must be executable')
         self.state_dir = Path(state_dir).expanduser().resolve()
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not self.state_dir.is_dir():
@@ -140,12 +142,17 @@ class ReaderAuto:
         log_file = os.fdopen(fd, 'w', buffering=1)
         reader = None
         try:
-            model_command = [str(self.reader_exe), str(sock), str(card_dir)]
-            if self.host_platform == 'win32':
-                model_command.append('--quiet')
+            if self.reader_exe is None:
+                model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
+                                 str(sock), str(card_dir)]
+            else:
+                model_command = [str(self.reader_exe), str(sock), str(card_dir)]
+                if self.host_platform == 'win32':
+                    model_command.append('--quiet')
             reader = self.popen(model_command,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, close_fds=True)
+                                stderr=subprocess.DEVNULL, close_fds=True,
+                                cwd=str(Path(__file__).resolve().parents[1]))
             current = ReaderSession(node.endpoint, node.token, slot, node.address,
                                     selected.selected.id, spec.adapter, spec.bridge_module,
                                     selected.selected.reader,
@@ -179,7 +186,7 @@ class ReaderAuto:
                             '--stop-file', str(s.stop_file)])
         s.bridge = self.popen(command, stdin=subprocess.DEVNULL,
                               stdout=s.log_file, stderr=subprocess.STDOUT,
-                              close_fds=True)
+                              close_fds=True, cwd=str(Path(__file__).resolve().parents[1]))
         self.notice(f'READER BRIDGE STARTED slot={s.slot}')
 
     def _read_log(self, s):

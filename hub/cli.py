@@ -47,7 +47,7 @@ def main(argv=None):
     parser.add_argument('--reader-auto', action='store_true',
                         help='opt in to protocol-permitted Cobra EX/JP C1231LR readers (Linux or Windows)')
     parser.add_argument('--reader-exe', type=Path,
-                        help='prepared C1231LR reader_socket_cobra_lifecycle binary')
+                        help='optional legacy external reader executable (built-in Python model is default)')
     parser.add_argument('--reader-state-dir', type=Path,
                         help='persistent per-slot virtual-card storage directory')
     parser.add_argument('--reader-cooldown', type=float, default=3.0,
@@ -64,8 +64,6 @@ def main(argv=None):
             parser.error('experimental Windows reader requires --confirm-disposable')
         if args.cobra_auto or args.cobra_windows_qualification:
             parser.error('--reader-auto cannot be combined with Cobra multiplayer admission yet')
-        if args.reader_exe is None:
-            parser.error('--reader-auto requires --reader-exe with a built C1231LR model')
         if not math.isfinite(args.reader_cooldown) or not 0 <= args.reader_cooldown <= 60:
             parser.error('--reader-cooldown must be finite 0..60')
     elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0:

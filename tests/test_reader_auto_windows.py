@@ -29,13 +29,14 @@ class Child:
         self.code=None
         self.refuse=False
         self.sock=None
-        if argv[0] == sys.executable:
+        if '--profile-id' in argv:
             revision=argv[argv.index('--profile-id')+1]
             kwargs['stdout'].write(f'OWNER_READER_HANDSHAKE verified {revision}\n')
             kwargs['stdout'].flush()
         else:
             self.sock=socket.socket(socket.AF_UNIX)
-            self.sock.bind(argv[1])
+            path = argv[3] if 'adapters.reader.c1231lr' in argv else argv[1]
+            self.sock.bind(path)
             self.sock.listen(1)
 
     def poll(self):
@@ -50,7 +51,7 @@ class Child:
     def wait(self, timeout):
         if self.refuse:
             raise subprocess.TimeoutExpired(self.argv, timeout)
-        if self.argv[0] == sys.executable:
+        if '--profile-id' in self.argv:
             stop=Path(self.argv[self.argv.index('--stop-file')+1])
             if not stop.exists():
                 raise AssertionError('Windows writer has no cooperative stop request')
@@ -71,6 +72,12 @@ class WindowsReaderCLITests(unittest.TestCase):
                 cli.main(['--reader-auto','--reader-exe','dummy.exe',
                           '--slots','28011','--check-config'])
             self.assertEqual(raised.exception.code,2)
+
+    def test_windows_reader_without_native_exe(self):
+        from hub import cli
+        with patch.object(cli.sys, 'platform', 'win32'):
+            self.assertEqual(cli.main(['--reader-auto', '--confirm-disposable',
+                                       '--slots', '28011', '--check-config']), 0)
 
     def test_windows_reader_config_accepted_with_disposable_opt_in(self):
         from hub import cli
@@ -108,6 +115,25 @@ class ReaderAutoWindowsTests(unittest.TestCase):
 
     def step(self,node=None):
         self.mgr.advance([node or self.node],self.selected)
+
+    def test_windows_builtin_reader_needs_no_compiler_or_executable(self):
+        self.mgr.close()
+        self.mgr = ReaderAuto(None, Path(self.tmp.name) / 'cards',
+                              host_platform='win32', process_identity=lambda pid: self.identity,
+                              clock=lambda: self.t[0],
+                              popen=lambda argv, **kwargs: self._spawn_builtin(argv, kwargs),
+                              notice=self.messages.append)
+        self.addCleanup(self.mgr.close)
+        self.step(); self.step(); self.step()
+        self.assertEqual(self.children[0].argv[:3],
+                         [sys.executable, '-m', 'adapters.reader.c1231lr'])
+        self.assertIn('--expected-pid', self.children[1].argv)
+        self.assertTrue(self.mgr.active['28011'].authenticated)
+
+    def _spawn_builtin(self, argv, kwargs):
+        obj = Child(argv, kwargs, self)
+        self.children.append(obj)
+        return obj
 
     def test_windows_tcp_endpoint_and_peer_generation_command(self):
         self.step();self.step();self.step()

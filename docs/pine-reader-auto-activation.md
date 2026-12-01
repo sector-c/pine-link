@@ -7,13 +7,13 @@ unchanged and reader auto cannot currently be combined with `--cobra-auto`.
 
 ## Prerequisites
 
-- Linux, stock PCSX2x6 v0.2.22, a local Unix PINE socket, and an independently
-  prepared/licensed C1231LR-derived model binary. Use the build script
-  `research/loco/reader/build_with_prepared_yacardemu.sh` and YACardEmu source.
-- Windows 10+ (with WinSock `AF_UNIX` support), the stock PCSX2x6 local PINE
-  TCP port, and the C1231LR model built with the supplied PowerShell/MSVC
-  script `research/loco/reader/build_with_prepared_yacardemu_windows.ps1` from
-  separately prepared licensed YACardEmu source.
+- Linux, stock PCSX2x6 v0.2.22 and a local Unix PINE socket.
+- Windows 10+ (with Python/WinSock `AF_UNIX` support) and a stock PCSX2x6
+  local PINE TCP port.
+- **Python 3.10+ and the PiNE.LINK source checkout are sufficient.** The
+  included `adapters.reader.c1231lr` module implements the qualified card
+  commands using the Python standard library; no compiler, YACardEmu source
+  tree, extra package installation or native reader executable is required.
 - Disposable Cobra EX or Cobra JP (CBR1) with their original verified guest code.
   Both were tested with stock PCSX2x6 on Linux. The Windows implementation
   has simulated lifecycle tests but not native Windows emulator card-test qualification.
@@ -21,9 +21,7 @@ unchanged and reader auto cannot currently be combined with `--cobra-auto`.
   does not install patches, configure controls or manage BIOS/SRAM.
 
 ```sh
-python pine_link.py --reader-auto \
-  --reader-exe /absolute/path/to/reader_socket_cobra_lifecycle \
-  --slots /absolute/path/to/pcsx2.sock
+python pine_link.py --reader-auto --slots /absolute/path/to/pcsx2.sock
 ```
 
 The `--slot` / `--slots` options remain the sole source of PINE endpoints,
@@ -56,24 +54,17 @@ card bytes; the bridge's internal temporary log records lifecycle events only.
 
 ### Windows experimental command
 
-In the Visual Studio 2022 x64 developer PowerShell, compile the model:
-
-```powershell
-.\research\loco\reader\build_with_prepared_yacardemu_windows.ps1 C:\source\prepared-YACardEmu
-```
-
-Start PCSX2x6 with **PINE enabled on TCP 28011** (or the port you choose),
+No Visual Studio installation or separately prepared YACardEmu source is required.
+Open normal PowerShell in the extracted PiNE.LINK directory. Start PCSX2x6 with **PINE enabled on TCP 28011** (or the port you choose),
 then launch PiNE.LINK before Cobra cold-boots:
 
 ```powershell
-python pine_link.py --reader-auto --confirm-disposable `
-  --reader-exe C:\PiNE\reader_socket_cobra_lifecycle.exe `
-  --slots 28011
+python pine_link.py --reader-auto --confirm-disposable --slots 28011
 ```
 
 On Windows, the bridge uses the same original IOP UART verification and
 frame parser, but the PINE connection is 127.0.0.1 TCP, and a separate WinSock
-AF_UNIX socket connects to the native reader model. Both reader and bridge
+AF_UNIX socket connects to the included Python reader model. Both reader and bridge
 processes are supervised. The bridge is bound to the observed Win32 PCSX2 PID
 **and creation FILETIME** (peer ownership observed through the local TCP table),
 not to SRAM contents. If identity cannot be corroborated, activation is refused.
@@ -167,3 +158,17 @@ specific Linux guest configuration, not physical motor timing, Windows JP,
 unknown revisions or surprise attached Reset.
 
 Live JP qualification report: [Cobra JP CBR1 card cycles](pine-reader-cobra-jp-live-qualification.md).
+
+## Optional external reader for research
+
+`--reader-exe /path/to/reader_socket_cobra_lifecycle` remains available as
+an explicit developer override for comparing the built-in model with earlier
+C1231LR research. The legacy C++ wrapper and build scripts are retained only
+for that purpose. Their separately licensed source dependencies are **not**
+needed by ordinary PiNE.LINK users, nor are they shipped in the Python reader.
+
+The built-in implementation covers Cobra card initialization, status,
+new-card dispense, 69-byte track write/readback and eject sequences qualified
+on Linux. Printer functionality and user-inserted physical cards are outside
+its scope. Native Windows gameplay/card tests and surprise-reset safety remain
+experimental; passing protocol/OS simulation tests does not establish those.

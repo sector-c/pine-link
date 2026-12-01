@@ -81,13 +81,12 @@ For experimental Silent Scope 2 (USA), use two independent emulator profiles wit
 PiNE.LINK can start the original-IOP-UART C1231LR reader automatically when the
 persistent hub selects a **verified Cobra EX or JP** protocol. Reader support is
 **disabled by default**, and is separate from `--cobra-auto` multiplayer.
-Install/build the Cobra-specific reader model first (see
-[reader auto-activation](docs/pine-reader-auto-activation.md)), then run:
+The standard-library Python reader is included in PiNE.LINK. **No YACardEmu checkout,
+C++ compiler, or separate reader executable is required.** Start PiNE.LINK before
+booting Cobra (see [reader auto-activation](docs/pine-reader-auto-activation.md)):
 
 ```sh
-python pine_link.py --reader-auto \
-  --reader-exe /absolute/path/to/reader_socket_cobra_lifecycle \
-  --slots /absolute/pcsx2.sock
+python pine_link.py --reader-auto --slots /absolute/pcsx2.sock
 ```
 
 By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
@@ -99,16 +98,15 @@ Existing cards from old AppData paths are never moved or overwritten automatical
 The original `--slot` / `--slots` arguments remain the same for the lifetime of
 the hub. Each verified Cobra EX or JP guest gets a revision-isolated reader and saved-card
 directory. When its VM shuts down, the old reader detaches; after a three-second
-cooldown, only a **fresh verified guest generation** can rearm it. Windows JP,
-unknown games and unverified process generations never activate the reader.
+cooldown, only a **fresh verified guest generation** can rearm it. Unknown
+games and unverified process generations never activate the reader; Windows EX/JP
+remains native-emulator unqualified.
 Linux uses local PINE Unix sockets. Windows 10+ uses **loopback TCP PINE ports**,
 WinSock AF_UNIX for the private reader-model socket, and an additional
 `--confirm-disposable` research opt-in:
 
 ```powershell
-python pine_link.py --reader-auto --confirm-disposable `
-  --reader-exe C:\PiNE\reader_socket_cobra_lifecycle.exe `
-  --slots 28011
+python pine_link.py --reader-auto --confirm-disposable --slots 28011
 ```
 
 On Windows, the hub must corroborate the PCSX2 TCP peer PID **and process
