@@ -1,6 +1,6 @@
 # PINE-only GT3: DA09 reference and EE mailbox hardening
 
-**Status: source-level research, not a proven PINE-only multiplayer race.**
+**Status: live original PINE-only PFIM/PFWE/PFIS multiplayer racing demonstrated; results and safe production lifecycle remain unqualified.**
 **Game:** original GT3 USA v1.10 (PBPX-95503, CRC 8AA991B0).
 **Constraint:** do not modify an ISO, ship an original game module, replace
 `PDI1394.IRX`, or depend on non-stock PCSX2. The DA09 replacement IRX is a
@@ -60,14 +60,11 @@ This is an incremental hardening of the existing resident EE RPC path,
 
 ## 3. Next technical gates (not yet passed)
 
-1. Verify the PINE-installed native worker takes the same PFIM and PFIS
-   requests from the original game and actually applies PFWE callbacks.
+1. **Live-verified (December 1):** The PINE-installed EE worker services original game PFIM/PFIS traffic with native PFWE receipt acknowledgements.
 2. Measure read/publish/ack latencies and 64-callback queue pressure under
    sustained PFIS load. Optimize PINE sampling only after proving process,
    generation and hook integrity remain guarded.
-3. Run two untouched GT3 ISO images on unmodified stock PCSX2, with PINE
-   alone installing the EE adapter; compare in-game Compete, Waiting, track
-   selection, race HUD and live counters to the DA09 baseline.
+3. **Live-verified for startup-to-race (December 1):** Two unchanged original GT3 images on stock PCSX2 used only PINE-installed EE adapters; actual Compete, Waiting, track/car selection, race HUD and thousands of genuine PFIS requests were observed. The DA09 6.9k-per-peer duration and full race results remain separate gates.
 4. Test VM shutdown, detach, reset and re-attach without unsafe re-use of
    native allocations. Do not automatically activate main until those pass.
 
@@ -115,5 +112,4 @@ successfully applied a callback.
 **Local focused result:** 67 PINE EE/DA09 regression tests passed; the
 existing 32 KiB cooperative EE adapter independently cross-compiled to
 1,296 bytes of MIPS-III code. This is a synthetic/offline validation only.
-A live PINE-only original multiplayer trial and verified safe lifecycle
-remain required before normal main auto-admission.
+A live original PINE-only multiplayer race-entry/traffic trial is now documented in `reports/gt3-pine-only-live-original-race-2026-12-01.md`. Race finish, production lifecycle and exact-branch main-based qualification remain required before normal auto-admission.
