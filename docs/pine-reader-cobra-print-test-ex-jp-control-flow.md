@@ -1,0 +1,79 @@
+# Cobra EX/JP PRINT TEST: native preflight and failure-message path
+
+**Research status (2026-11-30):** Static analysis of supplied original EX and JP EE instruction snapshots and a read-only 11 MiB EX EE memory dump from stock PCSX2x6. No EE writes, no printer-state override and **no successful live PRINT TEST** are claimed. The latest failed service-menu screenshot shows `RPS: 30 30 30` and `CARD R/W ERROR`.
+
+## Verified service-test locations
+
+These are game *virtual* addresses, not host addresses. Do not use the familiar normal gameplay card-composition routine at EX `0x002F1090` as a substitute for tracing the PRINT START handler.
+
+| Purpose | EX address | JP address | Evidence |
+| --- | --- | --- | --- |
+| PRINT TEST control/state dispatcher | `0x002FDE30` | `0x002FDFB0` | 13/16 initial words equal |
+| Service-test state jump-table data | `0x0058F070` | `0x0058F270` | `lui/addiu` address in dispatcher; EX table dumped |
+| Dispense preflight and `0xB0` packet constructor | `0x002EC730` | `0x002EC8B0` | 13/16 initial words equal; `0xB0` immediate independently checked |
+| Internal reader operation state getter | `0x002EA8A0` | `0x002EAA20` | native `lw ...($gp)` |
+| Card position getter (R) | `0x002EA8B0` | `0x002EAA30` | native `lw ...($gp)` |
+| Reader error getter (P) | `0x002EA8C0` | `0x002EAA40` | native `lw ...($gp)` |
+| Reader status getter (S) | `0x002EA8D0` | `0x002EAA50` | native `lw ...($gp)` |
+| Error-message formatter | `0x002FD0B0` | `0x002FD230` | native instruction comparison, error string references |
+| PRINT TEST COMPLETED message | `0x002FE3A0` | `0x002FE520` | 12/16 initial words equal |
+
+The JP displacement is **code +0x180** for the listed routines only; the string and table data location for this sequence is **+0x200**. The GP-relative variable offsets also differ (+0x10 in the JP load instructions), so a global address translation must not be guessed from either rule.
+
+## EX state table: actual words from read-only EE memory
+
+The EX jump table at `0x0058F070` contains these 11 state destinations:
+
+| State | EX target |
+| --- | --- |
+| 0 | `0x002FE550` |
+| 1 | `0x002FDE7C` |
+| 2 | `0x002FDEA0` |
+| 3 | `0x002FDF38` |
+| 4 | `0x002FDFDC` |
+| 5 | `0x002FE1F8` |
+| 6 | `0x002FE270` |
+| 7 | `0x002FE294` |
+| 8 | `0x002FE32C` |
+| 9 | `0x002FE3A0` |
+| 10 | `0x002FE48C` |
+
+At EX `0x002FDE50`, the game loads the state via `lw $2,-0x6A64($gp)`, rejects values >= 11, and dispatches through this table. At `0x002FDE7C`, the first actionable stage calls the dispense helper `0x002EC730`. This is upstream of the `0x7C` text-print request.
+
+## Exact EX dispense preflight
+
+The original unmodified code at `0x002EC730` performs these checks:
+
+1. Consult its *internal* reader operation state through the value loaded from `-0x6C00($gp)`. A non-idle/pending operation does not start another dispense.
+2. Check current card position via `-0x6C08($gp)`. If it is not ASCII `'0'` (`0x30`, no card), store internal error/state `0x0F` rather than send a dispense.
+3. On an allowed path, construct the checked STX request with opcode `0xB0` at EX EE staging `0x00CFD570`, queue it through the original send routine, and set internal operation state `0x0C`.
+
+JP performs the same construction at `0x002EC8B0` with staging `0x00CFD770`.
+
+**Important:** The displayed `RPS: 30 30 30` only establishes three *displayed status bytes*. It does **not** establish the separate internal operation state, a fresh status timestamp, or that the test's state machine advanced into the dispense stage. Do not patch the displayed values to claim printer success.
+
+## Error text provenance
+
+The EX error formatter starting at `0x002FD0B0` reads the game-side P and S status getters and selects messages for recognized byte values. In its fallback path at `0x002FD264`, it uses literal `CARD R/W ERROR` (string `0x0058E918`). A separate branch displays `CARD R/W LINK ERROR` (string `0x0058E8E0`), and another string at `0x0058E7E0` reads `PLEASE TURN OFF TEST SW`. These are actual byte strings found in EX EE memory and cross-referenced to service code.
+
+The displayed generic error does **not** by itself prove whether the original firmware replied with an error, whether the in-game state was stale, or whether an unrelated condition aborted the menu.
+
+## What the previous captured test does and does not prove
+
+In the prior Cobra EX run, the trace contains 34 valid `0x7A` font transfers (28 reconstructed from independently checked EE bytes), 46 `ENQ`s, and no `0xB0` or `0x7C`. The **last logged transport event** is the ENQ status response to a final `0x7A` at ~178.926 seconds of that trace. The actual screenshot of the failure was obtained in the same exercise, but the trace does not provide an uninterrupted post-PRINT START window.
+
+Thus absence of `0xB0` is a fact about the bounded capture, **not yet a qualified conclusion that the game never attempted dispense after the error**. A future full test must keep the owner bridge active through failure and several seconds afterward.
+
+## Next decisive, non-invasive live test
+
+In a fresh disposable EX boot with the *hub-leased single PINE client*, record at ~10–20 Hz during menu entry, PRINT START and error:
+
+- Native print state from `-0x6A64($gp)` (EX) / `-0x6A54($gp)` (JP).
+- Internal reader operation state from `-0x6C00($gp)` (EX) / `-0x6BF0($gp)` (JP).
+- Position, P and S from the adjacent getter locations (EX `-0x6C08/-0x6C0C/-0x6C10`; JP `-0x6BF8/-0x6BFC/-0x6C00`).
+- Every outbound command ID, length and checksum result, including `0xB0`, `0x7A`, `0x7C`, together with resulting ACK and native status response.
+- The exact frame/time the display changes to generic `CARD R/W ERROR`.
+
+Before reading GP-relative data, independently determine the original guest's `$gp` value from a trusted ELF register-info/CPU-state source. **Do not invent a GP base** or write to the guest. Preserve the exact EX/JP executable fingerprint and attached VM generation; no reset during a lease.
+
+If state never advances to 1, debug the service-menu input or state-selector gate. If state reaches 1 but `0xB0` is absent, inspect the controller-state and position checks. If `0xB0` appears, inspect the host bridge's ACK/ENQ reply timing and card-head progression. Do not make PDF/PNG export part of this qualification.
