@@ -44,6 +44,9 @@ class C1231LR:
         self.polls = 0
         self.tracks = [b'', b'', b'']
         self.read_data = b''
+        self.read_pending = False
+        self.cleaning_insert_armed = False
+        self.cleaning_step = 0
         self.dirty = False
         # Printer protocol state is intentionally independent of file output.
         # Glyphs are 24x24 monochrome images (72 bytes per slot). No print
@@ -139,6 +142,9 @@ class C1231LR:
         self.state = 0x30
         self.error = 0x30
         self.read_data = b''
+        self.read_pending = False
+        self.cleaning_insert_armed = False
+        self.cleaning_step = 0
         self.printer_active = False
         self.printer_error_pending = False
         self.pending_print = None
@@ -166,12 +172,20 @@ class C1231LR:
                 self.tracks[args[2] - 0x30] = bytes(args[3:])
                 self.dirty = True
         elif cmd == 0x33:  # read selected track
+            # The native reader performs the read at original command step 1.
+            # ENQ #1 is RUNNING with no data; ENQ #2 carries the track.
             if (self.position != 0x31 or len(args) < 3 or
                     args[2] not in (0x30, 0x31, 0x32) or
                     not self.tracks[args[2] - 0x30]):
                 self.error = 0x31  # read error
             else:
                 self.read_data = self.tracks[args[2] - 0x30]
+                self.read_pending = True
+                self.state = 0x33
+        elif cmd == 0xA0:  # cleaning card moves ONLY after physical/virtual insertion
+            # No cleaning card is implicitly created. Like original CardIo,
+            # the first ENQ is RUNNING and subsequent ENQs wait for insertion.
+            self.state = 0x33
         elif cmd == 0x80:  # eject; status advances on following ENQs
             self.state = 0x33
         elif cmd == 0x7A:  # register font, even before a card is dispensed
@@ -223,8 +237,43 @@ class C1231LR:
             self.state = 0x32  # illegal command, not silent success
         return bytes((ACK,))
 
+    def insert_cleaning_card(self):
+        """Explicit, one-shot simulated cleaning-card insertion.
+
+        A future UI/IPC event can call this while the game requests 0xA0.
+        This does NOT create magnetic track data or a card.bin file.
+        """
+        if self.current != 0xA0 or self.position != 0x30 or self.cleaning_insert_armed:
+            return False
+        self.cleaning_insert_armed = True
+        return True
+
     def _enquiry(self):
         self.polls += 1
+        if self.current == 0x33 and self.read_pending:
+            if self.polls == 1:
+                self.state = 0x33
+            elif self.polls >= 2:
+                self.state = 0x30
+                self.read_pending = False
+        if self.current == 0xA0:
+            if self.polls == 1:
+                self.state = 0x33
+            elif not self.cleaning_insert_armed and self.cleaning_step == 0:
+                self.state = 0x34  # WAITING_FOR_CARD; not ILLEGAL_COMMAND
+            else:
+                self.cleaning_step += 1
+                self.state = 0x33
+                if self.cleaning_step == 1:
+                    self.position = 0x31
+                elif self.cleaning_step == 2:
+                    self.position = 0x32
+                elif self.cleaning_step == 3:
+                    self.position = 0x34
+                else:
+                    self.position = 0x30
+                    self.state = 0x30
+                    self.cleaning_insert_armed = False
         if self.printer_error_pending:
             # CardIo::SetPError clears runningCommand but does not reset
             # S::RUNNING_COMMAND until the *next* enquiry.
@@ -269,9 +318,12 @@ class C1231LR:
                 self.position = 0x30
             if self.polls >= 5:
                 self.state = 0x30
-        result = frame(self.current, self.position, self.error, self.state, self.read_data)
-        # Reference sends card readback exactly once.
-        self.read_data = b''
+        payload = (self.read_data if self.current == 0x33 and
+                   self.polls >= 2 and not self.read_pending else b'')
+        result = frame(self.current, self.position, self.error, self.state, payload)
+        # The reader does not return the same magnetic readback twice.
+        if payload:
+            self.read_data = b''
         return result
 
 
