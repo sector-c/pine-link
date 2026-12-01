@@ -3,7 +3,9 @@
 The normal PiNE.LINK discovery hub now supervises explicitly permitted Cobra EX/JP reader processes
 **only** with explicit `--reader-auto`. It does not enable a reader for every
 arcade game or modify any PCSX2 executable. The default hub behavior remains
-unchanged and reader auto cannot currently be combined with `--cobra-auto`.
+unchanged. Linux-only, reader-first Cobra multiplayer is available as an
+**experimental** simultaneous `--reader-auto --cobra-auto` opt-in after both
+cabinet readers authenticate; original paired gameplay still needs testing.
 
 ## Numbered player cards and operator selection
 
@@ -60,10 +62,11 @@ new managed-mode service flow can be retested end-to-end.
 not a physical PCB identity inferred from guest RAM. The GUI is a
 separate optional Tkinter window, not yet the integrated hub status GUI.
 Card/print content decoding to infer player names is not implemented;
-nicknames are user-assigned. These improvements **do not** remove the
-existing exclusion between `--reader-auto` and `--cobra-auto`.
-Simultaneous native pair play with two active readers still requires
-coordinated hub/PINE lease integration and live validation.
+nicknames are user-assigned. Linux supports a **separate experimental combination** of `--reader-auto`
+and `--cobra-auto` after both independent readers authenticate. See the
+[dual-reader shared-PINE cohort design](pine-cobra-dual-reader-link.md).
+Live simultaneous native pair play, two completed gameplay card updates and
+Windows joint admission are not yet qualified.
 
 ## Prerequisites
 
@@ -176,7 +179,8 @@ command IDs. Neither raw card payloads nor personal card contents are emitted.
   retained RAM. An unannounced GUI Reset can race active PINE writes and crash
   the emulator. This reactive observer does **not** provide a safe reset fence.
 - Native Windows/TCP card operations are not yet live-qualified. Physical
-  reader timing qualification and combined Cobra multiplayer remain pending.
+  reader timing and **Linux combined Cobra multiplayer live** qualification remain pending.
+  Windows continues to reject the combined mode.
 - This feature is an experimental adapter, not general user-card support.
 
 The automatic discovery hub itself need not restart: its leased reader worker
