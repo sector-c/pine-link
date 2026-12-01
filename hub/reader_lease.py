@@ -31,6 +31,7 @@ class HubReaderDriver:
         self.done = threading.Event()
         self.handshake = threading.Event()
         self.error = None
+        self.failure_detail = None
         self.unquiesced = False
         self.model_connected = False
 
@@ -50,7 +51,7 @@ class HubReaderDriver:
         self.worker.start()
 
     def _connect_model(self):
-        if self.windows:
+        if self.tcp_port is not None:
             return connect_reader(self.tcp_port, self.session.auth_file)
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
@@ -64,11 +65,14 @@ class HubReaderDriver:
 
     def _run(self):
         reader = None
+        bridge = None
+        phase = 'connect-model'
         try:
             # Model I/O is separate from PINE ownership.  No emulator request
             # happens until the manager has registered and pinned the lease.
             reader = self._connect_model()
             self.model_connected = True
+            phase = 'identify-guest'
             from arcade_profiles import identify
             deadline = time.monotonic() + self.handshake_seconds
             while not self.stop_requested.is_set():
@@ -89,27 +93,50 @@ class HubReaderDriver:
                 break
             if self.stop_requested.is_set():
                 return
+            phase = 'create-bridge'
             bridge = OwnerBridge(
                 self.client, reader, self.token.connection_epoch,
                 coalesce_status=True,
                 expected_process=self.token.process if self.windows else None,
                 profile_id=self.session.protocol_id,
             )
+            phase = 'bridge-step'
             while not self.stop_requested.is_set():
                 bridge.step()
                 if bridge.initial_handshake_logged:
                     self.handshake.set()
                 self.stop_requested.wait(self.poll_seconds)
-        except (OSError, EOFError, RuntimeError, ValueError, TimeoutError) as exc:
-            self.error = exc
+        except Exception as exc:
+            # Keep the original failure even if the hub retires this lease
+            # and rediscovers the endpoint before ReaderAuto.advance().
+            self._record_failure(exc, phase, bridge)
         finally:
-            if reader is not None:
-                reader.close()
-            self.done.set()
+            try:
+                if reader is not None:
+                    reader.close()
+            except Exception as exc:
+                if self.error is None:
+                    self._record_failure(exc, 'close-model-socket', bridge)
+            finally:
+                self.done.set()
+
+    def _record_failure(self, exc, phase, bridge):
+        self.error = exc
+        command = getattr(bridge, 'last_command', None)
+        reply = getattr(bridge, 'last_reply_command', None)
+        phase = getattr(bridge, 'step_phase', phase) if phase == 'bridge-step' else phase
+        fmt = lambda value: 'none' if value is None else f'0x{value:02X}'
+        self.failure_detail = (
+            f'slot={self.session.slot} phase={phase} '
+            f'last_command={fmt(command)} last_reply={fmt(reply)} '
+            f'{type(exc).__name__}: {exc}'
+        )
 
     def poll(self, clients):
         if len(clients) != 1 or clients[0] is not self.client:
             raise RuntimeError('reader lease client changed')
+        if self.done.is_set() and self.error is not None:
+            raise RuntimeError(self.failure_detail or str(self.error)) from self.error
         return self.worker is not None and not self.done.is_set()
 
     def close(self, clients):
