@@ -56,6 +56,8 @@ JP performs the same construction at `0x002EC8B0` with staging `0x00CFD770`.
 
 The EX error formatter starting at `0x002FD0B0` reads the game-side P and S status getters and selects messages for recognized byte values. In its fallback path at `0x002FD264`, it uses literal `CARD R/W ERROR` (string `0x0058E918`). A separate branch displays `CARD R/W LINK ERROR` (string `0x0058E8E0`), and another string at `0x0058E7E0` reads `PLEASE TURN OFF TEST SW`. These are actual byte strings found in EX EE memory and cross-referenced to service code.
 
+In particular, **P=0x30 and S=0x30** select this generic fallback: `0x30` is not among the six P error values explicitly handled, and S is not `0x35`. Thus the screenshot showing `RPS: 30 30 30` plus `CARD R/W ERROR` does **not** mean the reader firmware reported an error. It means the game invoked the error display *while its displayed hardware bytes were idle/normal*. The internal controller state, the print-test step, or timing are more informative than the error text itself.
+
 The displayed generic error does **not** by itself prove whether the original firmware replied with an error, whether the in-game state was stale, or whether an unrelated condition aborted the menu.
 
 ## What the previous captured test does and does not prove
