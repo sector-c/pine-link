@@ -32,6 +32,7 @@ class HubReaderDriver:
         self.handshake = threading.Event()
         self.error = None
         self.unquiesced = False
+        self.model_connected = False
 
     def bind(self, client, token):
         if self.client is not None or self.worker is not None:
@@ -67,6 +68,7 @@ class HubReaderDriver:
             # Model I/O is separate from PINE ownership.  No emulator request
             # happens until the manager has registered and pinned the lease.
             reader = self._connect_model()
+            self.model_connected = True
             from arcade_profiles import identify
             deadline = time.monotonic() + self.handshake_seconds
             while not self.stop_requested.is_set():
@@ -75,6 +77,10 @@ class HubReaderDriver:
                 try:
                     identity = identify(self.client)
                 except (OSError, EOFError, RuntimeError, ValueError):
+                    # A failed transport operation can close the pinned socket.
+                    # Never attempt identification again on a lost lease.
+                    if not self.client.connection_is_pinned(self.token.connection_epoch):
+                        raise BridgeRejected('pinned PINE connection lost during reader identification')
                     if self.stop_requested.wait(.1):
                         return
                     continue
