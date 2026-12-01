@@ -23,6 +23,7 @@ import tempfile
 import time
 
 from arcade_profiles import identify
+from adapters.reader.card_inventory import valid_saved_name
 from pine_sol import Pine
 from platforms.linux import process_identity
 from research.loco.stock_uart_bridge_probe import BridgeRejected
@@ -86,6 +87,20 @@ def _preflight(a):
     if process_identity(a.expected_pid)!=before:
         raise BridgeRejected('emulator process changed during preflight')
     return before
+
+
+def _card_evidence(card_dir):
+    """Metadata-only evidence after the isolated reader exits normally."""
+    result=[]
+    if not card_dir.exists():
+        return result
+    for file in sorted(card_dir.iterdir()):
+        if not valid_saved_name(file.name) or file.is_symlink() or not file.is_file():
+            continue
+        data=file.read_bytes()
+        result.append({'file':file.name,'bytes':len(data),
+                       'sha256':hashlib.sha256(data).hexdigest()})
+    return result
 
 
 def main(argv=None):
@@ -181,18 +196,9 @@ def main(argv=None):
             peer.close()
         if private_dir is not None:
             if model_stopped:
-                card_dir=private_dir/'cards'
-                evidence=[]
-                if card_dir.exists():
-                    for file in sorted(card_dir.iterdir()):
-                        if (file.is_file() and not file.is_symlink() and
-                                file.name.startswith('card.bin.') and
-                                file.name[9:].isdigit()):
-                            data=file.read_bytes()
-                            evidence.append({'file':file.name,'bytes':len(data),
-                                             'sha256':hashlib.sha256(data).hexdigest()})
                 # Report hashes/lengths only, not original card payloads.
-                print('LATE_RESEARCH_CARD_EVIDENCE',json.dumps(evidence),flush=True)
+                print('LATE_RESEARCH_CARD_EVIDENCE',
+                      json.dumps(_card_evidence(private_dir/'cards')),flush=True)
                 shutil.rmtree(private_dir)
             else:
                 print('LATE_RESEARCH_QUARANTINED_DIR',
