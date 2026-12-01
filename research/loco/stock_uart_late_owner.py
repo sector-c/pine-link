@@ -81,6 +81,13 @@ class InterpreterLateOwnerBridge(OwnerBridge):
                 sample.new_init_count != 1 or sample.new_init_start < len(uart.INIT) or
                 sample.new_init_start > 4*len(uart.INIT)):
             return False
+        # The original game retries roughly once per second. A witnessed
+        # byte pattern does not remain an admissible event indefinitely.
+        # Timeouts are explicit, never an invitation to answer an older
+        # request. This gate runs before any guest-memory write.
+        if (sample.observed_at <= 0 or
+                not 0 <= time.monotonic()-sample.observed_at <= 0.55):
+            raise uart.BridgeRejected('late reader original init witness is stale')
         # The first transmitted frame is deliberately ignored. The prior
         # TX data must have been fully consumed and the new nine bytes
         # must have been independently witnessed on the same PINE epoch.
