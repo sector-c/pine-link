@@ -7,10 +7,10 @@ writes render a blank/design-only card image or refresh previous print data.
 The image has provisional, not hardware-calibrated, print metrics.
 The original Cobra UART and printer acknowledgements remain unchanged.
 
-## Per-cabinet directory layout
+## Shared per-revision directory layout
 
 ```text
-reader/games/cobra.jp/slot-1/
+reader/games/cobra.jp/
 ├── designs/
 │   ├── blue.svg
 │   ├── gold.svg
@@ -23,8 +23,9 @@ reader/games/cobra.jp/slot-1/
     └── card_layout.json    # persistent design selection
 ```
 
-Each cabinet and Cobra EX/JP game revision has an independent pool. Users add
-their own SVG artwork; PiNE.LINK does not ship third-party card designs.
+Each Cobra EX/JP game revision has its own SVG pool and shared player library;
+all cabinets of that revision use the same designs. Selection and insertion
+markers remain per-cabinet under `slots/slot-N/`. PiNE.LINK does not ship third-party card designs.
 
 ## The requested metadata filename: card_layout.json
 
@@ -44,7 +45,7 @@ magnetic data or private print payloads.
 ## Original-game lifecycle
 
 - When Cobra issues original `0xB0` to dispense a new card, the built-in reader
-  chooses one SVG filename at random from that cabinet's validated local pool.
+  chooses one SVG filename at random from that revision's validated pool.
 - The design assignment is persisted only when the original game successfully
   writes and saves a new numbered card. Cancelled dispenses do not produce
   phantom layout metadata or fabricated magnetic tracks.
@@ -66,7 +67,7 @@ magnetic data or private print payloads.
 
 ## Safety
 
-Only local regular nonempty SVG filenames under 4 MiB appear in a cabinet
+Only local regular nonempty SVG filenames under 4 MiB appear in a game's
 pool; symlinked design assets and unsafe names are excluded. The reader never
 parses or executes SVG content. PiNE.Print validates the SVG tree, rejects
 external file and network references and runs the optional rasterizer only
@@ -80,8 +81,8 @@ separately. Missing templates leave existing card assignments intact.
 
 ## Qualification boundary
 
-Synthetic reader tests verify original dispense-time assignment, separate
-cabinets, persistent override across magnetic rewrite, safe card cloning,
+Synthetic reader tests verify original dispense-time assignment, shared
+cabinet inventory, persistent override across magnetic rewrite, safe card cloning,
 cancelled dispense, missing artwork, and input validation. Full live paired
 gameplay and precise composite printer-image alignment remain unqualified.
 See [PiNE.Print PNG export](pine-print-auto-render.md) for the 640×1016
