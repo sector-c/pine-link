@@ -193,6 +193,28 @@ class LateInitWitnessTests(unittest.TestCase):
         with self.assertRaisesRegex(b.BridgeRejected,'shut down'):
             w.sample()
 
+    def test_short_pine_global_reply_is_not_treated_as_boot_wait(self):
+        p,w=self.setup()
+        original_words=p.words
+
+        def broken_words(addresses):
+            addresses=tuple(addresses)
+            if b.IOP+b.GLOBAL in addresses:
+                return (0,)  # A failed PINE snapshot, not missing module.
+            return original_words(addresses)
+
+        p.words=broken_words
+        with self.assertRaisesRegex(b.BridgeRejected,'short original UART global'):
+            w.sample()
+
+    def test_missing_uart_module_can_later_initialize(self):
+        p,w=self.setup()
+        p.m['state']=0
+        self.assertEqual(w.sample().kind,'waiting-for-original-uart')
+        self.assertIsNone(w.previous)
+        p.m['state']=0x004E2111
+        self.assertEqual(w.sample().kind,'baseline-only')
+
     def test_pine_epoch_loss_is_rejected(self):
         p,w=self.setup()
         w.sample()
