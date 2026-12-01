@@ -121,16 +121,17 @@ class HubReaderDriver:
                 self.done.set()
 
     def _record_failure(self, exc, phase, bridge):
-        self.error = exc
         command = getattr(bridge, 'last_command', None)
         reply = getattr(bridge, 'last_reply_command', None)
         phase = getattr(bridge, 'step_phase', phase) if phase == 'bridge-step' else phase
-        fmt = lambda value: 'none' if value is None else f'0x{value:02X}'
+        fmt = lambda value: f'0x{value:02X}' if type(value) is int else 'none'
         self.failure_detail = (
             f'slot={self.session.slot} phase={phase} '
             f'last_command={fmt(command)} last_reply={fmt(reply)} '
             f'{type(exc).__name__}: {exc}'
         )
+        # Publish the diagnostic before the error is visible to the supervisor.
+        self.error = exc
 
     def poll(self, clients):
         if len(clients) != 1 or clients[0] is not self.client:
