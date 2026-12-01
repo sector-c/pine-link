@@ -51,6 +51,7 @@ class C1231LR:
         self.fonts = {}
         self.print_cycles = 0
         self.printer_active = False
+        self.printer_error_pending = False
 
     def _commit_card(self):
         if not self.dirty:
@@ -102,6 +103,7 @@ class C1231LR:
         self.error = 0x30
         self.read_data = b''
         self.printer_active = False
+        self.printer_error_pending = False
         if cmd == 0x10:  # initialize
             if self.dirty:
                 self._commit_card()
@@ -133,26 +135,33 @@ class C1231LR:
             # It ignores unrecognized font lengths rather than guessing data.
             if len(args) == 73:
                 self.fonts[args[0]] = bytes(args[1:])
-        elif cmd == 0x7B:  # print image: reference reports P=0x35 without card
+        elif cmd == 0x7B:  # image print; no card is P=0x35 at first ENQ
             if self.position == 0x30:
                 self.error = 0x35
+                self.state = 0x33
+                self.printer_error_pending = True
         elif cmd == 0x7C:  # queued/instant text printing
             if len(args) < 3:
                 self.error = 0x41
+                self.state = 0x33
+                self.printer_error_pending = True
             elif self.position == 0x30:
                 self.error = 0x35
+                self.state = 0x33
+                self.printer_error_pending = True
             else:
                 self.printer_active = True
                 self.print_cycles += 1
         elif cmd == 0x7D:  # erase printed surface, same head-motion sequence
             if self.position == 0x30:
                 self.error = 0x35
+                self.state = 0x33
+                self.printer_error_pending = True
             else:
                 self.printer_active = True
                 self.print_cycles += 1
-        elif cmd == 0x7E:  # barcode requires an inserted card
-            if self.position == 0x30:
-                self.error = 0x38
+        elif cmd == 0x7E:  # barcode checks card presence on second ENQ
+            self.state = 0x33
         elif cmd in (0x20, 0x40, 0x78, 0xC0, 0xC1, 0xF5):
             # Single-step controls: no card transport or printed-file output.
             pass
@@ -162,19 +171,33 @@ class C1231LR:
 
     def _enquiry(self):
         self.polls += 1
+        if self.printer_error_pending:
+            # CardIo::SetPError clears runningCommand but does not reset
+            # S::RUNNING_COMMAND until the *next* enquiry.
+            if self.polls >= 2:
+                self.state = 0x30
+                self.printer_error_pending = False
         if self.printer_active and self.current in (0x7C, 0x7D):
-            # Original YACardEmu CardIo: thermal -> read/write head ->
-            # completed, with S=0x33 while moving and S=0x30 when idle.
+            # YACardEmu calls 0x7C/0x7D at steps 0,1,2:
+            # first ENQ thermal head, second return to magnetic head,
+            # third still BUSY, fourth reports NO_JOB.
             if self.polls == 1:
                 self.position = 0x32
                 self.state = 0x33
-            elif self.polls == 2:
+            elif self.polls in (2, 3):
                 self.position = 0x31
                 self.state = 0x33
             else:
                 self.position = 0x31
                 self.state = 0x30
                 self.printer_active = False
+        if self.current == 0x7E:
+            # Barcode handler checks card presence in step 1; it remains
+            # RUNNING_COMMAND through the step 2 terminal enquiry.
+            if self.polls == 2 and self.position == 0x30:
+                self.error = 0x38
+            if self.polls >= 4:
+                self.state = 0x30
         if self.current == 0x80:
             if self.polls == 3 and self.position == 0x31:
                 self._commit_card()
