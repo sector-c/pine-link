@@ -211,5 +211,28 @@ class AutoIntegrationTests(unittest.TestCase):
             mgr.close()
 
 
+class RegistryRevocationTests(unittest.TestCase):
+    def test_revoked_or_missing_protocol_cannot_start_or_remain_leased(self):
+        choice, selected = selected_ex()
+        good = SimpleNamespace(id=choice.id, engine=choice.engine, reader=choice.reader)
+        entries = {choice.identity: good}
+        with tempfile.TemporaryDirectory() as root:
+            manager = ReaderAuto(None, Path(root)/'cards', permission_provider=lambda:
+                                 SimpleNamespace(entries=entries))
+            try:
+                self.assertTrue(manager._live_permission(selected))
+                entries.clear()
+                self.assertFalse(manager._live_permission(selected))
+                entries[choice.identity] = SimpleNamespace(id=choice.id,
+                    engine=choice.engine, reader=None)
+                self.assertFalse(manager._live_permission(selected))
+                entries[choice.identity] = good
+                self.assertTrue(manager._live_permission(selected))
+                manager.permission_provider = lambda: (_ for _ in ()).throw(OSError('registry unavailable'))
+                self.assertFalse(manager._live_permission(selected))
+            finally:
+                manager.close()
+
+
 if __name__ == '__main__':
     unittest.main()
