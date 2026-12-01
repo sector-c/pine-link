@@ -3,7 +3,7 @@
 import socket
 import struct
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from . import stock_uart_bridge_probe as b
 from . import stock_uart_bridge_owner as o
@@ -114,6 +114,44 @@ class LifecycleTests(unittest.TestCase):
         obj._validated_outbound()
         self.assertIsNone(obj.last_status_frame)
         self.assertEqual(len(r.sendall.call_args.args[0]),len(packet(0x53,b'\x30\x31\x30')))
+    def test_reconstructed_font_forwards_only_verified_original_bytes(self):
+        from .test_stock_uart_font_source import glyph
+        import time
+        obj, p, reader = self.make_bridge()
+        complete = glyph(slot=19)
+        torn = bytearray(complete)
+        torn[29:71] = b'\\x00' * 42
+        assert not b._packet_ok(torn)
+        obj.font_sampler.verified = True
+        obj.font_sampler.frames[19] = (complete, time.monotonic())
+        obj.pending_tx.extend(torn)
+        obj.pending_offsets.extend(range(len(torn)))
+        with patch.object(obj, '_reread_tx_offsets', return_value=bytes(torn)):
+            obj._validated_outbound()
+        self.assertEqual(reader.sendall.call_args.args[0], complete)
+        self.assertEqual(obj.font_sampler.recoveries, 1)
+        self.assertEqual(obj.sent_packets[0x7a], 1)
+        self.assertFalse(obj.pending_tx)
+        self.assertEqual(p.writes, [])
+
+    def test_stale_font_cache_does_not_replace_torn_frame(self):
+        from .test_stock_uart_font_source import glyph
+        import time
+        obj, p, reader = self.make_bridge()
+        complete = glyph(slot=19)
+        torn = bytearray(complete)
+        torn[29:71] = b'\\x00' * 42
+        obj.font_sampler.verified = True
+        obj.font_sampler.frames[19] = (complete, time.monotonic() - 60)
+        obj.pending_tx.extend(torn)
+        obj.pending_offsets.extend(range(len(torn)))
+        with patch.object(obj, '_reread_tx_offsets', return_value=bytes(torn)):
+            obj._validated_outbound()
+        reader.sendall.assert_not_called()
+        self.assertTrue(obj.pending_tx)
+        self.assertEqual(obj.font_sampler.recoveries, 0)
+        self.assertEqual(p.writes, [])
+
     def test_coalesce_never_eats_first_status_of_new_command(self):
         obj,p,r=self.make_bridge()
         old=packet(0x53,b'\x31\x30\x30')
