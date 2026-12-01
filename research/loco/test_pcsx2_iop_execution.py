@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from .pcsx2_iop_execution import inspect_linux_iop_mode, _read_mode
+from .pcsx2_iop_execution import inspect_linux_iop_mode, _read_mode, _data_path_from_cmdline
 
 
 class IopModeTests(unittest.TestCase):
@@ -61,6 +61,47 @@ class IopModeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             proc=Path(td)/'111';proc.mkdir();(proc/'stat').write_text('111 (pcsx2) S 0')
             self.assertEqual(inspect_linux_iop_mode(111,20,proc_root=td).mode,'unverified')
+
+
+
+    def test_explicit_portable_datapath_is_resolved_from_process_args(self):
+        with tempfile.TemporaryDirectory() as td:
+            proc = Path(td)
+            (proc/'cmdline').write_bytes(
+                b'\0'.join((b'./AppRun', b'-nogui', b'-datapath',
+                             os.fsencode(str(proc)), b'NM00021.acgame'))+b'\0')
+            self.assertEqual(_data_path_from_cmdline(proc), proc/'PCSX2x6')
+
+    def test_no_explicit_datapath_uses_original_environment_fallback(self):
+        with tempfile.TemporaryDirectory() as td:
+            proc = Path(td)
+            (proc/'cmdline').write_bytes(b'./AppRun\0-nogui\0')
+            self.assertIsNone(_data_path_from_cmdline(proc))
+
+    def test_ambiguous_or_relative_portable_datapath_is_refused(self):
+        cases = (
+            b'pcsx2\0-datapath\0relative\0',
+            b'pcsx2\0-datapath\0',
+            b'pcsx2\0-datapath\0/one\0-datapath\0/two\0',
+            b'pcsx2\0-datapath\0-flag\0',
+            b'pcsx2\0-datapath\0/one',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as td:
+                proc = Path(td)
+                (proc/'cmdline').write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    _data_path_from_cmdline(proc)
+
+    def test_portable_datapath_symlink_is_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            proc = Path(td)
+            target = proc/'actual';target.mkdir()
+            link = proc/'alias';link.symlink_to(target,target_is_directory=True)
+            (proc/'cmdline').write_bytes(
+                b'pcsx2\0-datapath\0'+os.fsencode(str(link))+b'\0')
+            with self.assertRaises(ValueError):
+                _data_path_from_cmdline(proc)
 
 
 if __name__=='__main__':unittest.main()
