@@ -32,6 +32,7 @@ jobs:
             tests.test_gt3_da09_pine_mailbox_contract \
             tests.test_gt3_da09_reset_barrier \
             tests.test_gt3_da09_callback_timeout \
+            tests.test_gt3_da09_pine_telemetry \
             tests.test_gt3_da09_pine_race_stress \
             tests.test_gt3_da09_race_reference \
             tests.test_gt3_full_resident_host \
