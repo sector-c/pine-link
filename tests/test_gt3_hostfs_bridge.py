@@ -55,6 +55,26 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(host.poll(), 'connected')
         self.assertEqual(host.guest_id, guest.guest_id)
 
+    def test_idle_ping_refreshes_original_hostfs_liveness(self):
+        guest = SimulatedIop(self.root)
+        guest.boot()
+        host = HostBridge(self.root, clock=self.clock, timeout=3.0)
+        self.assertEqual(host.poll(), 'awaiting-ack')
+        guest.poll()
+        self.assertEqual(host.poll(), 'connected')
+        guest.poll(); host.poll()
+        for _ in range(20):
+            self.t[0] += 0.9
+            host.ping()
+            self.assertTrue(guest.poll())
+            self.assertEqual(host.poll(), 'connected')
+        self.assertGreater(self.t[0], 115)
+
+    def test_idle_ping_refuses_unconnected_generation(self):
+        host = HostBridge(self.root, clock=self.clock)
+        with self.assertRaises(BridgeRejected):
+            host.ping()
+
     def test_host_restart_does_not_require_guest_restart(self):
         guest = SimulatedIop(self.root)
         guest.boot()
