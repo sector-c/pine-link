@@ -1,4 +1,4 @@
-"""Portable per-cabinet SVG layout assignments, never magnetic card contents.
+"""Portable shared per-revision SVG layout assignments, never magnetic card contents.
 
 One directory per game and cabinet:
   slot-N/designs/*.svg             user supplied, optional
