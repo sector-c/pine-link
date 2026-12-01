@@ -128,3 +128,45 @@ This PR intentionally has **zero changes** to
 `stock_uart_bridge_owner.py` or any default/card-playing protocol.
 The user can continue testing main while this bounded observer work
 is reviewed.
+
+
+## Updated witness handoff cursor and execution-mode evidence
+
+On a third isolated, stock Cobra JP boot, the updated no-write witness
+recorded **776 PINE-backed Read32/VM-status samples** with precisely
+five original initialization requests and **zero phantom frames**:
+
+| Retry | Original new frame start in TX ring | TX drain after request |
+|---:|---:|---:|
+| 1 | 0 | 9 |
+| 2 | 9 | 18 |
+| 3 | 18 | 27 |
+| 4 | 27 | 36 |
+| 5 | 36 | 45 |
+
+The new `new_init_start` field is populated only when an independently
+re-read, complete **single** request was witnessed with stable, fully
+consumed TX. Multiple requests in one sample, incomplete packets, and
+unconsumed TX deliberately have no handoff hint. It is *diagnostic
+metadata*, never a permission to write a response.
+
+The research-only `research/loco/pcsx2_iop_execution.py` now
+also inspects a **corroborated Linux emulator process generation**,
+its `PCSX2x6/inis/PCSX2.ini` IOP setting, and the same profile's
+`PCSX2x6/logs/emulog.txt` mode warning. It refuses changed
+configuration files, stale logs, broken process evidence, ambiguous
+profiles, symlinks and unsupported emulator versions. This can
+**corroborate** an IOP interpreter trial but cannot independently
+pause a guest, prove a JIT block is quiescent or authorize a live
+IOP code patch.
+
+Two fresh, disposable, original PCSX2x6 processes were checked against
+the new inspector: the interpreter profile returned `interpreter`;
+the JIT profile returned `recompiler`. The inspector only read
+`/proc` and existing profile files and never contacted the original
+game via PINE.
+
+A local regression run now passes **35 focused Python tests** across
+the witness (23), IOP-mode evidence (8) and source-level TX model (4).
+Repository file SHA-1 blobs matched the locally exercised source.
+No new default writer behavior was changed.
