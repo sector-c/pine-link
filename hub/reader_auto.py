@@ -16,6 +16,7 @@ import time
 
 from platforms import get_backend
 from reader_permissions import authorized_reader
+from adapters.reader.loopback import new_secret, read_port
 from .reader_paths import reader_cards_dir
 
 
@@ -45,6 +46,8 @@ class ReaderSession:
     started_at: float = 0.0
     log_pending: str = ''
     stop_file: Path = None
+    port_file: Path = None
+    auth_file: Path = None
 
 
 class ReaderAuto:
@@ -60,13 +63,16 @@ class ReaderAuto:
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
-        if self.host_platform == 'win32' and not hasattr(socket, 'AF_UNIX'):
-            raise ValueError('Windows 10+ AF_UNIX socket support is required')
         self.reader_exe = (Path(reader_exe).expanduser().resolve(strict=True)
                            if reader_exe is not None else None)
         if self.reader_exe is not None and (not self.reader_exe.is_file() or
                                             not os.access(self.reader_exe, os.X_OK)):
             raise ValueError('optional C1231LR reader binary must be executable')
+        # Built-in Windows reader uses authenticated local TCP, without AF_UNIX.
+        self.reader_tcp = self.host_platform == 'win32' and self.reader_exe is None
+        if (self.host_platform == 'win32' and self.reader_exe is not None and
+                not hasattr(socket, 'AF_UNIX')):
+            raise ValueError('legacy native reader needs AF_UNIX; omit --reader-exe for the built-in Windows reader')
         self.state_dir = Path(state_dir).expanduser().resolve()
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not self.state_dir.is_dir():
@@ -133,18 +139,25 @@ class ReaderAuto:
         # Short, private socket path independent of the user's home length.
         run_dir = tempfile.TemporaryDirectory(prefix=f'pine-r{slot}-')
         sock = Path(run_dir.name) / 'r.sock'
-        # WinSock AF_UNIX sockaddr_un has a 108-byte pathname limit.
-        if len(os.fsencode(str(sock))) >= 107:
+        # Only the POSIX/legacy socket path has a Unix-socket name limit.
+        if not self.reader_tcp and len(os.fsencode(str(sock))) >= 107:
             run_dir.cleanup()
             raise ValueError('reader Unix socket pathname is too long; use a shorter TEMP path')
+        port_file = Path(run_dir.name) / 'reader.port' if self.reader_tcp else None
+        auth_file = Path(run_dir.name) / 'reader.secret' if self.reader_tcp else None
         log_path = Path(run_dir.name) / 'bridge.log'
         fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         log_file = os.fdopen(fd, 'w', buffering=1)
         reader = None
         try:
+            if self.reader_tcp:
+                new_secret(auth_file)
             if self.reader_exe is None:
                 model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
                                  str(sock), str(card_dir)]
+                if self.reader_tcp:
+                    model_command.extend(['--tcp-ready-file', str(port_file),
+                                          '--auth-file', str(auth_file)])
             else:
                 model_command = [str(self.reader_exe), str(sock), str(card_dir)]
                 if self.host_platform == 'win32':
@@ -157,7 +170,8 @@ class ReaderAuto:
                                     selected.selected.id, spec.adapter, spec.bridge_module,
                                     selected.selected.reader,
                                     run_dir, sock, card_dir, log_path, log_file, reader,
-                                    started_at=self.clock(), stop_file=Path(run_dir.name) / 'detach.request')
+                                    started_at=self.clock(), stop_file=Path(run_dir.name) / 'detach.request',
+                                    port_file=port_file, auth_file=auth_file)
             self.notice(f'READER STARTING slot={slot} endpoint={node.endpoint} adapter={spec.adapter}')
             return current
         except BaseException:
@@ -169,10 +183,17 @@ class ReaderAuto:
             raise
 
     def _bridge_start(self, s):
-        if not (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists()):
-            return
+        if self.reader_tcp:
+            if not s.port_file.is_file():
+                return
+            reader_opts = ['--reader-tcp-port', str(read_port(s.port_file)),
+                           '--reader-auth-file', str(s.auth_file)]
+        else:
+            if not (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists()):
+                return
+            reader_opts = ['--reader-socket', str(s.socket)]
         command = [sys.executable, '-m', s.bridge_module,
-                   '--pine', s.address, '--reader-socket', str(s.socket),
+                   '--pine', s.address, *reader_opts,
                    '--disposable-guest-writes', '--coalesce-identical-status',
                    '--supervised', '--profile-id', s.protocol_id]
         if self.host_platform == 'win32':
@@ -284,7 +305,8 @@ class ReaderAuto:
                 self._stop(s, 'reader-or-bridge-exited')
             elif s.bridge is None:
                 try:
-                    if (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists()):
+                    if (s.port_file.is_file() if self.reader_tcp else
+                            (s.socket.is_socket() if self.host_platform == 'linux' else s.socket.exists())):
                         self._bridge_start(s)
                     elif now - s.started_at > 10:
                         self._stop(s, 'reader-start-timeout')

@@ -102,7 +102,7 @@ cooldown, only a **fresh verified guest generation** can rearm it. Unknown
 games and unverified process generations never activate the reader; Windows EX/JP
 remains native-emulator unqualified.
 Linux uses local PINE Unix sockets. Windows 10+ uses **loopback TCP PINE ports**,
-WinSock AF_UNIX for the private reader-model socket, and an additional
+authenticated loopback TCP for its built-in reader subprocess (no Python AF_UNIX required), and an additional
 `--confirm-disposable` research opt-in:
 
 ```powershell

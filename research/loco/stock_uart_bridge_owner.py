@@ -411,7 +411,9 @@ def main(argv=None):
     from arcade_profiles import identify
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pine',required=True)
-    p.add_argument('--reader-socket',required=True)
+    p.add_argument('--reader-socket')
+    p.add_argument('--reader-tcp-port',type=int,help='private localhost reader port on Windows')
+    p.add_argument('--reader-auth-file',type=Path,help='private reader session token on Windows')
     p.add_argument('--profile-id',required=False,default='cobra.ex',choices=tuple(EE_QUEUE_LAYOUTS))
     p.add_argument('--seconds',type=float,default=240)
     p.add_argument('--expected-pid',type=int,help='verified Windows PINE TCP peer PID')
@@ -426,6 +428,14 @@ def main(argv=None):
     p.add_argument('--coalesce-identical-status',action='store_true')
     a=p.parse_args(argv)
     windows = sys.platform == 'win32'
+    reader_tcp = a.reader_tcp_port is not None
+    if reader_tcp:
+        if (not windows or a.reader_socket is not None or
+                not 1 <= a.reader_tcp_port <= 65535 or a.reader_auth_file is None or
+                not a.reader_auth_file.is_absolute()):
+            p.error('reader loopback TCP requires Windows and an absolute auth file')
+    elif a.reader_socket is None or a.reader_auth_file is not None:
+        p.error('reader Unix socket or authenticated Windows TCP endpoint required')
     if windows:
         if (a.expected_pid is None or a.expected_start_ticks is None or
                 a.expected_pid<=0 or a.expected_start_ticks<=0 or
@@ -443,7 +453,7 @@ def main(argv=None):
             not .5<=a.poll_ms<=20 or not 0<=a.max_ee_backlog<=128 or
             not 0.2<=a.max_delay<=30 or
             (not windows and not Path(a.pine).is_absolute()) or
-            not Path(a.reader_socket).is_absolute()):
+            (not reader_tcp and not Path(a.reader_socket).is_absolute())):
         p.error('requires explicit disposable opt-in, absolute sockets and bounded timing')
     stop_requested=False
     def request_detach(signum, frame):
@@ -453,10 +463,15 @@ def main(argv=None):
     def detach_requested():
         return cooperative_stop_requested(stop_requested, a.stop_file if windows else None)
     c=Pine(a.pine)
-    r=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+    r=None
     try:
-        r.connect(a.reader_socket)
-        r.setblocking(False)
+        if reader_tcp:
+            from adapters.reader.loopback import connect_reader
+            r=connect_reader(a.reader_tcp_port, a.reader_auth_file)
+        else:
+            r=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+            r.connect(a.reader_socket)
+            r.setblocking(False)
         end=float('inf') if a.supervised else time.monotonic()+a.seconds
         while time.monotonic()<end and not detach_requested():
             try:
@@ -490,7 +505,8 @@ def main(argv=None):
         print(json.dumps({'status':'fail_closed','reason':str(error)}),flush=True)
         return 2
     finally:
-        r.close()
+        if r is not None:
+            r.close()
         c.close()
         signal.signal(signal.SIGTERM,previous_sigterm)
 
