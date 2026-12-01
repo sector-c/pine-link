@@ -64,6 +64,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertFalse(reader.insert_existing_card('card.bin.1000'))
             self.assertTrue(reader.insert_existing_card('card.bin'))
             self.assertFalse(reader.insert_existing_card('card.bin'))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31,state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))),
                              frame(0x33,0x31,data=payload))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31))
@@ -85,6 +86,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertFalse(request_file.exists())
             self.assertEqual(reader.position,0x30)
             request_file.write_text('card.bin.2')
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31,state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))),
                              frame(0x33,0x31,data=b'K'*69))
             self.assertFalse(request_file.exists())
@@ -101,6 +103,7 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual(reader.request(packet(0x33,b'200')),bytes((ACK,)))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,state=0x34))
             self.assertTrue(reader.insert_existing_card('card.bin'))
+            self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31,state=0x33))
             self.assertEqual(reader.request(bytes((ENQ,))),frame(0x33,0x31))
             reader.close()
 
