@@ -32,7 +32,15 @@ class IopLiveProbeTests(unittest.TestCase):
         self.assertIn('thread_pfwe',src)
         self.assertIn('pfwe_phase=1;',src)
         self.assertIn('PINEGT3.DBG',src)
-        self.assertEqual(src.count('sceSifRpcLoop('),3)  # declaration + original two SIF queues
+        self.assertEqual(src.count('sceSifRpcLoop('),1)  # imported, explicit bounded polling
+        self.assertIn('sceSifGetNextRequest(&q1)',src)
+        self.assertIn('sceSifExecRequest(req)',src)
+        self.assertIn('sceSifRegisterRpc(&s0',src)
+        self.assertIn('sceSifRegisterRpc(&s1',src)
+        self.assertIn('pfim_storage[64+63]',src)
+        self.assertIn('pfis_storage[1024+63]',src)
+        self.assertIn('queue_polls[1]++',src)
+        self.assertNotIn('thread_pfim(void* unused)',src)
 
     def test_no_ee_executable_patch_or_unowned_emulator_control(self):
         src='\n'.join((PROBE/f).read_text() for f in ('probe.c','imports.S'))
