@@ -52,7 +52,7 @@ def try_lock_card(cards_dir, card_name):
         if os.name == 'nt':
             import msvcrt
             if path.stat().st_size == 0:
-                handle.write(b'\\0')
+                handle.write(bytes((0,)))
                 handle.flush()
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
