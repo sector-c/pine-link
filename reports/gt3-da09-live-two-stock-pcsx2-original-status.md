@@ -65,3 +65,19 @@ The visible `0x017F9B4D` thread ID in a later SIF queue capture must no longer b
 **Remaining:** on both real guests, PFIM and PFIS handler counts were still **zero** in the initial 20-second postboot snapshots; the real i.LINK connect-key page and actual outgoing PFIM request must be tested with the relocation-fixed IRX. The repaired IRX packing is an experimental, constrained relocation fix, not yet fully qualified for every possible IRX load base or proven to produce an end-to-end i.LINK race.
 
 Local focused regression suite after the experiment: **24/24** tests in `tests/test_gt3_iop*.py` passed. Draft PR #67 carries the packer and relocation-stream regression checks.
+
+## **Original two-console i.LINK identity and PFIM exchanges finally work** (2026-12-01, live stock PCSX2)
+
+With the fixed Clang/LLD extra-LO16 IRX packer, we conducted a fresh, simultaneous real-original-game run using two isolated stock PCSX2 2.9.129 processes (GT3 USA v1.10) and a single two-peer `HostFsRpcSession`. Both original EE games received STATUS with nodeCount=2/mask=3; each IOP peer remained connected through authentic HostFS PING/PONG. We navigated the **actual original game menus** (not memory forcing) to Arcade Mode -> i.LINK Battle using keyboard-mapped controller buttons.
+
+**Previously impossible original-game state now independently observed on both machines:**
+- Console A screen: **i.LINK Battle Settings; Console ID 2**, original choices **Compete** and **Broadcast**.
+- Console B screen: **i.LINK Battle Settings; Console ID 1**, original choices **Compete** and **Broadcast**.
+- IOP native PFIM callback counts at that moment: **A 105, B 36**, compared with **zero in every previous DA09 run**.
+- Host `RpcBus` logged **104 actual original PFIM requests from A, 35 from B**. These are authentic EE->IOP SIF calls forwarded over HostFS to the paired host bus; the extra callback counts include subsequent original activity. PFIS calls remained zero at this menu stage.
+
+This is first **actual original in-game remote console identity, key/control traffic and SIF-service forwarding** demonstrated on two stock PCSX2 guests without a patched emulator or altered original executable. Screenshots and local full relay logs are captured in the disposable test runtime; no copyrighted game media was committed.
+
+**Next barrier is later:** selecting original **Compete** on both showed the original game screen **Waiting...**, then the relay aborted before race selection. IOP live status recorded `gt3_live_phase=5` (aborted) and `gt3_live_fault=1`, with PFIM failure count A=1 B=2 and PFIS still zero. Original `gt3_live_call` has a seven-second SIF wait and marks the IRX connection poisoned when the outstanding host response does not arrive. Host subsequently closed the transport, reporting `GT3 IOP transport lost or restarted during RPC session`. From the log this is **not proof** of the initial connect failure; that earlier milestone is passed. Next investigation must distinguish a HostFS response/delivery stall from native EE PFWE callback congestion at the **WaitOther barrier** and then actually complete PFIS race exchanges.
+
+**Test evidence**: local 24 focused Python/MIPS-I tests passed after LO16 repair; two original simultaneous GT3 guests completed the actual i.LINK identity UI, not a complete barrier or race. PR remains draft; main unchanged.
