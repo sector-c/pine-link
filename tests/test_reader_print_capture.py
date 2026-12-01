@@ -138,7 +138,7 @@ class PrintJobCaptureTests(unittest.TestCase):
             model.request(command(0x33, b'010'))
             model.request(bytes((ENQ,)))
             model.request(bytes((ENQ,)))
-            model.request(command(0x7C, b'00\\x02NEW PLAYER CARD'))
+            model.request(command(0x7C, b'00\x02NEW PLAYER CARD'))
             finish_print(model)
             model.request(command(0x53, b'010' + new))
             eject(model)
