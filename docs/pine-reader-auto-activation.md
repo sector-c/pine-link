@@ -26,7 +26,11 @@ and following a completed eject, the reader reports `R=30`. The persistent
 `selected_card.current` only identifies which player can be inserted next.
 
 Cobra's original `0x33` enters RUNNING (`30 30 33`) and then WAITING
-(`30 30 34`). It remains waiting until an explicit local operator action:
+(`30 30 34`). **For a selected saved `card.bin.N`, PiNE.LINK now
+automatically inserts that card after Cobra has received the WAITING status.**
+A missing, locked, unselected or explicitly blank card never causes automatic
+blank insertion. Explicit operator actions remain available for overrides
+and service tests:
 
 ```bat
 Start.cmd --card-insert 1 --revision ex
@@ -79,27 +83,30 @@ READER CARD EJECTED slot=1 card=card.bin.1
 READER CARD REMOVED slot=1 card=card.bin.1
 ```
 
-The *selected* file is now the cabinet's default, but it is **not inserted**.
-On the next game, when Cobra asks whether the player has a card, choose YES
-and **physically insert** the selected card through the desktop card picker
-(**Insert selected card**) or from a second terminal:
+The *selected* file is now the cabinet's default, but it is **not inserted**
+during boot or idle gameplay. On the next game, choose YES when Cobra asks
+whether you have a card. Once Cobra actually sends `0x33` and observes
+WAITING, PiNE.LINK automatically simulates the selected player's insertion.
 
-```bat
-Start.cmd --card-insert 1 --revision ex
+```text
+READER CARD WAITING slot=1 selected=card.bin.1; automatic reinsertion pending
+READER CARD INSERTED slot=1 card=card.bin.1
 ```
 
-The normal console will report `READER CARD WAITING slot=1
-selected=card.bin.1` and show that command. When Cobra starts its real
-`0x33` read, the reader reports `READER CARD INSERTED` and returns the
-saved original magnetic bytes. No PiNE.LINK or emulator restart is required
-between games. The `--card-swap` command changes the selected card, **not**
-the reader's physical position.
+The original magnetic bytes are read back without a second terminal,
+manual insertion button or restart. A locked card stays waiting until
+another cabinet and any pending print writes release it. For a blank or
+unselected card the reader still waits for explicit insertion through the
+desktop picker or `Start.cmd --card-insert 1 --revision ex`. A queued
+manual insertion takes precedence over automatic selection. `--card-swap`
+changes only which saved card will be offered at the next genuine read.
 
 If the console never prints **CREATED** when the game ejects a purchased card,
 look for a missing or failed original `0x53` write and `0x80` eject instead
 of assuming that a successful printer pass means a player file was saved.
-If CREATED/SELECTED appear but INSERTED does not, check the waiting command,
-operator insertion request and other-cabinet card lock. Events contain
+If CREATED/SELECTED appear but INSERTED does not, check the real `0x33`
+WAITING reply, selected card file validity, any queued manual insertion and
+the other-cabinet card lock. Events contain
 filenames and actions only, never magnetic contents or printable card data.
 The event channel never changes game ACKs, and logging failures do not block
 card persistence. With an explicitly configured external
