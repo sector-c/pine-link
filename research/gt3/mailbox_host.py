@@ -75,6 +75,7 @@ class MailboxHost:
         # The native EE worker exclusively clears event.state after consumption.
         self._published_callback=[None for _ in self.peers]
         self.callbacks_acknowledged=0
+        self._callback_acked_by_peer=[0 for _ in self.peers]
         self._callback_published_at=[None for _ in self.peers]
         self.callback_backlog_limit=PFWE_FIFO_LIMIT
         # Host observations only. Publication does not prove guest consumption.
@@ -86,8 +87,16 @@ class MailboxHost:
         keys=('pfim_requests','pfis_requests','pfim_completions_published',
               'pfis_completions_published','pfis_frames_submitted',
               'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies')
+        now=self.bus.clock()
         return {'topology_generation':self.bus.generation,
                 'peers':[dict({k:row[k] for k in keys}, peer=i,
+                              callbacks_acknowledged=self._callback_acked_by_peer[i],
+                              pfwe_pending=len(self.events[i]),
+                              pfwe_inflight=self._published_callback[i] is not None,
+                              pfwe_inflight_generation=(self._published_callback[i][1]
+                                  if self._published_callback[i] is not None else None),
+                              pfwe_ack_age_ms=(round((now-self._callback_published_at[i])*1000,3)
+                                  if self._callback_published_at[i] is not None else None),
                               callbacks_published_by_selector={
                                   f'0x{sel:08x}':n for sel,n in self._callback_traffic[i].items()})
                          for i,row in enumerate(self._traffic)]}
@@ -141,6 +150,7 @@ class MailboxHost:
                 self._published_callback[i]=None
                 self._callback_published_at[i]=None
                 self.callbacks_acknowledged+=1
+                self._callback_acked_by_peer[i]+=1
             elif (self._published_callback[i] is not None and
                     self.bus.clock() - self._callback_published_at[i] > self.callback_ack_timeout):
                 raise RuntimeError('native PFWE callback receipt timed out')
