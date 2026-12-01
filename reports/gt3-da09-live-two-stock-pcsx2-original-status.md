@@ -97,3 +97,47 @@ The two original GT3 instances reached actual console identities **1 and 2** and
 A new **research-only fixed 64-entry PFWE FIFO** preserves the exact original STATUS/MESSAGE/RESET callback selector and full payload in order. Producer publication occurs after the slot data and a compiler barrier; the sole PFWE worker advances the head only **after** the synchronous original EE `sceSifCallRpc` returns. If the FIFO reaches capacity it explicitly rejects the event instead of losing control information. Original stack-owned SIF DMA data and the no-fabricated-peer policy remain. A host-side test-only IRX equivalent compiled successfully as MIPS-I using the repaired LO16 packer (approximately 26 KiB), and local targeted GT3 module, relay, HostFS and import tests passed (48 tests across the five targeted suites). The actual branch's PFWE FIFO assertions have also been updated.
 
 **Not yet a verified barrier fix.** The initial dual-emulator exploratory FIFO boot encountered a host challenge race while one emulator was still entering GT3, then a new host session connected to both actual emulators for 30 seconds. Both guests were still in their introductory/title sequences, and the run did not exercise the original PFIM WaitOther barrier or PFIS. Do not equate a successful two-peer HostFS handshake or new FIFO compilation with completing a real GT3 multiplayer session. The next decisive qualification is to capture FIFO `enqueued/completed/overflow`, the native PFIM reply count, and the original EE menu's barrier state during simultaneous Compete selections.
+
+## Follow-up continuation: reset-generation cleanup and instrumented next test
+
+A source-level HostFS bug has been corrected on this experimental branch.
+On genuine PFIM RESET, `RpcBus._reset()` clears its own queued events, but
+already-drained old MESSAGE/STATUS callbacks could remain in
+`HostFsRpcSession.outbox` and be delivered **after** the new RESET/STATUS.
+The host now discards only those *unsent* stale callbacks on a bus-generation
+change. It preserves all urgent original PFIM/PFIS replies, and never
+pretends to retract an already-sent mailbox frame. A targeted reset regression
+was added. Four malformed MESSAGE fixtures in the host RPC tests were also
+fixed to use actual 12-byte payloads, not 24-byte escaped strings.
+This is a source correctness improvement, **not a live Waiting... fix claim**.
+
+For the first reproducible FIFO-versus-host-ACK diagnosis, the experimental
+relay runner now offers `--report-ms 500 --include-debug-spools` and reports
+per-peer PINE/HostFS ACK age, synchronous-response backlog, original PFIS
+pending status, reset generation, and opt-in duplicate-key policy counters.
+When an *optional precreated* `PINEGT3.DBG` exists in each private HostFS
+media directory, its original-IOP read-only diagnostic counters are sampled
+with integrity markers: PFIM/PFIS calls/failures, the abort phase, registered
+native SIF queue activity, and PFWE FIFO enqueue/completion/overflow.
+The snapshot decoder rejected corrupt/torn synthetic fixtures and passed its
+two local standalone unit tests. The full repo regression and real-console
+retest are still required.
+
+In this new isolated environment I extracted the supplied original GT3
+USA 1.10 disc and stock PCSX2 2.9.129 from the user's multipart archives.
+Two separate disposable stock PCSX2 profiles booted `PBPX_955.03`
+simultaneously; both logs identified CRC `8AA991B0`, and both independently
+accepted late PINE client connections through their own Linux Unix-domain
+sockets `pcsx2.sock.28111` and `pcsx2.sock.28112` using distinct profile
+paths. This verifies the *base emulator setup only*. The previously uploaded
+complete DA09 branch source ZIP is not mounted in this new environment and
+cannot be cloned here because outbound GitHub DNS is blocked. Therefore **the
+replacement IRX was not compiled or injected into these two new guests**,
+and there is no new genuine PFIM/PFIS race or results-screen evidence.
+
+The decisive next controlled run is both IRX-installed original games entering
+`Compete -> Waiting...` with a simultaneous trace of host ACK latency,
+original SIF PFIM failures, and PFWE FIFO queue depth. This will identify
+whether the original seven-second SIF timeout follows an unanswered HostFS
+packet, a stalled original EE PFWE callback, or a different barrier branch.
+Only a real PFIS exchange and both original results screens qualify success.
