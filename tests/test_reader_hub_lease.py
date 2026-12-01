@@ -164,8 +164,8 @@ class HubLeaseTests(unittest.TestCase):
         FakeBridge.used_clients.clear()
         FakeBridge.captured_options.clear()
         with patch('hub.reader_lease.HubReaderDriver._connect_model',
-                   return_value=SimpleNamespace(close=lambda:None)), \\
-             patch('arcade_profiles.identify', return_value=JP), \\
+                   return_value=SimpleNamespace(close=lambda:None)), \
+             patch('arcade_profiles.identify', return_value=JP), \
              patch('hub.reader_lease.OwnerBridge', FakeBridge):
             sid = self.hub.start_reader_session('28011', driver, expected_token=self.token)
             driver.start()
