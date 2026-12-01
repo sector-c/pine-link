@@ -117,3 +117,72 @@ The IOP TX cursor pair remained unchanged during two observations separated by t
 The next qualification gate is **original IOP UART TX draining and the EE-to-IOP send scheduler**, not more arbitrary printer-status emulation, a PNG renderer, or the game service-menu input. Confirm why the original transmitter stops mid-`0x7A`, whether the IOP UART hardware-ready/interrupt condition is never satisfied, and whether the original send queue can progress under stock PCSX2x6. Preserve the original TX consumer and EE queue ownership while investigating. Never advance cursor values or force `R/P/S` to success without establishing the corresponding guest-side state and generation fences.
 
 This experiment still **fails PRINT TEST**; it does not qualify genuine `0x7C` printing or the released portable hub reader.
+
+## IOP ACUART transmit-empty interrupt root-cause investigation (2026-12-01)
+
+**Scope of proof:** This section examines the provided stock **PCSX2x6 v0.2.22** Linux build and the original EX IOP driver read-only from a fresh, isolated PINE boot. It does **not** claim Cobra PRINT TEST now succeeds, or that the upstream fix has been tested with Cobra. No changes were made to game memory, original UART consumer indices, or host emulator code.
+
+### Original IOP UART driver, verified from executing IOP RAM
+
+The original game's IOP UART driver was read through PINE at `0xBC05E000`–`0xBC05FFFF` and disassembled as MIPS-I little-endian. Original address locations:
+
+| Original IOP address | Observed instruction/behavior |
+| --- | --- |
+| `0x05EF84` | TX-ring-draining routine; sends **at most 16 bytes per invocation** to the hardware THR, then updates its TX consumer |
+| `0x05F1F8` | Polls LSR register `0xB241800A`, checks THRE `0x20` before priming TX |
+| `0x05F228` | Sets bit `0x02` in UART IER at `0xB2418002` to request transmit-empty interrupt |
+| `0x05F548` | Original UART ISR entry |
+| `0x05F578` | Original ISR reads the IIR at `0xB2418004` |
+| `0x05F628` | Original ISR polls the LSR again |
+| `0x05F63C` | Original ISR invokes the TX-ring drainer when THRE is set |
+
+The key sequence: the initial software kick transmits up to 16 bytes; the remainder of each packet relies on hardware-driven UART TX-empty interrupt servicing to call the same drainer again. The IIR read is part of the ISR; the code does **not** require the IIR returned value to be nonzero to decide whether to refill.
+
+### Stock emulator register implementation
+
+The *actual v0.2.22 source* in `PS2Homebrew-arcade/pcsx2x6`, `pcsx2/DEV9/ACUART.cpp`, returns a fixed `0x01` for register `0x004` (IIR: no pending interrupt), and a fixed `0x60` for the TX part of register `0x00A` (LSR). Its THR write handles `s_device->TxByte` but does not create a TX-empty IRQ. The game handler in `ACUART_GLUE.cpp` only assigns native device handlers to Ridge Racer V and Battle Gear 3; it has no Cobra `NM00021` handler supplying alternative UART interrupts.
+
+An existing upstream, **unmerged** [PCSX2x6 PR #148](https://github.com/PS2Homebrew-arcade/pcsx2x6/pull/148) addresses that exact missing hardware behavior: it tracks TX-ready/pending-interrupt state, raises `ACCORE::INTRN_UART` when the transmit holding register empties, exposes the corresponding IIR cause, and preserves pending causes across ACCORE acknowledgements. It was developed for another arcade title and needs Cobra-specific testing before being called a verified fix.
+
+### Independent original hardware-emulator log
+
+The saved original EX `emulog.txt` contains a complete ACUART TX byte trace through the PRINT START error, separate from PiNE.LINK's validated UART bridge log:
+
+| Diagnostic | Count |
+| --- | ---: |
+| Physical THR bytes | **2,826** |
+| TX bursts | **178** |
+| Bursts of precisely 16 bytes | **176** |
+| Reads of LSR (`0x00A`) | **178** |
+| Reads of IER (`0x002`) | **178** |
+| Reads of IIR (`0x004`) | **0** |
+| Complete font registrations `0x7A` | **34** |
+| Complete `0xB0` dispense and `0x7C` print commands | **0** |
+| Final unfinished TX frame | `0x7A` slot 32, **17/81 bytes** |
+
+That exact 16-byte burst ceiling matches the original IOP drainer at `0x05EF84`. The total absence of IIR reads corroborates that the **original UART ISR never ran in that captured session**. When the service path constructs the dispense request, the IOP ring is still blocked by the earlier incomplete font transfer. In the previously measured post-failure state, 139 IOP TX bytes remained unconsumed and nine EE queue positions remained outstanding.
+
+**Diagnosis:** Missing ACUART transmit-empty interrupt signaling in stock v0.2.22 is strongly supported as the cause of the stopped IOP TX consumer, which prevents Cobra from ever sending a valid dispense request. Because no corrected PCSX2x6 build has been run through PRINT TEST, the full causal fix and its compatibility remain to be demonstrated.
+
+### Reproduce the redacted UART diagnosis
+
+The research helper `research/loco/acuart_irq_log_diagnostic.py` parses an **existing** verbose PCSX2x6 `emulog.txt` offline. It discards raw payload bytes and returns command IDs, frame counts, interrupt register reads, TX burst lengths and trailing partial-frame metadata. Run from the PiNE.LINK repository:
+
+```bash
+python -m research.loco.acuart_irq_log_diagnostic /path/to/PCSX2x6/logs/emulog.txt --output /path/to/uart-summary.json
+python -m unittest -v research.loco.test_acuart_irq_log_diagnostic
+```
+
+A zero IIR-read count on its own cannot prove that every conceivable host UART has broken interrupts: correlate it with the original native IOP ISR, the long-lived queue stall, and the exact PCSX2x6 source version. If a corrected build shows native ISR activity, a draining TX consumer and valid `0xB0`, those are stronger signs of recovery than any emulated GUI status message.
+
+### Correct next experiment, without guessing statuses
+
+Build or obtain a **disposable** PCSX2x6 from the source plus the isolated upstream PR #148 change, with its provenance recorded. Keep the same original Cobra EX guest, hub-owned single PINE writer, source-checked `0x7A` recovery and stock reader C1231LR implementation. Then observe whether:
+
+1. The native ACUART ISR is actually invoked (IIR reads appear).
+2. The stalled TX consumer advances past the final `0x7A` and the EE backlog clears.
+3. The original guest transmits valid `0xB0`; C1231LR replies with authentic ACK and status movement.
+4. The print-test state progresses to real `0x7C` printing rather than `0x0F` internal error.
+5. Disabling the fix reproduces the stall on the same boot/game conditions.
+
+PiNE.LINK must not paper over a missing hardware IRQ by advancing original IOP consumer indices, overriding R/P/S status, inventing UART packets or silently modifying the user's emulator. The new `OWNER_IOP_TX_STALLED` message is metadata-only and **does not repair** the host emulator. For normal users, the desired resolution is an upstream emulator release with properly qualified UART behavior, not a mandatory external YACardEmu runtime.

@@ -88,6 +88,46 @@ class LifecycleTests(unittest.TestCase):
         bridge.last_fingerprint=1e20
         bridge.tx_cursor=0
         return bridge,peer,reader
+    def test_incomplete_native_uart_tx_reports_once_without_guest_writes(self):
+        obj,peer,_ = self.make_bridge()
+        stats=dict(peer.global_state,tx_cons=127,tx_prod=10)
+        queue=(403,394,9)
+        with patch('builtins.print') as output:
+            self.assertFalse(obj._observe_iop_tx_stall(stats,queue,now=1))
+            self.assertFalse(obj._observe_iop_tx_stall(stats,queue,now=2))
+            self.assertTrue(obj._observe_iop_tx_stall(stats,queue,now=4))
+            self.assertFalse(obj._observe_iop_tx_stall(stats,queue,now=10))
+        logged=str(output.call_args_list)
+        self.assertIn('OWNER_IOP_TX_STALLED',logged)
+        self.assertIn('pending=139',logged)
+        self.assertIn('ee_backlog=9',logged)
+        self.assertEqual(obj.iop_tx_stall_observations,1)
+        self.assertEqual(peer.writes,[])
+
+    def test_iop_uart_tx_stall_health_clears_on_consumer_progress(self):
+        obj,peer,_=self.make_bridge()
+        stats=dict(peer.global_state,tx_cons=127,tx_prod=10)
+        with patch('builtins.print'):
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(10,9,1),now=0))
+            self.assertTrue(obj._observe_iop_tx_stall(stats,(10,9,1),now=3))
+            stats['tx_cons']=128
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(10,9,1),now=4))
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(10,9,1),now=5))
+            self.assertTrue(obj._observe_iop_tx_stall(stats,(10,9,1),now=7))
+        self.assertEqual(obj.iop_tx_stall_observations,2)
+
+    def test_no_uart_stall_warning_if_queue_is_idle_or_not_blocked(self):
+        obj,peer,_=self.make_bridge()
+        stats=dict(peer.global_state,tx_cons=127,tx_prod=10)
+        with patch('builtins.print') as output:
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(0,0,0),now=0))
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(0,0,0),now=20))
+            stats['tx_prod']=127
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(10,9,1),now=21))
+            self.assertFalse(obj._observe_iop_tx_stall(stats,(10,9,1),now=25))
+        output.assert_not_called()
+        self.assertEqual(peer.writes,[])
+
     def test_queue_backpressure_preserves_guest_owner(self):
         obj,p,_=self.make_bridge()
         obj.reply_stream.frames.append(packet())
