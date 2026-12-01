@@ -44,6 +44,8 @@ def main(argv=None):
                        help='explicit experimental Windows EX direct hub session')
     parser.add_argument('--confirm-disposable', action='store_true',
                         help='explicit consent for disposable Windows Cobra or reader qualification')
+    parser.add_argument('--gt3-direct-observe', action='store_true',
+                        help='read-only monitoring of independently running original GT3 (Linux)')
     parser.add_argument('--reader-auto', action='store_true',
                         help='opt in to protocol-permitted Cobra EX/JP C1231LR readers (Linux or Windows)')
     parser.add_argument('--reader-exe', type=Path,
@@ -57,6 +59,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
+    if args.gt3_direct_observe and sys.platform != 'linux':
+        parser.error('--gt3-direct-observe requires Linux Unix PINE transport')
     if args.reader_auto:
         if sys.platform not in ('linux','win32'):
             parser.error('--reader-auto requires Linux or Windows')
@@ -122,6 +126,10 @@ def main(argv=None):
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))
+    gt3_observer = None
+    if args.gt3_direct_observe:
+        from adapters.gt3.observer import DirectGt3Observer
+        gt3_observer = DirectGt3Observer(hub)
     shutdown = threading.Event()
     try:
         with ShutdownController(shutdown):
@@ -142,6 +150,10 @@ def main(argv=None):
                             admission.advance()
                         if reader_auto:
                             reader_auto.advance(hub.snapshot(), hub.protocol_snapshot())
+                        if gt3_observer:
+                            for row in gt3_observer.advance():
+                                print('GT3 DIRECT', row.slot, row.endpoint, row.state, row.detail,
+                                      '(read-only; installation disabled)', flush=True)
                 deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
                 return hub.run(shutdown, deadline, report)
             finally:
