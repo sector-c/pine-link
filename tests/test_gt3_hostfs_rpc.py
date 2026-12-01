@@ -32,6 +32,140 @@ class RpcCodecTests(unittest.TestCase):
             with self.assertRaises(RpcWireRejected):RpcPacket.decode(change)
 
 
+class RpcHostResponsePriorityTests(unittest.TestCase):
+    def test_original_pfim_response_bypasses_prior_peer_callback_flood(self):
+        # The blocked EE original SIF caller cannot progress until RESPONSE.
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:
+                for j in range(40):
+                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,bytes(12)))
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,41,0))
+                self.assertEqual(session._next_packet(0).kind,RESPONSE)
+                self.assertEqual([session._next_packet(0).request_id for _ in range(40)],list(range(1,41)))
+                self.assertEqual((len(session.urgent[0]),len(session.outbox[0])),(0,0))
+            finally:session.close()
+
+    def test_two_simultaneous_original_ee_pfim_calls_cannot_deadlock_on_peer_callbacks(self):
+        # Each original EE may be inside a synchronous PFIM call while
+        # asynchronous callbacks remain queued for the OTHER peer. The
+        # former cross-peer reply gate left BOTH SIF calls waiting forever.
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:
+                session._enqueue(0,RpcPacket(EVENT,PFWE,1,MESSAGE,bytes(12)))
+                session._enqueue(1,RpcPacket(EVENT,PFWE,2,MESSAGE,bytes(12)))
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,3,0))
+                session._enqueue(1,RpcPacket(RESPONSE,PFIM,4,0))
+                session.callback_inflight[:]=[True,True]
+                self.assertTrue(session._eligible_urgent(0))
+                self.assertTrue(session._eligible_urgent(1))
+                self.assertEqual(session._next_packet(0).request_id,3)
+                self.assertEqual(session._next_packet(1).request_id,4)
+                self.assertEqual(len(session.outbox[0]),1)
+                self.assertEqual(len(session.outbox[1]),1)
+            finally:session.close()
+
+    def test_shared_queue_bound_includes_urgent_responses(self):
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:
+                for j in range(63):
+                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,bytes(12)))
+                session._enqueue(0,RpcPacket(RESPONSE,PFIM,99,0))
+                with self.assertRaises(RpcWireRejected):
+                    session._enqueue(0,RpcPacket(RESPONSE,PFIM,100,0))
+            finally:session.close()
+
+
+class RpcHostResetGenerationTests(unittest.TestCase):
+    def test_genuine_reset_drops_unsent_old_callbacks_not_original_rpc_replies(self):
+        # RpcBus clears its own callback queue on PFIM RESET. The host
+        # delivery outbox belongs to a different layer and must also be
+        # generation-bound, or stale MESSAGEs can follow RESET/STATUS.
+        with tempfile.TemporaryDirectory() as root:
+            media = [Path(root)/'a', Path(root)/'b']
+            for p in media: p.mkdir()
+            session = HostFsRpcSession(media, (b'PINE0001', b'PINE0002'))
+            try:
+                session._enqueue(0, RpcPacket(EVENT, PFWE, 1, MESSAGE, bytes(12)))
+                session._enqueue(1, RpcPacket(EVENT, PFWE, 2, MESSAGE, bytes(12)))
+                # A reply already waiting for EE delivery must survive reset.
+                session._enqueue(0, RpcPacket(RESPONSE, PFIM, 90, 0))
+                session.bus.submit(0, 91, PFIM, 0x40000000)
+                self.assertEqual(session.bus.generation, 1)
+                self.assertTrue(session.tick(), session.fault)
+                self.assertEqual(session.bus_generation, 1)
+                self.assertEqual(session.stale_callbacks_discarded, 2)
+                self.assertEqual([p.selector for p in session.outbox[0]], [STATUS])
+                self.assertEqual([p.selector for p in session.outbox[1]],
+                                 [0xFFFFFFFE, STATUS])
+                self.assertEqual([p.request_id for p in session.urgent[0]],
+                                 [90, 91])
+            finally:
+                session.close()
+
+
+class RpcHostObservedKeyExperimentTests(unittest.TestCase):
+    def test_opt_in_exact_retail_key_preserves_every_native_pfim_reply(self):
+        from research.gt3.session_key_announcements import OBSERVED_KEY
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'),
+                                      coalesce_observed_key=True,
+                                      key_refresh_seconds=2.0)
+            try:
+                for i in range(2): session.bus.callbacks(i)
+                for rid in range(1,301):
+                    session.bus.submit(0,rid,PFIM,0,OBSERVED_KEY)
+                    self.assertEqual(len(session.bus.completions(0)),1)
+                self.assertEqual(len(session.bus.callbacks(1)),1)
+                self.assertEqual(session.key_policy.coalesced,299)
+                self.assertEqual(session.key_policy.forwarded,1)
+            finally:session.close()
+
+    def test_key_policy_is_disabled_by_default_and_requires_explicit_optin(self):
+        with tempfile.TemporaryDirectory() as root:
+            media=[Path(root)/'a',Path(root)/'b']
+            for p in media:p.mkdir()
+            with self.assertRaises(ValueError):
+                HostFsRpcSession(media,(b'PINE0001',b'PINE0002'),key_refresh_seconds=2.0)
+            session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
+            try:self.assertIsNone(session.key_policy)
+            finally:session.close()
+
+
+class RpcSessionIdleHeartbeatTests(unittest.TestCase):
+    def test_two_connected_idle_guests_remain_alive(self):
+        from adapters.gt3.hostfs_bridge import SimulatedIop
+        with tempfile.TemporaryDirectory() as root:
+            media = [Path(root)/'a', Path(root)/'b']
+            for p in media: p.mkdir()
+            now = [30.0]
+            clock = lambda: now[0]
+            guests = [SimulatedIop(p) for p in media]
+            for guest in guests: guest.boot()
+            session = HostFsRpcSession(media, (b'PINE0001', b'PINE0002'),
+                                       timeout=3.0, clock=clock)
+            try:
+                for step in range(200):
+                    self.assertTrue(session.tick(), session.fault)
+                    for guest in guests: guest.poll()
+                    self.assertTrue(session.tick(), session.fault)
+                    now[0] += .2
+                self.assertTrue(all(b.state == 'connected' for b in session.bridges))
+                self.assertGreater(now[0], 60)
+            finally:
+                session.close()
+
+
 class RpcHostLoopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -81,6 +215,26 @@ class RpcHostLoopTests(unittest.TestCase):
         messages=[x for x in self.responses[1] if x.kind==EVENT and x.selector==MESSAGE]
         self.assertTrue(messages)
         self.assertEqual(messages[0].payload[4:],b'abcdefgh')
+    def test_sustained_two_way_original_pfim_keys_are_rate_limited(self):
+        self.settle()
+        total=50
+        for turn in range(total):
+            for i in (0,1):
+                payload=bytes([i, turn])+b'keyMSG'
+                self.assertEqual(len(payload),8)
+                self.assertEqual(self.players[i].data(
+                    RpcPacket(REQUEST,PFIM,1000+turn,payload=payload,
+                              selector=0).encode()),0)
+            self.exchange(16)
+            self.assertLessEqual(len(self.host.outbox[0])+len(self.host.urgent[0]),64)
+            self.assertLessEqual(len(self.host.outbox[1])+len(self.host.urgent[1]),64)
+        self.exchange(40)
+        for i in (0,1):
+            answers=[x.request_id for x in self.responses[i] if x.kind==RESPONSE]
+            messages=[x for x in self.responses[i] if x.kind==EVENT and x.selector==MESSAGE]
+            self.assertEqual(answers,list(range(1000,1000+total)))
+            self.assertEqual(len(messages),total)
+
     def test_two_original_pfis_requests_complete_with_full_reply(self):
         self.settle()
         for i in (0,1):

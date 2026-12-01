@@ -80,26 +80,65 @@ class HostFsRpcSession:
     The host sends at most one RPC packet per peer before a PONG/DATA for the
     exact HostFS sequence. This is transport delivery, NOT proof SIF applied it.
     """
-    def __init__(self, media_dirs, guids, *, timeout=3.0, clock=time.monotonic):
+    def __init__(self, media_dirs, guids, *, timeout=3.0, clock=time.monotonic,
+                 coalesce_observed_key=False, key_refresh_seconds=None):
         paths = tuple(Path(p).resolve(strict=True) for p in media_dirs)
         guids = tuple(guids)
         if not 2 <= len(paths) == len(guids) <= 8 or len(set(paths)) != len(paths):
             raise ValueError('2..8 distinct pre-staged GT3 instances required')
         self.clock, self.timeout = clock, timeout
         self.bridges = tuple(HostBridge(p, clock=clock, timeout=timeout) for p in paths)
-        self.bus = RpcBus(guids, timeout=timeout, clock=clock)
+        # Explicit research-only treatment of GT3 USA 1.10's verified
+        # selector-zero control payload 4002000000000000. Even with 400+
+        # real PFIM calls/sec, an unchanged session key should not flood the
+        # other console's four-entry original EE message queue. Every PFIM
+        # request is still actually completed over SIF/HostFS. Unrecognized
+        # controls and all PFIS frames are forwarded without coalescing.
+        if key_refresh_seconds is not None and coalesce_observed_key is not True:
+            raise ValueError('key refresh requires opt-in observed-key coalescing')
+        if type(coalesce_observed_key) is not bool:
+            raise ValueError('key coalescing must be explicitly boolean')
+        self.key_policy = None
+        if coalesce_observed_key:
+            from research.gt3.session_key_announcements import SessionKeyAnnouncements
+            self.key_policy = SessionKeyAnnouncements(
+                refresh_seconds=key_refresh_seconds,clock=clock)
+        self.bus = RpcBus(guids, timeout=timeout, clock=clock,
+                          control_policy=self.key_policy)
+        self.bus_generation = self.bus.generation
+        self.stale_callbacks_discarded = 0
         self.outbox = [deque() for _ in paths]
+        self.urgent = [deque() for _ in paths]  # Synchronous PFIM/PFIS replies
+        self.callback_inflight = [False for _ in paths]
         self.wait_ack = [None for _ in paths]
         self.known_guests = [None for _ in paths]
         self.closed = False
         self.fault = ''
         self.callback_id = 0
+        self.last_host_ping = [self.clock() for _ in paths]
 
     def _enqueue(self, i, packet):
-        queue = self.outbox[i]
-        if len(queue) >= 64:
+        # The EE is synchronously blocked in PFIM/PFIS until its RESPONSE
+        # arrives. Putting that reply behind the other console's flood of
+        # PFWE MESSAGE callbacks can deadlock both real GT3 menus. Preserve
+        # FIFO within callbacks and within replies, but deliver replies
+        # first. The single in-flight HostFS delivery remains serialized.
+        if len(self.outbox[i]) + len(self.urgent[i]) >= 64:
             raise RpcWireRejected('original RPC HostFS callback queue overflow')
-        queue.append(packet)
+        (self.urgent[i] if packet.kind == RESPONSE else self.outbox[i]).append(packet)
+
+    def _next_packet(self, i):
+        queue = self.urgent[i] if self.urgent[i] else self.outbox[i]
+        return queue.popleft()
+
+    def _eligible_urgent(self, i):
+        # Never make a synchronous PFIM/PFIS completion depend on another
+        # peer's callback deliveries. Two original EE callers can be blocked
+        # in PFIM simultaneously, and the old cross-peer gate could then
+        # withhold BOTH responses forever. HostFS still serializes one
+        # delivery per guest; duplicate-key coalescing is a separate
+        # explicitly opt-in research policy.
+        return bool(self.urgent[i])
 
     def tick(self):
         if self.closed:
@@ -132,7 +171,20 @@ class HostFsRpcSession:
                             and latest.host_id == host_id
                             and latest.ack == seq and latest.kind in (K_PONG, K_DATA)):
                         self.wait_ack[i] = None
+                        self.callback_inflight[i] = False
             self.bus.tick()
+            if self.bus.generation != self.bus_generation:
+                # A genuine PFIM RESET discards old queued callbacks inside
+                # RpcBus, but a previous tick may have already moved them to
+                # this host's undelivered per-peer queues. Do not deliver old
+                # MESSAGE/STATUS records after the new generation's RESET.
+                # Never retract an in-flight mailbox DATA (await its ACK),
+                # and never discard synchronous PFIM/PFIS replies: their
+                # original EE callers could still be waiting on them.
+                self.stale_callbacks_discarded += sum(len(q) for q in self.outbox)
+                for q in self.outbox:
+                    q.clear()
+                self.bus_generation = self.bus.generation
             for i, bridge in enumerate(self.bridges):
                 for result in self.bus.completions(i):
                     service = PFIS if result.payload else PFIM
@@ -141,10 +193,18 @@ class HostFsRpcSession:
                     self.callback_id += 1
                     self._enqueue(i, RpcPacket(EVENT, PFWE, self.callback_id,
                                                event.selector, event.payload))
-                if bridge.state == 'connected' and self.wait_ack[i] is None and self.outbox[i]:
-                    next_packet = self.outbox[i].popleft()
+                if bridge.state == 'connected' and self.wait_ack[i] is None and (
+                        self._eligible_urgent(i) or self.outbox[i]):
+                    next_packet = (self.urgent[i].popleft() if self._eligible_urgent(i)
+                                   else self.outbox[i].popleft())
                     sent = bridge.send(next_packet.encode())
                     self.wait_ack[i] = (sent.seq, bridge.guest_id, bridge.host_id, self.clock())
+                    self.callback_inflight[i] = next_packet.kind == EVENT
+                elif (bridge.state == 'connected' and self.wait_ack[i] is None
+                      and not self.outbox[i] and not self.urgent[i]
+                      and self.clock() - self.last_host_ping[i] >= self.timeout / 3):
+                    bridge.ping()
+                    self.last_host_ping[i] = self.clock()
             return True
         except (ValueError, RuntimeError, OSError) as exc:
             self.fault = str(exc)
@@ -161,5 +221,5 @@ class HostFsRpcSession:
                 bridge.close()
             except (OSError, ValueError):
                 pass
-        for queue in self.outbox:
+        for queue in (*self.outbox, *self.urgent):
             queue.clear()

@@ -20,6 +20,8 @@ typedef int (*gt3_file_write)(void *, unsigned, uint32_t, const uint8_t *, unsig
 typedef struct {
     uint64_t tx_seq;
     uint64_t last_rx_seq;
+    uint64_t pending_tx_data; /* Preserve DATA until host ACKs its TX seq. */
+    uint32_t pending_tx_pong; /* At most one PONG follows unacknowledged DATA. */
     uint8_t guest_id[16];
     uint8_t host_id[16];
     uint32_t connected;

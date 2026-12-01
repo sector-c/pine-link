@@ -14,17 +14,41 @@ class IopLiveProbeTests(unittest.TestCase):
         src=(PROBE/'probe.c').read_text()
         for exact in ('0x4D494650','0x53494650','0x45574650',
                       'sceSifSetRpcQueue','sceSifRegisterRpc',
-                      'sceSifRpcLoop','sceSifCallRpc(&ee_pfwe,-1,0,&stack_status,76',
+                      'sceSifRpcLoop','sceSifCallRpc(&ee_pfwe,(int)selector,0',
                       'sizeof(G3Status)==76'):
             with self.subTest(symbol=exact):
                 self.assertIn(exact,src)
 
-    def test_stack_owned_native_status_does_not_fabricate_peers(self):
+    def test_stack_owned_host_status_does_not_fabricate_peers(self):
         src=(PROBE/'probe.c').read_text()
         self.assertIn('G3Status stack_status',src)
-        self.assertIn('stack_status.node_count=1;stack_status.node_mask=1',src)
+        self.assertIn('bytes[i]=i<count?slot->payload[i]:0',src)
         self.assertNotIn('static G3Status native_status',src)
-        self.assertNotIn('node_count=2',src)
+        self.assertNotIn('node_count=1;',src)
+        self.assertNotIn('node_count=2;',src)
+        self.assertIn('gt3_live_call(G3_PFIM',src)
+        self.assertIn('gt3_live_call(G3_PFIS',src)
+        self.assertIn('sceSifRegisterRpc(&s1',src)
+        self.assertIn('thread_pfwe',src)
+        self.assertIn('#define PFWE_DEPTH 64u',src)
+        self.assertIn('pfwe_tail=tail+1;',src)
+        self.assertIn('pfwe_head=head+1;',src)
+        self.assertIn('pfwe_overflow++',src)
+        self.assertIn('slot->selector=selector;',src)
+        self.assertIn('slot->payload[i]=payload[i]',src)
+        self.assertNotIn('pfwe_phase!=0 || callback_failure',src)
+        self.assertIn('PINEGT3.DBG',src)
+        self.assertEqual(src.count('sceSifRpcLoop('),1)  # imported, explicit bounded polling
+        self.assertIn('int tid=GetThreadId();',src)
+        self.assertNotIn('int tid=(int)created_pfis_tid;',src)
+        self.assertIn('sceSifGetNextRequest(&q1)',src)
+        self.assertIn('sceSifExecRequest(req)',src)
+        self.assertIn('sceSifRegisterRpc(&s0',src)
+        self.assertIn('sceSifRegisterRpc(&s1',src)
+        self.assertIn('pfim_storage[64+63]',src)
+        self.assertIn('pfis_storage[1024+63]',src)
+        self.assertIn('queue_polls[1]++',src)
+        self.assertNotIn('thread_pfim(void* unused)',src)
 
     def test_no_ee_executable_patch_or_unowned_emulator_control(self):
         src='\n'.join((PROBE/f).read_text() for f in ('probe.c','imports.S'))
@@ -46,6 +70,9 @@ class IopLiveProbeTests(unittest.TestCase):
             self.assertIn(b'pdi1394\0',data)
             self.assertIn(struct.pack('<I',0x41c00000),data)
             self.assertLess(len(data),65536)
+            self.assertIn('sif_proxy.o',(PROBE/'build_probe.sh').read_text())
+            self.assertIn('rpc_wire.o',(PROBE/'build_probe.sh').read_text())
+            self.assertIn('live_relay.o',(PROBE/'build_probe.sh').read_text())
             self.assertTrue((output/'pack.json').is_file())
             self.assertIn('research test-only',(PROBE/'build_probe.sh').read_text().lower())
 

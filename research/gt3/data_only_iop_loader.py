@@ -33,6 +33,12 @@ PNACH = ('// Original GT3 USA 1.10 data-only PDI module loader route\n' +
          ''.join(f'patch=1,EE,{a:08X},word,{new:08X}\n'
                  for a, _old, new in DATA_EDITS))
 
+# Compatibility API for the startup supervisor; retain the same strict
+# original-media validations rather than weakening or duplicating them.
+GAME_SERIAL = 'PBPX-95503'
+GAME_CRC = '8AA991B0'
+PATCH_TEXT = PNACH
+
 
 class DataRouteRejected(ValueError):
     pass
@@ -141,6 +147,10 @@ def verify_original_pdi1394(blob):
             blob[:4] != b'\x7fELF' or blob[0x25dc:0x25e3] != b'pdi1394' or
             struct.unpack_from('<I',blob,0x25d8)[0] != 0x101):
         raise DataRouteRejected('unexpected original PDI1394.IRX ABI/content')
+
+
+LoaderRejected = DataRouteRejected
+check_original_irx = verify_original_pdi1394
 
 
 def verify_iso(iso):

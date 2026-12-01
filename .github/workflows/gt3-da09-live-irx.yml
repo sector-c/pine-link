@@ -1,0 +1,47 @@
+name: GT3 DA09 live IRX integration checks
+
+on:
+  push:
+    branches: [gt3-da09-live-original-sif-relay]
+  pull_request:
+    paths:
+      - 'research/gt3/iop_live_probe/**'
+      - 'research/gt3/iop_gt3_sif_proxy.*'
+      - 'research/gt3/iop_gt3_rpc_wire.c'
+      - 'tests/test_gt3_iop_live_relay.py'
+      - 'tests/test_gt3_iop_live_probe.py'
+      - '.github/workflows/gt3-da09-live-irx.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integrated-irx:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM cross compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang lld
+      - name: Compile freestanding MIPS-I IRX and test native SIF handoff
+        run: |
+          set -eu
+          sh research/gt3/iop_live_probe/build_probe.sh /tmp/gt3-da09
+          file /tmp/gt3-da09/PDI1394.IRX
+          python -m unittest -v tests.test_gt3_iop_live_probe tests.test_gt3_iop_live_relay \
+            tests.test_gt3_sif_proxy tests.test_gt3_rpc_codec_c
+          python -m unittest discover -q
+      - name: Prepare source-only local research bundle
+        run: |
+          tar -czf /tmp/gt3-da09-source.tgz \
+            adapters engines research tests configs docs reports \
+            pine_link.py pyproject.toml .github 2>/dev/null \
+            || tar -czf /tmp/gt3-da09-source.tgz \
+              adapters engines research tests docs reports pine_link.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gt3-da09-source-only
+          path: /tmp/gt3-da09-source.tgz
+          retention-days: 2

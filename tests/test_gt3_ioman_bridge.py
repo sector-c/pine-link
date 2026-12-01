@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-from adapters.gt3.hostfs_bridge import HostBridge, ensure_mailboxes, TX_NAME, RX_NAME
+from adapters.gt3.hostfs_bridge import HostBridge, ensure_mailboxes, TX_NAME, RX_NAME, Mailbox, K_DATA, K_PONG
 
 BASE = Path(__file__).resolve().parents[1]
 IO = BASE/'research/gt3/iop_hostfs_ioman.c'
@@ -133,6 +133,51 @@ class RealCFileBridgeTests(unittest.TestCase):
         self.assertEqual(guest.data(b'original-rpc-ctrl'),0)
         self.assertEqual(host.poll(),'connected')
         self.assertEqual(host.receive(),(b'original-rpc-ctrl',))
+    def test_stale_host_ping_cannot_overwrite_unreceived_guest_rpc(self):
+        host=HostBridge(self.root);guest=self.guest()
+        self.handshake(host,guest)
+        # A delayed host heartbeat is written immediately before the original
+        # guest PFIM request. Its ACK predates the DATA. The old C guest
+        # replied PONG on tick and erased the request from the newest TX slot.
+        host.ping()
+        payload=b'original-PFIM-request'
+        self.assertEqual(guest.data(payload),0)
+        before=Mailbox(self.root).read(TX_NAME)
+        self.assertEqual(before.kind,K_DATA)
+        self.assertEqual(guest.tick(),0)
+        after=Mailbox(self.root).read(TX_NAME)
+        self.assertEqual((after.kind,after.seq),(K_PONG,before.seq+1))
+        self.assertEqual(guest.data(b'unsafe-overwrite'),-1)
+        self.assertEqual(host.poll(),'connected')
+        self.assertEqual(host.receive(),(payload,))
+        # Once the host positively ACKs that TX sequence, normal PONG and
+        # subsequent RPC requests become legal again.
+        host.ping()
+        self.assertEqual(guest.tick(),0)
+        self.assertEqual(Mailbox(self.root).read(TX_NAME).kind,K_PONG)
+        self.assertEqual(guest.data(b'next-request'),0)
+        self.assertEqual(host.poll(),'connected')
+        self.assertEqual(host.receive(),(b'next-request',))
+
+    def test_simultaneous_host_callback_and_original_guest_request(self):
+        host=HostBridge(self.root);guest=self.guest()
+        self.handshake(host,guest)
+        # Original race-transition collision: host publishes PFWE EVENT with
+        # an ACK predating the guest's new original PFIM DATA request.
+        host.send(b'PFWE-original-message')
+        self.assertEqual(guest.data(b'PFIM-race-control'),0)
+        self.assertEqual(guest.tick(),0)
+        self.assertEqual(guest.receive(),(21,b'PFWE-original-message'))
+        self.assertEqual(host.poll(),'connected')
+        self.assertEqual(host.receive(),(b'PFIM-race-control',))
+        # The callback's PONG and guest's DATA are BOTH acknowledged from
+        # distinct slots, rather than discarding one or poisoning IOP.
+        self.assertEqual(guest.data(b'next'),-1)  # still awaiting host ACK
+        host.send(b'PFIM-reply')
+        self.assertEqual(guest.tick(),0)
+        self.assertEqual(guest.receive(),(10,b'PFIM-reply'))
+        self.assertEqual(guest.data(b'next'),0)
+
     def test_guest_first_host_late(self):
         guest=self.guest()
         host=HostBridge(self.root)
