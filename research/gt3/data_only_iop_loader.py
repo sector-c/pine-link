@@ -150,11 +150,45 @@ def verify_iso(iso):
     return files
 
 
+def private_iso_copy(original, target):
+    """Never hardlink a writable HostFS alias to the user's original ISO.
+
+    Try a CoW reflink; on unsupported filesystems copy bytes. A separate inode
+    protects the original even if the guest attempts to open host:GT3.iso for
+    writing. Caller removes the disposable directory after the experiment.
+    """
+    mode = 'copy'
+    before = original.stat()
+    with original.open('rb') as src, target.open('xb') as dst:
+        try:
+            import fcntl
+            # Linux FICLONE. Ordinary platforms cleanly fall back to a copy.
+            fcntl.ioctl(dst.fileno(), 0x40049409, src.fileno())
+            mode = 'reflink'
+        except (OSError, ImportError):
+            src.seek(0)
+            dst.seek(0)
+            dst.truncate(0)
+            shutil.copyfileobj(src, dst, length=16 * 1024 * 1024)
+        dst.flush()
+        os.fsync(dst.fileno())
+    after = original.stat()
+    saved = target.stat()
+    if (before.st_dev != after.st_dev or before.st_ino != after.st_ino or
+            before.st_mtime_ns != after.st_mtime_ns or
+            before.st_size != after.st_size or saved.st_ino == before.st_ino or
+            saved.st_dev == before.st_dev and saved.st_ino == before.st_ino or
+            saved.st_size != before.st_size):
+        raise DataRouteRejected('source ISO changed or private copy is not isolated')
+    target.chmod(0o400)
+    return mode
+
+
 def stage_original_modules(iso, destination, *, confirm_disposable=False):
     """Only staging; never changes ISO/profile, launches or writes a guest.
 
     Use a fresh private disposable profile to opt in to HostFs and patches.
-    The original ISO is HARDLINKED into a private host: root. No 3.7GB copy.
+    A distinct ISO inode is mandatory: CoW clone or full copy, never hardlink.
     """
     if confirm_disposable is not True:
         raise DataRouteRejected('explicit disposable authorization required')
@@ -167,7 +201,7 @@ def stage_original_modules(iso, destination, *, confirm_disposable=False):
     try:
         media = dest/'media'
         media.mkdir(mode=0o700)
-        os.link(iso,media/'GT3.iso',follow_symlinks=False)
+        iso_copy_mode = private_iso_copy(iso,media/'GT3.iso')
         for name in MODULES:
             path = media/name
             with path.open('xb') as out:
@@ -180,6 +214,7 @@ def stage_original_modules(iso, destination, *, confirm_disposable=False):
                   'pdi1394_original_sha256':IRX_SHA,
                   'modules_staged':list(MODULES),
                   'iso_alias':'media/GT3.iso',
+                  'iso_copy_mode':iso_copy_mode,
                   'patch':'patches/PBPX-95503_8AA991B0.pnach',
                   'requires':'private PCSX2 profile with HostFs=true and patches enabled',
                   'code_hook_changes':0,
