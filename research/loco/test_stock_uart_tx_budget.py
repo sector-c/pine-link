@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Single-lease original-code-guarded Cobra EX IOP TX transmit-budget tests."""
+"""Single-lease original-code-guarded Cobra EX/JP IOP TX transmit-budget tests."""
 import unittest
 from .stock_uart_tx_budget import (
     IOP, GUARDED_WORDS, JP_GUARDED_WORDS, IopTxBudget, TxBudgetRejected,
