@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 from .card_inventory import CardInventory, valid_saved_name
+from .card_locks import try_lock_card
 from .card_layout import CardLayout
 
 STX, ETX, ENQ, ACK, NACK = 0x02, 0x03, 0x05, 0x06, 0x15
@@ -39,16 +40,23 @@ def frame(command, position=0x30, error=0x30, state=0x30, data=b''):
 class C1231LR:
     """One isolated disposable reader and card spool per process."""
 
-    def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None):
-        self.directory = Path(directory)
+    def __init__(self, directory, *, print_capture=False, print_sink=None, selected_card=None,
+                 slot_directory=None):
+        self.directory = Path(directory)  # shared inventory and artwork
+        self.slot_directory = Path(slot_directory) if slot_directory is not None else self.directory
+        if self.slot_directory.is_symlink():
+            raise ValueError('refusing symlink reader slot directory')
+        self.slot_directory.mkdir(parents=True, exist_ok=True)
         self.inventory = CardInventory(self.directory)
         self.layouts = CardLayout(self.directory)
         self._dispensed_design = None
         self.layout_errors = 0
         if selected_card is not None and selected_card != 'blank' and not valid_saved_name(selected_card):
             raise ValueError('selected card must be blank or a numbered player card')
-        self.selected_card = selected_card
-        self.auto_selection_enabled = selected_card is not None
+        self.selected_card = (selected_card if selected_card is not None
+                              else self._restore_selected_card())
+        self.auto_selection_enabled = self.selected_card is not None
+        self._card_lock = None
         self._loaded_name = None
         self._loaded_original = None
         self.position = 0x30       # no card
@@ -110,8 +118,9 @@ class C1231LR:
             # authorizes in-place updates; preserve qualified JP service
             # transfer/restore's non-destructive manual insertion behavior.
             name = self.inventory.create(payload)
-            if self.selected_card == 'blank':
+            if self.selected_card is None or self.selected_card == 'blank':
                 self.selected_card = name
+                self.auto_selection_enabled = True
                 self._publish_selected_card()
         else:
             # A rewritten inserted card stays with its original player.
@@ -173,9 +182,29 @@ class C1231LR:
         self._publish_selected_card()
         return True
 
+    def _restore_selected_card(self):
+        status = self.slot_directory / 'selected_card.current'
+        if status.is_symlink():
+            return None
+        try:
+            if not status.is_file() or status.stat().st_size > 64:
+                return None
+            name = status.read_text(encoding='ascii').strip()
+            if name == 'blank':
+                return name
+            self.inventory.load(name)
+            return name
+        except (OSError, ValueError, UnicodeError):
+            return None
+
+    def _release_card_lock(self):
+        lock, self._card_lock = self._card_lock, None
+        if lock is not None:
+            lock.close()
+
     def _publish_selected_card(self):
         """Best-effort UI metadata, never part of a magnetic ACK or game state."""
-        target = self.directory / 'selected_card.current'
+        target = self.slot_directory / 'selected_card.current'
         if target.is_symlink():
             return
         if self.selected_card is None:
@@ -188,7 +217,7 @@ class C1231LR:
         name = None
         try:
             with tempfile.NamedTemporaryFile(mode='w', encoding='ascii',
-                                             dir=self.directory, prefix='.pine-current-',
+                                             dir=self.slot_directory, prefix='.pine-current-',
                                              delete=False) as stream:
                 name = stream.name
                 stream.write(self.selected_card + '\n')
@@ -205,7 +234,7 @@ class C1231LR:
                     pass
 
     def _consume_selection_marker(self):
-        marker = self.directory / 'select_card.request'
+        marker = self.slot_directory / 'select_card.request'
         if marker.is_symlink() or self.position != 0x30:
             return
         if not (self.state == 0x30 or
@@ -229,6 +258,7 @@ class C1231LR:
         try:
             self._commit_card()
         finally:
+            self._release_card_lock()
             if self.print_sink is not None:
                 try:
                     self.print_sink.close()
@@ -252,6 +282,7 @@ class C1231LR:
         if self.current == 0x80 and self.dirty:
             self._commit_card()
             self.position = 0x30
+            self._release_card_lock()
         self.current = cmd
         self.polls = 0
         self.state = 0x30
@@ -268,6 +299,7 @@ class C1231LR:
         self.printer_error_pending = False
         self.pending_print = None
         if cmd == 0x10:  # initialize
+            self._release_card_lock()
             self.print_conditions = None
             if self.dirty:
                 self._commit_card()
@@ -382,10 +414,15 @@ class C1231LR:
         if not (self.current == 0x33 and self.waiting_existing_card
                 and self.position == 0x30 and valid_saved_name(filename)):
             return False
+        lock = try_lock_card(self.directory, filename)
+        if lock is None:
+            return False
         try:
             payload = self.inventory.load(filename)
         except (OSError, ValueError):
+            lock.close()
             return False
+        self._card_lock = lock
         tracks = [payload[i:i + TRACK_BYTES]
                   for i in range(0, len(payload), TRACK_BYTES)]
         while len(tracks) < 3:
@@ -437,7 +474,7 @@ class C1231LR:
         """
         self._consume_selection_marker()
         if self.current == 0x33 and self.waiting_existing_card:
-            marker = self.directory / 'insert_card.request'
+            marker = self.slot_directory / 'insert_card.request'
             if marker.is_symlink():
                 return
             try:
@@ -461,7 +498,7 @@ class C1231LR:
         if self.current == 0xA0 and self.state == 0x34:
             # The maintenance card is virtual and independent of player data.
             # Preserve compatibility with explicit legacy insertion markers.
-            marker = self.directory / 'cleaning_card.insert'
+            marker = self.slot_directory / 'cleaning_card.insert'
             try:
                 if not marker.is_symlink() and marker.is_file():
                     marker.unlink()
@@ -564,6 +601,7 @@ class C1231LR:
                 self.position = 0x34  # eject position
             elif self.polls >= 4:
                 self.position = 0x30
+                self._release_card_lock()
                 self._dispensed_design = None
             if self.polls >= 5:
                 self.state = 0x30
@@ -604,9 +642,10 @@ def _handle_client(client, model):
             client.sendall(model.request(packet))
 
 
-def serve(sock_path, card_dir, *, print_capture=False, selected_card=None):
+def serve(sock_path, card_dir, *, print_capture=False, selected_card=None, slot_directory=None):
     """Serve a single supervised local client and stop on disconnect."""
-    model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card)
+    model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card,
+                    slot_directory=slot_directory)
     address = Path(sock_path)
     if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('local Unix-domain sockets are required for built-in reader')
@@ -633,10 +672,12 @@ def serve(sock_path, card_dir, *, print_capture=False, selected_card=None):
                 pass
 
 
-def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False, selected_card=None):
+def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False, selected_card=None,
+                   slot_directory=None):
     """Windows-compatible localhost transport, authenticated per session."""
     from .loopback import HOST, accept_reader, record_port
-    model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card)
+    model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card,
+                    slot_directory=slot_directory)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
             server.bind((HOST, 0))
@@ -658,6 +699,8 @@ def main(argv=None):
     parser.add_argument('--auth-file', type=Path)
     parser.add_argument('--print-capture', action='store_true',
                         help='optionally spool completed card print data; no renderer needed')
+    parser.add_argument('--slot-state-dir', type=Path,
+                        help='private per-cabinet selection and insertion state')
     parser.add_argument('--selected-card', type=str, default=None,
                         help='blank or numbered player card for original 0x33 read')
     args = parser.parse_args(argv)
@@ -666,7 +709,8 @@ def main(argv=None):
             if args.auth_file is None or not args.tcp_ready_file.is_absolute() or not args.auth_file.is_absolute():
                 parser.error('TCP reader requires absolute ready and auth files')
             serve_loopback(args.tcp_ready_file, args.auth_file, args.cards,
-                           print_capture=args.print_capture, selected_card=args.selected_card)
+                           print_capture=args.print_capture, selected_card=args.selected_card,
+                            slot_directory=args.slot_state_dir)
         else:
             if args.auth_file is not None:
                 parser.error('auth file requires TCP reader mode')
