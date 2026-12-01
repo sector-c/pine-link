@@ -52,7 +52,11 @@ class PrintJobCaptureTests(unittest.TestCase):
                              [('1','0',2,b'FIRST'),('0','1',3,b'SECOND')])
             for p in job['passes']:
                 self.assertEqual(p['glyphs']['5'], list(range(72)))
-            self.assertFalse(list(base.glob('*.png')))
+            # PiNE.Print creates a complete plain-background PNG in the
+            # same directory even when the cabinet has no SVG designs.
+            png=(base/'card.1.png').read_bytes()
+            self.assertTrue(png.startswith(b'\\x89PNG\\r\\n\\x1a\\n'))
+            self.assertEqual(png[16:24],bytes.fromhex('00000280000003f8'))
             self.assertFalse(list(base.glob('*.jpg')))
 
     def test_clear_replaces_waited_queue_and_erase_removes_printed_layers(self):
@@ -88,6 +92,8 @@ class PrintJobCaptureTests(unittest.TestCase):
             self.assertEqual(two['passes'][0]['glyphs']['8'][0],0x5A)
             self.assertEqual((base/'card.bin.1').read_bytes(),b'C'*69)
             self.assertEqual((base/'card.bin.2').read_bytes(),b'D'*69)
+            self.assertTrue((base/'card.1.png').is_file())
+            self.assertTrue((base/'card.2.png').is_file())
 
     def test_interrupted_print_does_not_export(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -148,6 +154,7 @@ class PrintJobCaptureTests(unittest.TestCase):
             record=json.loads((base/'card.1.print.json').read_text())
             self.assertEqual(record['schema'],'cta-print-job-v2')
             self.assertEqual(bytes(record['passes'][0]['data']), b'NEW PLAYER CARD')
+            self.assertTrue((base/'card.1.png').is_file())
 
     def test_paired_stems_are_sanitized(self):
         self.assertEqual(paired_stem('card.bin'),'card')
