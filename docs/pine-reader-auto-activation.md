@@ -12,11 +12,10 @@ cabinet readers authenticate; original paired gameplay still needs testing.
 The built-in virtual reader treats `card.bin` as a **reserved, zero-byte
 blank-card marker**, not a fabricated magnetic track. New gameplay-created
 cards start at `card.bin.1`, then `card.bin.2`, etc. Each EX/JP game
-revision and cabinet slot has its own inventory. A preexisting legacy
-69/138/207-byte `card.bin` is moved to the next free numbered name at
-reader/inventory initialization; player files are never overwritten by
-migration. Invalid legacy files and symlinks fail closed. Back up portable
-card directories before upgrading from earlier releases.
+revision has one shared inventory across all cabinets. Every cabinet keeps
+its own persistent selected card. On a fresh setup the first newly issued
+registered card becomes the default for that cabinet; later registration
+never silently switches away from the current default.
 
 **One preselected player per cabinet (CLI):** For example, on Windows:
 
@@ -27,9 +26,24 @@ python pine_link.py --reader-auto --confirm-disposable --slots 28011 28012 --rea
 Use `--reader-card 1:blank` to begin with an unregistered card in cabinet
 1. On Linux, use absolute Unix PINE sockets in `--slots` and omit the
 Windows disposable flag. Card selectors require the included Python
-reader, not `--reader-exe`. No automatic selection occurs if the flag
-is absent. Files must already exist as safe, complete numbered player
-cards; invalid names or unavailable files fail before the model starts.
+reader, not `--reader-exe`. Without an explicit flag, the reader restores
+the cabinet's last accepted selection; on a fresh cabinet the first created
+player card becomes its default. Numbered cards specified at startup must
+already exist as complete files in the shared library.
+
+**One-shot live card swap:** From another terminal, while the normal hub is
+running, queue a different player card without opening another PINE client:
+
+```bat
+Start.cmd --card-swap 2:card.bin.3 --revision ex
+```
+
+Use `--revision jp` for Cobra JP or omit `2:` for slot 1. The command
+validates a numbered card in the shared library and places a safe
+`select_card.request` marker for the chosen slot. It returns immediately;
+actual selection occurs when the reader next reaches a safe original enquiry.
+The equivalent startup option remains `--reader-card 2:card.bin.3` alongside
+`--reader-auto`.
 
 **Optional desktop picker:**
 
@@ -41,25 +55,29 @@ This opens independent previous/next selectors for the cabinets. Each
 player card can have a 1–32-character **nickname** stored in
 `card_labels.json`; card contents are never altered to change a label.
 The picker writes a tiny atomic `select_card.request` marker within the
-relevant slot's directory. The reader consumes it only at a safe original
+private `games/<game>/slots/slot-N/` directory. The reader consumes it only at a safe original
 status enquiry. A queued selection is not proof of insertion; it can be
 held until the current read/write/print/eject finishes. A selected numbered
 card is automatically inserted **only after Cobra sends a real `0x33`**;
 no synthetic game command is created.
 
-**Managed save behavior:** With an explicitly selected card (CLI or
-picker), rewrites to that physical player card update the same numbered
+**Managed save behavior:** With a selected card (startup, persisted default
+or picker), rewrites to that player card update the same numbered
 `.bin` atomically, preserving the previous 69/138/207-byte contents in
 `card.bin.N.bak`. New dispensed cards always get the next free number;
-`blank` selection follows the newly issued card. Without an explicit
-managed selection, manual `insert_card.request` preserves the older
+`blank` selection follows the newly issued card. Without a managed
+selection, manual `insert_card.request` preserves the
 research service-menu behavior: a rewritten source card is saved as a new
 numbered snapshot rather than overwriting the source. This protects the
 previously qualified JP transfer/restore research sequence until the
 new managed-mode service flow can be retested end-to-end.
 
 **Limitations:** The named selection is per configured PiNE.LINK slot,
-not a physical PCB identity inferred from guest RAM. The GUI is a
+not a physical PCB identity inferred from guest RAM. A process-held,
+cross-platform file lock protects each inserted numbered card from concurrent
+insertion or overwrite by another reader. The lock is released on eject or
+reader-process exit; selecting a busy card remains pending rather than
+silently overwriting another cabinet's progress. The GUI is a
 separate optional Tkinter window, not yet the integrated hub status GUI.
 Card/print content decoding to infer player names is not implemented;
 nicknames are user-assigned. Linux supports a **separate experimental combination** of `--reader-auto`
@@ -90,27 +108,20 @@ python pine_link.py --reader-auto --slots /absolute/path/to/pcsx2.sock
 The `--slot` / `--slots` options remain the sole source of PINE endpoints,
 including when connections disappear. `--reader-cooldown 3` is the default.
 
-By default, reader storage is **portable**: beside `pine_link.py` or the packaged
-PiNE.LINK executable, under `reader/games/<protocol-id>/slot-N/cards/`.
-For example:
+By default, reader storage is **portable**, beside `pine_link.py` or the
+packaged PiNE.LINK executable:
 
-- Cobra EX: `reader/games/cobra.ex/slot-1/cards/card.bin`
-- Cobra JP: `reader/games/cobra.jp/slot-1/cards/card.bin`
+- Cobra EX shared cards: `reader/games/cobra.ex/cards/`
+- Cobra JP shared cards: `reader/games/cobra.jp/cards/`
+- EX cabinet 1 state: `reader/games/cobra.ex/slots/slot-1/`
+- EX cabinet 2 state: `reader/games/cobra.ex/slots/slot-2/`
 
-Every game protocol (including its exact revision) and every cabinet slot
-has an independent storage folder. The default does **not** use AppData or
-depend on the launch directory. `--reader-state-dir PATH` can override
-the portable base folder on either operating system. Existing saved cards
-survive game shutdown and reconnection.
-
-**Existing card migration:** Earlier Windows releases stored EX cards at
-`%LOCALAPPDATA%/PiNE.LINK/reader-auto/slot-N/cards/` and JP cards at
-`%LOCALAPPDATA%/PiNE.LINK/reader-auto/slot-N/cobra.jp/cards/`. This
-release does not delete, relocate, or overwrite existing files. If you
-want to retain older cards, stop PiNE.LINK, back up those folders, and
-copy their files into the new `reader/games/cobra.ex/slot-N/cards/` and
-`reader/games/cobra.jp/slot-N/cards/` folders respectively. Do not
-combine EX/JP data or multiple cabinet slots.
+Magnetic tracks, PNG artwork, print JSON, labels and SVG pools belong to the
+shared per-revision library. `selected_card.current`,
+`select_card.request`, `insert_card.request` and cleaning requests are
+per-slot files. The default does **not** use AppData. `--reader-state-dir PATH`
+changes the root on either OS. This pre-release layout does not migrate
+previous per-slot directories or combine EX/JP player cards.
 
 Reader packet logging goes to `/dev/null` by default to avoid leaking
 card bytes; the bridge's internal temporary log records lifecycle events only.
