@@ -262,6 +262,27 @@ class BuiltinCardModelTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in path.iterdir()),
                              ['card.bin','card.bin.1','card.bin.2'])
 
+
+    def test_manual_research_insertion_keeps_source_and_new_write_separate(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            old = b'R'*69
+            new = b'S'*69
+            (folder/'card.bin.1').write_bytes(old)
+            model = C1231LR(folder)  # no opted-in managed player selection
+            model.request(request(0x33, b'010'))
+            self.assertTrue(model.insert_existing_card('card.bin.1'))
+            model.request(b'\\x05')
+            model.request(b'\\x05')
+            model.request(request(0x53, b'010'+new))
+            model.request(request(0x80))
+            for _ in range(5):
+                model.request(b'\\x05')
+            model.close()
+            self.assertEqual((folder/'card.bin.1').read_bytes(), old)
+            self.assertEqual((folder/'card.bin.2').read_bytes(), new)
+            self.assertFalse((folder/'card.bin.1.bak').exists())
+
     def test_invalid_legacy_card_fails_closed_without_replacement(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td)
