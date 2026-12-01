@@ -136,13 +136,19 @@ class CardInventory:
         for i in range(1, 1000):
             name = f"card.bin.{i}"
             target = self.directory / name
+            created = False
             try:
                 with target.open("xb") as stream:
+                    created = True
                     stream.write(payload)
                     stream.flush()
                     os.fsync(stream.fileno())
             except FileExistsError:
                 continue
+            except BaseException:
+                if created:
+                    target.unlink(missing_ok=True)
+                raise
             return name
         raise RuntimeError("virtual player-card directory full")
 
