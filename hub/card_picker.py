@@ -135,6 +135,12 @@ class CardPicker:
                 name = 'blank'
         if name != 'blank':
             self.inventory.load(name)
+        # A player physically inserting a saved card also makes that player
+        # the active one for this cabinet's subsequent magnetic rewrites.
+        # The reader consumes this selection first, then the insertion, on
+        # the same original 0x33 enquiry.  A standalone --card-swap still
+        # never inserts anything.
+        self.request(name)
         self._physical_request('insert_card.request', (name + '\n').encode('ascii'))
         return name
 
