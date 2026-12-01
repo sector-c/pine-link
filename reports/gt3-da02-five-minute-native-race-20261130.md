@@ -1,0 +1,15 @@
+# DA02 five-minute dual-stock native race endurance (2026-11-30 MST)
+
+Two independent owned/disposable stock PCSX2 2.9.129 Linux processes ran original Gran Turismo 3 USA v1.10 on separate PINE 7651 and 7652 sockets. Each used research-only guest-native 32 KiB allocation, original 14-hook installation, bootstrap retirement, and the previously audited pre-worker-only four-code-word native PFWE STATUS/MESSAGE/RESET argument pass-through. **No production automatic writable installation.**
+
+## Result
+
+**PASS: 331.61 seconds (5m31.61s) of simultaneous original-game PFIS activity**, measured from first simultaneous PFIS at host t=265.04 to host t=596.65. The host relayed **7,136 PFIS requests/completions on each emulator**, zero failure/future/cancelled frame replies, original PFIM 914/914 (VM1) and 883/883 (VM2), native STATUS callbacks 2 each, MESSAGE 349/340, RESET 1 each, ACK IDs 352/343 with matching guest generations, and fault=0 on both real guest workers. Both emulators independently reached the Super Speedway race HUD (lap 1/2) and accepted held acceleration; console 2 was shown driving above 70 mph. Host exited cleanly; both emulators remained alive until the separately owned disposable harness sent SIGINT. Both exited the running state without kill fallback; Xvfb stopped, cgroup OOM/OOM-kill=0.
+
+**FAIL: no two-lap finish/results qualification.** Captured game screens were still on lap 1/2. With two software-rendered emulators frequently around 50–65% emulation speed and uncontrolled steering into walls (GT3 AUTO DRIVE recovery), real-time wall-clock duration did not complete the race. Frame transport endurance and full race completion are explicitly distinct.
+
+Research run used unmodified PCSX2 and a deliberately disposable ptrace CPU-thread staging boundary; it does not prove safe unattended non-owning installation, IOP/JIT/reset atomicity, Windows use, reliable VM epochs, guest hot-free or general callback reconciliation. Default managed/production attachment must remain unchanged and automatic executable writes disabled.
+
+Evidence bundle `gt3-da02-five-minute-race-evidence-20261130.zip`, SHA-256 `96b856855314ad5bdfeb316a28fc671626ee742f2182dd1a5fea2f5c05e49790`, 33 entries with per-file checksum manifest. Contains exact scripts, host PFIM/PFIS/PFWE counters, both disposable setup/patch proofs, PCSX2 logs, cleanup and gameplay screenshots. No copyrighted game/BIOS/ELF/ISO, savestates or emulator binaries. No product source was changed for this endurance trial.
+
+**Decision:** Move the validated research/diagnostic code to a compatibility-aware main integration without merging PR #38 wholesale over the six newer main commits; preserve all current Cobra/reader hub changes and keep automatic writable native attachment disabled. PR #38 remains a draft for unsupported production admission.
