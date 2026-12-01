@@ -39,6 +39,11 @@ python pine_link.py --check-config
 python pine_link.py --list-protocols
 ```
 
+On Windows, you can simply double-click **`Start.cmd`** to run the same
+default hub. It accepts additional CLI flags when launched from Command
+Prompt and keeps the console open if startup fails. Normal startup does not
+enable experimental Cobra reader or link write access.
+
 The first command scans `7651` through `7658`; `--slot` generates eight consecutive
 slots, while `--slots` scans only the listed endpoints, in the supplied order.
 Disconnected or missing middle slots are harmless. The eight positions are hub
@@ -234,16 +239,23 @@ authenticated loopback TCP for its built-in reader subprocess (no Python AF_UNIX
 python pine_link.py --reader-auto --confirm-disposable --slots 28011
 ```
 
-**Windows double-click launchers (in the repository root):** `TEST_COBRA_EX_READER.cmd`
-tests the EX reader on port `28011`, `TEST_COBRA_JP_READER.cmd` tests the JP reader
-on port `28012`, and `TEST_COBRA_EX_LINK.cmd` tests two EX cabinets with ports
-`28011` and `28012`. Start the corresponding launcher, then **cold-boot**
-the emulator(s) with PINE enabled on those ports. Each cabinet must have its
-own persistent PCSX2 data (SRAM/dongles included). The scripts find `py -3`
-or `python`, run from their own folder, preserve the `--confirm-disposable`
-safety opt-in and leave the console open on exit. Reader tests last at most
-600 seconds; EX link qualification lasts at most 180 seconds. Do not run
-reader and multiplayer launchers concurrently against the same emulator.
+**Windows launcher:** Double-click **`Start.cmd`** in the repository root to
+run the normal PiNE.LINK discovery hub with your `pine_link.ini` settings.
+It locates Python 3, runs from the PiNE.LINK folder and displays errors if
+startup fails. For advanced options use `Start.cmd --slot 28011` from a
+console, or run `python pine_link.py` directly. The old test-specific
+`TEST_COBRA_*.cmd` wrappers were removed because their actions are available
+through the ordinary `pine_link.py` CLI.
+
+**Research modes remain opt-in:** For Cobra EX/JP reader testing on Windows,
+pass `--reader-auto --confirm-disposable --slots 28011` after `Start.cmd`
+in a Command Prompt. For the **separate, bounded EX link qualification**
+use `--cobra-windows-qualification --confirm-disposable --seconds 180 --slots
+28011 28012`. These are **not** enabled by double-clicking Start.cmd.
+Cold-boot distinct emulator instances with PINE enabled and separate
+PCSX2 settings/SRAM/dongles. Do not run competing PINE writer sessions
+against the same emulator. Windows Cobra reader+link combined operation
+remains disabled until qualified.
 
 The opted-in reader now borrows the **hub-owned PINE connection** under a
 restricted single-node session lease instead of spawning a second emulator
