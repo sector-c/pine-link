@@ -11,7 +11,7 @@ import time
 from protocol_registry import scan
 from .config import DEFAULT_CONFIG, read_settings
 from .manager import HubManager
-from .reader_paths import default_reader_state_dir
+from .reader_paths import default_reader_state_dir, parse_reader_card_selections
 from .console import ShutdownController, WindowsKeys
 
 
@@ -56,6 +56,8 @@ def main(argv=None):
                         help='capture completed 0x7C print data with each virtual card')
     parser.add_argument('--reader-cooldown', type=float, default=3.0,
                         help='seconds after detach before trying a new guest generation (default: 3)')
+    parser.add_argument('--reader-card', action='append', default=[], metavar='SLOT:CARD',
+                        help='select blank or a numbered player card for one cabinet; repeat per slot')
     parser.add_argument('--gt3-game-workspace', type=Path,
                         help='per-slot GT3 game data directory for experimental boot staging')
     parser.add_argument('--gt3-prepare-iso', type=Path,
@@ -95,9 +97,11 @@ def main(argv=None):
             parser.error('--reader-auto cannot be combined with Cobra multiplayer admission yet')
         if args.reader_capture_prints and args.reader_exe is not None:
             parser.error('--reader-capture-prints requires the bundled reader (omit --reader-exe)')
+        if args.reader_card and args.reader_exe is not None:
+            parser.error('--reader-card requires the bundled reader (omit --reader-exe)')
         if not math.isfinite(args.reader_cooldown) or not 0 <= args.reader_cooldown <= 60:
             parser.error('--reader-cooldown must be finite 0..60')
-    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints:
+    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints or args.reader_card:
         parser.error('reader options require --reader-auto')
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
@@ -117,6 +121,7 @@ def main(argv=None):
                                  retry_max=args.retry_max, protocol_dir=args.protocol_dir,
                                  required=args.config is not None, protocol_grace=args.protocol_grace,
                                  cobra_auto=args.cobra_auto)
+        selected_cards = parse_reader_card_selections(args.reader_card, settings.slot_ids)
         if args.check_config:
             print(settings)
             return 0
@@ -175,7 +180,8 @@ def main(argv=None):
                                      else default_reader_state_dir(),
                                      cooldown=args.reader_cooldown, hub=hub,
                                       permission_provider=lambda: scan(settings.protocol_dir),
-                                      print_capture=args.reader_capture_prints)
+                                      print_capture=args.reader_capture_prints,
+                                      selected_cards=selected_cards)
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))
