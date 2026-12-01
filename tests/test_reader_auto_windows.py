@@ -82,6 +82,16 @@ class WindowsReaderCLITests(unittest.TestCase):
             self.assertEqual(cli.main(['--reader-auto', '--confirm-disposable',
                                        '--slots', '28011', '--check-config']), 0)
 
+    def test_safe_card_trace_opt_in_requires_reader_and_works_on_windows(self):
+        from hub import cli
+        with patch.object(cli.sys, 'platform', 'win32'):
+            self.assertEqual(cli.main(['--reader-auto', '--reader-trace-cards',
+                                       '--confirm-disposable', '--slots', '28011',
+                                       '--check-config']), 0)
+            with self.assertRaises(SystemExit) as invalid:
+                cli.main(['--reader-trace-cards', '--slots', '28011', '--check-config'])
+            self.assertEqual(invalid.exception.code, 2)
+
     def test_windows_reader_config_accepted_with_disposable_opt_in(self):
         from hub import cli
         with patch.object(cli.sys,'platform','win32'):
