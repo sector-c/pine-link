@@ -14,8 +14,11 @@ python pine_link.py --reader-auto --reader-capture-prints \
   --slots /absolute/pcsx2-cabinet-1.sock
 ```
 
-For Windows reader-only qualification, include the existing
-`--confirm-disposable` consent, and use actual PCSX2x6 TCP PINE ports.
+For Windows reader and printer testing, run the root
+`TEST_COBRA_READER.cmd`. It starts one reader bridge with both
+`--reader-trace-cards` and `--reader-capture-prints`; do not start a separate
+printer hub or another PINE client. It includes the existing
+`--confirm-disposable` consent and targets TCP port 28011.
 Combined Cobra multiplayer+reader sessions are **Linux-only experimental**.
 
 A completed original print job and subsequent magnetic card save produces:
