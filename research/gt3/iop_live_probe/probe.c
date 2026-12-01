@@ -120,9 +120,9 @@ static void *pfis(int fno,void *ptr,int size){
  * A combined native queue with explicit polling isolates IOP SIF transport
  * from application relay. No original EE completion is manufactured. */
 static void thread_pfis(void *unused){
-    int tid=(int)created_pfis_tid;
+    int tid=GetThreadId();
     (void)unused;
-    pfis_tid_seen=(uint32_t)GetThreadId();
+    pfis_tid_seen=(uint32_t)tid;
     if(tid<=0)return;
     sceSifSetRpcQueue(&q1,tid);
     qtid_at_setup=q1.thread_id;
