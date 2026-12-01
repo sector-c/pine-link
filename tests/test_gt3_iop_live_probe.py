@@ -22,14 +22,17 @@ class IopLiveProbeTests(unittest.TestCase):
     def test_stack_owned_host_status_does_not_fabricate_peers(self):
         src=(PROBE/'probe.c').read_text()
         self.assertIn('G3Status stack_status',src)
-        self.assertIn('bytes[i]=i<count?payload[i]:0',src)
+        self.assertIn('bytes[i]=i<count?pfwe_payload[i]:0',src)
         self.assertNotIn('static G3Status native_status',src)
         self.assertNotIn('node_count=1;',src)
         self.assertNotIn('node_count=2;',src)
         self.assertIn('gt3_live_call(G3_PFIM',src)
         self.assertIn('gt3_live_call(G3_PFIS',src)
         self.assertIn('sceSifRegisterRpc(&s1',src)
-        self.assertEqual(src.count('sceSifRpcLoop('),2)  # declaration + sole queue
+        self.assertIn('thread_pfwe',src)
+        self.assertIn('pfwe_phase=1;',src)
+        self.assertIn('PINEGT3.DBG',src)
+        self.assertEqual(src.count('sceSifRpcLoop('),3)  # declaration + original two SIF queues
 
     def test_no_ee_executable_patch_or_unowned_emulator_control(self):
         src='\n'.join((PROBE/f).read_text() for f in ('probe.c','imports.S'))
