@@ -153,7 +153,7 @@ static void thread_pfwe(void* unused) {
  * production profiles do not carry the diagnostic file. */
 static int dbg_fd=-1;
 static void debug_snapshot(void) {
-    uint32_t b[16];
+    uint32_t b[32];
     if(dbg_fd<0)return;
     b[0]=0x47443347;b[1]=0x31474244;
     b[2]=pfim_count;b[3]=pfis_count;
@@ -164,6 +164,23 @@ static void debug_snapshot(void) {
     b[12]=callback_failure;b[13]=host_ready;
     b[14]=gt3_ioman_connected(host_bridge_buffer);
     b[15]=0x12345678;
+    /* Original IOP RPC scheduler telemetry: a stalled first PFIM call
+     * cannot be distinguished from an EE-side non-send by callback count.
+     * SIF queues hold the pending request even before pfim() is entered.
+     * Pointer fields are diagnostic only; never dereference host-supplied
+     * pointers, and never modify the game's EE packet structures. */
+    b[16]=q0.thread_id;b[17]=q0.active;
+    b[18]=(uint32_t)(uintptr_t)q0.link;
+    b[19]=(uint32_t)(uintptr_t)q0.start;
+    b[20]=(uint32_t)(uintptr_t)q0.end;
+    b[21]=(uint32_t)(uintptr_t)q1.start;
+    b[22]=q1.thread_id;b[23]=q1.active;
+    b[24]=s0.sid;b[25]=(uint32_t)(uintptr_t)s0.base;
+    b[26]=(uint32_t)(uintptr_t)s0.buf;
+    b[27]=(uint32_t)(uintptr_t)s0.client;
+    b[28]=(uint32_t)(uintptr_t)s0.pkt_addr;
+    b[29]=(uint32_t)s0.rpc_number;
+    b[30]=pfwe_count;b[31]=0x21474451u;
     if(lseek(dbg_fd,0,0)!=0)return;
     (void)write(dbg_fd,b,sizeof(b));
 }
