@@ -117,7 +117,8 @@ def main(argv=None):
             reader_auto = ReaderAuto(args.reader_exe,
                                      args.reader_state_dir if args.reader_state_dir is not None
                                      else default_reader_state_dir(),
-                                     cooldown=args.reader_cooldown, hub=hub)
+                                     cooldown=args.reader_cooldown, hub=hub,
+                                      permission_provider=lambda: scan(settings.protocol_dir))
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))
