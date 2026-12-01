@@ -151,7 +151,6 @@ class C1231LR:
                 self.printer_error_pending = True
             else:
                 self.printer_active = True
-                self.print_cycles += 1
         elif cmd == 0x7D:  # erase printed surface, same head-motion sequence
             if self.position == 0x30:
                 self.error = 0x35
@@ -159,7 +158,6 @@ class C1231LR:
                 self.printer_error_pending = True
             else:
                 self.printer_active = True
-                self.print_cycles += 1
         elif cmd == 0x7E:  # barcode checks card presence on second ENQ
             self.state = 0x33
         elif cmd in (0x20, 0x40, 0x78, 0xC0, 0xC1, 0xF5):
@@ -191,6 +189,7 @@ class C1231LR:
                 self.position = 0x31
                 self.state = 0x30
                 self.printer_active = False
+                self.print_cycles += 1
         if self.current == 0x7E:
             # Barcode handler checks card presence in step 1; it remains
             # RUNNING_COMMAND through the step 2 terminal enquiry.
