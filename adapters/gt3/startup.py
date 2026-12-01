@@ -218,7 +218,7 @@ class Gt3StartupSupervisor:
                     row = replace(row, game_phase=stage.label)
                 except (OSError, EOFError, RuntimeError, ValueError):
                     row = replace(row, game_phase='unverified')
-            state_key = (row.state, row.detail, row.guest_running, row.host_connected)
+            state_key = (row.state, row.detail, row.guest_running, row.host_connected, row.game_phase)
             if self._last.get(slot) != state_key:
                 rows.append(row)
                 self._last[slot] = state_key
