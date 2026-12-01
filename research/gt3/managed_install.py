@@ -5,88 +5,19 @@ eight newly launched PCSX2 processes before any game enters i.LINK.
 The allocated arenas stay resident until all processes exit. No hot restore,
 free, resume, or automatic reattachment is attempted.
 """
-from dataclasses import dataclass
 import json
 from pathlib import Path
 import struct
-import subprocess
-import tempfile
 
 from engines.ee_rpc_relay import NODES
-from research.gt3.build_guest import Arena, load_segment
-from research.gt3.native_heap_general import prepare_general, apply_general
-from research.gt3.full_driver_plan import integration_plan
+from research.gt3.native_heap_general import apply_general
 from research.gt3.full_resident_host import FullResidentHost
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
-from research.gt3.hook_transaction import IDENTITY
-from research.gt3.observe_stock import SIGNATURES, WATCHES
-
-
-class InstallRejected(RuntimeError):
-    pass
-
-
-@dataclass(frozen=True)
-class Prepared:
-    pine: object
-    allocation: object
-    elf: bytes
-    code: bytes
-    hooks: tuple
-
-
-def build_late_guest(arena, *, clang='clang', linker='ld.lld'):
-    """Build the same source composition audited in gt3-research CI."""
-    guest = Path(__file__).with_name('guest')
-    with tempfile.TemporaryDirectory(prefix='gt3-managed-') as d:
-        src, obj, elf = (Path(d)/name for name in ('combined.S','native.o','native.elf'))
-        src.write_text('\n'.join((guest/name).read_text() for name in
-                        ('native_adapter.S','rpc_passthrough.inc.S','late_worker_pfim.inc.S')))
-        mb=arena.mailbox
-        subprocess.run([clang,'-target','mipsel-none-elf','-march=mips3',
-                        '-mabi=32','-mno-abicalls','-fno-pic',
-                        '-DGT3_COOPERATIVE_STOP=1',f'-DMAILBOX_HI={mb>>16:#x}',
-                        f'-DMAILBOX_LO={mb&0xffff:#x}','-c',str(src),'-o',str(obj)],check=True)
-        subprocess.run([linker,'-m','elf32ltsmip',f'--defsym=GUEST_BASE={arena.base:#x}',
-                        '-T',str(guest/'native.ld'),str(obj),'-o',str(elf)],check=True)
-        raw=elf.read_bytes()
-    load_segment(raw,arena)
-    return raw
-
-
-def _paused(p):
-    if p.info() != (IDENTITY,1):
-        raise InstallRejected('requires exact paused original GT3 USA 1.10')
-
-
-def _original(p, hooks):
-    _paused(p)
-    addresses=tuple(h[0] for h in hooks)
-    expected=tuple(h[1] for h in hooks)
-    if p.words(addresses)!=expected or p.words(addresses)!=expected:
-        raise InstallRejected('original hook inventory differs')
-
-
-def _preflight(p, stock_plan, builder):
-    _paused(p)
-    addresses=tuple(a for a,_ in SIGNATURES)
-    expected=tuple(w for _,w in SIGNATURES)
-    if p.words(addresses)!=expected or p.words(addresses)!=expected:
-        raise InstallRejected('original executable anchors differ')
-    # Start at an initialized, unconnected guest. This is a conservative
-    # boundary, not a proof of instruction-cache or thread quiescence.
-    state,driver,seq,count,mask=p.words(tuple(a for _,a in WATCHES))
-    if state!=0 or driver==0 or seq!=0 or count!=0 or mask!=0:
-        raise InstallRejected('guest must be initialized before i.LINK')
-    allocation=prepare_general(p)
-    arena=Arena(allocation.base,0x8000)
-    elf=builder(arena)
-    _,code=load_segment(elf,arena)
-    plan=integration_plan(elf,stock_plan,worker_entry='late-pfim')
-    hooks=tuple((int(h['address'],16),int(h['original'],16),int(h['proposed'],16))
-                for h in plan['hooks'])
-    _original(p,hooks)
-    return Prepared(p,allocation,elf,code,hooks)
+from research.gt3.staging_transaction import StagingTransaction
+from research.gt3.adapter_preparation import (
+    InstallRejected, Prepared, build_late_guest, _paused, _original,
+    _preflight, SIGNATURES, WATCHES, IDENTITY,
+)
 
 
 def _write_block(p,address,data):
@@ -133,6 +64,7 @@ class ManagedGt3Installation:
         self.host=None
         self.supervisor=None
         self.state='new'
+        self.transactions=()
 
     def _check_processes(self):
         if any(p.poll() is not None for p in self.processes):
@@ -152,22 +84,15 @@ class ManagedGt3Installation:
                         coalesce_observed_key=True,key_refresh_seconds=1.0)
             self.supervisor=DisposableGt3Supervisor(self.host,self.processes,
                                                     stop_timeout=self.timeout)
-            for x in prepared:
+            self.transactions=tuple(StagingTransaction(x) for x in prepared)
+            def guard():
                 self._check_processes()
                 for y in prepared:
                     _paused(y.pine)
-                _original(x.pine,x.hooks)
-                apply_general(x.pine,x.allocation,disposable_confirmed=True)
-                base=x.allocation.base
-                _write_block(x.pine,base,x.code)
-                _write_block(x.pine,base+0x1000,bytes(0x7000))
-                _original(x.pine,x.hooks)
-                x.pine.write_words(tuple((a,new) for a,old,new in x.hooks))
-                _paused(x.pine)
-                addresses=tuple(a for a,_,_ in x.hooks)
-                expected=tuple(new for _,_,new in x.hooks)
-                if x.pine.words(addresses)!=expected or x.pine.words(addresses)!=expected:
-                    raise InstallRejected('fourteen-site readback failed')
+            for transaction in self.transactions:
+                transaction.run(disposable_confirmed=True, guard=guard,
+                                original=_original, reserve=apply_general,
+                                write_block=_write_block)
             self.host.attach_while_paused()
             self.state='resident'
             return self.host.status()

@@ -173,7 +173,7 @@ def rebind_lobby(cohort, nodes, *, operator_confirmed=False, timeout=90):
             if n not in nodes:
                 n.state = 'staged'  # private disposal-only transition; never readmit
                 n.dispose()
-        previous.bus.close()
+        previous.retire()
         h.items, h.host, h.key_policy, h.control_guard = candidate.items, new, policy, candidate.control_guard
         cohort.nodes, cohort.supervisor = nodes, supervisor
         cohort._next_rebind_guid = serial

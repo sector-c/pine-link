@@ -246,6 +246,10 @@ rpc_finish:
  * guest worker, outside original driver locks. Host publishes one event at a
  * time at 0x00110a00. Guest invokes callback(selector, payload, length). */
 callback_pump:
+#if GT3_EXPERIMENTAL_PFWE_ACK
+    j pfwe_ack_pump
+    nop
+#endif
     load_mailbox $12
     addiu $12,$12,0xa00
     lw $13,0($12)
@@ -319,6 +323,30 @@ native_bind:
     jr $31
     addiu $29,$29,32
 native_worker:
+#if GT3_EXPERIMENTAL_PFWE_HANDOFF
+    /* Separate disposable late-registration experiment. Never publish
+     * worker readiness before the guest-owned handoff has completed. */
+    jal pfwe_handoff_wait
+    nop
+    bnez $2,90f
+    nop
+    load_mailbox $12
+    addiu $13,$0,4
+    sw $13,0xb04($12)
+    sync
+    jal 0x00285a90
+    nop
+89: b 89b
+    nop
+90:
+#if GT3_EXPERIMENTAL_PFWE_ACK
+    load_mailbox $12
+    lui $13,GT3_GENERATION_HI
+    ori $13,$13,GT3_GENERATION_LO
+    sw $13,0xb18($12)
+    sync
+#endif
+#endif
     load_mailbox $12
     lui $13,0x504c
     ori $13,$13,0x4e4b

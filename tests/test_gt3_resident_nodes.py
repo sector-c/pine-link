@@ -95,6 +95,27 @@ class ResidentTests(unittest.TestCase):
         self.assertEqual(a.state,'disposed');self.assertIsNotNone(self.procs[0].poll())
         self.assertTrue(all(p.poll() is None for p in self.procs[1:]))
 
+    def test_reset_same_process_and_socket_rejects_staged_node(self):
+        # Observed on stock PCSX2: reset restores RAM while PID and socket
+        # identity remain unchanged. Neither pinning nor process liveness
+        # alone establishes that the installed resident still exists.
+        node=self.node(0).prepare().stage()
+        node._check(paused=False)
+        base=node.plan.allocation.base
+        self.peers[0].mem[base]=0
+        with self.assertRaisesRegex(m.InstallRejected,'resident guest lost'):
+            node._check(paused=False)
+        self.assertIsNone(self.procs[0].poll())
+        self.assertEqual(self.peers[0].connection_snapshot(), (node.epoch,self.procs[0].pid))
+
+    def test_restored_native_hook_same_socket_rejects_live_cohort(self):
+        a,b=(self.node(i).prepare().stage() for i in (0,1))
+        cohort=r.FreshResidentCohort((a,b));cohort.attach()
+        self.peers[0].mem[a.plan.hooks[0][0]]=a.plan.hooks[0][1]
+        with self.assertRaisesRegex(m.InstallRejected,'resident guest lost'):
+            cohort.poll()
+        self.assertTrue(all(p.poll() is not None for p in self.procs[:2]))
+
     def test_group_preflight_failure_prevents_all_writes(self):
         self.preflight.side_effect=(self.plans[self.peers[0]],m.InstallRejected('second preflight failed'))
         inst=r.StagedGt3Installation(self.peers[:2],self.procs[:2],explicitly_disposable=True,identity_provider=self.identities.get)

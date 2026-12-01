@@ -11,6 +11,7 @@ import subprocess
 from hub.node import process_identity
 from research.gt3 import managed_install as m
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
+from research.gt3.staging_transaction import StagingTransaction
 from research.gt3.paused_pfim_bridge import verified_pfim_entry
 
 
@@ -32,6 +33,7 @@ class ResidentNode:
             raise m.InstallRejected('verified local peer process required')
         self.epoch = observed[0]
         self.state, self.plan = 'new', None
+        self.transaction = None
         self._check()
 
     def _check(self, *, paused=True):
@@ -41,6 +43,21 @@ class ResidentNode:
             raise m.InstallRejected('resident ownership or pinned transport lost')
         if paused:
             m._paused(self.peer)
+        # Process and socket identity survive a native VM reset. Once staged,
+        # the original executable may be restored and our resident code erased
+        # without PINE changing its connection epoch or peer PID. Check a
+        # bounded code prefix plus all integration sites before any caller
+        # treats this node as resident. This detects observed resets, but a
+        # reset/restore entirely between reads still requires a real VM epoch.
+        if self.state in ('staged', 'bound'):
+            x = self.plan
+            addresses = tuple(a for a, _, _ in x.hooks)
+            expected = tuple(new for _, _, new in x.hooks)
+            size = min(len(x.code), 64)
+            if (self.peer.words(addresses) != expected or
+                    self.peer.block(x.allocation.base, size) != x.code[:size] or
+                    self.peer.words(addresses) != expected):
+                raise m.InstallRejected('resident guest lost after VM reset or code change')
 
     def prepare(self):
         if self.state != 'new':
@@ -65,12 +82,10 @@ class ResidentNode:
             if self.peer.words(tuple(a for a,_ in m.SIGNATURES)) != tuple(w for _,w in m.SIGNATURES):
                 raise m.InstallRejected('original executable anchors changed')
             self._fresh_boundary()
-            m._original(self.peer, x.hooks)
-            m.apply_general(self.peer, x.allocation, disposable_confirmed=True)
-            m._write_block(self.peer, x.allocation.base, x.code)
-            m._write_block(self.peer, x.allocation.base + 0x1000, bytes(0x7000))
-            m._original(self.peer, x.hooks)
-            self.peer.write_words(tuple((a,new) for a,old,new in x.hooks))
+            self.transaction = StagingTransaction(x)
+            self.transaction.run(disposable_confirmed=True, guard=self._check,
+                                 original=m._original, reserve=m.apply_general,
+                                 write_block=m._write_block)
             self.state = 'staged'
             self.verify_staged()
         except BaseException:
