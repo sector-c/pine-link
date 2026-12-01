@@ -163,7 +163,7 @@ class C1231LR:
                                              dir=self.directory, prefix='.pine-current-',
                                              delete=False) as stream:
                 name = stream.name
-                stream.write(self.selected_card + '\\n')
+                stream.write(self.selected_card + '\n')
             if not target.is_symlink():
                 os.replace(name, target)
                 name = None
