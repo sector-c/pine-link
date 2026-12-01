@@ -1,6 +1,6 @@
 # Cobra EX physical card insertion: live research (2026-12-01)
 
-**Status:** Real-emulator physical insertion and blank-card read rejection demonstrated. Original gameplay registration and returning-player YES/NO branches are not yet qualified.
+**Status (updated 2026-12-01):** Original Cobra EX gameplay new-card purchase, magnetic write, original print/eject, saved player file, and the empty-inventory YES/no-insertion timeout were demonstrated live on a disposable stock Linux emulator. These follow-up results supersede the earlier incomplete gameplay qualification below. Windows, JP and later saved-card reinsertion remain unqualified.
 
 ## Setup
 Stock supplied PCSX2x6 v0.2.22 Linux AppImage, Cobra EX CBR2 Ver. B, disposable original-game config/SRAM, separate card inventory and live PiNE.LINK reader bridge. The original game and emulator binaries were not patched. Private UART contents are excluded from the trace.
@@ -35,3 +35,29 @@ Still needed: a real gameplay YES and NO path, actual player card creation and r
 ## Additional normal-game cabinet-input probe
 
 A further independent cold boot with Test Mode OFF, no coin and original Start input mapped to Return did not produce a card ownership prompt; the game continued its attract cinematic. Adding one coin (displayed 1/1 credits), pressing Start, then foot pedal/trigger produced an extended black game display while PCSX2 remained responsive and the reader owner remained attached. The privacy-safe UART trace still recorded only the startup 0x10 initialization, with no 0x33 read, 0xB0 dispense, 0x53 write or 0x80 eject. This does not identify the black display as a reader error, and **does not** qualify or reproduce the ownership/purchase prompt. It should not be taken as evidence that the physical insertion fix resolves the gameplay E51 warning.
+
+
+## Follow-up: paid new-player card created and ejected (2026-12-01)
+
+Operator GAME OPTIONS had **CARD R/W: NONE** during earlier attempts, disabling the card purchase branch despite successful 0x10 reader handshakes. Set CARD R/W to ON and verified persistence across cold boot. COIN OPTIONS listed a new-card price of two coins.
+
+In fresh gameplay, the player inserted a coin and pressed the pedal. Cobra presented "Do you have a Psychogun Card?", then the player chose NO. After paying two additional coins, the game explicitly confirmed the new card purchase and stated that it would eject the card at the end of play. Registration proceeded through player-name entry and confirmation, then a normal paid play session. The exact traced original commands included two 0xB0 card dispense operations, two 0x53 magnetic writes (80-byte command frames, 69-byte track data each), and two 0x7C printer operations.
+
+At game-over, the CONTINUE? countdown expired with no extra coin. Cobra then issued its original 0x80 eject command, and the guest-visible reader R/P/S sequence was:
+
+- 31 30 33: internal card at magnetic head, eject running
+- 34 30 33: card reached eject position
+- 30 30 33: card removed from slot, eject running
+- 30 30 30: eject operation completed
+
+The reader created a real **69-byte** `card.bin.1` and `selected_card.current` recorded cabinet 1's new default. The card file SHA-256 in this disposable fixture was `b14f15dedadcaae6dbd17dddf3622c2392bf99ff0d643e6d3c9c4a62d79bb855`. The card contents are not included in the report. Cobra returned to attract mode. This is a qualified original-game purchase/write/print-command/eject/persist cycle for **Linux Cobra EX**. PNG creation wasn't part of this test because print capture wasn't enabled; registered-card re-insertion also remains a separate test.
+
+## Follow-up: player selects YES with no saved cards
+
+To test the mistaken YES path independently, the emulator was cold-booted again with CARD R/W still ON but a **new, empty** PiNE.READER card library. The only file initially created was the zero-byte `card.bin` blank-stock template. After one credit and the pedal, the game displayed "Do you have a Psychogun Card?" with YES selected.
+
+Without issuing any `--card-insert` action, the game sent original 0x33 and received R/P/S `30 30 33`, then `30 30 34` (waiting). No registered card was available and PiNE.LINK did not fabricate or physically insert one.
+
+On expiry of the ownership/insertion countdown, **Cobra itself offered "Would you like to purchase a Psychogun Card?"**, with a two-coin purchase option and NO. On expiry of that second purchase prompt, the game advanced to character selection (play without purchasing). The original guest later sent 0x80; no 0xB0/0x53 occurred in this empty-library test and the card inventory still contained only the zero-byte `card.bin` template. No gameplay E51 occurred along this specific timeout path.
+
+**Outstanding:** Verify a saved, registered card being explicitly inserted, read and updated through the complete returning-player YES branch in normal gameplay; test a second live save/eject cycle; repeat the combined implementation on Windows and Cobra JP. No changes to reader protocol were needed for either of these follow-up behaviors.
