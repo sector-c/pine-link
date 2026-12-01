@@ -4,7 +4,7 @@ Research stage remains ORIGINAL PDI1394.IRX. Until a reviewed replacement IRX
 ships, PREPARED IS NOT CONNECTED. Never modify default PCSX2 configurations,
 user ISO, a running emulator, or executable code through PINE.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
@@ -128,6 +128,7 @@ class StartupStatus:
     boot_prepared: bool
     host_connected: bool
     guest_running: bool
+    game_phase: str = 'not-observed'  # Read-only EE diagnostics, not adapter proof
 
 
 def startup_status(slot, *, prepared=None, guest_running=False, bridge=None):
@@ -208,6 +209,15 @@ class Gt3StartupSupervisor:
                 self._bridges.pop(slot).close()
             row = startup_status(slot, prepared=prepared, guest_running=running,
                                  bridge=bridge)
+            # GT3 exposes its own stage independently of whether a replacement
+            # IRX is installed. Never confuse that observation with a handshake.
+            if running and callable(getattr(self.hub, 'observe_gt3_link_stage', None)):
+                try:
+                    stage = self.hub.observe_gt3_link_stage(
+                        node.endpoint, expected_token=node.token)
+                    row = replace(row, game_phase=stage.label)
+                except (OSError, EOFError, RuntimeError, ValueError):
+                    row = replace(row, game_phase='unverified')
             state_key = (row.state, row.detail, row.guest_running, row.host_connected)
             if self._last.get(slot) != state_key:
                 rows.append(row)
