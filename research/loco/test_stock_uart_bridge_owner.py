@@ -134,6 +134,30 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(obj.pending_tx)
         self.assertEqual(p.writes, [])
 
+    def test_optional_card_trace_shows_only_command_and_status_not_player_data(self):
+        obj, peer, reader = self.make_bridge()
+        obj.trace_cards = True
+        player = b'SENSITIVE-CARD-CONTENTS-' + b'A' * (69-24)
+        command = packet(0x33, b'010')
+        obj.pending_tx.extend(command)
+        obj.pending_offsets.extend(range(len(command)))
+        with patch('builtins.print') as log:
+            obj._validated_outbound()
+            obj.reply_stream.frames.append(packet(0x33, b'\\x31\\x30\\x33'))
+            obj._commit_reply(peer.global_state, (100,100,0))
+            obj._trace_card_response(packet(0x33, b'\\x31\\x30\\x33'))
+            obj._trace_card_response(packet(0x33, b'\\x31\\x31\\x30'+player))
+        reader.sendall.assert_called_once_with(command)
+        messages = ' '.join(' '.join(map(str, call.args)) for call in log.call_args_list)
+        self.assertEqual(messages.count('OWNER_CARD_CMD'), 1)
+        self.assertEqual(messages.count('OWNER_CARD_RPS'), 2)
+        self.assertIn('op=0x33', messages)
+        self.assertIn('R=31', messages)
+        self.assertIn('S=33', messages)
+        self.assertIn('P=31', messages)
+        self.assertNotIn('SENSITIVE-CARD-CONTENTS', messages)
+        self.assertNotIn('AAAAAAAAAA', messages)
+
     def test_printer_diagnostics_exclude_payload_bytes(self):
         obj, peer, reader = self.make_bridge()
         command = packet(0x7C, b'010SENSITIVE-PRINT-CONTENT')
