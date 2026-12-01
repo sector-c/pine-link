@@ -85,18 +85,19 @@ The standard-library Python reader is included in PiNE.LINK. **No YACardEmu chec
 C++ compiler, or separate reader executable is required.** Start PiNE.LINK before
 booting Cobra (see [reader auto-activation](docs/pine-reader-auto-activation.md)):
 
-**Cobra EX PRINT TEST:** The original EX IOP UART expects TX-empty hardware
-interrupts that stock PCSX2x6 v0.2.22 does not raise. For verified fresh EX
-guests, the reader's *single hub-leased PINE connection* can install a
-three-instruction, original-code-guarded transmit-budget workaround. It has
-completed original Cobra EX PRINT TEST on the unmodified emulator, including
-dispense, write, text print and eject, with the original game displaying
-**PRINT TEST COMPLETED**. This is an **experimental guest IOP code change**;
-it is not an emulator binary patch. The patch remains in the guest until its
+**Cobra EX and JP PRINT TEST:** The original IOP UART expects TX-empty hardware
+interrupts that stock PCSX2x6 v0.2.22 does not raise. Live PINE verification
+of **EX CBR2 and JP CBR1** independently established the same exact three
+original IOP instruction words. For verified fresh EX/JP guests, the reader's
+*single hub-leased PINE connection* installs a three-instruction, source-
+guarded transmit-budget workaround. Original **EX and JP READ/WRITE,
+DISPENSER and PRINT TEST** completed on the unmodified emulator using the
+isolated research reader. This is an **experimental guest IOP code change**,
+not an emulator binary patch. The code change remains in guest RAM until its
 module reload or VM restart. PiNE.LINK refuses unexpected/previously modified
-code and requires a new emulator process for a fresh reader lease. **JP is not
-patched**, pending separate IOP qualification. See
-[the original EX PRINT TEST trace](docs/pine-reader-cobra-print-test-ex-jp-control-flow.md).
+IOP code and requires a new emulator process to rearm a reader lease. See
+[the EX print-test investigation](docs/pine-reader-cobra-print-test-ex-jp-control-flow.md)
+and [the JP card-menu test results](docs/pine-reader-cobra-jp-card-menu-qualification.md).
 
 
 
@@ -117,6 +118,18 @@ By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
 `reader/games/cobra.jp/slot-1/cards/` for JP. Each game protocol and cabinet
 slot is independent. A custom `--reader-state-dir` overrides the default.
 Existing cards from old AppData paths are never moved or overwritten automatically.
+
+**Experimental service-menu card insertion:** When Cobra displays PLEASE
+INSERT CARD, explicitly create `insert_card.request` containing the saved
+basename (for example `card.bin.2`) in that game's `cards/` directory.
+When its Cleaning test displays PLEASE INSERT CLEANING CARD, create an empty
+`cleaning_card.insert` file in the same directory. The bundled reader
+consumes the request only during the matching waiting state, checks saved
+card size and filename, and performs the original reader status progression.
+This temporary operator interface will eventually be exposed through the GUI.
+Neither marker is a magnetic card or print image. No automatic card choice is
+made, and a read does not overwrite the saved `.bin` file.
+
 
 The original `--slot` / `--slots` arguments remain the same for the lifetime of
 the hub. Each verified Cobra EX or JP guest gets a revision-isolated reader and saved-card
