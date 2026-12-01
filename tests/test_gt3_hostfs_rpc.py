@@ -41,7 +41,7 @@ class RpcHostResponsePriorityTests(unittest.TestCase):
             session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
             try:
                 for j in range(40):
-                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,b'\\0'*12))
+                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,bytes(12)))
                 session._enqueue(0,RpcPacket(RESPONSE,PFIM,41,0))
                 self.assertEqual(session._next_packet(0).kind,RESPONSE)
                 self.assertEqual([session._next_packet(0).request_id for _ in range(40)],list(range(1,41)))
@@ -57,8 +57,8 @@ class RpcHostResponsePriorityTests(unittest.TestCase):
             for p in media:p.mkdir()
             session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
             try:
-                session._enqueue(0,RpcPacket(EVENT,PFWE,1,MESSAGE,b'\\0'*12))
-                session._enqueue(1,RpcPacket(EVENT,PFWE,2,MESSAGE,b'\\0'*12))
+                session._enqueue(0,RpcPacket(EVENT,PFWE,1,MESSAGE,bytes(12)))
+                session._enqueue(1,RpcPacket(EVENT,PFWE,2,MESSAGE,bytes(12)))
                 session._enqueue(0,RpcPacket(RESPONSE,PFIM,3,0))
                 session._enqueue(1,RpcPacket(RESPONSE,PFIM,4,0))
                 session.callback_inflight[:]=[True,True]
@@ -77,11 +77,39 @@ class RpcHostResponsePriorityTests(unittest.TestCase):
             session=HostFsRpcSession(media,(b'PINE0001',b'PINE0002'))
             try:
                 for j in range(63):
-                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,b'\\0'*12))
+                    session._enqueue(0,RpcPacket(EVENT,PFWE,j+1,MESSAGE,bytes(12)))
                 session._enqueue(0,RpcPacket(RESPONSE,PFIM,99,0))
                 with self.assertRaises(RpcWireRejected):
                     session._enqueue(0,RpcPacket(RESPONSE,PFIM,100,0))
             finally:session.close()
+
+
+class RpcHostResetGenerationTests(unittest.TestCase):
+    def test_genuine_reset_drops_unsent_old_callbacks_not_original_rpc_replies(self):
+        # RpcBus clears its own callback queue on PFIM RESET. The host
+        # delivery outbox belongs to a different layer and must also be
+        # generation-bound, or stale MESSAGEs can follow RESET/STATUS.
+        with tempfile.TemporaryDirectory() as root:
+            media = [Path(root)/'a', Path(root)/'b']
+            for p in media: p.mkdir()
+            session = HostFsRpcSession(media, (b'PINE0001', b'PINE0002'))
+            try:
+                session._enqueue(0, RpcPacket(EVENT, PFWE, 1, MESSAGE, bytes(12)))
+                session._enqueue(1, RpcPacket(EVENT, PFWE, 2, MESSAGE, bytes(12)))
+                # A reply already waiting for EE delivery must survive reset.
+                session._enqueue(0, RpcPacket(RESPONSE, PFIM, 90, 0))
+                session.bus.submit(0, 91, PFIM, 0x40000000)
+                self.assertEqual(session.bus.generation, 1)
+                self.assertTrue(session.tick(), session.fault)
+                self.assertEqual(session.bus_generation, 1)
+                self.assertEqual(session.stale_callbacks_discarded, 2)
+                self.assertEqual([p.selector for p in session.outbox[0]], [STATUS])
+                self.assertEqual([p.selector for p in session.outbox[1]],
+                                 [0xFFFFFFFE, STATUS])
+                self.assertEqual([p.request_id for p in session.urgent[0]],
+                                 [90, 91])
+            finally:
+                session.close()
 
 
 class RpcHostObservedKeyExperimentTests(unittest.TestCase):
