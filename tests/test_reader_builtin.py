@@ -42,7 +42,7 @@ class BuiltinCardModelTests(unittest.TestCase):
                 self.assertEqual([model.request(b'\x05')[2] for _ in range(6)],[0x80]*6)
                 name='card.bin.1' if card==0 else 'card.bin.2'
                 self.assertEqual((directory/name).read_bytes(),payload)
-            self.assertEqual(sorted(x.name for x in directory.iterdir()),['card.bin','card.bin.1','card.bin.2'])
+            self.assertEqual(sorted(x.name for x in directory.iterdir() if x.name.startswith('card.bin')),['card.bin','card.bin.1','card.bin.2'])
             model.close()
             self.assertEqual((directory/'card.bin').read_bytes(),b'')
             self.assertEqual((directory/'card.bin.1').read_bytes(),payload)
@@ -54,8 +54,9 @@ class BuiltinCardModelTests(unittest.TestCase):
                 model=C1231LR(td, selected_card=selected)
                 self.assertEqual(model.request(request(0x33,b'010')), bytes([ACK]))
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x30,state=0x33))
-                for _ in range(3):
+                for _ in range(4):
                     self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x30,state=0x34))
+                (Path(td)/'insert_card.request').write_text('blank\n', encoding='ascii')
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,state=0x33))
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,error=0x31,state=0x33))
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,error=0x31,state=0x30))
@@ -222,6 +223,7 @@ class BuiltinCardModelTests(unittest.TestCase):
             model = C1231LR(path, selected_card='card.bin.1')
             self.assertEqual((path/'card.bin').read_bytes(), b'')
             model.request(request(0x33, b'010'))
+            self.assertTrue(model.insert_existing_card('card.bin.1'))
             self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, state=0x33))
             self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=original))
             model.request(request(0x53, b'010'+updated))
@@ -232,6 +234,7 @@ class BuiltinCardModelTests(unittest.TestCase):
             self.assertEqual((path/'card.bin.1.bak').read_bytes(), original)
             self.assertFalse((path/'card.bin.2').exists())
             model.request(request(0x33, b'010'))
+            self.assertTrue(model.insert_existing_card('card.bin.1'))
             model.request(b'\x05')
             self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=updated))
             model.close()
@@ -250,6 +253,7 @@ class BuiltinCardModelTests(unittest.TestCase):
             self.assertEqual(model.selected_card, 'card.bin.1')
             self.assertEqual((path/'card.bin.1').read_bytes(), new)
             model.request(request(0x33, b'010'))
+            self.assertTrue(model.insert_existing_card('card.bin.1'))
             self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, state=0x33))
             self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=new))
 
@@ -264,6 +268,7 @@ class BuiltinCardModelTests(unittest.TestCase):
             model.request(b'\x05')  # idle ENQ consumes the GUI selection
             self.assertEqual(model.selected_card, 'card.bin.2')
             model.request(request(0x33, b'010'))
+            self.assertTrue(model.insert_existing_card('card.bin.2'))
             model.request(b'\x05')
             self.assertEqual(model.request(b'\x05'), frame(0x33, 0x31, data=b))
             (path/'select_card.request').write_text('card.bin.1', encoding='ascii')
