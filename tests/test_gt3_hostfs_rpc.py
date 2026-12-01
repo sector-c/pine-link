@@ -151,6 +151,26 @@ class RpcHostLoopTests(unittest.TestCase):
         messages=[x for x in self.responses[1] if x.kind==EVENT and x.selector==MESSAGE]
         self.assertTrue(messages)
         self.assertEqual(messages[0].payload[4:],b'abcdefgh')
+    def test_sustained_two_way_original_pfim_keys_are_rate_limited(self):
+        self.settle()
+        total=50
+        for turn in range(total):
+            for i in (0,1):
+                payload=bytes([i, turn])+b'keyMSG'
+                self.assertEqual(len(payload),8)
+                self.assertEqual(self.players[i].data(
+                    RpcPacket(REQUEST,PFIM,1000+turn,payload=payload,
+                              selector=0).encode()),0)
+            self.exchange(16)
+            self.assertLessEqual(len(self.host.outbox[0])+len(self.host.urgent[0]),64)
+            self.assertLessEqual(len(self.host.outbox[1])+len(self.host.urgent[1]),64)
+        self.exchange(40)
+        for i in (0,1):
+            answers=[x.request_id for x in self.responses[i] if x.kind==RESPONSE]
+            messages=[x for x in self.responses[i] if x.kind==EVENT and x.selector==MESSAGE]
+            self.assertEqual(answers,list(range(1000,1000+total)))
+            self.assertEqual(len(messages),total)
+
     def test_two_original_pfis_requests_complete_with_full_reply(self):
         self.settle()
         for i in (0,1):
