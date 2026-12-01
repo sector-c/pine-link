@@ -150,6 +150,8 @@ class HubManager:
         self._next_session = 1
         # Research callback generations are single-use within this hub lifetime.
         self._native_callback_generations = set()
+        self._native_recovery = None
+        self.native_recovery_state = ()
         self._events = deque(maxlen=event_limit)
         self._probe = probe
         self._client_factory = client_factory
@@ -443,6 +445,34 @@ class HubManager:
                                   epoch=token.connection_epoch, process=token.process,
                                   socket_key=entry.target.key[1:])
 
+
+    def enable_native_gt3_recovery(self, endpoints, *, cooldown=2.0):
+        """Explicit research opt-in; normal hub/CLI admission stays unchanged."""
+        from .gt3_native_recovery import NativeRecovery
+        self._require_open()
+        if self._native_recovery is not None:
+            raise ValueError('native recovery already configured')
+        self._native_recovery = NativeRecovery(self, endpoints, cooldown=cooldown,
+                                               clock=self._clock)
+        return self._native_recovery
+
+    def prepare_native_gt3_recovery(self, endpoint, *, expected_token, generation,
+                                    handler, arena_base, bootstrap_base):
+        """Build an independent read-only collector for a fresh external offer."""
+        from .gt3_native_lifecycle import NativeLifecycleDriver
+        from research.gt3.build_guest import Arena
+        from research.gt3.native_lifecycle_evidence import NativeEvidenceCollector
+        from research.gt3.native_session_lifecycle import NativeSessionContinuity
+        _, entry, token = self._direct_gt3_entry(endpoint, expected_token)
+        if entry.info[1] != 0 or self._reset_requested.is_set():
+            raise ValueError('running VM without pending protocol reset required')
+        if generation in self._native_callback_generations:
+            raise ValueError('native callback generation already used; fresh guest required')
+        guard = NativeSessionContinuity(pid=token.process.pid,
+            starttime=token.process.start_ticks, inode=entry.target.key[2],
+            generation=generation, handler=handler, clock=self._clock)
+        collector = NativeEvidenceCollector(guard, Arena(arena_base, 0x8000), bootstrap_base)
+        return NativeLifecycleDriver(guard, collector, track_callbacks=True)
 
     def start_native_gt3_monitor(self, endpoint, driver, *, expected_token):
         """Explicit research-only observational lease; never auto-admitted."""
@@ -781,6 +811,8 @@ class HubManager:
                 self.stop_session(sid)
         self._discover()
         self._arbitrate()
+        if self._native_recovery is not None:
+            self.native_recovery_state = self._native_recovery.advance()
 
     def run(self, shutdown, deadline=float('inf'), on_events=None):
         """Remain alive independently of endpoints or sessions until shutdown."""
@@ -802,6 +834,9 @@ class HubManager:
     def close(self):
         if self.closed:
             return
+        if self._native_recovery is not None:
+            self._native_recovery.close()
+            self.native_recovery_state = ()
         for sid in tuple(self._sessions):
             self.stop_session(sid)
         for name, entry in self._endpoints.items():
