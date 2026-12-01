@@ -144,6 +144,7 @@ class HubManager:
         self._backend = backend
         self._windows_cobra_qualification = windows_cobra_qualification is True
         self._reader_qualification = reader_qualification is True
+        self._reader_attempted_processes = set()
         self._identity_provider = identity_provider
         self._endpoints = {}
         self._sessions = {}
@@ -461,8 +462,14 @@ class HubManager:
         if self._transport_identity(entry) != (
                 expected_token.connection_epoch, expected_token.process, expected_token.process_owned):
             raise RuntimeError('reader peer generation changed before lease')
-        return self._start_session((name,), driver, expected_tokens=(expected_token,),
-                                   reader_mode=True)
+        # A socket epoch and hub rediscovery generation are NOT guest boot
+        # evidence. Keep the writer fenced until a verified different process.
+        if expected_token.process in self._reader_attempted_processes:
+            raise RuntimeError('reader restart required: emulator process already leased')
+        sid = self._start_session((name,), driver, expected_tokens=(expected_token,),
+                                  reader_mode=True)
+        self._reader_attempted_processes.add(expected_token.process)
+        return sid
 
     def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False,
                        reader_mode=False):
