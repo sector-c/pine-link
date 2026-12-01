@@ -29,5 +29,27 @@
     "connected"
   ],
   "observed_console_count": 2,
-  "completed_race_results": false
+  "completed_race_results": false,
+  "compete_control_order": [
+    {
+      "peer": 0,
+      "payload": "1001000000000000",
+      "t": 293.464
+    },
+    {
+      "peer": 1,
+      "payload": "1001000000000000",
+      "t": 293.464
+    },
+    {
+      "peer": 0,
+      "payload": "3100000000000000",
+      "t": 294.463
+    },
+    {
+      "peer": 1,
+      "payload": "3100000000000000",
+      "t": 294.465
+    }
+  ]
 }
