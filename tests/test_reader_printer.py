@@ -124,6 +124,22 @@ class PrinterStatusTests(unittest.TestCase):
             reader.close()
             self.assertEqual(sorted(p.name for p in directory.iterdir()),['card.bin'])
 
+    def test_automatic_cleaning_repeats_without_insertion_marker(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory=Path(root)
+            reader=C1231LR(directory)
+            for _ in range(2):
+                self.assertEqual(reader.request(packet(0xA0)),bytes((ACK,)))
+                self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,state=0x33))
+                self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,state=0x34))
+                self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x31,state=0x33))
+                self.assertFalse((directory/'cleaning_card.insert').exists())
+                self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x32,state=0x33))
+                self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x34,state=0x33))
+                self.assertEqual(reader.request(bytes((ENQ,))),frame(0xA0,0x30))
+            reader.close()
+            self.assertEqual(sorted(p.name for p in directory.iterdir()),['card.bin'])
+
     def test_print_without_card_is_print_error_not_success(self):
         with tempfile.TemporaryDirectory() as root:
             reader = C1231LR(root)
