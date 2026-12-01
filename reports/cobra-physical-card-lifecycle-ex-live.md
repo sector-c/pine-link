@@ -31,3 +31,7 @@ A third cold boot with Test Mode OFF accepted original JVS coin, mode and charac
 Local bundled Python regression matrix: 210 tests passed after the revised model and repairing two malformed preexisting test files. Coverage includes selection versus insertion, blank and saved-card reads, original 0xB0 / 0x53 / 0x80 operations, shared-card locking, cleaning and printer behavior, optional removal and per-slot defaults.
 
 Still needed: a real gameplay YES and NO path, actual player card creation and reinsertion across cycles, removal during genuine ejection, JP and Windows live tests of the exact combined mainline build, and independent investigation of the EE cursor fault. The experimental service-menu result is not proof of complete normal gameplay support.
+
+## Additional normal-game cabinet-input probe
+
+A further independent cold boot with Test Mode OFF, no coin and original Start input mapped to Return did not produce a card ownership prompt; the game continued its attract cinematic. Adding one coin (displayed 1/1 credits), pressing Start, then foot pedal/trigger produced an extended black game display while PCSX2 remained responsive and the reader owner remained attached. The privacy-safe UART trace still recorded only the startup 0x10 initialization, with no 0x33 read, 0xB0 dispense, 0x53 write or 0x80 eject. This does not identify the black display as a reader error, and **does not** qualify or reproduce the ownership/purchase prompt. It should not be taken as evidence that the physical insertion fix resolves the gameplay E51 warning.
