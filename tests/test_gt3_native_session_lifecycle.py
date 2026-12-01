@@ -17,10 +17,10 @@ EXPECTED = dict(
 def sample(**updates):
     return Evidence(**(EXPECTED | updates))
 
-def gate():
+def gate(**kwargs):
     return NativeSessionContinuity(
         pid=12, starttime=444, inode=555,
-        generation=EXPECTED['generation'], handler=EXPECTED['server_handler']
+        generation=EXPECTED['generation'], handler=EXPECTED['server_handler'], **kwargs
     )
 
 class LifecycleTests(unittest.TestCase):
@@ -93,6 +93,67 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NativeSessionContinuity(pid=0,starttime=444,inode=555,
                 generation=EXPECTED['generation'],handler=EXPECTED['server_handler'])
+
+class DeadlineTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 10.0
+        self.lease = gate(clock=lambda: self.now, max_gap=2, max_stall=5)
+
+    def test_silent_gap_faults_even_if_guest_looks_unchanged(self):
+        self.lease.observe(sample())
+        self.now += 2
+        with self.assertRaisesRegex(LifecycleLost, 'observation deadline'):
+            self.lease.observe(sample(heartbeat=8))
+        with self.assertRaises(LifecycleLost):
+            self.lease.observe(sample(heartbeat=9))
+
+    def test_deadline_without_sample(self):
+        self.lease.observe(sample())
+        self.now += 2
+        with self.assertRaisesRegex(LifecycleLost, 'observation deadline'):
+            self.lease.check_deadline()
+
+    def test_unchanged_heartbeat_faults_despite_fresh_samples(self):
+        self.lease.observe(sample())
+        for _ in range(4):
+            self.now += 1
+            self.assertFalse(self.lease.observe(sample()).heartbeat_advanced)
+        self.now += 1
+        with self.assertRaisesRegex(LifecycleLost, 'heartbeat deadline'):
+            self.lease.observe(sample())
+
+    def test_progress_renews_only_heartbeat_deadline(self):
+        self.assertFalse(self.lease.observe(sample()).heartbeat_advanced)
+        for i in range(1, 12):
+            self.now += 1
+            row = self.lease.observe(sample(heartbeat=7+i))
+            self.assertTrue(row.heartbeat_advanced)
+            self.assertFalse(row.write_authorized)
+            self.assertFalse(row.reset_epoch_proven)
+
+    def test_prelink_does_not_require_worker_progress(self):
+        pre = sample(server_handler=0x0026E5C0, generation=0, ready=0,
+                     handoff=0, thread=0, heartbeat=0)
+        for _ in range(10):
+            self.now += 1
+            self.assertEqual(self.lease.observe(pre).phase, 'installed-prelink')
+        self.now += 1
+        self.assertFalse(self.lease.observe(sample()).heartbeat_advanced)
+
+    def test_bad_clock_and_limits(self):
+        for bad in (0, -1, float('inf'), float('nan'), True):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                gate(max_gap=bad)
+        self.lease.observe(sample())
+        self.now -= 1
+        with self.assertRaisesRegex(LifecycleLost, 'clock'):
+            self.lease.check_deadline()
+
+    def test_malformed_evidence_fails_closed(self):
+        for change in (dict(original_malloc=1), dict(bootstrap_retired='yes'),
+                       dict(heartbeat=2**32), dict(returned_id=2**32)):
+            with self.subTest(change=change), self.assertRaises(LifecycleLost):
+                gate().observe(sample(**change))
 
 if __name__ == '__main__':
     unittest.main()
