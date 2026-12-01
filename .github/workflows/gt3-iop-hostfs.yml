@@ -7,10 +7,12 @@ on:
       - 'research/gt3/iop_hostfs_peer.c'
       - 'research/gt3/iop_hostfs_ioman.c'
       - 'research/gt3/iop_gt3_rpc_wire.c'
+      - 'research/gt3/iop_gt3_sif_proxy.c'
       - 'tests/test_gt3_iop_hostfs_peer.py'
       - 'tests/test_gt3_ioman_bridge.py'
       - 'tests/test_gt3_rpc_codec_c.py'
       - 'tests/test_gt3_hostfs_rpc.py'
+      - 'tests/test_gt3_sif_proxy.py'
       - '.github/workflows/gt3-iop-hostfs.yml'
   push:
     branches: [main]
@@ -19,6 +21,7 @@ on:
       - 'research/gt3/iop_hostfs_peer.c'
       - 'research/gt3/iop_hostfs_ioman.c'
       - 'research/gt3/iop_gt3_rpc_wire.c'
+      - 'research/gt3/iop_gt3_sif_proxy.c'
       - 'tests/test_gt3_*'
       - '.github/workflows/gt3-iop-hostfs.yml'
   workflow_dispatch:
@@ -41,7 +44,7 @@ jobs:
       - name: Build all freestanding PS2 IOP C components
         run: |
           set -eu
-          for source in research/gt3/iop_hostfs_peer.c research/gt3/iop_hostfs_ioman.c research/gt3/iop_gt3_rpc_wire.c; do
+          for source in research/gt3/iop_hostfs_peer.c research/gt3/iop_hostfs_ioman.c research/gt3/iop_gt3_rpc_wire.c research/gt3/iop_gt3_sif_proxy.c; do
             output="/tmp/$(basename "$source" .c).o"
             clang -target mipsel-none-elf -march=mips1 -mabi=32 -mno-abicalls -fno-pic \
               -ffreestanding -O2 -Wall -Wextra -Werror -c "$source" -o "$output"
@@ -50,4 +53,5 @@ jobs:
           done
       - name: C guest and Python host interoperability
         run: |
-          python -m unittest             tests.test_gt3_iop_hostfs_peer             tests.test_gt3_ioman_bridge             tests.test_gt3_rpc_codec_c             tests.test_gt3_hostfs_rpc -v
+          python -m unittest             tests.test_gt3_iop_hostfs_peer             tests.test_gt3_ioman_bridge             tests.test_gt3_rpc_codec_c             tests.test_gt3_hostfs_rpc \
+            tests.test_gt3_sif_proxy -v
