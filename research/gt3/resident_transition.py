@@ -144,7 +144,7 @@ def rebind_fresh(cohort, nodes):
         n._verify_staged()
     # No IO after this point. Retire only unpublished host work and retain
     # the original host object, not a second writer to the same guest.
-    h.host.bus.close()
+    h.host.retire()
     h.items, h.host, h.key_policy, h.control_guard = candidate.items, candidate.host, candidate.key_policy, candidate.control_guard
     cohort.nodes, cohort.supervisor = nodes, supervisor
     cohort._next_rebind_guid = serial

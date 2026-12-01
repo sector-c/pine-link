@@ -151,6 +151,17 @@ class RpcBus:
             for q in p.queues.values(): q.clear()
             p.callbacks.clear()
 
+    def retire(self):
+        """Terminal host-only discard; unlike close, retain no completion replies.
+
+        This is for lost ownership, when no further guest delivery is allowed.
+        Already published work has an unknown outcome and is never replayed.
+        """
+        self.close()
+        for p in self.peers:
+            p.completions.clear()
+            p.outstanding.clear()
+
     def submit(self, i, request_id, service, value, payload=b''):
         p = self._peer(i)
         if self.closed: raise RuntimeError('session closed')

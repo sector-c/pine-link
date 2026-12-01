@@ -204,8 +204,7 @@ class FullResidentHost:
             return self.status()
         except BaseException:
             self.stage = Stage.FAULTED
-            self.host.faulted = True
-            self.host.bus.close()
+            self.host.retire()
             raise
 
     def status(self):
@@ -228,4 +227,5 @@ class FullResidentHost:
             raise FullHostFault('normal detach or native free is not permitted')
         if self.stage == Stage.CLOSED:
             raise FullHostFault('full host was already closed')
+        self.host.retire()
         self.stage = Stage.CLOSED

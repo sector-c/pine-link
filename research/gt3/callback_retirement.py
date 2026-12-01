@@ -26,6 +26,7 @@ class CallbackLedger:
         self._scope = object()
         self._max_pending = max_pending
         self._deadline = None
+        self._last_now = None
         self._pending = None
         self._receipt = None
         self._armed = False
@@ -56,6 +57,11 @@ class CallbackLedger:
     def check(self, now):
         if self.closed:
             raise AckRejected('callback scope retired')
+        if (type(now) not in (int, float) or not math.isfinite(now) or now < 0 or
+                (self._last_now is not None and now < self._last_now)):
+            self.invalidate()
+            raise AckRejected('invalid or regressing callback clock')
+        self._last_now = now
         if self._deadline is not None and now >= self._deadline:
             self.invalidate()
             raise AckRejected('pending callback deadline exceeded; outcome unknown')
