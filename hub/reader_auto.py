@@ -68,7 +68,7 @@ class ReaderAuto:
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
                  popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
                  hub=None, permission_provider=None, print_capture=False, selected_cards=None,
-                 trace_cards=False):
+                 trace_cards=False, insert_mode='automatic'):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -83,6 +83,10 @@ class ReaderAuto:
             raise ValueError('print capture requires the bundled Python reader')
         self.print_capture = print_capture is True
         self.trace_cards = trace_cards is True
+        if insert_mode not in ('start', 'automatic'):
+            raise ValueError('reader insertion mode must be start or automatic')
+        # Legacy external readers cannot accept a built-in PINE JVS gate.
+        self.insert_mode = insert_mode if self.reader_exe is None else 'automatic'
         self.selected_cards = dict(selected_cards or {})
         if self.reader_exe is not None and self.trace_cards:
             raise ValueError('card tracing requires the bundled Python reader')
@@ -215,6 +219,8 @@ class ReaderAuto:
                 model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
                                  str(sock), str(card_dir), '--slot-state-dir', str(slot_dir),
                                  '--card-events']
+                if self.insert_mode == 'start':
+                    model_command.append('--jvs-start-insert')
                 if self.print_capture:
                     model_command.append('--print-capture')
                 if selected_card is not None:
@@ -264,9 +270,14 @@ class ReaderAuto:
             # The hub already owns this PINE client. Pin and hand the exact
             # client object to a worker; NEVER start a second PINE process.
             from .reader_lease import HubReaderDriver
+            insert_callback = None
+            if self.reader_exe is None and self.insert_mode == 'start':
+                from .card_picker import CardPicker
+                insert_callback = lambda: CardPicker(self.state_dir, s.protocol_id, s.slot).insert_selected_from_jvs()
             driver = HubReaderDriver(
                 s, windows=self.host_platform == 'win32',
-                tcp_port=read_port(s.port_file) if self.reader_tcp else None)
+                tcp_port=read_port(s.port_file) if self.reader_tcp else None,
+                card_insert_callback=insert_callback)
             sid = self.hub.start_reader_session(s.endpoint, driver, expected_token=s.token)
             try:
                 driver.start()
@@ -283,6 +294,9 @@ class ReaderAuto:
                    '--supervised', '--profile-id', s.protocol_id]
         if s.trace_cards:
             command.append('--trace-cards')
+        if self.reader_exe is None and self.insert_mode == 'start':
+            command.extend(['--jvs-start-state-dir', str(self.state_dir),
+                            '--jvs-start-slot', str(s.slot)])
         if self.host_platform == 'win32':
             # The backend observes the TCP peer, but does not own it. Pin the
             # observed Win32 process generation independently in the writer.
