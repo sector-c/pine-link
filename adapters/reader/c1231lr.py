@@ -715,7 +715,7 @@ def main(argv=None):
             if args.auth_file is not None:
                 parser.error('auth file requires TCP reader mode')
             serve(args.socket, args.cards, print_capture=args.print_capture,
-                  selected_card=args.selected_card)
+                  selected_card=args.selected_card, slot_directory=args.slot_state_dir)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
         return 2
