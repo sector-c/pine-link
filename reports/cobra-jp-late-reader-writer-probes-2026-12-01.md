@@ -550,3 +550,36 @@ regression is **not** a live ownership or Windows qualification.
 emulator reset safety, bundled production reader, real card
 B0/53/33/80 interactions on JP and EX, and release startup
 synchronization all remain to be demonstrated.
+
+
+### Independent live run of the new JP EE observer itself
+
+A further **no-reader, no-guest-write** stock JP CBR1 boot with System
+256 BIOS and an isolated PCSX2x6 profile exercised the exact new
+`JpEeRetryObserver` code, not just the prior manual state sampler.
+The observer's original JP getter-code fingerprint and IOP original
+UART checks passed while all guest memory accesses used PINE Read32.
+The test-only transport shim used a fixed disposable socket; it is
+**not** an attested hub epoch and cannot be treated as production
+authorization. The observer remains unable to write.
+
+| Relative observation | Observer classification | Original TX writer/drain | Original RX | EE flag `0x59B500` / error `0x59B4F4` |
+|---:|---|---|---|---|
+| 0.010s, before first request | `retry-active-candidate` | 0/0 | 0/0 | 1 / 0 |
+| 0.864s | `retry-active-candidate` | 9/9 | 0/0 | 1 / 0 |
+| 1.864s | `retry-active-candidate` | 18/18 | 0/0 | 1 / 0 |
+| 2.944s | `retry-active-candidate` | 27/27 | 0/0 | 1 / 0 |
+| 3.964s | `retry-active-candidate` | 36/36 | 0/0 | 1 / 0 |
+| 4.988s | `retry-active-candidate` | 45/45 | 0/0 | 1 / 0 |
+| 5.992s | **`unanswered-retries-exhausted`** | 45/45 | 0/0 | **0 / FF** |
+
+A separate PINE connection to the successfully joined, now-quiescent
+research-writer VM returned **`existing-reader-traffic`**, with
+EE four fields `0/30/30/30`, TX `83/83`, RX `297/297`,
+rather than mistaking its original history for a fresh reader session.
+
+These live classifications corroborate the source-level tests but still
+**do not** mean attaching at any arbitrary moment the retry flag reads
+`1` is safe; sampling is non-atomic and an EE timeout may race the
+observable fresh UART request. Automatic late writer admission remains
+disabled.
