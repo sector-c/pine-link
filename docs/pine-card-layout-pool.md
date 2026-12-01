@@ -1,0 +1,75 @@
+# PiNE.READER card artwork assignment framework
+
+**Status:** metadata framework only. It does not render PNG, SVG, or PDF images.
+The original Cobra UART and printer acknowledgements remain unchanged.
+
+## Per-cabinet directory layout
+
+```text
+reader/games/cobra.jp/slot-1/
+├── designs/
+│   ├── blue.svg
+│   ├── gold.svg
+│   └── custom.svg
+└── cards/
+    ├── card.bin            # zero-byte blank marker
+    ├── card.bin.1          # player magnetic track
+    ├── card.bin.1.bak      # optional previous magnetic track
+    ├── card.1.print.json   # optional original print capture
+    └── card_layout.json    # persistent design selection
+```
+
+Each cabinet and Cobra EX/JP game revision has an independent pool. Users add
+their own SVG artwork; PiNE.LINK does not ship third-party card designs.
+
+## The requested metadata filename: card_layout.json
+
+```json
+{
+  "schema": "pine-card-layout-v1",
+  "cards": {
+    "card.bin.1": {"design": "blue.svg", "source": "random"},
+    "card.bin.2": {"design": "gold.svg", "source": "override"}
+  }
+}
+```
+
+Only card-to-SVG filenames and assignment provenance are stored, not player
+magnetic data or private print payloads.
+
+## Original-game lifecycle
+
+- When Cobra issues original `0xB0` to dispense a new card, the built-in reader
+  chooses one SVG filename at random from that cabinet's validated local pool.
+- The design assignment is persisted only when the original game successfully
+  writes and saves a new numbered card. Cancelled dispenses do not produce
+  phantom layout metadata or fabricated magnetic tracks.
+- An explicitly selected returning player retains their original design
+  across `0x53` rewrites, even when new designs are added to the pool.
+- A research-mode manual insertion that generates a separate card snapshot
+  inherits its source card's design, where known.
+- The optional desktop card picker shows the existing assignment and
+  includes a **Design…** button for overriding it without changing the
+  69/138/207-byte magnetic tracks. Overrides are immediately persistent.
+- A future renderer should resolve card_layout.json every time it redraws
+  card.N.png; the override would then be reflected without requiring a
+  magnetic rewrite. The current code deliberately does **not** render PNG.
+
+## Safety
+
+Only local regular nonempty SVG filenames under 4 MiB appear in a cabinet
+pool; symlinked design assets and unsafe names are excluded. The reader never
+parses or executes SVG content, which will need its own sandbox when rendering
+is implemented. Metadata writes are atomic, synchronized across reader and
+GUI processes with an exclusive creation lock, and bounded in file size.
+If a process crashes holding card_layout.json.lock, stop the GUI and reader
+before manually clearing a stale lock. Corrupted metadata cannot overwrite
+the game's successfully written magnetic card; metadata errors are recorded
+separately. Missing templates leave existing card assignments intact.
+
+## Qualification boundary
+
+Synthetic reader tests verify original dispense-time assignment, separate
+cabinets, persistent override across magnetic rewrite, safe card cloning,
+cancelled dispense, missing artwork, and input validation. Full live paired
+gameplay and composite printer-image alignment remain unqualified.
