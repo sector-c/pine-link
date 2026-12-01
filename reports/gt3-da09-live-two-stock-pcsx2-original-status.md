@@ -27,3 +27,13 @@ The bounded HostFS connection also needed an idle PING from the host independent
 **Local verification:** 59 focused Python/C regressions passed after the native worker changes; the experimental full IRX compiled for MIPS-I. Neither the test count nor the two-node STATUS evidence implies passing the i.LINK connect barrier.
 
 No proprietary ISO, BIOS, screenshots, emulator binary, or game media was committed.
+
+## EE-side first PFIM request is now distinguishable (2026-12-01)
+
+The real GT3 USA v1.10 **retail** `sceSifCheckStatRpc` from the decompiled game kernel tests **`rec_id & 1`**, not the `rec_id & 2` test in modern PS2SDK. The existing read-only EE PFIM packet-state decoder has been corrected and its regression fixture changed to the actual occupied packet value `0x00020005` (free: `0x00020004`). This matters: a nonzero client packet pointer plus matching RPC ID and `0x20005` is a *real outstanding EE request*, not an idle client. Prior interpretations based on modern SDK bit semantics were misleading.
+
+The original retail EE `pdi1394_send_msg` explicitly does `sceSifCheckStatRpc(&cdCtrl.rpcd)` before the outgoing PFIM call and retries while busy. During a previous two-stock-emulator i.LINK stall, the original `cdCtrl.paddr` pointed to the in-use EE packet with matching ID and `rec_id=0x20005`. Thus **an original EE SIF completion remained outstanding**, upstream of the IOP handler counters. This is stronger than concluding that the game never tried to send anything. It does not yet prove whether the in-flight packet is the first PFIM call or a still-in-flight binding operation. The queue and exact request-command fields must be captured together at the stall.
+
+A separate live run with the experimental native queue telemetry recorded original PFIM/PFIS **bound** and two-node STATUS, but no callback, with `q0.start=0`, `q0.thread_id=0` and `s0.sid=0`. These unusual zero-valued native fields are not yet explained: C structs and the IOP loaded image may be affected by the experimental IRX packer or later game-side state. We must not manufacture a PFIM completion or infer a passed i.LINK barrier from this evidence.
+
+**Important ABI constraint:** the stock GT3 retail IOP module imports thbase **1.01** `DelayThread` ordinal `0x21` and `GetSystemTime` `0x22`; modern PS2SDK's thbase **1.02** ordinals `0x1f` and `0x20` are incompatible. They were briefly trialed then reverted after the existing retail-ABI regression showed they lead to a black-screen boot. Do not copy modern SDK ordinals into this live module.
