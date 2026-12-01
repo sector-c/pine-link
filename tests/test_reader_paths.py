@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from hub.reader_paths import default_reader_state_dir, reader_cards_dir, parse_reader_card_selections
+from hub.reader_paths import default_reader_state_dir, reader_cards_dir, reader_slot_dir, parse_reader_card_selections
 
 
 class ReaderPathsTests(unittest.TestCase):
@@ -34,10 +34,12 @@ class ReaderPathsTests(unittest.TestCase):
         ex = reader_cards_dir(root, 'cobra.ex', 1)
         jp = reader_cards_dir(root, 'cobra.jp', 1)
         other = reader_cards_dir(root, 'cobra.ex', 2)
-        self.assertEqual(ex, root / 'games/cobra.ex/slot-1/cards')
-        self.assertEqual(jp, root / 'games/cobra.jp/slot-1/cards')
-        self.assertEqual(other, root / 'games/cobra.ex/slot-2/cards')
-        self.assertEqual(len({ex,jp,other}), 3)
+        self.assertEqual(ex, root / 'games/cobra.ex/cards')
+        self.assertEqual(jp, root / 'games/cobra.jp/cards')
+        self.assertEqual(other, ex)
+        self.assertEqual(len({ex,jp,other}), 2)
+        self.assertEqual(reader_slot_dir(root,'cobra.ex',1), root / 'games/cobra.ex/slots/slot-1')
+        self.assertNotEqual(reader_slot_dir(root,'cobra.ex',1),reader_slot_dir(root,'cobra.ex',2))
 
     def test_untrusted_ids_cannot_escape_reader_root(self):
         for game in ('../temp', 'cobra/../jp', '..', '.hidden', 'COBRA.EX', 'cobra\\jp', '', 'cobra..ex'):
