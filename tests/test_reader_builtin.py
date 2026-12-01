@@ -53,7 +53,9 @@ class BuiltinCardModelTests(unittest.TestCase):
             with self.subTest(selected=selected), tempfile.TemporaryDirectory() as td:
                 model=C1231LR(td, selected_card=selected)
                 self.assertEqual(model.request(request(0x33,b'010')), bytes([ACK]))
-                self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x30,state=0x34))
+                self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x30,state=0x33))
+                for _ in range(3):
+                    self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x30,state=0x34))
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,state=0x33))
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,error=0x31,state=0x33))
                 self.assertEqual(model.request(bytes([ENQ])), frame(0x33,0x31,error=0x31,state=0x30))
@@ -67,7 +69,8 @@ class BuiltinCardModelTests(unittest.TestCase):
             (path/'card.bin.1').write_bytes(b'R'*69)
             model=C1231LR(path)
             model.request(request(0x33,b'010'))
-            for _ in range(4):
+            self.assertEqual(model.request(bytes([ENQ])),frame(0x33,0x30,state=0x33))
+            for _ in range(3):
                 self.assertEqual(model.request(bytes([ENQ])),frame(0x33,0x30,state=0x34))
             self.assertTrue(model.insert_existing_card('card.bin.1'))
             self.assertEqual(model.request(bytes([ENQ])),frame(0x33,0x31,state=0x33))
