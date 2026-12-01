@@ -117,3 +117,45 @@ The IOP TX cursor pair remained unchanged during two observations separated by t
 The next qualification gate is **original IOP UART TX draining and the EE-to-IOP send scheduler**, not more arbitrary printer-status emulation, a PNG renderer, or the game service-menu input. Confirm why the original transmitter stops mid-`0x7A`, whether the IOP UART hardware-ready/interrupt condition is never satisfied, and whether the original send queue can progress under stock PCSX2x6. Preserve the original TX consumer and EE queue ownership while investigating. Never advance cursor values or force `R/P/S` to success without establishing the corresponding guest-side state and generation fences.
 
 This experiment still **fails PRINT TEST**; it does not qualify genuine `0x7C` printing or the released portable hub reader.
+
+## Successful live Cobra EX PRINT TEST using PINE-only IOP code repair (2026-12-01)
+
+**Status: actual original EX service PRINT TEST reached `PRINT TEST COMPLETED` three times on stock PCSX2x6 v0.2.22** (two executions on one fresh boot; one on an independently restarted fresh boot). The emulator executable was not rebuilt or modified; no `.pnach` file was used.
+
+### Original IOP transmit routine and exact guarded edit
+
+The original code at IOP `0x05EF84` drains up to **16 bytes per invocation** and expects hardware transmit-empty interrupts to resume. In PCSX2x6 v0.2.22, those interrupts never arrive. The original IOP code itself can be changed **via PINE guest-memory writes**, after the existing original-code, process-epoch and fresh-cursor checks:
+
+| IOP virtual location (PINE alias) | Original 32-bit instruction | Verified replacement |
+| --- | --- | --- |
+| `0xBC05EFAC` | `0x24080010` (`addiu t0,zero,16`) | `0x240800FF` (255) |
+| `0xBC05EFC8` | `0x24030010` (`addiu v1,zero,16`) | `0x240300FF` (255) |
+| `0xBC05F05C` | `0x29020010` (`slti v0,t0,16`) | `0x290200FF` (255) |
+
+Increasing the first **two** constants raises the direct transmit limit; increasing the **third** preserves the original function's meaning of nonempty transmit capacity after the larger burst. The original 256-byte UART ring can hold at most 255 queued bytes; the modified original send routine cannot exceed that capacity in one invocation. This is a strictly guest-side **IOP instruction** workaround, not a modification to PCSX2's hardware registers or binary and not a protocol forgery.
+
+In the live fresh-boot experiment, all three original instructions matched the expected MIPS words *before the first write*. The same PINE client wrote all three replacement words, read them back, and retained sole guest writer ownership for packet and response traffic. Original emulator UART logs still contained **zero IIR handler reads**. The original TX ring nevertheless drained and genuine print commands became visible.
+
+### Genuine service-test command and display evidence
+
+| Original command in on-wire guest TX | First successful PRINT START |
+| --- | ---: |
+| `0xB0` dispense | 2 |
+| `0x78` printer control | 2 |
+| `0x53` magnetic write | 1 |
+| `0x7C` text print (frame sizes **210** and **41** bytes) | 2 |
+| `0x80` eject | 1 |
+| Native print-test stage | Reached **9**, then returned to 0 |
+| On-screen completion | **PRINT TEST COMPLETED / PLEASE CHECK CARD PRINTING / PLEASE TAKE CARD** |
+| On-screen `CARD R/W ERROR` | **Not observed** |
+
+The completed run was repeated after the previous output was cleared, generating the same original print commands and native stage 9 completion. On a **separate fresh-boot** experiment, the research reader used the same **four-enquiry** busy-to-complete print status sequence as PiNE.READER's shipped `C1231LR` model, rather than its earlier three-enquiry simplified model. Cobra again displayed **PRINT TEST COMPLETED**, reached stage 9, and returned normally. This removes the status-timing mismatch as a blocker for the actual service print path.
+
+### Production integration and constraints
+
+The EX-only module `research/loco/stock_uart_tx_budget.py` guards all three source instruction words and performs one PINE word-write batch, with mandatory readback. The existing hub-owned reader connection enables it automatically for **authorized Cobra EX** `--reader-auto` sessions. The supervised standalone research owner also enables it under its existing experimental `--disposable-guest-writes` switch. During the lease, the exact patched words are repeatedly rechecked; module reload, guest reset, conflicting patch and partial commit cause a fail-closed bridge fault. No original IOP TX consumer/producer cursor is written.
+
+- **JP is deliberately excluded.** Its separate IOP transmit function and patch fingerprint must be independently observed; similarities in EE code do not authorize guessing JP IOP instructions.
+- **No packaged hub end-to-end test or Windows live PRINT TEST yet.** The successful live tests used a PINE-only research owner and isolated reader model with the bundled printer's 4-ENQ timing. Hub integration is code-staged and guarded, not independently proven across every lifecycle.
+- **Guest code stays changed until the IOP module unloads / VM restarts** in this experimental implementation. Safe no-reset code restoration requires a separate execution boundary; do not pretend that disconnecting PiNE.LINK atomically undoes an instruction patch.
+- Do not treat a `0x7C` capture as a calibrated image: the CTA renderer still requires coordinate calibration. Print acknowledgement and a lossless PNG are independent workflows.

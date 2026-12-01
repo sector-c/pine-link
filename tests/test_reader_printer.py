@@ -64,6 +64,39 @@ class PrinterStatusTests(unittest.TestCase):
             self.assertEqual((Path(root)/'card.bin').read_bytes(), b'A'*69)
             self.assertFalse(list(Path(root).glob('*.png')))
 
+    def test_cobra_ex_live_print_test_sequence_with_four_poll_cycles(self):
+        # Sanitized replica of original live PRINT START command *order*,
+        # not proprietary card bytes: B0 B0 78 53 7C 78 7C 80.
+        with tempfile.TemporaryDirectory() as root:
+            reader = C1231LR(root)
+            bitmap = bytes([0x80] + [0] * 71)
+            for cmd, args in ((0x10, b'1'), (0x7A, b'\x05' + bitmap),
+                              (0xB0, b'1'), (0xB0, b'1'), (0x78, b'')):
+                self.assertEqual(reader.request(packet(cmd, args)), bytes((ACK,)))
+                self.assertEqual(reader.request(bytes((ENQ,)))[2], cmd)
+                self.assertEqual(reader.error, 0x30)
+            self.assertEqual(reader.position, 0x31)
+            track = bytes(range(69))
+            self.assertEqual(reader.request(packet(0x53, b'010' + track)), bytes((ACK,)))
+            self.assertEqual(reader.request(bytes((ENQ,))), frame(0x53, 0x31))
+            for index, body in enumerate((b'001PRINT TEST', b'001MORE TEXT')):
+                self.assertEqual(reader.request(packet(0x7C, body)), bytes((ACK,)))
+                self.assertEqual([reader.request(bytes((ENQ,))) for _ in range(4)],
+                                 [frame(0x7C, 0x32, state=0x33),
+                                  frame(0x7C, 0x31, state=0x33),
+                                  frame(0x7C, 0x31, state=0x33),
+                                  frame(0x7C, 0x31)])
+                self.assertEqual(reader.print_cycles, index + 1)
+                if index == 0:
+                    self.assertEqual(reader.request(packet(0x78)), bytes((ACK,)))
+                    self.assertEqual(reader.request(bytes((ENQ,))), frame(0x78, 0x31))
+            self.assertEqual(reader.request(packet(0x80)), bytes((ACK,)))
+            for _ in range(5):
+                reader.request(bytes((ENQ,)))
+            reader.close()
+            self.assertEqual((Path(root) / 'card.bin').read_bytes(), track)
+            self.assertEqual(list(Path(root).glob('*.png')), [])
+
     def test_erase_motion_and_short_text_packet_error(self):
         with tempfile.TemporaryDirectory() as root:
             reader = C1231LR(root)

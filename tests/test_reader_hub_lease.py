@@ -59,9 +59,11 @@ class Peer:
 
 class FakeBridge:
     used_clients = []
+    captured_options = []
     def __init__(self, peer, reader, epoch, **kwargs):
         assert epoch == 7
         self.used_clients.append(peer)
+        self.captured_options.append(kwargs)
         self.initial_handshake_logged = False
     def step(self):
         self.initial_handshake_logged = True
@@ -124,6 +126,7 @@ class HubLeaseTests(unittest.TestCase):
 
     def test_worker_receives_exact_hub_peer_and_quiesces_before_release(self):
         FakeBridge.used_clients.clear()
+        FakeBridge.captured_options.clear()
         driver = self.driver()
         driver.session.socket = Path('/unused-model.sock')
         with patch('hub.reader_lease.HubReaderDriver._connect_model', return_value=SimpleNamespace(close=lambda:None)), \
@@ -137,6 +140,9 @@ class HubLeaseTests(unittest.TestCase):
         self.assertTrue(driver.done.is_set())
         self.assertFalse(driver.worker.is_alive())
         self.assertEqual(FakeBridge.used_clients, [self.peer])
+        self.assertEqual(len(FakeBridge.captured_options), 1)
+        self.assertEqual(FakeBridge.captured_options[0]['profile_id'], 'cobra.ex')
+        self.assertIs(FakeBridge.captured_options[0]['enable_iop_uart_tx_budget'], True)
         self.assertEqual(self.peer.unpin_count, 1)
 
 

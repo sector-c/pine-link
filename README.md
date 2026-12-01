@@ -85,13 +85,28 @@ The standard-library Python reader is included in PiNE.LINK. **No YACardEmu chec
 C++ compiler, or separate reader executable is required.** Start PiNE.LINK before
 booting Cobra (see [reader auto-activation](docs/pine-reader-auto-activation.md)):
 
+**Cobra EX PRINT TEST:** The original EX IOP UART expects TX-empty hardware
+interrupts that stock PCSX2x6 v0.2.22 does not raise. For verified fresh EX
+guests, the reader's *single hub-leased PINE connection* can install a
+three-instruction, original-code-guarded transmit-budget workaround. It has
+completed original Cobra EX PRINT TEST on the unmodified emulator, including
+dispense, write, text print and eject, with the original game displaying
+**PRINT TEST COMPLETED**. This is an **experimental guest IOP code change**;
+it is not an emulator binary patch. The patch remains in the guest until its
+module reload or VM restart. PiNE.LINK refuses unexpected/previously modified
+code and requires a new emulator process for a fresh reader lease. **JP is not
+patched**, pending separate IOP qualification. See
+[the original EX PRINT TEST trace](docs/pine-reader-cobra-print-test-ex-jp-control-flow.md).
+
+
+
 ```sh
 python pine_link.py --reader-auto --slots /absolute/pcsx2.sock
 ```
 
 Optionally capture completed printer commands beside each portable card (JSON
-source; the separate CTA renderer can later save the smaller PNG or 100%-quality
-JPEG as `card.png` or `card.jpg`):
+source; the separate CTA renderer can later save a **lossless PNG**
+as `card.png`, paired with its `card.bin`):
 
 ```sh
 python pine_link.py --reader-auto --reader-capture-prints --slots /absolute/pcsx2.sock
