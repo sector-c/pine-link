@@ -89,7 +89,7 @@ class ReaderAutoTests(unittest.TestCase):
         self.assertEqual(self.spawned[0].argv[:3],
                          [sys.executable, '-m', 'adapters.reader.c1231lr'])
         self.assertEqual(self.spawned[0].argv[-1],
-                         str(Path(self.tmp.name) / 'cards/games/cobra.ex/slot-1/cards'))
+                         str(Path(self.tmp.name) / 'cards/games/cobra.ex/cards'))
         self.advance(); self.advance()
         self.assertTrue(self.manager.active[self.node.endpoint].authenticated)
 
@@ -241,7 +241,7 @@ class ReaderAutoTests(unittest.TestCase):
         self.manager.close()
         base = Path(self.tmp.name) / 'selected'
         for slot, name in ((1,'card.bin.3'), (2,'card.bin.8')):
-            folder=base / f'games/cobra.ex/slot-{slot}/cards'
+            folder=base / 'games/cobra.ex/cards'
             folder.mkdir(parents=True,exist_ok=True)
             (folder/name).write_bytes(bytes((slot,))*69)
         self.manager=ReaderAuto(None,base, selected_cards={
@@ -260,7 +260,33 @@ class ReaderAutoTests(unittest.TestCase):
             args=child.argv
             choices.append(args[args.index('--selected-card')+1])
         self.assertEqual(choices,['card.bin.3','card.bin.8'])
-        self.assertNotEqual(*[session.cards for session in self.manager.active.values()])
+        self.assertEqual(*[session.cards for session in self.manager.active.values()])
+        self.assertEqual([child.argv[child.argv.index('--slot-state-dir')+1]
+                          for child in self.spawned],
+                         [str(base/'games/cobra.ex/slots/slot-1'),
+                          str(base/'games/cobra.ex/slots/slot-2')])
+
+    def test_builtin_slots_share_one_card_library_but_not_selection_markers(self):
+        self.manager.close()
+        base=Path(self.tmp.name)/'shared'
+        self.manager=ReaderAuto(None,base,
+                                clock=lambda:self.clock[0],
+                                popen=lambda argv,**kw:self._builtin_spawn(argv,kw),
+                                process_identity=lambda pid:ProcessIdentity(pid,9,'boot'),
+                                notice=self.messages.append)
+        self.addCleanup(self.manager.close)
+        other=replace(self.node,endpoint='/tmp/pcsx2-test-2.sock',
+                      address='/tmp/pcsx2-test-2.sock',slot=2,
+                      process=ProcessIdentity(322,9,'boot'))
+        self.manager.advance([self.node,other],self.selection)
+        self.assertEqual(len(self.spawned),2)
+        one,two=self.manager.active.values()
+        self.assertEqual(one.cards,two.cards)
+        self.assertEqual(one.cards,base/'games/cobra.ex/cards')
+        self.assertEqual([p.argv[p.argv.index('--slot-state-dir')+1]
+                          for p in self.spawned],
+                         [str(base/'games/cobra.ex/slots/slot-1'),
+                          str(base/'games/cobra.ex/slots/slot-2')])
 
     def test_missing_preselected_card_fails_closed_before_child(self):
         self.manager.close()
