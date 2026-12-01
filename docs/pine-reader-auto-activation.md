@@ -8,8 +8,8 @@ unchanged and reader auto cannot currently be combined with `--cobra-auto`.
 ## Prerequisites
 
 - Linux, stock PCSX2x6 v0.2.22 and a local Unix PINE socket.
-- Windows 10+ (with Python/WinSock `AF_UNIX` support) and a stock PCSX2x6
-  local PINE TCP port.
+- Windows 10+ and a stock PCSX2x6 local PINE TCP port. Python `AF_UNIX`
+  is not required; the included reader uses authenticated localhost TCP.
 - **Python 3.10+ and the PiNE.LINK source checkout are sufficient.** The
   included `adapters.reader.c1231lr` module implements the qualified card
   commands using the Python standard library; no compiler, YACardEmu source
@@ -64,7 +64,8 @@ python pine_link.py --reader-auto --confirm-disposable --slots 28011
 
 On Windows, the bridge uses the same original IOP UART verification and
 frame parser, but the PINE connection is 127.0.0.1 TCP, and a separate WinSock
-AF_UNIX socket connects to the included Python reader model. Both reader and bridge
+authenticated ephemeral `127.0.0.1` TCP socket connects the included Python reader model. Each session has a private port file and a random 256-bit secret.
+Both reader and bridge
 processes are supervised. The bridge is bound to the observed Win32 PCSX2 PID
 **and creation FILETIME** (peer ownership observed through the local TCP table),
 not to SRAM contents. If identity cannot be corroborated, activation is refused.
@@ -73,7 +74,7 @@ cooperative bridge exit. It never calls Windows `TerminateProcess` on the
 PINE-writing bridge. PCSX2 is never relaunched by PiNE.LINK; the original
 port configuration stays active across discovery cycles.
 
-Windows native card read/write, emulator-reset races and WinSock AF_UNIX behavior
+Windows native card read/write and emulator-reset races
 **still require a real Windows PCSX2x6 test** before calling Windows production
 support. Windows still requires a native JP card-cycle qualification.
 

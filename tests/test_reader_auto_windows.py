@@ -33,20 +33,23 @@ class Child:
             revision=argv[argv.index('--profile-id')+1]
             kwargs['stdout'].write(f'OWNER_READER_HANDSHAKE verified {revision}\n')
             kwargs['stdout'].flush()
+        elif '--tcp-ready-file' in argv:
+            ready=Path(argv[argv.index('--tcp-ready-file')+1])
+            ready.write_text('49217\n', encoding='ascii')
         else:
-            self.sock=socket.socket(socket.AF_UNIX)
+            # Legacy mock only. Windows CI must not require native AF_UNIX.
             path = argv[3] if 'adapters.reader.c1231lr' in argv else argv[1]
-            self.sock.bind(path)
-            self.sock.listen(1)
+            Path(path).touch()
 
     def poll(self):
         return self.code
 
     def terminate(self):
-        if self.sock is None:
+        if '--profile-id' in self.argv:
             raise AssertionError('Windows must never TerminateProcess an active bridge')
         self.code=-15
-        self.sock.close()
+        if self.sock is not None:
+            self.sock.close()
 
     def wait(self, timeout):
         if self.refuse:
@@ -105,10 +108,7 @@ class ReaderAutoWindowsTests(unittest.TestCase):
             obj=Child(argv,kwargs,self)
             self.children.append(obj)
             return obj
-        self.fake_binary=Path(self.tmp.name)/'reader_mock.exe'
-        self.fake_binary.write_bytes(b'fake native executable for simulated Popen')
-        self.fake_binary.chmod(0o700)
-        self.mgr=ReaderAuto(self.fake_binary,Path(self.tmp.name)/'cards',
+        self.mgr=ReaderAuto(None,Path(self.tmp.name)/'cards',
             host_platform='win32',process_identity=lambda pid:self.identity,
             clock=lambda:self.t[0],popen=popen,notice=self.messages.append)
         self.addCleanup(self.mgr.close)
@@ -128,6 +128,8 @@ class ReaderAutoWindowsTests(unittest.TestCase):
         self.assertEqual(self.children[0].argv[:3],
                          [sys.executable, '-m', 'adapters.reader.c1231lr'])
         self.assertIn('--expected-pid', self.children[1].argv)
+        self.assertIn('--reader-tcp-port', self.children[1].argv)
+        self.assertNotIn('--reader-socket', self.children[1].argv)
         self.assertTrue(self.mgr.active['28011'].authenticated)
 
     def _spawn_builtin(self, argv, kwargs):
@@ -135,11 +137,32 @@ class ReaderAutoWindowsTests(unittest.TestCase):
         self.children.append(obj)
         return obj
 
+    def test_missing_af_unix_does_not_block_builtin_windows_reader(self):
+        original = getattr(socket, 'AF_UNIX', None)
+        if original is not None:
+            del socket.AF_UNIX
+        try:
+            manager = ReaderAuto(None, Path(self.tmp.name) / 'without-afunix',
+                                 host_platform='win32',
+                                 process_identity=lambda pid: self.identity,
+                                 clock=lambda: self.t[0],
+                                 popen=lambda argv, **kwargs: self._spawn_builtin(argv, kwargs),
+                                 notice=self.messages.append)
+            self.addCleanup(manager.close)
+            manager.advance([self.node], self.selected)
+            manager.advance([self.node], self.selected)
+            self.assertEqual(len(manager.active), 1)
+            self.assertIn('--reader-tcp-port', self.children[-1].argv)
+        finally:
+            if original is not None:
+                socket.AF_UNIX = original
+
     def test_windows_tcp_endpoint_and_peer_generation_command(self):
         self.step();self.step();self.step()
         self.assertEqual(len(self.children),2)
         model,bridge=self.children
-        self.assertIn('--quiet',model.argv)
+        self.assertIn('--tcp-ready-file',model.argv)
+        self.assertIn('--reader-tcp-port',bridge.argv)
         self.assertEqual(bridge.argv[bridge.argv.index('--pine')+1],'28011')
         self.assertEqual(bridge.argv[bridge.argv.index('--expected-pid')+1],'2345')
         self.assertEqual(bridge.argv[bridge.argv.index('--expected-start-ticks')+1],str(self.identity.start_ticks))
