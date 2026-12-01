@@ -30,9 +30,9 @@ class ManagedStateTests(unittest.TestCase):
 
     def test_prepare_never_preemptively_declares_shutdown(self):
         detached=[]
-        state=m.prepare(87,Path('/tmp/pcsx2.sock.29302'),self.state,
-                        detach_bridge=lambda pid,path: (detached.append((pid,path)) or
-                           {'status':'bridge_detached'}),
+        state=m.prepare(87,Path('/tmp/pcsx2.sock.29302'),self.state,bridge_log=self.root/'bridge.log',
+                        detach_bridge=lambda pid,path,**kw: (detached.append((pid,path)) or
+                           {'status':'bridge_detached','emulator_pid':123}),
                         snapshot=lambda _:((('nm00021','00000000',''),0),123),
                         start_ticks=lambda _:456)
         self.assertEqual(state['phase'],'detached')
@@ -43,7 +43,8 @@ class ManagedStateTests(unittest.TestCase):
     def test_session_state_replay_forbidden(self):
         self.save('detached')
         with self.assertRaisesRegex(m.LifecycleRejected,'already exists'):
-            m.prepare(87,Path(self.live['pine']),self.state)
+            m.prepare(87,Path(self.live['pine']),self.state,
+                      bridge_log=self.root/'bridge.log')
 
     def test_running_vm_cannot_be_confirmed_shutdown(self):
         self.save('detached')
@@ -80,13 +81,32 @@ class ManagedStateTests(unittest.TestCase):
             m.confirm_offline(self.state)
 
     def test_pine_transport_failure_does_not_count_as_offline(self):
-        with patch.object(m,'_pine_snapshot',side_effect=TimeoutError('dead')):
-            with self.assertRaisesRegex(m.LifecycleRejected,'transport lost'):
+        with patch.object(m,'Pine') as pine:
+            pine.return_value.vm_status.side_effect=TimeoutError('dead')
+            with self.assertRaisesRegex(m.LifecycleRejected,'unverified'):
                 m.shutdown_probe('/tmp/a')
-        with patch.object(m,'_pine_snapshot',side_effect=RuntimeError('PINE rejected command')):
-            self.assertEqual(m.shutdown_probe('/tmp/a'),'shutdown')
-        with patch.object(m,'_pine_snapshot',return_value=((('nm00021','',''),0),123)):
-            self.assertEqual(m.shutdown_probe('/tmp/a'),'running')
+            pine.return_value.vm_status.side_effect=RuntimeError('PINE rejected command')
+            with self.assertRaisesRegex(m.LifecycleRejected,'unverified'):
+                m.shutdown_probe('/tmp/a')
+            pine.return_value.vm_status.side_effect=None
+            pine.return_value.vm_status.return_value=2
+            pine.return_value.connection_snapshot.return_value=(1,123)
+            self.assertEqual(m.shutdown_probe('/tmp/a',expected_pid=123),'shutdown')
+            pine.return_value.vm_status.return_value=0
+            self.assertEqual(m.shutdown_probe('/tmp/a',expected_pid=123),'running')
+            with self.assertRaisesRegex(m.LifecycleRejected,'peer changed'):
+                m.shutdown_probe('/tmp/a',expected_pid=999)
+
+    def test_prepare_refuses_different_emulator_identity(self):
+        with self.assertRaisesRegex(m.LifecycleRejected,'identities differ'):
+            m.prepare(87,Path('/tmp/pcsx2.sock.29302'),self.state,
+                      bridge_log=self.root/'bridge.log',
+                      detach_bridge=lambda *a,**k: {'status':'bridge_detached',
+                                                      'emulator_pid':555},
+                      snapshot=lambda _:((('nm00021','00000000',''),0),123),
+                      start_ticks=lambda _:456)
+        self.assertFalse(self.state.exists())
+
 
     def test_mismatched_emulator_identity_rejected(self):
         self.save('armed')
