@@ -483,32 +483,53 @@ class C1231LR:
     def _consume_insertion_requests(self):
         """Optional explicit operator handoff, polled only while waiting.
 
-        These marker files are local to the per-game/per-slot card directory.
-        They are not interpreted as original guest UART commands.
+        Selection only picks a default; it cannot trigger card insertion.
+        An original 0x33 must be waiting before an operator insertion event
+        changes physical position. An original 0x80 triggers eject; optional
+        removal simply models the user taking the card after it reaches R=34.
+        These marker files are private to one cabinet and never form guest
+        UART commands.
         """
         self._consume_selection_marker()
         if self.current == 0x33 and self.waiting_existing_card:
+            # Selecting a player card is NOT a physical insertion. Cobra
+            # must observe WAITING until a human/operator explicitly inserts.
             marker = self.slot_directory / 'insert_card.request'
-            if marker.is_symlink():
-                return
-            try:
-                if marker.is_file() and marker.stat().st_size > 64:
-                    return
-                filename = marker.read_text(encoding='ascii') if marker.is_file() else None
-            except (OSError, UnicodeError):
-                return
-            if filename is not None:
+            if not marker.is_symlink():
                 try:
-                    marker.unlink()
-                except OSError:
+                    name = (marker.read_text(encoding='ascii').strip()
+                            if marker.is_file() and marker.stat().st_size <= 64 else None)
+                except (OSError, UnicodeError):
+                    name = None
+                if name is not None:
+                    if name != 'blank' and not valid_saved_name(name):
+                        # Reject malformed operator requests, but leave a
+                        # legitimate busy player's request queued.
+                        try:
+                            marker.unlink()
+                        except OSError:
+                            pass
+                        return
+                    accepted = (self.insert_blank_card() if name == 'blank'
+                                else self.insert_existing_card(name))
+                    # Retain a busy player's request so another cabinet can
+                    # finish its card operation before this reader inserts.
+                    if accepted:
+                        try:
+                            marker.unlink()
+                        except OSError:
+                            pass
                     return
-                self.insert_existing_card(filename.strip())
-                return  # Manual insertion takes priority over preselection.
-            if self.auto_selection_enabled and self.selected_card != 'blank':
-                self.insert_existing_card(self.selected_card)
-            elif self.state == 0x34 and self.polls >= 4 and (self.selected_card == 'blank' or
-                    (not self.auto_selection_enabled and not self.inventory.names())):
-                self.insert_blank_card()
+        if self.current == 0x80 and self.position == 0x34:
+            marker = self.slot_directory / 'remove_card.request'
+            if not marker.is_symlink():
+                try:
+                    if marker.is_file() and marker.stat().st_size == 0:
+                        marker.unlink()
+                        self.position = 0x30
+                        self._release_card_lock()
+                except OSError:
+                    pass
         if self.current == 0xA0 and self.state == 0x34:
             # The maintenance card is virtual and independent of player data.
             # Preserve compatibility with explicit legacy insertion markers.
@@ -526,7 +547,8 @@ class C1231LR:
         Called automatically while the game waits for a cleaning card.
         This does NOT create magnetic track data or a card.bin file.
         """
-        if self.current != 0xA0 or self.position != 0x30 or self.cleaning_insert_armed:
+        if (self.current != 0xA0 or self.position != 0x30 or
+                self.cleaning_insert_armed or self.state != 0x34):
             return False
         self.cleaning_insert_armed = True
         return True
