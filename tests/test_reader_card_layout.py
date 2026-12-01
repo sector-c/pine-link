@@ -189,6 +189,35 @@ class CardLayoutTests(unittest.TestCase):
                 else:
                     self.assertNotIn('linked.svg',picker.design_pool())
 
+    def test_busy_layout_lock_cannot_stall_or_undo_card_save(self):
+        with tempfile.TemporaryDirectory() as td:
+            picker=CardPicker(td,'cobra.jp',1)
+            svg(picker.layouts.designs,'stock.svg')
+            lock=picker.directory/(LAYOUT_NAME+'.lock')
+            lock.write_text('other-writer')
+            r=C1231LR(picker.directory,selected_card='blank')
+            new_track(r,0x44)
+            r.close()
+            self.assertEqual((picker.directory/'card.bin.1').read_bytes(), b'D'*69)
+            self.assertEqual(r.layout_errors,1)
+            self.assertFalse((picker.directory/LAYOUT_NAME).exists())
+            self.assertEqual(lock.read_text(),'other-writer')
+            lock.unlink()
+
+    def test_removing_svg_during_physical_dispense_keeps_layout_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            picker=CardPicker(td,'cobra.jp',1)
+            svg(picker.layouts.designs,'temporary.svg')
+            r=C1231LR(picker.directory,selected_card='blank')
+            r.request(request(0xB0,b'1'))
+            (picker.layouts.designs/'temporary.svg').unlink()
+            r.request(request(0x53,b'010'+b'Q'*69))
+            eject(r)
+            r.close()
+            self.assertEqual(picker.design_for('card.bin.1'),
+                             {'design':'temporary.svg','source':'random'})
+            self.assertEqual((picker.directory/'card.bin.1').read_bytes(),b'Q'*69)
+
     def test_existing_assignment_is_never_downgraded_by_reader(self):
         with tempfile.TemporaryDirectory() as td:
             picker=CardPicker(td,'cobra.jp',1)
