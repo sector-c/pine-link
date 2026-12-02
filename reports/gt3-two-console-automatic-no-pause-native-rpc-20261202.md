@@ -32,3 +32,21 @@ Three new synthetic tests cover 0->1 transition, 0->2 transition and stable stat
 To claim an actual GT3 race using automatic no-pause installation, the next run must first capture both visible **Compete** screens, control/menu key acceptance, native PFIM phase progression, synchronized PFIS request/reply traffic, and race HUDs. A full results screen and clean high-rate race remain additional tests. Investigate the v4 hook inventory race with in-situ mismatch diagnostics and ensure the host's bounded transaction/polling behavior holds across first activation.
 
 The working main relay and ordinary opt-in paused GT3 route were NOT modified. The local test runner, modified research host, regression tests, original event logs and GUI screenshots are saved separately in the downloadable experiment evidence archive.
+
+## Third live run: concurrent selection and second entry attempt (v6)
+
+A new pair of owned stock PCSX2 processes was launched with the locally hardened status/inventory verifier. Both drivers admitted, staged and attached; simultaneous first I.LINK selections activated both guest installers, with 13-hook status `2/2`, both workers ready, **4/4 PFIM requests completed, 10 callback publications**, no host faults. Both screens continued displaying the Arcade I.LINK Battle option.
+
+At approximately t=91s, **a second controller Cross input was issued to each emulator while the host remained attached**. This produced a markedly different native-link response:
+
+- t=93.066s: 22 submitted/completed requests, 28 callbacks.
+- t=95.078s: 105/105 requests/completions, 111 callbacks.
+- t=97.079s: 218/218, 224 callbacks.
+- t=99.452s final checkpoint: **354/354 requests/completions**, **360 callbacks**, **201 PFIM requests in guest A, 153 in guest B**, no PFIS requests, no host-reported fault.
+- Both guest installers remained in status `2`; two worker-ready states remained true.
+- Final callback acknowledgement totals were 155 (A) and 203 (B). Both peers had an active PFWE callback with an observed ack age under 20ms; these are **in-flight** not a confirmed shutdown backlog.
+- Both owned emulators were terminated and reaped before the host closed.
+
+GUI screenshots taken at the second selection show a black/transition frame; they **do not establish the Compete page or a race HUD**. Sustained original PFIM calls clearly began, but original PFIS remained zero. This test strongly suggests the first game-menu selection completes native worker installation and a second selection, after worker-readiness, is necessary to begin real link negotiation in the current implementation. This is a *hypothesis*, not yet a proven mandatory UX contract.
+
+The revised local verifier's new transition/corruption regressions passed; the focused suite of 27 tests was green. The live v6 run also had no reported hook-inventory fault, but it is not evidence of all races/race-results working.
