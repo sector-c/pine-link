@@ -81,7 +81,7 @@ def compile_gate():
     if (head[-1]!=0 or ready[-1]!=0 or
             head[4]!=jump(2,BOOTLESS_HEAD+16,READY_GATE) or
             head[2] & 0xffff != ((BOOTLESS_BODY-(BOOTLESS_HEAD+12))//4)&0xffff or
-            ready[5]!=0x01000008 or  # jr t0
+            ready[5]!=0x01000008 or  # jr t9
             ready[6]!=0x02002025 or  # move a0,s0
             body[4]!=jump(2,BOOTLESS_BODY+16,RESUME_GATE) or
             ready[7]!=jump(2,READY_GATE+28,RESUME_GATE) or
