@@ -145,7 +145,7 @@ def _dispose_nodes(nodes):
 
 class FreshResidentCohort:
     """One-time host attachment of independently staged fresh nodes."""
-    def __init__(self, nodes, *, stop_timeout=5, key_policy='observed'):
+    def __init__(self, nodes, *, stop_timeout=5, key_policy='raw'):
         if key_policy not in ('observed', 'raw'):
             raise ValueError('GT3 session key policy must be observed or raw')
         self.key_policy = key_policy
