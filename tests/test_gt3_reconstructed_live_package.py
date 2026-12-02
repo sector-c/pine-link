@@ -3,6 +3,7 @@ import unittest
 from research.gt3.automatic_guest_hook_transaction import build, FULL_CANDIDATE_DIGEST, READY_ADDR, STATUS_ADDR
 from research.gt3.permanent_core_gate_boot import gate_words, jump, GATE, DISPATCH
 
+
 class ReconstructedLivePackageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls): cls.pkg=build()
