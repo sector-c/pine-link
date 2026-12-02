@@ -24,3 +24,5 @@ Unlike a cold-boot-only snapshot test, this involved intentional debugger regist
 5. Only after that, test the installed adapter's execution coherency.
 
 No main or relay modifications.
+
+> **2026-12-02 follow-up: the Arcade lifetime check was subsequently completed.** A later test recovered the same still-running emulator with GT3's `malloc`-returned 32 KiB block at `0x009C4100`; it then *visibly* entered Arcade, exited to title and entered Arcade again. All three live PINE heap snapshots show the block marked allocated; the temporary 3.5 MiB Arcade backing allocation was present, absent and present, respectively. The two Arcade address-chain SHA-256 fingerprints match. See `reports/gt3-global-malloc-32k-arcade-cycle-verified-20261202.md`. The previous “not proved” wording below describes the **earlier** test stage, not the updated result. Automatic installation and code execution remain unverified.
