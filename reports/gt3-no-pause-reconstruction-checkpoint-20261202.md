@@ -57,3 +57,17 @@ The four original source files are now preserved byte-for-byte as non-imported t
 The archive-only suffix is deliberate: importing the original host or runners before the three missing modules are reconstructed would fail. The independently tested offline contract and tests are active research files, with Git blobs `b12ad73145cde34d3152163c27078f9d25b5cc18` and `20ba74e934fca8994d433d2e234d00091fda61d1` matching the locally tested sources.
 
 Run the offline checks with `python -m unittest discover -s tests -p test_gt3_automatic_install_contract.py -v`. The original v6 trace remains in the supplied evidence archive and the separate source-recovery ZIP. No exact permanent gate bytes, installer executable, or generated patch have been recovered in this pass.
+
+## Permanent gate and guest transaction reference model
+
+The next reconstruction pass added [automatic_gate_model.py](../research/gt3/automatic_gate_model.py) and [test_gt3_automatic_gate_model.py](../tests/test_gt3_automatic_gate_model.py). The model is deliberately offline and has no live memory backend, guest machine-code generator, or patch installer.
+
+Observed historical ordering: both original v6 staging rows had status 0, staged and armed true, and guest writes not yet executed; host attachment then occurred with zero preinstalled peers. The recovered host recognizes status 0 (not installed), 1 (transaction in progress), and 2 (installed). The model preserves those three statuses. Its terminal failure representation is symbolic rather than an assertion about the lost executable's numeric error encoding.
+
+Proposed behavior, not recovered machine instructions: permit stock fallback before arming only with intact original inventory and valid admission evidence; after such entry require a fresh guest for staging/arming. Require host attachment before beginning the one-shot transaction. Reject reentrant entry, boot epoch changes, invalid readback, interrupted transactions and loss of the installed inventory. Never publish readiness before the complete thirteen-site inventory and a separate visibility observation. The abstract host-attached latch is an ordering constraint; no historical guest address for it has been identified. Visibility is simulated, not proof of cache or recompiler behavior.
+
+Validation: **12 new model tests plus 8 existing offline contract tests passed** in the supplied main(17) checkout with the previously recovered contract files. Interruption tests exercise all 14 possible progress boundaries (0 through 13). GitHub blob hashes match the locally tested files: model `daf27c69c7af340e0a5509d2a5561c3b8657efb3`; tests `5385dffac57ea52696cd9f3cf05fff3edc3b97bb`.
+
+Reproduction: `python -m unittest tests.test_gt3_automatic_gate_model tests.test_gt3_automatic_install_contract -v`.
+
+**Still missing:** independently validated permanent gate placement and lifetime in the actual CORE, executable guest installation and visibility proof, the staging implementation, and the generated patch. No live emulator was run and no production route was changed. Do not substitute the reference model for any of the historical missing import modules.
