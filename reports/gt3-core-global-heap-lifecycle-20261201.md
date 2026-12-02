@@ -38,3 +38,16 @@ In both runs, the initialized `heap_start` and `heap_limit` match the static pro
 4. Repeat with complete original media and two running emulators; the incomplete ISO cannot establish a successful i.LINK race.
 
 No production hooks or relay modifications in this research.
+
+## Critical reinterpretation of the earlier bootloader wipe
+
+The old bootloader addresses `0x01000008` and `0x01016F70` lie **inside** GT3's first-use global heap clear range `[0x004B2C10, 0x01F00000)`. Therefore the *game's own* `heap_init_once` -> `memset` is an independently verified concrete mechanism that would wipe those addresses after CORE starts, **without** needing to attribute that observed wipe to the BIOS's `InitializeUserMemory` call.
+
+Evidence is particularly specific in both independent live samples:
+- At ~4.21s the bootloader bytes are original and the global `heap_base`/`heap_size` are both zero.
+- At ~7.52s the bootloader bytes are zero and `heap_base`/`heap_size` hold the exact computed arena bounds; the allocator object points at the arena base.
+- Static original CORE code explicitly invokes `memset(base, 0, size)` prior to writing those heap state words.
+
+This **strongly supports GT3's own heap initialization** as the cause of at least the late clearing of the bootloader region. It does not rule out other clears or prove exact instruction timing without an execution trace. The previous kernel report established an existing live kernel `InitializeUserMemory` routine but not its invocation at the time of this event. Do not treat the kernel routine as uniquely causal.
+
+The key implementation safeguard is that calling a first allocation already invokes `heap_init_once`, so any guest-owned persistent code must be installed *after* this clear, and its address must be retained by an actual allocator allocation (not guessed).
