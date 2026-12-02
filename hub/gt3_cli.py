@@ -171,7 +171,7 @@ def main(argv=None):
     parser.add_argument('--iso', type=Path)
     parser.add_argument('--profiles', type=Path, nargs='+')
     parser.add_argument('--disposable', action='store_true', required=True)
-    parser.add_argument('--key-policy', choices=('observed','raw'), default='observed',
+    parser.add_argument('--key-policy', choices=('observed','raw'), default='raw',
                         help='research: observed reproduces verified race; raw disables experimental key rewrites')
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
@@ -181,7 +181,7 @@ def main(argv=None):
                 key_policy=args.key_policy)
 
 
-def _run(parser, exe, isos, profiles, *, key_policy='observed'):
+def _run(parser, exe, isos, profiles, *, key_policy='raw'):
 
     root = Path(__file__).resolve().parents[1] / 'protocols'
     profile = scan(root).entries.get(IDENTITY)
