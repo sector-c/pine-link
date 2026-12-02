@@ -1,15 +1,42 @@
-# GT3 USA v1.10: game-level i.LINK session entry candidate
+# GT3 USA v1.10: Arcade i.LINK dispatch and race-start callgraph
 
 Research date: 2026-12-01. **Static original-game code verification succeeded.** The hook is **not** enabled for normal PiNE.LINK, and no non-paused installer or stock-PCSX2 live transition trace has been demonstrated by this investigation.
 
 ## Original-game evidence
 
+## Earlier Arcade -> i.LINK dispatch: new primary candidate
+
+Independent reference source: [T010 arcade controller](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/arcade/T010_arcade_control.cpp), [T013 i.LINK connect page](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/menu/arcade/T013_arcade_ilink.cpp), [T138 RaceLinkBattle](https://github.com/Silentwarior112/gt3-decomp/blob/main/core/src/game/race/modes/T138_race_link_battle.cpp). Function semantics are from the public reference decompilation; **the instruction words and direct JAL cross-references are verified independently from original 1.10 CORE.GT3**.
+
+| USA v1.10 address | Instruction | Role |
+| --- | --- | --- |
+| `0x001151C0` | `27BDFFC0` | `ArcadeControl::mainLoop` starts; executes top-page selection |
+| **`0x001152CC`** | **`0C0453F0`** | **Single direct `JAL 0x00114FC0` to `ArcadeControl::runILink`, from the i.LINK mode dispatch** |
+| `0x001152D0` | `0200202D` | Original MIPS delay-slot instruction, `move a0,s0`, must be preserved |
+| `0x00114FC0` | `27BDFF90` | `runILink(again)` entry; starts CONNECT state if `again==0` |
+| `0x00115090` | `0C0455F4` | `runILink` calls `runConnectPage` |
+| `0x001157D0` | `27BDFDB0` | `ArcadeControl::runConnectPage`: performs key exchange, status reads, topology updates |
+| `0x00115880` | `0C08B4EE` | Connect page gets native link object |
+| `0x00115888` | `0C08B4D8` | Connect page resets selected native link state |
+| `0x001158FC` | `0C09BB8E` | Connect page asks original driver for status |
+| `0x001150A4` | `0C045698` | Post-connect wait/barrier page `0x00115A60` |
+| `0x0011512C` | `0C045784` | Later selection/sync page `0x00115E10` |
+| `0x00102D2C` | `0C08B4C8` | **Boot-time** native link object creation; proves some driver setup predates menu |
+
+The startup also creates its SIF context and binds clients (`0x00102AA0`, `0x00102AC8`). Original SIF *binding* is not the same event as an original dependent PFIM message. The callpath shows the original game already prepares the driver before entering Arcade i.LINK. Our adapter would ideally replace only network-related work on first i.LINK menu selection, not globally prevent the game's normal boot.
+
+**The first proposed bootstrap hook should be evaluated at `0x001152CC`, not `0x001856B8`.** The call lies after the player chooses i.LINK and before the connect page's original key exchange. It should be possible to preserve its original delay-slot arguments, invoke a guest-owned installer, then tail-continuate through the original `runILink` call. This is a *hypothesis* requiring execution-order, allocator-safety and recompiler-coherency testing.
+
+The alternate `runILinkOnly` path at `0x00114AC0` calls `runConnectPage` via `0x00114AFC` and is **not captured** by the mainLoop hook, so tests must determine whether it can occur in a supported normal launch. A hook at the connect-page call(s) can cover both paths, but would require evaluating repeatability and preserved arguments carefully. On reconnect loops inside `runILink`, the dispatch hook does not re-execute, so an installed adapter would need to remain owned throughout those loops.
+
+**Do not use `link_enabled` (`0x00352CD8`) as a first-lobby trigger.** It is set in `F_0022D870`, which the game calls only when starting the actual RaceLinkBattle session; early PFIM menu activity occurs before that flag is set.
+
 Source: privately supplied *Gran Turismo 3: A-spec* USA v1.10 disc image; original CORE.GT3 SHA-256 `fdcea2aa43231873592adee0fb96499f2e40979e0269191af1eafcf95da12b0b`. The verifier decompresses the original EE load image at `0x00100000` and rejects all other original-core hashes and revisions. The verified EE image SHA-256 is `e7a00af1e924711e2441c9c0c00ad3a1f4b3f8b251cafac644a94d059abf3645`. No extracted game binary is committed.
 
 | Original EE address | Original word | Observation |
 | --- | --- | --- |
-| `0x001853A0` | `27BDFF70` | Game-level initialization function entry; its address also appears in function tables at `0x002B7CAC` and `0x0032A464` |
-| `0x001856B8` | `0C08B61C` | Direct `JAL 0x0022D870`, the only direct call found to native session initialization |
+| `0x001853A0` | `27BDFF70` | `RaceLinkBattle::virtual_8`, the **late race-start** function, not the i.LINK menu entry; its address appears in function tables at `0x002B7CAC` and `0x0032A464` |
+| `0x001856B8` | `0C08B61C` | Late race-start `JAL 0x0022D870`, **too late for pre-lobby PFIM installation** |
 | `0x0022D904` | `0C08B30E` | Session initializer invokes link-enable helper `0x0022CC38` |
 | `0x0022CC40` | `AF82B2E8` | Enable helper stores 1 to `-0x4D18(gp)` |
 | `0x0022D914` | `0C09B10A` | Initializer calls original native `memalign` (`0x0026C428`) with alignment 16 and size `0x1000`, as the live instruction sequence supplies |
@@ -23,16 +50,15 @@ Two separate earlier-location calls, `0x00102AA0 -> 0x0026E3E0` (original EE RPC
 
 ## Working hypothesis and boundaries
 
-**Most promising interception candidate: the original `JAL` at `0x001856B8`**, *before* the game enters the native session initializer at `0x0022D870`. The call belongs to a game-level initialization routine rather than to the first PFIM call. An installer could eventually execute at this boundary, preserve the original call's ABI and return into the native session initializer with the already-tested 32 KiB EE adapter prepared.
+**Revised interception candidate: `0x001152CC`**, the original Arcade menu mode dispatch into `runILink`. `0x001856B8` remains a useful **late race-start marker only**. Neither has passed the no-pause installation proof.
 
-This is an **execution-boundary candidate**, not an installed bootstrap. The static callgraph does **not** establish that it runs exactly once for each Arcade -> i.LINK transition, that no relevant PFIM is issued earlier on a parallel thread, or that the EE is in a safe allocator/JIT state. The existing original `0x1000` native session allocation is game-owned; borrowing it for bootstrap space is not permitted.
 
 ## Next controlled measurements
 
-1. In a fresh disposable stock-PCSX2 instance, break or trace the game-side entry `0x001853A0`, the `JAL` at `0x001856B8`, and `0x0022D870`. Record which menu actions reach them, call counts on exit/reentry, thread ID, `sp`, `ra`, and whether the original helper sees `link_enabled == 0` before the call.
-2. Correlate the execution timestamps with original SIF bind at `0x00102AC8`, the first genuine PFIM CallRpc site (`0x0026E8F0` or `0x0026EA00`), and read-only `sample_link_stage` transitions. Discard any candidate not strictly before dependent PFIM/PFIS activity.
-3. For a disposable test only, stage an **independently owned** native bootstrap and test whether a single 32-bit word change at `0x001856B8` becomes visible to the EE recompiler. Do not extrapolate cache coherency from a readback. Preserve delay-slot effects, full guest context, and restoreability.
-4. Only after that: prototype a guest-side `INSTALLING -> READY / FAILED` handshake, with original-call continuation on verified readiness; keep the existing 14-hook adapter and PFIM/PFIS/PFWE relay unchanged.
+1. On fresh stock PCSX2, observe `0x001152CC`, `0x00114FC0`, `0x00115090`, and `0x001157D0` during non-link Arcade, first connect, cancel, timeout, disconnect, race, and reentry. Log call counts, VM state, thread, PC/RA/SP, process epoch and original link/PFIM counters.
+2. Verify that the first dependent PFIM/other hooked request is strictly later than the chosen boundary; check whether alternate `runILinkOnly` can occur through normal UI. Run on both EE recompiler and interpreter.
+3. Confirm an **exclusive guest-owned** first-stage storage and a deterministic, verifiable native allocator/JIT coherency contract. Preserve JAL delay slot `0x001152D0` and branch return semantics. A PINE RAM readback alone is not proof.
+4. Only then test guest-controlled `INSTALLING -> READY / FAILED` and continuation to the *original* `runILink`; leave the existing adapter and 14-site integration unchanged.
 
 ## Reproduce static analysis
 
