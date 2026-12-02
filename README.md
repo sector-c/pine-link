@@ -151,6 +151,18 @@ reader operations succeed. For first-time player registration, choose **NO**
 on Cobra's "Do you have a Psychogun Card?" screen: **YES** triggers an existing
 card read and a truly blank card has no registered player track.
 
+## Sanwa card-printer font research
+
+A newly mapped Latin font bank in a **user-supplied Sanwa supplementary flash**
+contains the original 24×24 bitmap records for digits, uppercase and lowercase
+Latin characters, including a deep-centered `M` unlike the shared BR/LR EPROM
+font. The bank is a strong visual candidate for the narrow text on original
+arcade save cards, but the firmware's precise glyph-selection path remains
+unconfirmed. The [research note](docs/pine-sanwa-supplementary-flash-latin-font.md)
+records byte offsets, input hashes, historical sources and a standard-library
+[offline extractor](tools/recover_sanwa_flash_latin.py). No copyrighted ROMs
+or font data are included. PiNE.Print's default renderer is unchanged.
+
 ## Automatic Cobra EX/JP card reader (opt-in, Linux / Windows research)
 
 PiNE.LINK can start the original-IOP-UART C1231LR reader automatically when the
