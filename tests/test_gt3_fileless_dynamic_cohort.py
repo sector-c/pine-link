@@ -175,6 +175,18 @@ class FilelessCohortTests(unittest.TestCase):
         self.assertTrue(h.faulted)
         h.dispose()
 
+    def test_caller_cannot_claim_live_guests_have_exited(self):
+        peers,procs=self.prepare()
+        pkgs=upload_native_payloads(peers,procs,explicitly_disposable=True,
+                                    owner=self.own,sleep=lambda x:None)
+        h=FilelessDynamicHost(peers,procs,pkgs,explicitly_disposable=True,owner=self.own)
+        h.attach();h.arm()
+        with self.assertRaisesRegex(FilelessRejected,'cannot detach'):
+            h.close_after_all_guest_processes_exit(verified_all_exited=True)
+        self.assertEqual(h.stage,'active')
+        h.dispose()
+        self.assertEqual(h.stage,'closed')
+
     def test_stale_inventory_after_installed_fails_closed(self):
         peers,procs=self.prepare()
         pkgs=upload_native_payloads(peers,procs,explicitly_disposable=True,
