@@ -51,7 +51,8 @@ class ReaderCardEventTests(unittest.TestCase):
             cards.mkdir(parents=True)
             s=SimpleNamespace(log_path=log_path,log_offset=0,log_pending='',
                               authenticated=True,model_failure_reported=False,
-                              slot=1,cards=cards,protocol_id='cobra.ex',adapter_id='sanwa_c1231lr')
+                              slot=1,cards=cards,protocol_id='cobra.ex',adapter_id='sanwa_c1231lr',
+                              ui_insert_dir=None)
             log_path.write_text('READER_CARD_EVENT CREATED card.bin.1\n'
                                 'READER_CARD_EVENT SELECTED card.bin.1\n'
                                 'READER_CARD_EVENT WAITING card.bin.1\n'
@@ -77,8 +78,8 @@ class ReaderCardEventTests(unittest.TestCase):
             notices=[]
             hub=ReaderAuto(None,Path(temp)/'root',notice=notices.append)
             path=Path(temp)/'reader.log'
-            path.write_text('READER_CARD_EVENT WAITING blank\\n'
-                            'READER_CARD_EVENT WAITING -\\n',encoding='utf-8')
+            path.write_text('READER_CARD_EVENT WAITING blank\n'
+                            'READER_CARD_EVENT WAITING -\n',encoding='utf-8')
             s=SimpleNamespace(log_path=path,log_offset=0,log_pending='',
                               authenticated=True,model_failure_reported=False,
                               slot=2,cards=reader_cards_dir(temp,'cobra.jp',2),

@@ -93,6 +93,36 @@ class ReaderAutoTests(unittest.TestCase):
         self.advance(); self.advance()
         self.assertTrue(self.manager.active[self.node.endpoint].authenticated)
 
+    def test_manual_mode_has_no_jvs_bridge_or_insertion_hook(self):
+        self.manager.close()
+        self.manager = ReaderAuto(None, Path(self.tmp.name) / 'manual',
+                                  insert_mode='manual', clock=lambda: self.clock[0],
+                                  popen=lambda argv, **kwargs: self._builtin_spawn(argv, kwargs),
+                                  process_identity=lambda pid: self.process,
+                                  notice=self.messages.append)
+        self.addCleanup(self.manager.close)
+        self.advance(); self.advance(); self.advance()
+        self.assertIn('--manual-insert', self.spawned[0].argv)
+        self.assertFalse(any('jvs-start' in arg for child in self.spawned for arg in child.argv))
+        self.assertTrue(self.manager.active[self.node.endpoint].authenticated)
+        with self.assertRaises(ValueError):
+            ReaderAuto(None, Path(self.tmp.name) / 'obsolete', insert_mode='start')
+
+    def test_ui_mode_binds_model_and_bridge_to_one_private_session_mailbox(self):
+        self.manager.close()
+        self.manager = ReaderAuto(None, Path(self.tmp.name) / 'ui',
+                                  insert_mode='ui', clock=lambda: self.clock[0],
+                                  popen=lambda argv, **kwargs: self._builtin_spawn(argv, kwargs),
+                                  process_identity=lambda pid: self.process,
+                                  notice=self.messages.append)
+        self.addCleanup(self.manager.close)
+        self.advance(); self.advance(); self.advance()
+        model, bridge = (child.argv for child in self.spawned)
+        self.assertIn('--manual-insert', model)
+        self.assertEqual(model[model.index('--ui-insert-dir')+1],
+                         bridge[bridge.index('--ui-insert-dir')+1])
+        self.assertTrue(self.manager.active[self.node.endpoint].authenticated)
+
     def _builtin_spawn(self, argv, kwargs):
         child = FakeChild(argv, kwargs)
         self.spawned.append(child)

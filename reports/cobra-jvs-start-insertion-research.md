@@ -1,5 +1,7 @@
 # Cobra: JVS P1 Start to trigger physical card insertion (research)
 
+> **Superseded implementation:** JVS Start-triggered insertion was removed after a failed live user test. This report is retained as historical input-mapping research, not current usage instructions. Native on-screen insertion remains under investigation.
+
 Status: **JVS signal identified, edge gate tested, guest PINE observation unresolved.**
 This report does NOT qualify Start-triggered insertion in a live game. The working
 saved-card automatic reinsertion has not been disabled.

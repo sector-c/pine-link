@@ -1,5 +1,7 @@
 # Cobra EX/JP JVS Start static audit (2026-12-01)
 
+> **Superseded implementation:** JVS Start-triggered insertion was removed after a failed live user test. This report is retained as historical input-mapping research, not current usage instructions. Native on-screen insertion remains under investigation.
+
 **Status: narrowed, not proved unused.** No PINE input hook or executable patch is authorized by this report. This investigation used only the user-supplied `CTA.7z.001`–`.005` Cobra card/CHD assets and `PS2-RevEng.7z.001`–`.002` tools, plus PCSX2x6's public JVS source. Original game binary bytes are **not** committed.
 
 ## Original executables inspected

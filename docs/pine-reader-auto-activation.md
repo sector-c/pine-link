@@ -26,12 +26,7 @@ and following a completed eject, the reader reports `R=30`. The persistent
 `selected_card.current` only identifies which player can be inserted next.
 
 Cobra's original `0x33` enters RUNNING (`30 30 33`) and then WAITING
-(`30 30 34`). **In the default reader mode, press JVS P1 Start only after
-WAITING appears.** PiNE.LINK observes a new press in the original game's
-EX/JP guest input state through its existing authenticated PINE lease. This
-queues insertion of the saved selected card. A held Start from before WAITING,
-a missing/unselected/blank card, and unreadable or inconsistent guest input
-never cause insertion. Explicit operator controls remain available:
+(`30 30 34`). **In the default reader mode, shoot the YES / PLEASE INSERT GAME CARD panel** on the original ownership screen. The reader uses the original EX/JP menu phase, selection, gun trigger and offscreen sensor through the existing authenticated PINE lease. It additionally checks current raw and processed aim, and binds each shot to the current reader command. A trigger held before WAITING, NO, offscreen and central dead-zone shots, other menus, absent cards, or unreadable state do not authorize insertion. Explicit operator controls remain available:
 
 ```bat
 Start.cmd --card-insert 1 --revision ex
@@ -86,27 +81,7 @@ READER CARD REMOVED slot=1 card=card.bin.1
 
 The *selected* file is now the cabinet's default, but it is **not inserted**
 during boot or idle gameplay. On the next game, choose YES when Cobra asks whether you have a card.
-When the reader shows WAITING, press **JVS P1 Start** (not JVS Enter, gun
-trigger or foot pedal). The console should show:
-
-```text
-READER CARD WAITING slot=1 selected=card.bin.1; press JVS P1 Start to insert
-READER JVS START INSERT REQUESTED profile=cobra.ex
-READER CARD INSERTED slot=1 card=card.bin.1
-```
-
-This is a read-only observation of EX/JP's original, byte-swapped JVS P1
-switch state. It does not change the game's JVS behavior or the original
-reader ACKs. A locked card's insertion request remains queued until it is
-available, subject to the existing card lock. Manual operator insertion
-takes priority, and `--card-swap` changes only the selected next card.
-The original `0x80` eject automatically returns the reader to empty.
-
-To restore automatic insertion immediately after WAITING for a saved card,
-launch the hub with `--reader-insert-mode automatic`; that is an optional
-compatibility fallback, **not** the default. Start-mode PINE observation
-requires the bundled Python reader. An unreadable or inconsistent EE switch
-word fails closed to WAITING rather than guessing a press.
+In service tests use `Start.cmd --card-insert 1 --revision ex` (or `jp`) while the reader shows WAITING. Normal gameplay uses the on-screen YES shot. The original `0x80` eject automatically returns the reader to empty. JVS Start is not used. `--reader-insert-mode manual` and `--reader-insert-mode automatic` are explicit fallbacks.
 
 If the console never prints **CREATED** when the game ejects a purchased card,
 look for a missing or failed original `0x53` write and `0x80` eject instead

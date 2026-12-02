@@ -54,6 +54,7 @@ class ReaderSession:
     port_file: Path = None
     auth_file: Path = None
     trace_cards: bool = False
+    ui_insert_dir: Path = None
 
 
 class ReaderAuto:
@@ -86,9 +87,9 @@ class ReaderAuto:
             raise ValueError('invalid reader font source')
         self.font_source = font_source
         self.trace_cards = trace_cards is True
-        if insert_mode not in ('start', 'automatic'):
-            raise ValueError('reader insertion mode must be start or automatic')
-        # Legacy external readers cannot accept a built-in PINE JVS gate.
+        if insert_mode not in ('ui', 'manual', 'automatic'):
+            raise ValueError('reader insertion mode must be ui, manual or automatic')
+        # Legacy external readers cannot accept built-in manual insertion requests.
         self.insert_mode = insert_mode if self.reader_exe is None else 'automatic'
         self.selected_cards = dict(selected_cards or {})
         if self.reader_exe is not None and self.trace_cards:
@@ -222,8 +223,10 @@ class ReaderAuto:
                 model_command = [sys.executable, '-m', 'adapters.reader.c1231lr',
                                  str(sock), str(card_dir), '--slot-state-dir', str(slot_dir),
                                  '--card-events']
-                if self.insert_mode == 'start':
-                    model_command.append('--jvs-start-insert')
+                if self.insert_mode != 'automatic':
+                    model_command.append('--manual-insert')
+                if self.insert_mode == 'ui' and selected.selected.id in ('cobra.ex', 'cobra.jp'):
+                    model_command.extend(['--ui-insert-dir', run_dir.name])
                 if self.print_capture:
                     model_command.append('--print-capture')
                 if self.font_source is not None:
@@ -250,7 +253,9 @@ class ReaderAuto:
                                     run_dir, sock, card_dir, log_path, log_file, reader,
                                     started_at=self.clock(), stop_file=Path(run_dir.name) / 'detach.request',
                                     port_file=port_file, auth_file=auth_file,
-                                    trace_cards=self.trace_cards)
+                                    trace_cards=self.trace_cards,
+                                    ui_insert_dir=(Path(run_dir.name) if self.insert_mode == 'ui'
+                                                   and self.reader_exe is None and selected.selected.id in ('cobra.ex', 'cobra.jp') else None))
             self.notice(f'READER STARTING slot={slot} endpoint={node.endpoint} adapter={spec.adapter}')
             return current
         except BaseException:
@@ -275,14 +280,9 @@ class ReaderAuto:
             # The hub already owns this PINE client. Pin and hand the exact
             # client object to a worker; NEVER start a second PINE process.
             from .reader_lease import HubReaderDriver
-            insert_callback = None
-            if self.reader_exe is None and self.insert_mode == 'start':
-                from .card_picker import CardPicker
-                insert_callback = lambda: CardPicker(self.state_dir, s.protocol_id, s.slot).insert_selected_from_jvs()
             driver = HubReaderDriver(
                 s, windows=self.host_platform == 'win32',
-                tcp_port=read_port(s.port_file) if self.reader_tcp else None,
-                card_insert_callback=insert_callback)
+                tcp_port=read_port(s.port_file) if self.reader_tcp else None)
             sid = self.hub.start_reader_session(s.endpoint, driver, expected_token=s.token)
             try:
                 driver.start()
@@ -299,9 +299,8 @@ class ReaderAuto:
                    '--supervised', '--profile-id', s.protocol_id]
         if s.trace_cards:
             command.append('--trace-cards')
-        if self.reader_exe is None and self.insert_mode == 'start':
-            command.extend(['--jvs-start-state-dir', str(self.state_dir),
-                            '--jvs-start-slot', str(s.slot)])
+        if s.ui_insert_dir is not None:
+            command.extend(['--ui-insert-dir', str(s.ui_insert_dir)])
         if self.host_platform == 'win32':
             # The backend observes the TCP peer, but does not own it. Pin the
             # observed Win32 process generation independently in the writer.
@@ -340,15 +339,17 @@ class ReaderAuto:
                     if parts[1] == 'CREATED':
                         self.notice(f'READER CARD CREATED slot={s.slot} file={s.cards / parts[2]}')
                     elif parts[1] == 'WAITING':
+                        revision = 'jp' if s.protocol_id == 'cobra.jp' else 'ex'
                         if valid_saved_name(parts[2]):
-                            if self.insert_mode == 'start':
+                            if s.ui_insert_dir is not None:
+                                self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; shoot YES to insert (or use manual insertion)')
+                            elif self.insert_mode != 'automatic':
                                 self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
-                                            'press JVS P1 Start to insert')
+                                            f'insert with Start.cmd --card-insert {s.slot} --revision {revision}')
                             else:
                                 self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
                                             'automatic reinsertion pending')
                         else:
-                            revision = 'jp' if s.protocol_id == 'cobra.jp' else 'ex'
                             self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
                                         f'insert with Start.cmd --card-insert {s.slot} '
                                         f'--revision {revision}')
