@@ -113,3 +113,41 @@ successfully applied a callback.
 existing 32 KiB cooperative EE adapter independently cross-compiled to
 1,296 bytes of MIPS-III code. This is a synthetic/offline validation only.
 A live original PINE-only multiplayer race-entry/traffic trial is now documented in `reports/gt3-pine-only-live-original-race-2026-12-01.md`. Race finish, production lifecycle and exact-branch main-based qualification remain required before normal auto-admission.
+
+
+## 5. Third independent live test: original raw key mode (December 1, 2026)
+
+Fresh stock PCSX2 guests, original unchanged GT3 USA v1.10 and 14
+PINE-installed EE hooks reached **Compete -> Waiting -> Super Speedway
+-> genuine race HUD** with the **unmodified original session-key policy**.
+No old-key coalescing and no periodic retransmission were enabled:
+
+    observed_key_coalescing = false
+    key_refresh_seconds = null
+
+At the last checkpoint (479.6 seconds), native original PFIS requests
+**and completions** were **2,615 / 2,616** with zero failure, future and
+cancelled replies. The original Console B lap HUD responded to normal
+controller acceleration at 32 mph. Original EE workers remained ready.
+All emulator Popen handles were owned by the managed session; disposal
+confirmed both emulator processes exited before host detachment, with
+no native hot-free attempted. This is a **process-lifetime-only** safe
+cleanup qualification. Full race results, remote car pose coherence,
+reset/save-state/hot-detach, Windows and automatic pause remain open.
+
+Based on this actual test, the explicit **managed research** GT3 launchers
+now default to `--key-policy raw`. The prior experimental
+`--key-policy observed` is retained only as an opt-in fallback.
+This policy is not a generic release qualification. Both options require
+fresh disposable PCSX2 processes that are safely paused before installation.
+
+Detailed report:
+`reports/gt3-pine-only-raw-key-two-console-race-2026-12-01.md`.
+Evidence ZIP SHA-256:
+`128485440c4445c870fdc9098027e799aab3e2060519119747c38230d0f58447`.
+
+The run used the supplied older research checkout with the raw-policy option
+added, *not byte-identical to PR #77*. Targeted local tests passed 66.
+GitHub Actions showed **no runs** for the current PR branch; do not
+represent exact-source CI as green or merge as a production-ready GT3
+automatic adapter until the exact branch is qualified.
