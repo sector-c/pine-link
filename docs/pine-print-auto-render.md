@@ -81,6 +81,21 @@ declarations before rendering. This is still experimental and should be used
 only with local, user-provided artwork. The optional rasterizer does not
 run if the dependencies or valid artwork are unavailable.
 
+## Recovered supplementary Sanwa Latin font (research only)
+
+A user-supplied 1 MiB Sanwa `MBM29F800BA.BIN` flash dump contains a second,
+previously unmapped Latin bitmap family: digits at cells `0x0590-0x0599`,
+uppercase `0x0981-0x099A`, lowercase `0x0D81-0x0D9A`. Its deep-centered
+`M` visually resembles original arcade card lettering more closely than the
+shared BR/LR EPROM ASCII bitmaps. Narrow rendering (~65-70% width) is a
+**photograph-comparison experiment**, not proven thermal-head calibration.
+The exact printer selection pathway through `0x7C`/`0x78` is still unknown.
+
+See [the supplementary-flash Latin font recovery, provenance and offline
+extractor](pine-sanwa-supplementary-flash-latin-font.md). **This discovery does
+not change PiNE.Print's production font** or bundle a proprietary font ROM;
+any future ROM-backed renderer should load a locally supplied dump.
+
 ## Important limitations
 
 - Preview canvas: **640×1016 RGB pixels** (approximately CR80 portrait
