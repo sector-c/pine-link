@@ -40,14 +40,17 @@ def main(argv=None):
                         help='2..8 independent disposable PCSX2 data directories')
     parser.add_argument('--disposable', action='store_true', required=True,
                         help='confirm all profiles are disposable and may be forcibly terminated')
+    parser.add_argument('--key-policy', choices=('observed','raw'),default='raw',
+                        help='raw: no original-key coalescing or periodic refresh; research only')
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
         parser.error('explicit executable, ISO and profiles required')
     profiles = tuple(p.resolve() for p in args.profiles)
-    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles)
+    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles,
+                key_policy=args.key_policy)
 
 
-def _run(parser, exe, isos, profiles):
+def _run(parser, exe, isos, profiles, *, key_policy='observed'):
     from protocol_registry import scan
     backend = get_backend()
     if not backend.capabilities.managed_launch:
@@ -87,7 +90,9 @@ def _run(parser, exe, isos, profiles):
                 print(f'Pause ALL {len(profiles)} initialized GT3 VMs before entering i.LINK Battle. '
                       'Use the emulator pause control, not the game pause menu.', flush=True)
                 input('Press Enter when all VMs are paused and will remain paused: ')
-                session = ManagedGt3Installation(peers, processes, explicitly_disposable=True)
+                session = ManagedGt3Installation(peers, processes, explicitly_disposable=True,
+                                                 key_policy=key_policy)
+                print('GT3 original key policy:', key_policy,flush=True)
                 session.install()
                 print('GT3 installed. Resume ALL VMs and enter Arcade > i.LINK Battle. '
                       'Ctrl+C stops all owned VMs; do not reset or load states.', flush=True)

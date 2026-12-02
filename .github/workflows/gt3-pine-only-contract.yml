@@ -1,0 +1,62 @@
+name: GT3 PINE-only DA09 contract checks
+
+on:
+  push:
+    branches: [gt3-pine-ee-main-integration]
+  pull_request:
+    paths:
+      - 'research/gt3/da09_reference.py'
+      - 'research/gt3/da09_race_reference.py'
+      - 'research/gt3/da09_race_baseline.json'
+      - 'research/gt3/mailbox_host.py'
+      - 'research/gt3/full_resident_host.py'
+      - 'research/gt3/resident_nodes.py'
+      - 'research/gt3/managed_install.py'
+      - 'research/gt3/managed_cli.py'
+      - 'tests/test_gt3_managed_install.py'
+      - 'tests/test_gt3_resident_nodes.py'
+      - 'tests/test_gt3_full_resident_host.py'
+      - 'hub/gt3_cli.py'
+      - 'hub/gt3_pine_status.py'
+      - 'tests/test_gt3_pine_status.py'
+      - 'tests/test_gt3_da09_*'
+      - '.github/workflows/gt3-pine-only-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pine-ee-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check DA09 protocol and PINE EE callback receipts
+        run: |
+          python -m unittest -v \
+            tests.test_gt3_mailbox_host \
+            tests.test_gt3_session_key_announcements \
+            tests.test_gt3_da09_reference \
+            tests.test_gt3_da09_pine_mailbox_contract \
+            tests.test_gt3_da09_reset_barrier \
+            tests.test_gt3_da09_callback_timeout \
+            tests.test_gt3_da09_pine_telemetry \
+            tests.test_gt3_da09_pine_race_stress \
+            tests.test_gt3_da09_race_reference \
+            tests.test_gt3_full_resident_host \
+            tests.test_gt3_relay_faults \
+            tests.test_gt3_late_worker \
+            tests.test_gt3_pine_status \
+            tests.test_gt3_managed_install \
+            tests.test_gt3_resident_nodes
+      - name: Compile-check the existing EE guest adapter without changing game files
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang lld
+          python -m unittest -v tests.test_gt3_guest_build
+          python -m research.gt3.build_guest \
+            --base 0x01d205c0 --size 0x8000 --cooperative-stop \
+            --output /tmp/gt3-pine-ee-adapter.elf
+          file /tmp/gt3-pine-ee-adapter.elf
