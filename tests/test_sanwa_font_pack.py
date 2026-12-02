@@ -51,7 +51,7 @@ class SanwaFontPackTests(unittest.TestCase):
         mutated[173] ^= 0x20
         entries['flash24x32_rows.bin'] = bytes(mutated)
         with tempfile.TemporaryDirectory() as tmp:
-            bad = Path(tmp) / 'sanwa-fonts.bin'
+            bad = Path(tmp) / 'crp-1231br-fonts.bin'
             with ZipFile(bad, 'w', compression=ZIP_DEFLATED) as archive:
                 for name, payload in entries.items():
                     archive.writestr(name, payload)

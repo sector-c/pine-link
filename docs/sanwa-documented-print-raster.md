@@ -40,7 +40,7 @@ Replay of the actual two-cycle capture with both original local resources: first
 
 The earlier statement that no bitmap font asset ships in this patch applies to
 its original revision. A later local integration provides the compressed,
-non-executable `adapters/reader/fonts/sanwa-fonts.bin`, with original ROM sources preferred when available, and BIZ UD Gothic
+non-executable `adapters/reader/fonts/crp-1231br-fonts.bin`, with original ROM sources preferred when available, and BIZ UD Gothic
 as the open-source fallback. See
 `docs/sanwa-fontpack-integration.md` for provenance, format, verification and
 limits. The original ROM dumps are **not** included.
@@ -48,9 +48,9 @@ limits. The original ROM dumps are **not** included.
 ## Current font hierarchy (2026-12-02)
 
 Reader auto-discovery now selects original verified hardware dumps first,
-then the bundled `sanwa-fonts.bin` for missing glyph banks, then SIL-OFL
+then the bundled `crp-1231br-fonts.bin` for missing glyph banks, then SIL-OFL
 BIZ UD Gothic (TTF plus portable raster cache). The explicit `pack`
-selection uses `sanwa-fonts.bin`; `rebuilt` is no longer a valid override.
+selection uses `crp-1231br-fonts.bin`; `rebuilt` is no longer a valid override.
 The older text above describes the chronology of the original research patch,
 not the current default loader.
 
@@ -72,7 +72,7 @@ it does **not** establish the true Sanwa CRP-1231LR mechanical print-head origin
 Callers can still select `PrintGeometry(origin_x=89)` or pass `--origin-x 89`
 for historical replay.
 
-The separate Japanese regression confirms that the bundled `sanwa-fonts.bin`
+The separate Japanese regression confirms that the bundled `crp-1231br-fonts.bin`
 returns non-empty bitmap glyphs for `ソラ`, `アリエス`, and sampled hiragana and
 kanji. Print-job rendering does not invoke the missing-glyph square-drawing
 routine for those characters, in either `pack` or BIZ UD Gothic `fallback`
@@ -98,9 +98,9 @@ python tools/compare_sanwa_card_templates.py \
 
 The verified prior red/blue/gold previews reproduce pixel-for-pixel at
 origin x=89; the current registered previews use x=82. With the current
-origin, using the original resident/flash files or `sanwa-fonts.bin`
+origin, using the original resident/flash files or `crp-1231br-fonts.bin`
 produces byte-identical PNG output for the recorded PRINT TEST. Of 6,879
-valid double-byte Shift-JIS codepoints, the `sanwa-fonts.bin` glyph bank
+valid double-byte Shift-JIS codepoints, the `crp-1231br-fonts.bin` glyph bank
 covers 6,846, BIZ UD Gothic covers 31 additional glyphs, fullwidth space
 draws no ink, and U+2502 draws a two-dot-wide substitute vertical rule.
 That last drawn rule is **not** an extracted Sanwa glyph. This is

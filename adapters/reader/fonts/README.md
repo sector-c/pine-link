@@ -1,11 +1,11 @@
 # PiNE.PRINT font assets
 
 Font priority is automatic: **verified original Sanwa hardware dumps** (if the
-user installs them in this folder), then **`sanwa-fonts.bin`**, then **BIZ UD
+user installs them in this folder), then **`crp-1231br-fonts.bin`**, then **BIZ UD
 Gothic**. The original flash and resident dumps are selected independently,
 so supplying one original allows the packed other bank to remain usable.
 
-- `sanwa-fonts.bin`: reverse-engineered PiNE.LINK bitmap atlas, containing
+- `crp-1231br-fonts.bin`: reverse-engineered PiNE.LINK bitmap atlas, containing
   extracted Sanwa glyph **pixels** and project-authored mappings, packaging,
   validation and decoding. **Not executable firmware.** The bitmap artwork
   was not clean-room redrawn and has no independently verified redistribution
@@ -43,7 +43,7 @@ repository:
 - `crp-1231br-10_ver01.07.epr` (printer resident ROM)
 
 Override the automatic priority with `--font-source auto|hardware|pack|fallback`
-(or `PINE_PRINT_FONT_SOURCE`). The `pack` mode selects `sanwa-fonts.bin`;
+(or `PINE_PRINT_FONT_SOURCE`). The `pack` mode selects `crp-1231br-fonts.bin`;
 there is no `rebuilt` mode or `rebuilt-fonts.bin` file.
 
 No glyph bytes, graphics or firmware are represented as independently
