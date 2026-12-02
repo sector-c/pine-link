@@ -243,8 +243,13 @@ class FilelessDynamicHost:
         if words(p,(pkg['ready_address'],))!=(pkg['installer'],):
             raise FilelessRejected('relocated guest entry was not staged')
         code=pkg['code']
-        if hashlib.sha256(p.block(pkg['native_pointer'],len(code))).hexdigest()!=pkg['code_sha256']:
-            raise FilelessRejected('relocated native MIPS payload differs')
+        observed_code=p.block(pkg['native_pointer'],len(code))
+        if observed_code!=code:
+            first_diff=next((i for i,(a,b) in enumerate(zip(observed_code,code)) if a!=b),
+                            min(len(observed_code),len(code)))
+            raise FilelessRejected(
+                f'relocated native MIPS payload differs at peer={index} offset={first_diff:#x}; '
+                f'expected_len={len(code)} observed_len={len(observed_code)}')
         status=words(p,(pkg['status_address'],))[0]
         if status not in (0,1,2):
             raise FilelessRejected('unknown guest installation status')
