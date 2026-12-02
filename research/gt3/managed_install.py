@@ -110,9 +110,12 @@ class ManagedGt3Installation:
     terminate all managed processes rather than roll back live guest memory.
     """
     def __init__(self, peers, processes, *, explicitly_disposable=False,
-                 builder=build_late_guest, stop_timeout=5):
+                 builder=build_late_guest, stop_timeout=5, key_policy='observed'):
         if explicitly_disposable is not True:
             raise InstallRejected('explicit disposable process ownership required')
+        if key_policy not in ('observed', 'raw'):
+            raise InstallRejected('GT3 original key policy must be observed or raw')
+        self.key_policy=key_policy
         self.peers=tuple(peers)
         self.processes=tuple(processes)
         count = len(self.peers)
@@ -149,7 +152,8 @@ class ManagedGt3Installation:
             # Validate every actual linked ELF and all hooks before first write.
             self.host=FullResidentHost(self.peers,tuple(x.elf for x in prepared),stock,
                         explicitly_disposable=True,worker_entry='late-pfim',
-                        coalesce_observed_key=True,key_refresh_seconds=1.0)
+                        coalesce_observed_key=self.key_policy == 'observed',
+                        key_refresh_seconds=1.0 if self.key_policy == 'observed' else None)
             self.supervisor=DisposableGt3Supervisor(self.host,self.processes,
                                                     stop_timeout=self.timeout)
             for x in prepared:
