@@ -19,7 +19,7 @@ def fake_original_image():
     for site, target in EDGES:
         instruction = 0x0C000000 | ((target >> 2) & 0x03FFFFFF)
         struct.pack_into('<I', image, site - ORIGINAL_IMAGE_BASE, instruction)
-    name=b'i_link_battle\\x00'
+    name=b'i_link_battle\x00'
     at=0x0030BD98 - ORIGINAL_IMAGE_BASE
     image[at:at+len(name)]=name
     return image
