@@ -16,6 +16,7 @@ from pathlib import Path
 import socket
 import struct
 import time
+import threading
 
 CAVE = 0x0049ED40
 CAVE_LENGTH = 0x400
@@ -83,8 +84,14 @@ class Pine:
             self.sock.close()
             raise
         self.closed = False
+        # PINE is a single request/reply stream. Never interleave callers.
+        self._io_lock = threading.RLock()
 
     def call(self, cmd):
+        with self._io_lock:
+            return self._call_locked(cmd)
+
+    def _call_locked(self, cmd):
         if self.closed:
             raise ProbeFailure('PINE session already closed')
         def recv(n):
@@ -148,9 +155,10 @@ class Pine:
                 raise ProbeFailure('unexpected PINE write result')
 
     def close(self):
-        if not self.closed:
-            self.closed = True
-            self.sock.close()
+        with self._io_lock:
+            if not self.closed:
+                self.closed = True
+                self.sock.close()
 
 
 class WriteGate:
