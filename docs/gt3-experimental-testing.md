@@ -1,35 +1,45 @@
-> Historical note: standalone `cabinet_*` preparation/migration commands were removed from the maintained codebase; use explicitly configured PCSX2 profiles.
+# GT3 PINE-only multiplayer qualification
 
-# GT3 USA 1.10 provisional community testing
+**Current entry point:** GT3 is now an opt-in configuration of the
+ordinary `python pine_link.py` application. The older standalone
+`--gt3-managed` launcher and its experimental key-rewrite mode have
+been removed. All live game communication uses the **original GT3 ISO,
+stock PCSX2 and a native EE adapter installed through PINE**, with no
+replacement IRX or HostFS requirement.
 
-**Experimental, Linux-only, two to eight local nodes (two-console managed live evidence).** This is not a stable release or physical PS2 hardware bridge. Use an owned original GT3 USA v1.10 ISO (PBPX-95503 / 8AA991B0 / 1.10), stock PCSX2 (2.9.129 tested), Python 3.10+, clang and lld, and two to eight independent disposable PCSX2 data directories. No game, firmware or emulator binary is supplied.
+See **[GT3 normal startup](gt3-normal-startup.md)** for exact
+`pine_link.ini` configuration and the safe launch, pause, stage,
+connect, resume and shutdown workflow.
 
-## Prepare
+## Tested configuration
 
-- Configure each disposable profile in PCSX2 before testing: own BIOS, local PINE enabled with distinct slots, original game compatibility patches disabled, separate memory cards/settings, separate controller mappings as needed. Do not reuse valuable saves or active emulator sessions, or allow shared/symlinked data paths.
-- Close all emulators and any other PINE tools. Keep PINE local only.
-- From the repository root, check `python pine_link.py --list-protocols`. The GT3 USA v1.10 entry must report `gt3-managed-v1`. The ordinary relay command will not attach to GT3.
+- Linux with stock PCSX2 2.9.129; Windows GT3 lifecycle remains unqualified.
+- Original US GT3 v1.10 (`PBPX-95503`, CRC `8AA991B0`).
+- Two independent, explicitly disposable PCSX2 game profiles with PINE
+  enabled and separate private runtime/socket directories.
+- Both guests paused at the verified original initialized pre-i.LINK
+  boundary for 14-hook resident EE adapter installation.
+- Raw/unmodified original PFIM session keys; no experimental
+  coalescing or periodic refresh.
 
-## Launch
+Three independent original two-console sessions previously reached
+Compete and the Super Speedway race path without a replacement IRX.
+The raw-key trial exchanged 2,615/2,616 original PFIS requests and
+completions without reported failures and verified process-lifetime
+cleanup using original owned `Popen` handles. Those trials preceded
+this normal-entrypoint routing work.
 
-```sh
-python pine_link.py --gt3-managed --pcsx2 ./emulators/pcsx2/AppRun \
-  --iso ./games/GT3-USA-1.10.iso \
-  --profiles ./profiles/gt3-a ./profiles/gt3-b \
-  --disposable
-```
+## Remaining validation
 
-Run from the repository root for example relative paths, substituting your actual executable, owned ISO and separately prepared disposable profiles. Relative CLI paths resolve from the working directory, not the script directory. Use explicit `--pcsx2`, `--iso` and `--profiles` arguments. The retired `--cabinet-group` option is no longer accepted; native Windows GT3 managed launch remains unsupported.
+A full two-lap results-screen comparison, verified synchronized remote
+vehicle positions, save-state/reset/hot-uninstall, Windows support, and
+installation into a guest PiNE.LINK did not launch or own remain
+**unqualified**. Normal startup does not silently assume these
+capabilities: it requires explicit `enabled=true` and
+`disposable=true` in the configuration and an operator-controlled VM
+pause before any guest memory write.
 
-Use the executable and data-directory roots accepted by your PCSX2 installation. The wrapper accepts 2–8 distinct profile paths and launches every process using private local runtime/socket directories. Wait until all games have initialized at the title screen or Arcade menu, before entering i.LINK Battle. Pause all using PCSX2's emulator pause control (not the game's pause menu); press Enter in the launcher only after all are paused. If validation refuses, let the launcher close all processes, and retry from fresh boots. Never resume during installation. When the launcher reports installation successful, resume all VMs. Enter Arcade > i.LINK Battle on every node.
-
-Select Compete on all intended racing consoles before confirming any choice. GT3 has historical evidence for up to six racers as a target, not eight racers. Treat extra nodes as experimental Broadcast candidates. Alternatively, select Compete and Broadcast to test the spectator view. Follow the original game menus for course, class and car. For the first trial use Super Speedway, Class C and automatic transmission. Do not reset, change games, load states or disconnect the relay during the session. Exit with Ctrl+C in the launcher; it must terminate all owned emulators before host detachment and may forcibly terminate them. No runtime hot-unload is supported. All selected nodes must remain present; a departed or faulted VM ends the managed session. Reentry with unchanged membership does not require a launcher restart. Adding or removing a VM requires a fresh managed session. See [persistent hub roadmap](gt3-persistent-hub.md).
-
-## What to test and report
-
-- PCSX2 version, OS, exact PINE identity, CPU/GPU, profile configuration and terminal log (do not include BIOS, ISO, personal paths or saves).
-- Whether both native console IDs appear, Compete/Compete selection works, race starts, independent controller input moves each driver, both views show the same positions/laps, and results agree after a full finish.
-- Test a second race, return to Arcade, reenter i.LINK, then test launcher shutdown and a fresh launch. Report hangs, divergence, crashes, forced termination and any failed/future/cancelled frame replies.
-- Main's direct managed launcher is provisional. The separate [P0 research branch](https://github.com/sector-c/pine-link/tree/research/gt3-p0-connection-reliability) has live two-console evidence through the persistent `--gt3-hub` launcher with the explicit `--experimental-first-pfim-topology` flag. Three candidate cold launches reached native settings first try; both driver/spectator and independently controlled two-driver gameplay were observed. Trial 3 required repeated role-confirmation inputs, so it is not a strict acceptance pass. The flag is not available on main and is disabled by default on the candidate. [Issue #15](https://github.com/sector-c/pine-link/issues/15) remains open. Full-race results, collision synchronization, live adverse timeout/reset recovery, Windows, LAN and larger racing cohorts are not yet qualified.
-
-See [managed race-start evidence](../reports/gt3-managed-race-start-live.md), [installer evidence](../reports/gt3-managed-installer-live-28112-28113.md) and [earlier Compete/Compete evidence](../reports/gt3-stock-compete-compete-live.md). Do not distribute modified game binaries.
+Historical work, including the old DA09 HostFS/IRX reference and
+earlier first-PFIM topology hypotheses, is retained in `research/`
+and archived reports for reproducibility. It is not another user-facing
+connection method and is not installed into the original game.
