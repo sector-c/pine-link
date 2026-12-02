@@ -11,6 +11,9 @@ on:
       - 'research/gt3/mailbox_host.py'
       - 'research/gt3/full_resident_host.py'
       - 'tests/test_gt3_full_resident_host.py'
+      - 'hub/gt3_cli.py'
+      - 'hub/gt3_pine_status.py'
+      - 'tests/test_gt3_pine_status.py'
       - 'tests/test_gt3_da09_*'
       - '.github/workflows/gt3-pine-only-contract.yml'
 
@@ -39,7 +42,8 @@ jobs:
             tests.test_gt3_da09_race_reference \
             tests.test_gt3_full_resident_host \
             tests.test_gt3_relay_faults \
-            tests.test_gt3_late_worker
+            tests.test_gt3_late_worker \
+            tests.test_gt3_pine_status
       - name: Compile-check the existing EE guest adapter without changing game files
         run: |
           sudo apt-get update -qq
