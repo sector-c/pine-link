@@ -150,6 +150,43 @@ class RaceLifecycleTests(unittest.TestCase):
             self.assertEqual(result.state,'unknown')
             self.assertFalse(result.same_cohort_return)
 
+    def test_counter_reset_during_missing_menu_permanently_blocks_return(self):
+        self.inspect(frames=5)
+        host, _ = sample(frames=2, ready=True, linked=True, control=1, seq=2)
+        self.race.update(MenuSnapshot(None, None, 'sampling failed'), host)
+        for _ in range(4):
+            self.assertFalse(self.inspect(('ar/top','ar/top'), frames=6).same_cohort_return)
+
+    def test_unobserved_menu_cannot_hide_topology_change_and_restore(self):
+        self.inspect(frames=5)
+        host, _ = sample(frames=5, generation=1, ready=True, linked=True, control=1, seq=5)
+        self.race.update(MenuSnapshot(None, None, 'sampling failed'), host)
+        for _ in range(4):
+            self.assertFalse(self.inspect(('ar/top','ar/top'), frames=5).same_cohort_return)
+
+    def test_pending_completion_prevents_stable_return(self):
+        self.inspect(frames=5)
+        host, _ = sample(frames=5, ready=True, linked=True, control=1, seq=5)
+        host['traffic']['peers'][1]['pfis_completions_published'] = 4
+        # Start with the outstanding completion already present at first sight.
+        race = RaceCycleTracker()
+        rows = [row('ar/top', info=(IDENTITY,0), seq=5)]*2
+        obs = observe_native(self.phase, host, rows)
+        for stamp in (1., 2., 3.):
+            self.assertFalse(race.update(MenuSnapshot(obs,stamp,'sampled'),host).same_cohort_return)
+        host['traffic']['peers'][1]['pfis_completions_published'] = 5
+        for stamp, expected in ((3.,False),(4.,False),(5.,True)):
+            self.assertEqual(race.update(MenuSnapshot(obs,stamp,'sampled'),host).same_cohort_return,expected)
+        self.assertFalse(race.status.completed_verified)
+
+    def test_initial_missing_menu_latches_frame_history(self):
+        host, _ = sample(frames=4, ready=True, linked=True, control=1, seq=4)
+        obs = self.race.update(MenuSnapshot(None,None,'sampling failed'),host)
+        self.assertTrue(obs.frame_history)
+        self.assertFalse(obs.same_cohort_return)
+        for _ in range(4):
+            self.assertFalse(self.inspect(('ar/top','ar/top'), frames=0, generation=1).same_cohort_return)
+
     def test_corrupt_peers_or_frame_failure_clears_return(self):
         self.inspect(frames=2)
         self.inspect(('ar/top','ar/top'), frames=2)
