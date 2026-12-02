@@ -1,6 +1,5 @@
 """Explicit persistent Linux GT3 launcher; fresh cohorts only."""
 import argparse
-from functools import partial
 import os
 from pathlib import Path
 import queue
@@ -16,7 +15,6 @@ from platforms.process import stop_owned_processes
 from research.gt3.hook_transaction import IDENTITY
 from research.gt3.menu_observe import sample_menu
 from .gt3_staging import Gt3Staging
-from research.gt3.resident_nodes import FreshResidentCohort
 from .gt3_pine_status import summarize_native_relay
 from .manager import HubManager
 
@@ -171,17 +169,14 @@ def main(argv=None):
     parser.add_argument('--iso', type=Path)
     parser.add_argument('--profiles', type=Path, nargs='+')
     parser.add_argument('--disposable', action='store_true', required=True)
-    parser.add_argument('--key-policy', choices=('observed','raw'), default='raw',
-                        help='research: observed reproduces verified race; raw disables experimental key rewrites')
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
         parser.error('explicit executable, ISO and profiles required')
     profiles = tuple(p.resolve() for p in args.profiles)
-    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles,
-                key_policy=args.key_policy)
+    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles)
 
 
-def _run(parser, exe, isos, profiles, *, key_policy='raw'):
+def _run(parser, exe, isos, profiles):
 
     root = Path(__file__).resolve().parents[1] / 'protocols'
     profile = scan(root).entries.get(IDENTITY)
@@ -206,10 +201,8 @@ def _run(parser, exe, isos, profiles, *, key_policy='raw'):
                 p.mkdir(mode=0o700)
             hub = HubManager(tuple(backend.runtime_slot(p) for p in runtimes),
                              registry_provider=lambda: scan(root), retry_initial=.2, retry_max=2)
-            staging = Gt3Staging(hub, menu_provider=sample_menu,
-                                 cohort_factory=partial(FreshResidentCohort, key_policy=key_policy))
-            print('GT3 original key policy:', key_policy,
-                  '(raw disables observed-key coalescing and periodic refresh)', flush=True)
+            staging = Gt3Staging(hub, menu_provider=sample_menu)
+            print('GT3 original PFIM keys: unmodified (no coalescing or refresh)', flush=True)
             launcher = Launcher(hub, staging, exe, isos, profiles, runtimes)
             print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
