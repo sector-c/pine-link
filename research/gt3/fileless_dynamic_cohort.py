@@ -336,7 +336,8 @@ class FilelessDynamicHost:
             self.stage='faulted';self.faulted=True;self.mailbox.retire();raise
 
     def close_after_all_guest_processes_exit(self,*,verified_all_exited=False):
-        if verified_all_exited is not True:
+        if (verified_all_exited is not True or
+                any(p.poll() is None for p in self.procs)):
             raise FilelessRejected('cannot detach from live original hooked guests')
         self.mailbox.retire();self.stage='closed'
 
