@@ -336,8 +336,12 @@ class ReaderAuto:
                         self.notice(f'READER CARD CREATED slot={s.slot} file={s.cards / parts[2]}')
                     elif parts[1] == 'WAITING':
                         if valid_saved_name(parts[2]):
-                            self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
-                                        'automatic reinsertion pending')
+                            if self.insert_mode == 'start':
+                                self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
+                                            'press JVS P1 Start to insert')
+                            else:
+                                self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
+                                            'automatic reinsertion pending')
                         else:
                             revision = 'jp' if s.protocol_id == 'cobra.jp' else 'ex'
                             self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
