@@ -34,3 +34,13 @@
 Evidence bundle supplied in the same conversation: `gt3-reconstructed-no-pause-pfis-race-20261202.zip`, SHA-256 `3be3f37e9ce038579bdce7b85cefe22adbb22a84b16fa1cc495f1b70b5c7eec0`. Includes owner runner, trace, final counters, screenshots, source assembly and private pnach; excludes original GT3 ISO, BIOS and emulator binaries. This evidence package is **not** stored as a GitHub binary in this PR.
 
 Regression checks for the already-committed reconstructed offline model, contract, gate and transaction remain 39/39 passing.
+
+## Importable reconstructed research integration
+
+The exact 2,468-byte candidate is now assembled by [automatic_guest_hook_transaction.py](../research/gt3/automatic_guest_hook_transaction.py), and the eight gate words are compiled and checked by [permanent_core_gate_boot.py](../research/gt3/permanent_core_gate_boot.py). The original recovered [AutoReservedHost](../research/gt3/auto_reserved_host.py) and its 12 tests are also restored as active research files, byte-for-byte identical to the preserved archived text snapshots.
+
+New [experimental_permanent_gate_stage.py](../research/gt3/experimental_permanent_gate_stage.py) performs preflight on both owned Unix-PINE guests, confirms the original idle driver twice, verifies blank owned arena and all 13 original words, uploads both code packages with readback **before arming either guest**, then writes the two READY pointers. Tests verify no host original-code writes, wrong-owner/revision rejection, partial upload rejection and arm order. This staging module models the live runner's verified procedure but **was not itself used in the completed live run**; its production integration remains to be exercised with fresh live guests.
+
+The exact experimental pnach is preserved as [8AA991B0.reconstructed-no-pause.EXPERIMENTAL.pnach](../research/gt3/patches/8AA991B0.reconstructed-no-pause.EXPERIMENTAL.pnach) rather than a default PCSX2 cheat filename. It must never be activated automatically for normal PCSX2 profiles. The original source was compiled and tested on Linux, not Windows. The bootloader's overwritten instruction storage and process-termination behavior require additional qualification before default enabling.
+
+Focused research suite after restoring importable host and candidate staging: **62 tests passed**, no failures. This does not mean all existing repository tests pass or substitute for an end-to-end live run of the new staging module.
