@@ -221,11 +221,12 @@ def _run(parser, exe, isos, profiles, *, auto_start=False):
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             print('GT3 original PFIM keys: unmodified (no coalescing or refresh)', flush=True)
             launcher = Launcher(hub, staging, exe, isos, profiles, runtimes)
-            if auto_start:
-                print('GT3 AUTOMATION', launcher.automation.start(tuple(range(len(profiles)))), flush=True)
             print('Persistent GT3 hub; auto start/status/cancel, launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
+                if auto_start:
+                    print('GT3 AUTOMATION',
+                          launcher.automation.start(tuple(range(len(profiles)))), flush=True)
                 while not shutdown.is_set():
                     hub.tick(); staging.reap()
                     prior_stage = staging.auto_stage_status
