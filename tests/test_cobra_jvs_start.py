@@ -144,7 +144,31 @@ class CobraJvsStartTests(unittest.TestCase):
             self.assertEqual((picker.directory / 'insert_card.request').read_text(), 'blank\n')
             (picker.directory / 'insert_card.request').unlink()
             self.assertTrue(picker.insert_selected_from_jvs())
-            self.assertEqual((picker.directory / 'insert_card.request').read_text(), 'card.bin.1\n')
+            self.assertEqual((picker.directory / 'insert_card.jvs.request').read_text(), 'card.bin.1\n')
+
+
+    def test_jvs_pulse_expires_if_guest_abandons_original_read(self):
+        with tempfile.TemporaryDirectory() as root:
+            cards = reader_cards_dir(root, 'cobra.ex', 1)
+            slot = reader_slot_dir(root, 'cobra.ex', 1)
+            CardInventory(cards).create(b'C' * 69)
+            reader = C1231LR(cards, slot_directory=slot,
+                             selected_card='card.bin.1', auto_insert_selected=False)
+            picker = CardPicker(root, 'cobra.ex', 1)
+            reader.request(request(0x33, b'010'))
+            self.assertEqual(enq(reader), frame(0x33, 0x30, state=0x33))
+            self.assertEqual(enq(reader), WAIT)
+            self.assertTrue(picker.insert_selected_from_jvs())
+            self.assertTrue((slot / 'insert_card.jvs.request').is_file())
+            # Cobra abandons the read before another ENQ; no stale pulse.
+            reader.request(request(0x10, b'1'))
+            self.assertFalse((slot / 'insert_card.jvs.request').exists())
+            reader.request(request(0x33, b'010'))
+            self.assertEqual(enq(reader), frame(0x33, 0x30, state=0x33))
+            for _ in range(5):
+                self.assertEqual(enq(reader), WAIT)
+            self.assertEqual(reader.position, 0x30)
+            reader.close()
 
 
 if __name__ == '__main__':
