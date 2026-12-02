@@ -77,6 +77,26 @@ class InstallTests(unittest.TestCase):
         with self.assertRaises(m.InstallRejected):
             self.session.install()
 
+    def test_managed_raw_policy_disables_key_rewrites(self):
+        peers=(Peer(),Peer());procs=(FakeProcess(),FakeProcess())
+        session=m.ManagedGt3Installation(peers,procs,explicitly_disposable=True,
+                                         key_policy='raw')
+        host=Mock()
+        with patch.object(m,'_preflight',side_effect=tuple(
+                m.Prepared(p,SimpleNamespace(base=0x1801000),b'elf',
+                           b'\\x01\\0\\0\\0',self.hooks) for p in peers)), \\
+             patch.object(m,'FullResidentHost',return_value=host) as factory, \\
+             patch.object(m,'apply_general'):
+            session.install()
+        self.assertIs(factory.call_args.kwargs['coalesce_observed_key'],False)
+        self.assertIsNone(factory.call_args.kwargs['key_refresh_seconds'])
+        session.dispose()
+
+    def test_invalid_original_key_policy_rejected_before_io(self):
+        with self.assertRaisesRegex(m.InstallRejected,'key policy'):
+            m.ManagedGt3Installation(self.peers,self.processes,
+                                     explicitly_disposable=True,key_policy='guess')
+
     def test_requires_disposable_ownership(self):
         with self.assertRaises(m.InstallRejected):
             m.ManagedGt3Installation(self.peers,self.processes)
