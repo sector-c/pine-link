@@ -1,0 +1,44 @@
+# GT3 automatic no-pause reconstruction checkpoint — 2026-12-02
+
+This is the recovery specification for research PR #81. The automatic no-pause path previously demonstrated real PFIS traffic, but the final guest installer was not archived. The pause-gated production route remains unchanged. PR #82 integrated read-only lifecycle hardening, not the automatic installer.
+
+## Recovered, independently checked in this pass
+
+- The supplied main(17) source builds the historical aligned late-PFIM adapter: 1792 bytes, SHA-256 `fbec4403b9ca36e65d0d30b61a916134e5b03624da8dff0ba2d34caaa4b0373a`. This exactly matches the archived aligned adapter, not the subsequent installer payload.
+- The existing 14-site manifest can be reduced to a proposed 13-site inventory by preserving the original early binding instruction, which has already executed before the menu boundary. The recovered host independently expects that original binding word to remain unchanged.
+- [automatic_install_contract.py](../research/gt3/automatic_install_contract.py) derives that offline inventory. Eight new tests pass, and the original v6 staging trace passes its historical evidence audit.
+- The 12 original AutoReservedHost regression tests pass with the recovered source, real derived adapter inventory, FakePine, and test-only in-memory substitutes for the lost installer and gate modules. Those substitutes are not actual guest code and must never be used for a live run.
+
+## Exact surviving source provenance
+
+Original archive: gt3-dual-no-pause-retry-pfim-evidence-20261202(1).zip. The following files survive and should be retained together, not solely in temporary execution directories.
+
+| File | SHA-256 |
+|---|---|
+| run_dual_auto_qual_v5.py | 82d6f343e0e53470174b01ce75ebddf38779d3b04d9406b6b538a9a1f99b725b |
+| run_dual_auto_qual_v6.py | 0a20f62c154d9249bb73a19d028cab8bee9d41ac5b03bab64609b888ea6a6c6d |
+| research/gt3/auto_reserved_host.py | 542e3530da48427abfa563065d0686e2b58265568546fae9cb4f56e7ec6d859f |
+| tests/test_gt3_auto_reserved_host.py | 57062e0bf4ca56fe07fa095c143dad61e2e7a7375d9250da663b35146143913d |
+| dual-auto-live-v6/trace.jsonl | 311fc2371ceae233fc6da269cd9a27fc3a636228c9ee82f4663bc201e576af63 |
+
+The v6 trace records both owned stock emulators staged, armed, gate verified, guest status 0, guest installer pointer 0x004B333C, 13 sites, and the same historical full payload SHA-256 `91ad28606d75a623a0a3769404a480e6ef0abf494334d4ce34499e8d47e7d90a`. The host attached with zero preinstalled peers. Later both guests reached status 2 and 354/354 control RPCs completed. No PFIS frames in v6. The later v8 PFIS milestone is separately documented in the existing race report (10,948 RPC completions, zero reported failures).
+
+## Missing work, not evidence of failure
+
+- `automatic_guest_hook_transaction.py`: actual guest executable installation transaction and cache-coherency behavior, not just the 13-site manifest.
+- `permanent_core_gate_boot.py`: exact original permanent gate storage, fallback behavior, boot admission and emitted boot patch. The surviving host imports the gate location and gate words, but the exact values are not present in the staged trace.
+- `experimental_permanent_gate_stage.py`: owned staging, readback, readiness publication and failure handling.
+- `permanent-gate-test.pnach`: final generated patch; the older dormant-dispatch patch is not an interchangeable replacement.
+- The final successful race runner revisions and their socket serialization changes must also be reconciled. v5/v6 are historical, hardcoded disposable research runners, not normal startup.
+
+The old full payload digest is an evidence fingerprint, not a way to recover its bytes. A newly reconstructed guest must have its own digest and runtime evidence. Do not claim exact historical guest recovery based on matching the base adapter.
+
+## Completion gates
+
+1. Preserve original recovered scripts and evidence separately from active imports until the missing dependencies exist.
+2. Reconstruct and audit the permanent gate and guest transaction against the actual original media and stock emulator behavior; prove fallback before readiness and absence of premature installer execution.
+3. Independently verify stable state transitions, original inventory rejection, bounded installation, guest instruction-cache visibility and no writes from the host to original live instruction sites. Reject ambiguous ownership or identity and dispose only owned guests.
+4. Reproduce the dual-console no-pause v6 host admission and then original two-console PFIS race traffic with fresh evidence. Verify actual competitors, results and same-cohort repeat races separately.
+5. Integrate as an explicitly opt-in route first, with fail-closed configuration and startup/teardown regression tests. Never silently replace the already-working pause-gated route. Do not merge or enable the unfinished executable installer just because offline tests pass.
+
+Direct GitHub clone was unavailable in this runtime (DNS failure); the supplied checkout and GitHub connector were used. No live emulator was launched in this reconstruction pass.
