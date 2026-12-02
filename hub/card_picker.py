@@ -155,8 +155,11 @@ class CardPicker:
         if name is None or name == 'blank' or not valid_saved_name(name):
             return False
         self.inventory.load(name)
-        marker = self.directory / 'insert_card.request'
-        if marker.is_symlink() or marker.exists():
+        # A start-press request belongs to exactly one original 0x33 read.
+        # It cannot leak into a later game or clobber a queued manual action.
+        manual = self.directory / 'insert_card.request'
+        marker = self.directory / 'insert_card.jvs.request'
+        if manual.is_symlink() or manual.exists() or marker.is_symlink() or marker.exists():
             return False
         temporary = None
         try:
@@ -166,7 +169,8 @@ class CardPicker:
                 stream.write((name + '\n').encode('ascii'))
                 stream.flush()
                 os.fsync(stream.fileno())
-            if marker.is_symlink() or marker.exists():
+            if (manual.is_symlink() or manual.exists() or
+                    marker.is_symlink() or marker.exists()):
                 return False
             # The full file becomes visible ONLY IF the marker does not
             # already exist. os.replace() would overwrite a manual request.
