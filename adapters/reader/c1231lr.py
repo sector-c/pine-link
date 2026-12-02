@@ -319,6 +319,15 @@ class C1231LR:
             return bytes((NACK,))
         cmd = packet[2]
         args = packet[6:-2]  # discard the three host-status bytes
+        # A JVS Start pulse is valid for ONE original reader command only.
+        # Discard any unconsumed pulse on a new command. Manual requests are
+        # deliberately separate and can remain queued before a guest read.
+        jvs_marker = self.slot_directory / 'insert_card.jvs.request'
+        if not jvs_marker.is_symlink():
+            try:
+                jvs_marker.unlink(missing_ok=True)
+            except OSError:
+                pass
         # Preempting an eject completes any previous physical ejection.
         if self.current == 0x80 and self.dirty:
             self._commit_card()
@@ -554,6 +563,31 @@ class C1231LR:
                         except OSError:
                             pass
                     return
+            # Unlike user-queued manual insertions, a JVS Start pulse belongs
+            # only to this original 0x33 read and is cleared on next command.
+            # Do not accept it before WAITING or if a manual request exists.
+            jvs_marker = self.slot_directory / 'insert_card.jvs.request'
+            if (self.state == 0x34 and self.polls >= 2 and
+                    not marker.exists() and not marker.is_symlink() and
+                    not jvs_marker.is_symlink()):
+                try:
+                    jvs_name = (jvs_marker.read_text(encoding='ascii').strip()
+                                if jvs_marker.is_file() and jvs_marker.stat().st_size <= 64
+                                else None)
+                except (OSError, UnicodeError):
+                    jvs_name = None
+                if jvs_name is not None:
+                    if not valid_saved_name(jvs_name):
+                        try:
+                            jvs_marker.unlink()
+                        except OSError:
+                            pass
+                    elif self.insert_existing_card(jvs_name):
+                        try:
+                            jvs_marker.unlink()
+                        except OSError:
+                            pass
+                    return
             # After at least one WAITING reply has reached Cobra, simulate
             # its player reinserting the persistently selected saved card.
             # Do NOT automatically insert a blank, guess an unselected card,
@@ -729,10 +763,11 @@ def _handle_client(client, model):
 
 
 def serve(sock_path, card_dir, *, print_capture=False, selected_card=None, slot_directory=None,
-          event_callback=None):
+          event_callback=None, auto_insert_selected=True):
     """Serve a single supervised local client and stop on disconnect."""
     model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card,
-                    slot_directory=slot_directory, event_callback=event_callback)
+                    slot_directory=slot_directory, event_callback=event_callback,
+                     auto_insert_selected=auto_insert_selected)
     address = Path(sock_path)
     if not hasattr(socket, 'AF_UNIX'):
         raise RuntimeError('local Unix-domain sockets are required for built-in reader')
@@ -760,11 +795,12 @@ def serve(sock_path, card_dir, *, print_capture=False, selected_card=None, slot_
 
 
 def serve_loopback(ready_file, secret_file, card_dir, *, print_capture=False, selected_card=None,
-                   slot_directory=None, event_callback=None):
+                   slot_directory=None, event_callback=None, auto_insert_selected=True):
     """Windows-compatible localhost transport, authenticated per session."""
     from .loopback import HOST, accept_reader, record_port
     model = C1231LR(card_dir, print_capture=print_capture, selected_card=selected_card,
-                    slot_directory=slot_directory, event_callback=event_callback)
+                    slot_directory=slot_directory, event_callback=event_callback,
+                     auto_insert_selected=auto_insert_selected)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
             server.bind((HOST, 0))
@@ -786,6 +822,8 @@ def main(argv=None):
     parser.add_argument('--auth-file', type=Path)
     parser.add_argument('--print-capture', action='store_true',
                         help='optionally spool completed card print data; no renderer needed')
+    parser.add_argument('--jvs-start-insert', action='store_true',
+                        help='wait for PINE-confirmed JVS Start instead of auto-inserting selected cards')
     parser.add_argument('--card-events', action='store_true',
                         help='emit only card lifecycle action and numbered card filename')
     parser.add_argument('--slot-state-dir', type=Path,
@@ -801,13 +839,15 @@ def main(argv=None):
                 parser.error('TCP reader requires absolute ready and auth files')
             serve_loopback(args.tcp_ready_file, args.auth_file, args.cards,
                            print_capture=args.print_capture, selected_card=args.selected_card,
-                            slot_directory=args.slot_state_dir, event_callback=event_cb)
+                            slot_directory=args.slot_state_dir, event_callback=event_cb,
+                            auto_insert_selected=not args.jvs_start_insert)
         else:
             if args.auth_file is not None:
                 parser.error('auth file requires TCP reader mode')
             serve(args.socket, args.cards, print_capture=args.print_capture,
                   selected_card=args.selected_card, slot_directory=args.slot_state_dir,
-                  event_callback=event_cb)
+                  event_callback=event_cb,
+                            auto_insert_selected=not args.jvs_start_insert)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f'READER MODEL FAILED: {type(exc).__name__}', file=sys.stderr, flush=True)
         return 2

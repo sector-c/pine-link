@@ -24,6 +24,7 @@ from . import stock_uart_bridge_probe as b
 from .stock_uart_write_source import recover_frame, WRITE_HEADER, WRITE_TOTAL_SIZE
 from .stock_uart_font_source import FontSampler
 from .stock_uart_tx_budget import IopTxBudget
+from .cobra_jvs_start import JvsStartCardGate
 
 EE_QUEUE=(0x0059B28C, 0x0059B290, 0x0059B294)
 EE_QUEUE_BUFFER=0x00CEDA80  # original EX observed layout
@@ -88,12 +89,14 @@ class ReplyStream:
 class OwnerBridge(b.StockUartBridge):
     def __init__(self, peer, reader, epoch, *, max_ee_backlog=8, max_delay=5, coalesce_status=False,
                  expected_process=None, profile_id='cobra.ex',
-                 enable_iop_uart_tx_budget=False, trace_cards=False):
+                 enable_iop_uart_tx_budget=False, trace_cards=False, jvs_insert_callback=None):
         if profile_id not in EE_QUEUE_LAYOUTS:
             raise b.BridgeRejected('unsupported reader writer revision')
         super().__init__(peer,reader,epoch)
         self.profile_id=profile_id
         self.trace_cards=trace_cards is True
+        self.jvs_start_gate=(JvsStartCardGate(profile_id, jvs_insert_callback)
+                             if jvs_insert_callback is not None else None)
         self._last_card_rps=None
         self.tx_budget=(IopTxBudget(profile_id) if enable_iop_uart_tx_budget else None)
         self.ee_queue_addresses,self.ee_queue_buffer=EE_QUEUE_LAYOUTS[profile_id]
@@ -139,6 +142,8 @@ class OwnerBridge(b.StockUartBridge):
                        partial_reply_bytes=len(self.reply_stream.buf),
                        outbound_bytes=len(self.pending_tx))
         self.reply_stream=ReplyStream()
+        if self.jvs_start_gate is not None:
+            self.jvs_start_gate.reset()
         self.pending_tx.clear()
         self.pending_offsets.clear()
         self.last_status_frame=None
@@ -382,6 +387,8 @@ class OwnerBridge(b.StockUartBridge):
         self.reader_reply_wait_since=None
         if frame[0]==2:
             self._trace_card_response(frame)
+            if self.jvs_start_gate is not None:
+                self.jvs_start_gate.on_delivered_reader_status(frame)
             self.last_reply_command=frame[2]
             if frame[2] in (0x7B, 0x7C, 0x7D, 0x7E) and len(frame)>=8:
                 # Status/command metadata only. Never dump text, fonts or
@@ -438,6 +445,9 @@ class OwnerBridge(b.StockUartBridge):
         self._drain_reader()
         self.step_phase='publish-reader-reply'
         self._commit_reply(m,ee)
+        if self.jvs_start_gate is not None:
+            self.step_phase='observe-jvs-start'
+            self.jvs_start_gate.poll(self.peer)
         self.step_phase='idle'
         return True
 
@@ -453,6 +463,10 @@ class OwnerBridge(b.StockUartBridge):
                 'vm_shutdown_observed':self.vm_shutdown_observed,
                 'vm_pauses_observed':self.vm_pauses_observed,
                 'tx_bytes':self.tx_bytes, 'rx_bytes':self.rx_bytes,
+                'jvs_start_insertions':(self.jvs_start_gate.queued
+                                        if self.jvs_start_gate is not None else 0),
+                'jvs_start_input_read_failures':(self.jvs_start_gate.read_failures
+                                                if self.jvs_start_gate is not None else 0),
                 'font_captures':self.font_sampler.captures,
                 'font_recoveries':self.font_sampler.recoveries,
                 'commands':dict(self.sent_packets),'responses':dict(self.delivered),
@@ -500,9 +514,17 @@ def main(argv=None):
     p.add_argument('--max-delay',type=float,default=5.0)
     p.add_argument('--disposable-guest-writes',action='store_true')
     p.add_argument('--coalesce-identical-status',action='store_true')
+    p.add_argument('--jvs-start-state-dir', type=Path,
+                   help='trusted state root for JVS Start insertion')
+    p.add_argument('--jvs-start-slot', type=int,
+                   help='cabinet slot for verified JVS Start')
     p.add_argument('--trace-cards',action='store_true',
                    help='print only card command IDs and R/P/S transitions, no card bytes')
     a=p.parse_args(argv)
+    if ((a.jvs_start_state_dir is None) != (a.jvs_start_slot is None) or
+            (a.jvs_start_slot is not None and not 1 <= a.jvs_start_slot <= 8) or
+            (a.jvs_start_state_dir is not None and not a.jvs_start_state_dir.is_absolute())):
+        p.error('JVS Start requires an absolute reader state root and cabinet slot 1..8')
     windows = sys.platform == 'win32'
     reader_tcp = a.reader_tcp_port is not None
     if reader_tcp:
@@ -567,12 +589,18 @@ def main(argv=None):
                 not windows and snap[1] is None):
             raise b.BridgeRejected('PINE peer generation unavailable or incorrect')
         c.pin_connection(snap[0])
+        insert_callback = None
+        if a.jvs_start_state_dir is not None:
+            from hub.card_picker import CardPicker
+            insert_callback = lambda: CardPicker(a.jvs_start_state_dir, a.profile_id,
+                                                  a.jvs_start_slot).insert_selected_from_jvs()
         bridge=OwnerBridge(c,r,snap[0],max_ee_backlog=a.max_ee_backlog,
                            max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status,
                            expected_process=expected_process,profile_id=a.profile_id,
                            enable_iop_uart_tx_budget=(a.disposable_guest_writes and
                                                       a.profile_id in ('cobra.ex','cobra.jp')),
-                            trace_cards=a.trace_cards)
+                            trace_cards=a.trace_cards,
+                            jvs_insert_callback=insert_callback)
         detached=run_bridge_loop(bridge,end,a.poll_ms,detach_requested)
         print(json.dumps({'status':'bridge_detached' if detached else 'bridge_expired',
                           'inherited_host_responses':0,

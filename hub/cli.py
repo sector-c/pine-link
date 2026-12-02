@@ -52,6 +52,8 @@ def main(argv=None):
                         help='optional legacy external reader executable (built-in Python model is default)')
     parser.add_argument('--reader-state-dir', type=Path,
                         help='persistent per-slot virtual-card storage directory')
+    parser.add_argument('--reader-insert-mode', choices=('start', 'automatic'), default=None,
+                        help='Cobra insertion: JVS P1 Start while waiting, or prior automatic behavior')
     parser.add_argument('--reader-trace-cards', action='store_true',
                         help='test-only safe tracing of Cobra card commands and R/P/S states')
     parser.add_argument('--reader-capture-prints', action='store_true',
@@ -99,6 +101,8 @@ def main(argv=None):
             parser.error('--reader-auto cannot combine with Windows Cobra qualification')
         if args.cobra_auto and sys.platform != 'linux':
             parser.error('dual-reader Cobra multiplayer is Linux-only experimental')
+        if args.reader_insert_mode == 'start' and args.reader_exe is not None:
+            parser.error('JVS Start card insertion requires bundled reader; omit --reader-exe or choose automatic')
         if args.reader_trace_cards and args.reader_exe is not None:
             parser.error('--reader-trace-cards requires the bundled reader')
         if args.reader_capture_prints and args.reader_exe is not None:
@@ -107,7 +111,7 @@ def main(argv=None):
             parser.error('--reader-card requires the bundled reader (omit --reader-exe)')
         if not math.isfinite(args.reader_cooldown) or not 0 <= args.reader_cooldown <= 60:
             parser.error('--reader-cooldown must be finite 0..60')
-    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints or args.reader_trace_cards or args.reader_card:
+    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints or args.reader_trace_cards or args.reader_card or args.reader_insert_mode is not None:
         parser.error('reader options require --reader-auto')
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
@@ -191,7 +195,9 @@ def main(argv=None):
                                       permission_provider=lambda: scan(settings.protocol_dir),
                                       print_capture=args.reader_capture_prints,
                                       selected_cards=selected_cards,
-                                      trace_cards=args.reader_trace_cards)
+                                      trace_cards=args.reader_trace_cards,
+                                       insert_mode=(args.reader_insert_mode or
+                                                    ('automatic' if args.reader_exe is not None else 'start')))
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))

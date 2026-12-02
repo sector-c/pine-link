@@ -144,6 +144,45 @@ class CardPicker:
         self._physical_request('insert_card.request', (name + '\n').encode('ascii'))
         return name
 
+    def insert_selected_from_jvs(self):
+        """Queue the selected saved card once, without overriding a user request.
+
+        The verified PINE bridge observes the original 0x33 WAITING response
+        and a fresh JVS P1 Start edge before calling this method. The picker
+        itself must not fabricate blank stock or modify a card file.
+        """
+        name = self.current_selection()
+        if name is None or name == 'blank' or not valid_saved_name(name):
+            return False
+        self.inventory.load(name)
+        # A start-press request belongs to exactly one original 0x33 read.
+        # It cannot leak into a later game or clobber a queued manual action.
+        manual = self.directory / 'insert_card.request'
+        marker = self.directory / 'insert_card.jvs.request'
+        if manual.is_symlink() or manual.exists() or marker.is_symlink() or marker.exists():
+            return False
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='wb', dir=self.directory,
+                                             prefix='.pine-jvs-start-', delete=False) as stream:
+                temporary = stream.name
+                stream.write((name + '\n').encode('ascii'))
+                stream.flush()
+                os.fsync(stream.fileno())
+            if (manual.is_symlink() or manual.exists() or
+                    marker.is_symlink() or marker.exists()):
+                return False
+            # The full file becomes visible ONLY IF the marker does not
+            # already exist. os.replace() would overwrite a manual request.
+            try:
+                os.link(temporary, marker)
+            except FileExistsError:
+                return False
+            return True
+        finally:
+            if temporary is not None:
+                os.unlink(temporary)
+
     def remove(self):
         """Take an ejected card from the slot (only meaningful at R=0x34)."""
         self._physical_request('remove_card.request', b'')

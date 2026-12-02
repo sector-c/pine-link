@@ -18,8 +18,9 @@ class HubReaderDriver:
     """Single-node, exact-generation reader adapter for restricted hub admission."""
 
     def __init__(self, session, *, windows=False, tcp_port=None, poll_seconds=.001,
-                 handshake_seconds=90):
+                 handshake_seconds=90, card_insert_callback=None):
         self.session = session
+        self.card_insert_callback = card_insert_callback
         self.windows = windows
         self.tcp_port = tcp_port
         self.poll_seconds = poll_seconds
@@ -103,6 +104,7 @@ class HubReaderDriver:
                 # PINE-only TX workaround uses verified EX/JP IOP guards.
                 enable_iop_uart_tx_budget=self.session.protocol_id in ('cobra.ex', 'cobra.jp'),
                 trace_cards=getattr(self.session, 'trace_cards', False),
+                jvs_insert_callback=self.card_insert_callback,
             )
             phase = 'bridge-step'
             while not self.stop_requested.is_set():
