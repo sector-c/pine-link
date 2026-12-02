@@ -21,7 +21,7 @@ import struct
 import time
 
 from research.gt3.fileless_dynamic_guest import build_dynamic_guest
-from research.gt3.fileless_late_gate_v3 import compile_gate, POINTER, READY_POINTER
+from research.gt3.fileless_late_gate_stack_abi import compile_gate, POINTER, READY_POINTER
 from research.gt3.late_allocator_relocation import HEAP_END,HEAP_START,SIZE
 from research.gt3.full_resident_host import MemoryPeer,_LateWorkerHost
 from research.gt3.disposable_supervisor import DisposableGt3Supervisor
