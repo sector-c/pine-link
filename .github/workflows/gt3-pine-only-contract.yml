@@ -10,6 +10,11 @@ on:
       - 'research/gt3/da09_race_baseline.json'
       - 'research/gt3/mailbox_host.py'
       - 'research/gt3/full_resident_host.py'
+      - 'research/gt3/resident_nodes.py'
+      - 'research/gt3/managed_install.py'
+      - 'research/gt3/managed_cli.py'
+      - 'tests/test_gt3_managed_install.py'
+      - 'tests/test_gt3_resident_nodes.py'
       - 'tests/test_gt3_full_resident_host.py'
       - 'hub/gt3_cli.py'
       - 'hub/gt3_pine_status.py'
@@ -43,7 +48,9 @@ jobs:
             tests.test_gt3_full_resident_host \
             tests.test_gt3_relay_faults \
             tests.test_gt3_late_worker \
-            tests.test_gt3_pine_status
+            tests.test_gt3_pine_status \
+            tests.test_gt3_managed_install \
+            tests.test_gt3_resident_nodes
       - name: Compile-check the existing EE guest adapter without changing game files
         run: |
           sudo apt-get update -qq
