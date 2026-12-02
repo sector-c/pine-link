@@ -110,5 +110,55 @@ class AutoCohortTests(unittest.TestCase):
         self.assertEqual(self.auto.status.state,'cleanup-failed')
 
 
+class RealStagingIntegrationTests(unittest.TestCase):
+    """Full synthetic HubManager -> stable pause -> staged EE -> cohort handoff."""
+    def test_auto_handoff_only_after_both_guests_are_paused_and_stable(self):
+        from tests.test_hub_gt3_staging import StagingTests
+        from research.gt3.hook_transaction import IDENTITY
+        fixture=StagingTests('test_transfer_preserves_pin_and_does_not_dispose')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        names=fixture.names
+        launcher=Mock()
+        launcher.staging=fixture.staging
+        launcher.slots=names
+        launcher.processes={}
+        def launch(i):
+            launcher.processes[i]=fixture.procs[names[i]]
+        launcher.launch.side_effect=launch
+        watcher=OwnedGt3Automation(launcher)
+        now=[0.0]
+        fixture.staging.autostage.clock=lambda:now[0]
+        fixture.staging.autostage.interval=.25
+        fixture.staging.autostage.max_wait=12.
+        for name in names[:2]:
+            fixture.clients[name].metadata=(IDENTITY,0)
+        fixture.hub.tick()
+        self.assertEqual(watcher.start((0,1)).state,'waiting-for-pause')
+        for _ in range(3):
+            now[0]+=.3
+            fixture.hub.tick()
+            fixture.staging.service_auto_staging()
+            watcher.poll()
+        self.assertIsNone(fixture.staging.active)
+        self.assertFalse(fixture.staging.stages)
+        for name in names[:2]:
+            fixture.clients[name].metadata=(IDENTITY,1)
+        for _ in range(10):
+            now[0]+=.3
+            fixture.hub.tick()
+            fixture.staging.service_auto_staging()
+            watcher.poll()
+            if watcher.status.state=='connected':
+                break
+        self.assertEqual(watcher.status.state,'connected')
+        self.assertIsNotNone(fixture.staging.active)
+        self.assertEqual(len(fixture.staging.active[1].nodes),2)
+        self.assertEqual(fixture.staging.auto_stage_status.state,'staged')
+        fixture.hub.tick()
+        self.assertEqual(fixture.staging.active[1].state,'resident')
+
+
+
 if __name__=='__main__':
     unittest.main()
