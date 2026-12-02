@@ -319,6 +319,15 @@ class C1231LR:
             return bytes((NACK,))
         cmd = packet[2]
         args = packet[6:-2]  # discard the three host-status bytes
+        # A JVS Start pulse is valid for ONE original reader command only.
+        # Discard any unconsumed pulse on a new command. Manual requests are
+        # deliberately separate and can remain queued before a guest read.
+        jvs_marker = self.slot_directory / 'insert_card.jvs.request'
+        if not jvs_marker.is_symlink():
+            try:
+                jvs_marker.unlink(missing_ok=True)
+            except OSError:
+                pass
         # Preempting an eject completes any previous physical ejection.
         if self.current == 0x80 and self.dirty:
             self._commit_card()
@@ -551,6 +560,31 @@ class C1231LR:
                     if accepted:
                         try:
                             marker.unlink()
+                        except OSError:
+                            pass
+                    return
+            # Unlike user-queued manual insertions, a JVS Start pulse belongs
+            # only to this original 0x33 read and is cleared on next command.
+            # Do not accept it before WAITING or if a manual request exists.
+            jvs_marker = self.slot_directory / 'insert_card.jvs.request'
+            if (self.state == 0x34 and self.polls >= 2 and
+                    not marker.exists() and not marker.is_symlink() and
+                    not jvs_marker.is_symlink()):
+                try:
+                    jvs_name = (jvs_marker.read_text(encoding='ascii').strip()
+                                if jvs_marker.is_file() and jvs_marker.stat().st_size <= 64
+                                else None)
+                except (OSError, UnicodeError):
+                    jvs_name = None
+                if jvs_name is not None:
+                    if not valid_saved_name(jvs_name):
+                        try:
+                            jvs_marker.unlink()
+                        except OSError:
+                            pass
+                    elif self.insert_existing_card(jvs_name):
+                        try:
+                            jvs_marker.unlink()
                         except OSError:
                             pass
                     return
