@@ -3,8 +3,9 @@
 Use GT3's own built-in AI rather than injecting a new driving controller.
 Only the local player car's DynCarState.driver byte (+0x3E9) is writable.
 
-The live active conductor is located through GT3's own static CarBoxList
-pointer and verified bidirectional race/organization/conductor references.
+The live active conductor is located through GT3's render-thread active
+GameObject, which RacePS2Base::run explicitly publishes as itself.
+Bidirectional race/organization/conductor references verify its identity.
 A successful byte change does NOT prove the game will complete a lap; live
 movement and results require separate observation. This operation is only
 permitted for intentionally disposable, owned emulator processes, with a
@@ -19,9 +20,8 @@ import time
 
 from research.gt3.fileless_dynamic_cohort import owner_check
 
-CAR_BOX_GLOBAL = 0x00352178
-COURSE_GLOBAL = 0x0035217C
-BOXES_OFFSET = 0xBBB4
+ACTIVE_GAME_OBJECT = 0x00350B10
+REQUESTED_GAME_OBJECT = 0x00350B14
 COURSE_OFFSET = 0xB7A8
 CAR_ZERO_OFFSET = 0xC8
 CAR_STRIDE = 0x16DC
@@ -41,7 +41,7 @@ class AITakeoverRejected(RuntimeError):
 
 @dataclass(frozen=True)
 class PlayerRaceRecord:
-    boxes: int
+    rendered_race: int
     conductor: int
     organization: int
     race: int
@@ -72,25 +72,22 @@ def inspect_local_player(peer):
     All offsets come from original GT3 decomp structs T167, T288, T302,
     T305, T125, T129. All assertions are from actual guest observations.
     """
-    boxes, course = _read32(peer, (CAR_BOX_GLOBAL, COURSE_GLOBAL))
-    if not _arena_ptr(boxes) or not _arena_ptr(course):
-        raise AITakeoverRejected('no live race car-boxes and course pointers')
-    dc = boxes - BOXES_OFFSET
-    if not _arena_ptr(dc):
-        raise AITakeoverRejected('car-box global not inside a valid conductor')
+    race, requested = _read32(peer, (ACTIVE_GAME_OBJECT, REQUESTED_GAME_OBJECT))
+    if not _arena_ptr(race) or race != requested:
+        raise AITakeoverRejected('no stable active RaceBase render object')
+    vptr, org, dc = _read32(peer, (race, race+4, race+8))
+    if not (0x00280000 <= vptr < 0x004B2C0C and
+            _arena_ptr(org) and _arena_ptr(dc)):
+        raise AITakeoverRejected('render object is not an original live race')
+    org_race, course = _read32(peer, (org+0x3C, dc+COURSE_OFFSET))
+    if org_race != race or not _arena_ptr(course):
+        raise AITakeoverRejected('race/organization/course back-pointers disagree')
     car = dc + CAR_ZERO_OFFSET
     if car + CAR_STRIDE > GLOBAL_HEAP_LIMIT:
         raise AITakeoverRejected('player record outside native guest arena')
-    org, back_dc, boxes_dc, dc_course = _read32(
-        peer, (car, car+4, boxes, dc+COURSE_OFFSET))
-    if not _arena_ptr(org) or back_dc != dc or boxes_dc != dc or dc_course != course:
-        raise AITakeoverRejected('conductor/car/boxes/course back-pointers disagree')
-    race, = _read32(peer, (org+0x3C,))
-    if not _arena_ptr(race):
-        raise AITakeoverRejected('race not yet constructed')
-    back_org, race_dc = _read32(peer, (race+4, race+8))
-    if back_org != org or race_dc != dc:
-        raise AITakeoverRejected('organization/race back-pointers disagree')
+    car_org, car_dc = _read32(peer, (car,car+4))
+    if car_org != org or car_dc != dc:
+        raise AITakeoverRejected('car/race conductor back-pointers disagree')
 
     dynamic = car + DYNAMIC_STATE_OFFSET
     control_address = dynamic + DRIVER_OFFSET
@@ -104,7 +101,7 @@ def inspect_local_player(peer):
         raise AITakeoverRejected('unexpected player index or non-player control source')
     if no_controller != 0 or ctrl_mode != 0:
         raise AITakeoverRejected('player not in normal active racing control mode')
-    return PlayerRaceRecord(boxes,dc,org,race,course,car,
+    return PlayerRaceRecord(race,dc,org,race,course,car,
                             control_word_address,control_address,word,source,
                             no_controller,ctrl_mode)
 
