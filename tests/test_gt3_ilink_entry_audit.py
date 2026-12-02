@@ -19,6 +19,9 @@ def fake_original_image():
     for site, target in EDGES:
         instruction = 0x0C000000 | ((target >> 2) & 0x03FFFFFF)
         struct.pack_into('<I', image, site - ORIGINAL_IMAGE_BASE, instruction)
+    name=b'i_link_battle\\x00'
+    at=0x0030BD98 - ORIGINAL_IMAGE_BASE
+    image[at:at+len(name)]=name
     return image
 
 
@@ -31,6 +34,26 @@ class ILinkTransitionAuditTests(unittest.TestCase):
         self.assertEqual(report['verified_direct_callers']['0x001157D0'],
                          ['0x00114AFC','0x00115090'])
         self.assertTrue(report['no_live_bootstrap_installation_authorized'])
+        self.assertEqual(report['ilink_button_callback_slot'],'0x002927E4')
+        self.assertEqual(report['ilink_button_callback_value_when_registered'],
+                         '0x0010FB40')
+        self.assertFalse(report['callback_runtime_copy_or_reload_verified'])
+
+    def test_callback_slot_is_uninitialized_data_not_function_metadata(self):
+        image = fake_original_image()
+        # The original image has no callback ptr at this address. It is
+        # filled by the game's 0x10FD18 initializer, not installed by PINE.
+        self.assertEqual(word(image,0x002927E4),0)
+        struct.pack_into('<I',image,0x002927E4-ORIGINAL_IMAGE_BASE,
+                         0x0010FB40)
+        with self.assertRaisesRegex(EntryAuditRejected,'static callback slot'):
+            audit_decoded_image(image,verify_digest=False)
+
+    def test_string_identity_of_original_i_link_selection_is_verified(self):
+        image=fake_original_image()
+        image[0x0030BD98-ORIGINAL_IMAGE_BASE]=0
+        with self.assertRaisesRegex(EntryAuditRejected,'callback name'):
+            audit_decoded_image(image,verify_digest=False)
 
     def test_original_core_digest_is_mandatory_for_default_audit(self):
         image = fake_original_image()
