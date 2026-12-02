@@ -110,7 +110,7 @@ class ManagedGt3Installation:
     terminate all managed processes rather than roll back live guest memory.
     """
     def __init__(self, peers, processes, *, explicitly_disposable=False,
-                 builder=build_late_guest, stop_timeout=5, key_policy='observed'):
+                 builder=build_late_guest, stop_timeout=5, key_policy='raw'):
         if explicitly_disposable is not True:
             raise InstallRejected('explicit disposable process ownership required')
         if key_policy not in ('observed', 'raw'):
