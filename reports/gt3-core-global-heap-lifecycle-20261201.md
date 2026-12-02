@@ -61,3 +61,17 @@ In a third isolated early-boot PCSX2 run, PINE inspected the six-word `pdistd::A
 - In subsequent samples (8.73s, 9.04s), the free-list head advanced to `0x004CD480` and `0x004DDA40`, consistent with further allocations.
 
 This verifies allocator header semantics against **live memory**, not merely inferred code. It does **not** identify an allocation suitable for repurposing: the existing blocks belong to the game. New persistent storage must be allocated explicitly and its ownership tested. Source: `core/src/engine/pdistd/T530_allocator.cpp` in the GT3 decomp project.
+
+## Arcade-specific ownership boundary (original code verified)
+
+The Arcade menu itself allocates a **temporary 3.5 MiB subheap** from the *global* heap:
+- `run_arcade_menu` at `0x00116508`
+- `0x00116520`: `a0 = 0x40` (alignment)
+- `0x00116524`: original `jal memalign` (`0x0026C428`) with delay-slot `lui a1,0x38` (size `0x00380000`)
+- `0x00116534`: original `jal menu_heap_push` (`0x001B3938`)
+- `0x0011658C`: original `jal menu_heap_pop` (`0x001B3998`)
+- `0x00116594`: original `jal free` (`0x0026C380`) of that backing 3.5 MiB global allocation.
+
+All of these call sites and the `0x00380000` immediate were independently checked in the user's unmodified decoded CORE image / objdump. This confirms that the backing block for an Arcade session is **deliberately freed** when the menu exits. Allocations made from its temporary menu allocator (four-slot allocator stack at `0x0049C7E0`) cannot be used for a worker that must survive exiting and reentering the Arcade menu.
+
+The globally allocated backing block is itself *not* a suitable adapter address because `run_arcade_menu` frees it. A **separately allocated global block with retained ownership** remains the intended candidate; whether that block survives the race lifecycle still requires testing.
