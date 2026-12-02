@@ -40,7 +40,7 @@ def main(argv=None):
                         help='2..8 independent disposable PCSX2 data directories')
     parser.add_argument('--disposable', action='store_true', required=True,
                         help='confirm all profiles are disposable and may be forcibly terminated')
-    parser.add_argument('--key-policy', choices=('observed','raw'),default='observed',
+    parser.add_argument('--key-policy', choices=('observed','raw'),default='raw',
                         help='raw: no original-key coalescing or periodic refresh; research only')
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
