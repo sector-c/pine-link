@@ -20,6 +20,11 @@ class ArcadeMenuObserverTests(unittest.TestCase):
                 self.assertEqual((actual['arcade'],actual['ilink_highlight']),
                                  (arcade,highlighted))
 
+    def test_original_red_main_title_not_arcade_menu(self):
+        title=Path('/tmp/gt3-fileless-one-installer/first-check0.png')
+        if not title.exists():self.skipTest('single original-title screenshot unavailable')
+        self.assertFalse(classify_arcade(Image.open(title).convert('RGB'))['arcade'])
+
     def test_black_screen_never_treated_as_arcade(self):
         image=Image.new('RGB',(1024,768),'black')
         self.assertEqual(classify_arcade(image)['ilink_highlight'],False)
