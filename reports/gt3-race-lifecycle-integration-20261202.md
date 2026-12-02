@@ -42,3 +42,11 @@ The eight pre-existing errors are six legacy test import errors (callback retire
 4. Recover and independently qualify the complete later guest-installed no-pause bootstrap and runner before proposing production activation.
 
 No original media, BIOS, screenshots or unsafe historical patches are added to this integration. Existing pause-gated startup and default configuration remain unchanged.
+
+## Follow-up continuity and drain checks
+
+Host topology and PFIS counter high-water marks are now observed independently of menu sampling. A transient menu failure cannot hide a frame-counter reset, a topology change followed by restoration, or the first observed frame history. A stable menu cannot qualify as a same-cohort return while any peer's PFIS request count exceeds its published completion count. Cached menu samples cannot count toward return stability merely because the outstanding reply has since been published. Published completions are host-side evidence only; they do not prove guest consumption or race finish.
+
+Four additional regression tests exercise those cases. The shared phase fixture supplies the real host's completion-counter field. Focused tests: **53 passed**. Combined GT3/hub discovery on the same supplied checkout: **621 tests, same eight baseline errors, no new failures** (baseline 611). GitHub source/test blobs match the tested local blobs: lifecycle `864bb87d4cd1be9d885e36ba6acc663ef423ff31`, phase fixture `f8393244cdbec3f9c1d780013d1fc124f82e4383`, lifecycle tests `47f25e672e10450b1a27dae11cf7950ee1034c3c`.
+
+No new live race or actual results-screen transition was performed in this follow-up. The no-pause installer remains separate, and the existing fixed-cohort transport and membership controls remain unchanged.
