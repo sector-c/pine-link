@@ -20,7 +20,7 @@ class ManagedProtocolTests(unittest.TestCase):
         for status in (0, 1):
             selected, message = select_protocol((p.identity,status), (p.identity,status), r)
             self.assertIsNone(selected)
-            self.assertIn('--gt3-managed', message)
+            self.assertIn('owned PINE-only session', message)
 
     def test_reject_wrong_revision_or_activation(self):
         raw = json.loads(PROFILE.read_text())
@@ -32,7 +32,14 @@ class ManagedProtocolTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load(p)
 
-    def test_explicit_dispatch(self):
-        with patch('research.gt3.managed_cli.main', return_value=0) as run:
-            self.assertEqual(main(['--gt3-managed','--help']), 0)
+    def test_normal_gt3_dispatch(self):
+        with patch('hub.gt3_cli.main', return_value=0) as run:
+            self.assertEqual(main(['--gt3','--help']), 0)
             run.assert_called_once_with(['--help'])
+
+    def test_deprecated_standalone_gt3_managed_not_dispatched(self):
+        with patch('hub.gt3_cli.main') as run:
+            with self.assertRaises(SystemExit) as exc:
+                main(['--gt3-managed'])
+            self.assertEqual(exc.exception.code, 2)
+            run.assert_not_called()
