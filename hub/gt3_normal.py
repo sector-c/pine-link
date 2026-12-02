@@ -23,7 +23,7 @@ def configured_args(path):
     if not cfg.has_section('PiNE.GT3'):
         return None
     section = cfg['PiNE.GT3']
-    allowed = {'enabled', 'pcsx2', 'iso', 'disposable'} | {
+    allowed = {'enabled', 'pcsx2', 'iso', 'disposable', 'auto_start'} | {
         f'profile_{i}' for i in range(1, 9)}
     unknown = set(section) - allowed
     if unknown:
@@ -43,4 +43,4 @@ def configured_args(path):
     return ['--pcsx2', str(_resolve(root, pcsx2)),
             '--iso', str(_resolve(root, iso)),
             '--profiles', *(str(_resolve(root, profiles[i])) for i in populated),
-            '--disposable']
+            '--disposable', *(['--auto-start'] if section.getboolean('auto_start', fallback=True) else [])]
