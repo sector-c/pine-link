@@ -44,3 +44,7 @@ New [experimental_permanent_gate_stage.py](../research/gt3/experimental_permanen
 The exact experimental pnach is preserved as [8AA991B0.reconstructed-no-pause.EXPERIMENTAL.pnach](../research/gt3/patches/8AA991B0.reconstructed-no-pause.EXPERIMENTAL.pnach) rather than a default PCSX2 cheat filename. It must never be activated automatically for normal PCSX2 profiles. The original source was compiled and tested on Linux, not Windows. The bootloader's overwritten instruction storage and process-termination behavior require additional qualification before default enabling.
 
 Focused research suite after restoring importable host and candidate staging: **62 tests passed**, no failures. This does not mean all existing repository tests pass or substitute for an end-to-end live run of the new staging module.
+
+## Broader local regression comparison
+
+The original supplied `pine-link-main(17).zip` extracted to a new untouched directory ran **1,379 tests: 13 errors, 2 failures, 17 skips**. The updated local research checkout ran **1,441 tests: the exact same 13 named errors, the exact same 2 named failures, 17 skips**. The increase is the 62 newly reconstructed/importable research tests, all passing. This is a regression-neutral result relative to that supplied checkout; it does **not** claim a clean full-suite run or CI against the current remote main branch. No new emulator run was performed with the newly factored staging module after the completed live proof.
