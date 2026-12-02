@@ -1,0 +1,41 @@
+PiNE.LINK automatic hub (retail auto / arcade discovery)
+ENDPOINT 1 /tmp/cobra-pine/pcsx2.sock.28171 offline
+HUB_STARTED   
+PROTOCOL_MATCH_CHANGED /tmp/cobra-pine/pcsx2.sock.28171  offline
+NODE_PROTOCOL_RELATION /tmp/cobra-pine/pcsx2.sock.28171  offline
+PROCESS_IDENTITY_CHANGED /tmp/cobra-pine/pcsx2.sock.28171  pid=7573 start=410280
+ENDPOINT_DETECTED /tmp/cobra-pine/pcsx2.sock.28171  (('nm00021', '00000000', ''), 0)
+PROTOCOL_MATCH_CHANGED /tmp/cobra-pine/pcsx2.sock.28171  cobra.jp system2x6-observe-v1 observation-only
+PROTOCOL_SELECTED   cobra.jp
+NODE_PROTOCOL_RELATION /tmp/cobra-pine/pcsx2.sock.28171  selected
+READER STARTING slot=1 endpoint=/tmp/cobra-pine/pcsx2.sock.28171 adapter=sanwa_c1231lr
+READER CARD SELECTED slot=1 card=card.bin.1
+READER BRIDGE STARTED slot=1 mode=hub-lease
+OWNER_VM_TRANSITION {"emulator_pid": null, "from": null, "guest_reauthentication_required": false, "to": 0, "ts_unix": 1796174011.646572}
+SESSION_STARTED  1 
+OWNER_IOP_TX_BUDGET_INSTALLED profile=cobra.jp limit=255
+OWNER_MODE_ATTACH {"pid": 7573, "ee": [0, 0, 0], "io": 0}
+OWNER_CARD_CMD profile=cobra.jp op=0x10 bytes=9
+OWNER_CARD_RPS profile=cobra.jp op=0x10 R=30 P=30 S=30
+OWNER_READER_HANDSHAKE verified cobra.jp
+READER CONNECTED slot=1 protocol=cobra.jp adapter=sanwa_c1231lr
+OWNER_CARD_CMD profile=cobra.jp op=0x33 bytes=11
+OWNER_CARD_RPS profile=cobra.jp op=0x33 R=30 P=30 S=33
+OWNER_CARD_RPS profile=cobra.jp op=0x33 R=30 P=30 S=34
+READER CARD WAITING slot=1 selected=card.bin.1; shoot YES to insert (or use manual insertion)
+READER CARD UI SHOT INSERT REQUESTED
+OWNER_CARD_RPS profile=cobra.jp op=0x33 R=31 P=30 S=33
+OWNER_CARD_RPS profile=cobra.jp op=0x33 R=31 P=30 S=30
+OWNER_CARD_CMD profile=cobra.jp op=0x80 bytes=8
+OWNER_CARD_RPS profile=cobra.jp op=0x80 R=31 P=30 S=33
+READER CARD INSERTED slot=1 card=card.bin.1
+OWNER_CARD_RPS profile=cobra.jp op=0x80 R=34 P=30 S=33
+READER CARD EJECTED slot=1 card=card.bin.1
+OWNER_CARD_RPS profile=cobra.jp op=0x80 R=30 P=30 S=33
+OWNER_CARD_RPS profile=cobra.jp op=0x80 R=30 P=30 S=30
+OWNER_CARD_CMD profile=cobra.jp op=0x33 bytes=11
+OWNER_CARD_RPS profile=cobra.jp op=0x33 R=30 P=30 S=33
+OWNER_CARD_RPS profile=cobra.jp op=0x33 R=30 P=30 S=34
+READER CARD REMOVED slot=1 card=card.bin.1
+READER CARD WAITING slot=1 selected=card.bin.1; shoot YES to insert (or use manual insertion)
+OWNER_CARD_CMD profile=cobra.jp op=0x80 bytes=8

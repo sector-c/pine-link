@@ -60,6 +60,26 @@ class PhysicalCardLifecycleTests(unittest.TestCase):
             self.assertEqual((cards/'card.bin.1').read_bytes(),payload)
             m.close()
 
+    def test_retired_jvs_marker_cannot_insert_saved_card(self):
+        for profile in ('cobra.ex', 'cobra.jp'):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as tmp:
+                cards = reader_cards_dir(tmp, profile, 1)
+                slot = reader_slot_dir(tmp, profile, 1)
+                CardInventory(cards).create(b'A' * 69)
+                m = C1231LR(cards, slot_directory=slot, selected_card='card.bin.1',
+                            auto_insert_selected=False)
+                m.request(request(0x33, b'010'))
+                enq(m); enq(m)
+                (slot / 'insert_card.jvs.request').write_text('card.bin.1\n')
+                for _ in range(5):
+                    self.assertEqual(enq(m), frame(0x33, 0x30, state=0x34))
+                self.assertEqual(m.position, 0x30)
+                CardPicker(tmp, profile, 1).insert()
+                self.assertEqual(enq(m), frame(0x33, 0x31, state=0x33))
+                self.assertEqual(enq(m), frame(0x33, 0x31, data=b'A' * 69))
+                self.assertEqual(eject(m)[-1], frame(0x80, 0x30))
+                m.close()
+
     def test_purchased_card_auto_inserts_each_new_game_after_waiting_reply(self):
         with tempfile.TemporaryDirectory() as tmp:
             cards=reader_cards_dir(tmp,'cobra.ex',1)

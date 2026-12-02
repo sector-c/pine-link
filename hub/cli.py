@@ -52,8 +52,8 @@ def main(argv=None):
                         help='optional legacy external reader executable (built-in Python model is default)')
     parser.add_argument('--reader-state-dir', type=Path,
                         help='persistent per-slot virtual-card storage directory')
-    parser.add_argument('--reader-insert-mode', choices=('start', 'automatic'), default=None,
-                        help='Cobra insertion: JVS P1 Start while waiting, or prior automatic behavior')
+    parser.add_argument('--reader-insert-mode', choices=('ui', 'manual', 'automatic'), default=None,
+                        help='Cobra insertion: shoot YES (EX/JP), explicit card-insert, or automatic behavior')
     parser.add_argument('--reader-trace-cards', action='store_true',
                         help='test-only safe tracing of Cobra card commands and R/P/S states')
     parser.add_argument('--reader-capture-prints', action='store_true',
@@ -103,8 +103,8 @@ def main(argv=None):
             parser.error('--reader-auto cannot combine with Windows Cobra qualification')
         if args.cobra_auto and sys.platform != 'linux':
             parser.error('dual-reader Cobra multiplayer is Linux-only experimental')
-        if args.reader_insert_mode == 'start' and args.reader_exe is not None:
-            parser.error('JVS Start card insertion requires bundled reader; omit --reader-exe or choose automatic')
+        if args.reader_insert_mode in ('ui', 'manual') and args.reader_exe is not None:
+            parser.error('UI/manual card insertion requires bundled reader; omit --reader-exe or choose automatic')
         if args.reader_trace_cards and args.reader_exe is not None:
             parser.error('--reader-trace-cards requires the bundled reader')
         if args.reader_font_source is not None and args.reader_exe is not None:
@@ -202,7 +202,7 @@ def main(argv=None):
                                       selected_cards=selected_cards,
                                       trace_cards=args.reader_trace_cards,
                                        insert_mode=(args.reader_insert_mode or
-                                                    ('automatic' if args.reader_exe is not None else 'start')))
+                                                    ('automatic' if args.reader_exe is not None else 'ui')))
         except (OSError, ValueError) as exc:
             hub.close()
             parser.error(str(exc))

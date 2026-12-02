@@ -126,18 +126,7 @@ PiNE.Print now automatically creates or refreshes the associated
 physical print coordinates remain provisional.
 
 See [the card layout metadata and SVG pool specification](docs/pine-card-layout-pool.md).
-**JVS Start inserts returning-player cards.** The reader stays empty until
-Cobra's original `0x33` reports WAITING FOR CARD. Press **JVS Player 1
-Start** (the cabinet Start control, commonly bound to Return in PCSX2x6)
-to insert the selected saved `card.bin.N`. A released-to-pressed edge while
-WAITING is required; holding Start before the prompt does nothing. The
-original game's `0x80` eject then automatically returns the reader to empty.
-PiNE.LINK reads EX/JP JVS switch state via the existing verified PINE lease;
-it does not inject emulator inputs or patch the game. Manual `--card-insert`
-and `--card-swap` overrides remain. To restore the older instant-insert
-behavior, launch with `--reader-insert-mode automatic` in addition to
-`--reader-auto`. An unknown/unreadable input leaves the card waiting, never
-inserts it accidentally.
+**Returning-player card insertion.** The reader stays empty until Cobra requests a card. At the original ownership prompt, aim at **YES / PLEASE INSERT GAME CARD** and shoot to insert the selected saved card. NO, offscreen shots, and other menus do not insert cards. Ejection/removal remains automatic. Service tests and manual insertion use `Start.cmd --card-insert SLOT --revision ex` (or `jp`). Explicit fallbacks: `--reader-insert-mode manual` or `--reader-insert-mode automatic`.
 See [physical reader lifecycle](docs/pine-reader-auto-activation.md).
 
 **Reader and printer testing:** The root `TEST_COBRA_READER.cmd` launcher
