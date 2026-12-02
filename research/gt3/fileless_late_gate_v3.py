@@ -9,6 +9,7 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+from functools import lru_cache
 
 from research.gt3.late_native_allocator_gate import (
     BOOTLESS_HEAD, BOOTLESS_BODY, POINTER, DISPATCH,
@@ -21,6 +22,7 @@ READY_POINTER = 0x00308124
 RESUME_GATE = 0x00308080
 READY_RESERVED = None
 SOURCE = Path(__file__).with_name('guest') / 'fileless_late_gate_v3.S'
+SOURCE_SHA256 = 'fcb5965f8f143ab1701114e8485eddbf21f076b4a26535910bedea6658c22e47'
 
 
 def admission(original_core):
@@ -47,7 +49,11 @@ def admission(original_core):
     return True
 
 
+@lru_cache(maxsize=1)
 def compile_gate():
+    pinned_source = SOURCE.read_bytes()
+    if hashlib.sha256(pinned_source).hexdigest() != SOURCE_SHA256:
+        raise ValueError('source for the verified original CORE gate has changed')
     with tempfile.TemporaryDirectory(prefix='gt3-fileless-gate-') as t:
         tmp = Path(t)
         linker = tmp/'gate.ld'
@@ -59,8 +65,10 @@ def compile_gate():
             ' .late_ready 0x00308100 : { KEEP(*(.late_ready)) } :code\n'
             ' /DISCARD/ : { *(.MIPS.abiflags) *(.reginfo) *(.pdr) *(.comment) *(.got*) }\n}\n')
         obj, elf = tmp/'gate.o',tmp/'gate.elf'
+        verified_source = tmp/'verified_gate.S'
+        verified_source.write_bytes(pinned_source)
         subprocess.run(['clang','-target','mipsel-none-elf','-march=mips3',
-                        '-mabi=32','-mno-abicalls','-fno-pic','-c',str(SOURCE),'-o',str(obj)],
+                        '-mabi=32','-mno-abicalls','-fno-pic','-c',str(verified_source),'-o',str(obj)],
                        check=True,capture_output=True)
         subprocess.run(['ld.lld','-m','elf32ltsmip','-T',str(linker),str(obj),'-o',str(elf)],
                        check=True,capture_output=True)
