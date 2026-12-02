@@ -75,3 +75,14 @@ The Arcade menu itself allocates a **temporary 3.5 MiB subheap** from the *globa
 All of these call sites and the `0x00380000` immediate were independently checked in the user's unmodified decoded CORE image / objdump. This confirms that the backing block for an Arcade session is **deliberately freed** when the menu exits. Allocations made from its temporary menu allocator (four-slot allocator stack at `0x0049C7E0`) cannot be used for a worker that must survive exiting and reentering the Arcade menu.
 
 The globally allocated backing block is itself *not* a suitable adapter address because `run_arcade_menu` frees it. A **separately allocated global block with retained ownership** remains the intended candidate; whether that block survives the race lifecycle still requires testing.
+
+## Full-disc validation (previous partial-image limitation removed)
+
+The seven original split 7z volumes were concatenated and extracted with libarchive. The resulting ISO is exactly **3,878,649,856 bytes**, matching both the archive's embedded file size and ISO9660 PVD volume count (**1,893,872 sectors × 2,048 bytes**). No disc files were modified. PCSX2 identified `PBPX-95503`, game CRC `8AA991B0`, boot ELF entry `0x01000008`.
+
+With this **complete original ISO**, a fourth read-only PINE run reproduced:
+- 4.522s: original boot and CORE code both present; `heap_base=0`, `heap_size=0`; `heap_start=0x004B2C0C`, `heap_limit=0x01F00000`.
+- 7.829s: original boot entry cleared to zero, original CORE entry and arcade i.LINK JAL still present; `heap_base=0x004B2C10`, `heap_size=0x01A4D3F0`, allocator first word `0x004B2C10`.
+- Captured through 32 seconds of emulation; original startup signatures remained consistent. This probe did **not** navigate the menus.
+
+Thus the early-boot heap-lifecycle conclusion is independently reproduced on complete original media, not dependent on the earlier truncated ISO. This establishes no claim about subsequent race transitions, allocation lifetime in the Arcade i.LINK lobby, or instruction-cache validity.
