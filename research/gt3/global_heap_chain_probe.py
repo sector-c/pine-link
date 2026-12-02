@@ -8,6 +8,7 @@ This tool never writes EE memory. Polling a live allocator is not atomic, and
 unchanged allocations do not establish ownership by a new adapter.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import socket
@@ -78,8 +79,12 @@ def inspect_chain(read, cap=20000):
     after = [read(OBJ + 4 * i) for i in range(6)]
     if after != before:
         errors.append("allocator object changed during non-atomic sampling")
+    canonical = [[address, read(address + 4), read(address + 8), read(address + 12)]
+                 for address in sorted(seen)]
+    chain_fingerprint = hashlib.sha256(json.dumps(canonical, separators=(",", ":")).encode("ascii")).hexdigest()
     return {
         "initialized": True,
+        "chain_sha256": chain_fingerprint,
         "object": [hex(x) for x in before],
         "blocks": len(seen),
         "allocated_count": len(allocated),
