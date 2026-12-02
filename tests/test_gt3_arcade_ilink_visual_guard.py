@@ -1,6 +1,9 @@
 """Synthetic tests for fail-closed screenshot parsing (no game art committed)."""
 import unittest
-from PIL import Image, ImageDraw
+try:
+    from PIL import Image, ImageDraw
+except ImportError:  # Pillow is optional in non-visual headless CI.
+    Image = ImageDraw = None
 from research.gt3.arcade_ilink_visual_guard import (
     inspect_arcade_selection, next_button, AmbiguousArcadeFrame, MENU_Y)
 
@@ -15,6 +18,7 @@ def screen(selected=None, header=True):
     return image
 
 
+@unittest.skipUnless(Image is not None, "Pillow is required only for GUI visual test")
 class ArcadeVisualGuardTests(unittest.TestCase):
     def test_every_menu_row_classifies(self):
         for selected in range(7):
