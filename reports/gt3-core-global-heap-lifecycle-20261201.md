@@ -51,3 +51,13 @@ Evidence is particularly specific in both independent live samples:
 This **strongly supports GT3's own heap initialization** as the cause of at least the late clearing of the bootloader region. It does not rule out other clears or prove exact instruction timing without an execution trace. The previous kernel report established an existing live kernel `InitializeUserMemory` routine but not its invocation at the time of this event. Do not treat the kernel routine as uniquely causal.
 
 The key implementation safeguard is that calling a first allocation already invokes `heap_init_once`, so any guest-owned persistent code must be installed *after* this clear, and its address must be retained by an actual allocator allocation (not guessed).
+
+## Additional read-only live allocator metadata
+
+In a third isolated early-boot PCSX2 run, PINE inspected the six-word `pdistd::Allocator` instance at `0x004A9EC0` and the first 16-byte allocation header at `0x004B2C10`:
+- At ~7.83s: global allocator vptr was `0x00346098` (expected), while `first`/`end`/`head`/`freeList` remained 0.
+- At ~8.43s: `first=0x004B2C10`, `end=0x01F00000`, `head=0x004B2C10`, `freeList=0x004B2C60`, `vptr=0x00346098`, `fit_mode=0`.
+- First allocation header `0x004B2C10`: `prev=0`, `next=0x004B2C40`, `prevFree=nextFree=0xFFFFFFFF`, matching the source-defined **allocated** block marker; its payload begins at `0x004B2C20`.
+- In subsequent samples (8.73s, 9.04s), the free-list head advanced to `0x004CD480` and `0x004DDA40`, consistent with further allocations.
+
+This verifies allocator header semantics against **live memory**, not merely inferred code. It does **not** identify an allocation suitable for repurposing: the existing blocks belong to the game. New persistent storage must be allocated explicitly and its ownership tested. Source: `core/src/engine/pdistd/T530_allocator.cpp` in the GT3 decomp project.
