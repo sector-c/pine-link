@@ -3,8 +3,10 @@ setlocal EnableExtensions DisableDelayedExpansion
 title PiNE.LINK
 pushd "%~dp0" || goto :folder_error
 
-rem Start the ordinary PiNE.LINK hub. No experiment or write permissions
-rem are enabled by this launcher. Forward any optional CLI arguments.
+rem Start PiNE.LINK normally. Guest installation is never inferred from
+rem discovery; an explicit [PiNE.GT3] enabled+disposable configuration
+rem selects the owned Linux GT3 mode (not supported on Windows).
+rem Forward any optional CLI arguments.
 if not exist "pine_link.py" goto :missing_script
 
 where py >nul 2>&1
