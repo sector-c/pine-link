@@ -1,4 +1,11 @@
-from arcade_heap_lifecycle_audit import audit, backing_blocks
+import importlib.util
+from pathlib import Path
+
+PATH = Path(__file__).resolve().parents[1] / 'research' / 'gt3' / 'arcade_heap_lifecycle_audit.py'
+SPEC = importlib.util.spec_from_file_location('gt3_arcade_heap_lifecycle', PATH)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+audit, backing_blocks = MODULE.audit, MODULE.backing_blocks
 
 
 def snap(has_backing, sha='abc'):
