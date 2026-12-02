@@ -50,7 +50,7 @@ Two separate earlier-location calls, `0x00102AA0 -> 0x0026E3E0` (original EE RPC
 
 ## Working hypothesis and boundaries
 
-**Revised interception candidate: `0x001152CC`**, the original Arcade menu mode dispatch into `runILink`. `0x001856B8` remains a useful **late race-start marker only**. Neither has passed the no-pause installation proof.
+**Revised on-demand execution candidate: `0x001152CC`**, the original Arcade menu mode dispatch into `runILink`. `0x001856B8` remains a useful **late race-start marker only**. Neither has passed the no-pause installation proof.
 
 
 ## PCSX2 PINE Write32 / EE recompiler contract
@@ -63,12 +63,43 @@ Inspected upstream stock PCSX2 implementation (source inspected 2026-12-01):
 
 This is an additional blocker to a *pure live-PINE patch of executable code*. The proposed operational split is:
 
-1. At a **controlled cold boot / before-JIT** boundary, safely install an exclusive, minimal dispatch trampoline without overwriting a hot/possibly already recompiled instruction. A stock PCSX2 game-patch mechanism is a candidate but its timing, ownership, and policy must be verified; no such bootstrap has been implemented.
+1. At the **post-CORE-load bootstrap handoff `0x01000650`**, arrange a small trampoline through PCSX2's cold-boot patches on the *bootloader* (not at the CORE address that the loader later overwrites). Exclusive executable storage and complete ABI preservation remain unproven. A stock PCSX2 game-patch mechanism is a candidate but its timing, ownership, and policy must be verified; no such bootstrap has been implemented.
 2. Wait until the **game's own `0x001152CC` i.LINK dispatch** runs. Save complete caller-visible state, preserve original `0x001152D0` delay-slot semantics, and allocate an exclusive guest-native 32 KiB adapter arena from a verified allocator-safe context.
 3. Report an owned destination to PINE, let the host fill the **data** bytes, verify checksum, synchronize guest instruction and host recompiler cache, then install the 14 existing integration sites **from guest-controlled execution** only when all original RPC users are quiescent.
 4. Report `READY` only after verifying relocated adapter, hooks, worker readiness, and host acknowledgement. Continue to original `runILink` with original registers and return address. Timeouts, stale process epochs, or JIT ambiguity must remain `FAILED`, never proceed on an unverified partial hook.
 
 This is a testable architecture **not an established working installer**. A cold-boot hook does not magically guarantee dynamic 14-site guest patch/JIT coherence or stop other EE/IOP threads.
+
+## GT3 bootloader: verified post-core-load handoff and patch-order caveat
+
+Original privately supplied USA v1.10 `PBPX_955.03` ELF SHA-256: `00a9bec4b54ff2557c3f362de935d4416456f6a979bcd15db94ca500720c7d3b`. It loads at **`0x01000000`**; original `CORE.GT3` instead decompresses to **`0x00100000`**. The two are separate binaries, not alternative labels for one executable.
+
+Original PBPX evidence, verified by independent MIPS disassembly and `research.gt3.bootstrap_handoff_audit`:
+
+| Boot EE address | Instruction | Role |
+| --- | --- | --- |
+| `0x010005A4` | `0C401272` | Original `JAL ImageLoader::load` at `0x010049C8`; loader decompresses, verifies and copies CORE |
+| `0x01000608` | `16200008` | `bnez s1` checks nonzero loaded-core entry and branches toward successful handoff |
+| `0x01000648` | `0220202D` | `a0 = s1`: loaded core's entry address |
+| `0x0100064C` | `0200302D` | `a2 = s0`: bootstrap argv |
+| **`0x01000650`** | **`0C405BDC`** | **One direct `JAL 0x01016F70` (exec_ps2_with_sbus_cleanup), after CORE load and loader cleanup** |
+| `0x01000654` | `24050002` | Original MIPS delay slot: `a1 = 2` |
+
+Bootstrap semantics cross-checked against the [public GT3 bootstrap `main.cpp`](https://github.com/Silentwarior112/gt3-decomp/blob/main/bootstrap/src/main.cpp) and [bootstrap linker map](https://github.com/Silentwarior112/gt3-decomp/blob/main/bootstrap/link/bootstrap.ld). Because the bootloader **writes the decompressed CORE image after boot starts**, a PCSX2 `patch=0` that directly targets `0x001152CC` when the ELF boots is liable to be overwritten by `ImageLoader::load`. Applying it again every frame is not a demonstrated safe alternative and may collide with a hot EE recompiler.
+
+**Revised first-hook candidate: `0x01000650`, not `0x001152CC` directly at PCSX2 boot.** It is the bootloader's call just before `ExecPS2`, after `CORE.GT3` has been loaded and verified. A bootstrap hooked there could prepare the later **game-controlled** i.LINK dispatch at `0x001152CC` before CORE first executes. It still needs proven guest-owned temporary executable space, MIPS ABI and delay-slot preservation (`a0=entry`, `a1=2`, `a2=argv`), return/ExecPS2 continuity and PCSX2 cache behavior; do not install it on a normal game yet.
+
+The [PCSX2 Patch.h](https://github.com/PCSX2/pcsx2/blob/master/pcsx2/Patch.h) documents `patch=0` as on-boot only; [VMManager.cpp](https://github.com/PCSX2/pcsx2/blob/master/pcsx2/VMManager.cpp) calls `Patch::ApplyBootPatches()`, then `mmap_ResetBlockTracking()` and `ClearCPUExecutionCaches()`. The research-only `research.gt3.boot_patch_admission` writes an **identical-word** no-op `PBPX-95503_8AA991B0.pnach` line for `0x01000650` and **never** installs it. This tests PCSX2 per-game patch discovery; it does *not* implement a bootstrap or validate guest execution. It also rejects a boot ELF whose SHA-256 is not exactly the known original, and refuses to overwrite existing pnach files.
+
+Reproduce against privately supplied originals:
+
+```sh
+python -m research.gt3.bootstrap_handoff_audit /private/original/PBPX_955.03
+python -m research.gt3.boot_patch_admission /private/original/PBPX_955.03
+GT3_ORIGINAL_BOOT=/private/original/PBPX_955.03 python -m unittest tests.test_gt3_bootstrap_handoff_audit tests.test_gt3_boot_patch_admission
+```
+
+**Unproven:** bootstrap control transfer, executable space lifetime past `ExecPS2`, native guest allocator access at the late i.LINK transition, JIT coherency for guest-installed hooks, and any no-pause game race. The current PR remains read-only research.
 
 ## Next controlled measurements
 
