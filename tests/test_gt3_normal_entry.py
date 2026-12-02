@@ -43,6 +43,21 @@ class NormalGt3EntrypointTests(unittest.TestCase):
                 gt3.assert_called_once_with(args)
                 hub.assert_not_called()
 
+    def test_explicit_gt3_config_routes_with_normal_config_flag(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg=self.make_config(d)
+            with patch('hub.gt3_cli.main',return_value=0) as gt3:
+                self.assertEqual(main(['--config',str(cfg)]),0)
+                gt3.assert_called_once_with(configured_args(cfg))
+
+    def test_malformed_enabled_config_fails_without_guest_launch(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg=Path(d)/'bad.ini'
+            cfg.write_text('[PiNE.GT3\\nnope')
+            with patch('hub.config.DEFAULT_CONFIG',cfg), patch('hub.gt3_cli.main') as gt3:
+                self.assertEqual(main([]),2)
+                gt3.assert_not_called()
+
     def test_explicit_regular_hub_is_never_replaced(self):
         with tempfile.TemporaryDirectory() as d:
             cfg=self.make_config(d)
