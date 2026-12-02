@@ -11,6 +11,7 @@ Optional independent results records are diagnostic-only until that source
 has its own runtime address/object-lifetime verification.
 """
 from dataclasses import dataclass
+import math
 
 from .gt3_menu import IDENTITY
 
@@ -48,6 +49,8 @@ class RaceCycleTracker:
     def __init__(self):
         self._generation = None
         self._frame_seen = False
+        self._peer_count = None
+        self._return_blocked = False
         self._results_candidate = False
         self._last_key = None
         self._last_sample_at = None
@@ -57,8 +60,9 @@ class RaceCycleTracker:
 
     def invalidate(self, reason):
         self._last_key = None
-        self._last_sample_at = None
-        self._last_frames = None
+        # Keep the timestamp and counter high-water marks: invalid evidence
+        # cannot make a cached observation fresh again.
+        self._results_candidate = False
         self._return_count = 0
         self.status = RaceCycleStatus('unknown', reason, self._frame_seen,
                                       self._results_candidate, False, False,
@@ -73,9 +77,10 @@ class RaceCycleTracker:
             peers = tuple(traffic['peers'])
             ready = tuple(host_status['native_workers_ready'])
             if (host_status['stage'] != 'active' or type(generation) is not int
-                    or len(peers) < 2 or len(peers) > 8 or len(ready) != len(peers)
+                    or generation < 0 or len(peers) < 2 or len(peers) > 8 or len(ready) != len(peers)
                     or any(v is not True for v in ready)
                     or observation is None or type(getattr(menu_snapshot, 'sampled_at', None)) not in (int,float)
+                    or not math.isfinite(menu_snapshot.sampled_at)
                     or observation.transport.generation != generation
                     or observation.transport.phase == 'unknown'
                     or observation.menu.phase == 'unknown'
@@ -83,21 +88,38 @@ class RaceCycleTracker:
                 raise ValueError('incomplete native cohort/menu evidence')
             frames = tuple(p['pfis_requests'] for p in peers)
             if (any(type(v) is not int or v < 0 for v in frames)
-                    or any(p['peer'] != i for i,p in enumerate(peers))
-                    or any(p[k] for p in peers for k in (
+                    or any(type(p['peer']) is not int or p['peer'] != i
+                           for i,p in enumerate(peers))
+                    or any(type(p[k]) is not int or p[k] != 0 for p in peers for k in (
                         'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies'))):
                 raise ValueError('invalid or failed frame traffic')
         except (KeyError, ValueError, TypeError, IndexError):
             return self.invalidate('missing, inconsistent or failed native evidence')
         if self._generation is None:
             self._generation = generation
-        if generation != self._generation:
-            # Even a fresh topology cannot erase observed PFIS history.
+            self._peer_count = len(peers)
+        if generation != self._generation or len(peers) != self._peer_count:
+            # Before PFIS, topology can legitimately be established. After
+            # PFIS, this tracker can never attest a return of the old cohort.
+            self._return_blocked |= self._frame_seen
             self._generation = generation
+            self._peer_count = len(peers)
+            self._last_frames = None
             return self.invalidate('topology changed; same-cohort return unqualified')
         self._frame_seen |= observation.transport.frame_history or any(frames)
+        if self._return_blocked:
+            return self.invalidate('post-frame cohort continuity lost; return unqualified')
+        if self._last_frames is not None and any(a < b for a, b in zip(frames, self._last_frames)):
+            self._return_blocked |= self._frame_seen
+            return self.invalidate('frame counters regressed; return unqualified')
         stamp = menu_snapshot.sampled_at
-        if self._last_sample_at is not None and stamp <= self._last_sample_at:
+        if self._last_sample_at is not None and stamp < self._last_sample_at:
+            return self.invalidate('menu sample timestamp regressed')
+        if self._last_key is not None and frames != self._last_frames:
+            # A result candidate from a previous menu return cannot be
+            # attributed to a later race in the same fixed cohort.
+            self._results_candidate = False
+        if self._last_sample_at is not None and stamp == self._last_sample_at:
             if frames != self._last_frames:
                 # New frame traffic with a cached menu cannot be a return.
                 self._last_key = None
