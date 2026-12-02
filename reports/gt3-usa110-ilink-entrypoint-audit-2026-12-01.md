@@ -32,6 +32,8 @@ independently checked against the decoded actual USA 1.10 MIPS instructions.
 | --- | --- | --- |
 | `0x0010FB40` | `select_game_hook` button callback | original function prologue, pointer `0x0029283c` |
 | `0x0010FB48` | `select_game_hook -> setModeByName` | JAL `0x0010fb60` |
+| `0x0010FD18` | Arcade button callback record initializer | builds table at `0x002927b8` |
+| `0x0010FDA4`..`0x0010FDB8` | Original `i_link_battle` callback registration | name at `0x0030bd98`, table record `0x002927e0` and callback slot **`0x002927e4`** with value **`0x0010fb40`** |
 | `0x001151C0` | `ArcadeControl::mainLoop` | original function prologue |
 | **`0x001152CC`** | **mainLoop -> runILink** | original JAL `0x0c0453f0`, destination `0x00114fc0`; exactly one direct caller of runILink |
 | `0x001152D0` | original JAL delay slot | `0x0200202d`, original `move $a0,$s0` (controller object); must be preserved |
@@ -78,14 +80,39 @@ requirement; it still precedes the original link object/session
 setup calls. It is not yet proof of *all* possible indirect runtime
 entrypoints or thread states.
 
-**Candidate C, menu callback pointer: `0x0029283c`.**
-An exact original data pointer contains `0x0010fb40`
-(`select_game_hook`). Exploring a guest-owned, data-only callback
-registration could avoid an unsafe live instruction rewrite, but this
-pointer is associated with **all** Arcade game-mode selections and
-may be copied into the PageManager long before i.LINK is selected.
-Its lifetime, copy semantics and eligibility for safe replacement
-are **not validated**. Do not patch it yet.
+**Candidate C, actual i.LINK menu callback registration:**
+`0x002927e4`. After inspecting the original **instructions**, rather
+than simply scanning for pointer-shaped data, we verified the actual
+registration sequence:
+
+- `0x0010fd18` establishes the callback table base `0x002927b8`.
+- `0x0010fd40` computes callback target `0x0010fb40`.
+- `0x0010fda4` computes the original
+  `i_link_battle` name address `0x0030bd98`.
+- `0x0010fda8` advances the table to the `i_link_battle` record.
+- `0x0010fdb0` stores that name in `0x002927e0`.
+- `0x0010fdb8` stores the callback function pointer
+  `0x0010fb40` in **`0x002927e4`**.
+
+The original *on-disk* image has zero at `0x002927e4`. The game
+initializes it at runtime. This is a real callback-registration slot,
+but the PageManager could copy it when the Arcade menu is built, so
+mutating the original slot later may have no effect. Moreover, live
+data-slot mutation would still need a safely reserved guest bootstrap
+function and must be scoped to the i.LINK button, not all modes.
+
+**Correction of an earlier hypothesis:** The original code image also
+contains `0x0010fb40` at `0x0029283c`, but that is a separate
+function-address/metadata-like record. It was **not** proven to be
+a menu callback. The actual callback registration is the set of
+original `sw` instructions above, targeting `0x002927e4`.
+
+**Research preference:** First investigate whether PageManager
+reads/copies `0x002927e4` only during menu creation, before considering
+any live hook. A data-only trigger may remove one JIT-coherence hazard,
+but does not itself solve native guest memory reservation or safe
+execution while other threads are running.
+
 
 ## Observability limitations and next tests
 
@@ -123,8 +150,10 @@ python -m research.gt3.ilink_transition_observe /private/pcsx2A.sock \
 2. Determine which path (`0x1152cc` versus alternate `0x114afc`)
    is used in first-entry versus in-game i.LINK reentry, using a real
    EE execution trace or debugger, not a page-name inference alone.
-3. Audit the callback pointer's registration/copy lifetime; determine
-   whether it allows a safe guest-controlled *data-only* trigger.
+3. Audit the actual `i_link_battle` callback at `0x002927e4`:
+   when PageManager reads/copies it, whether the source record persists
+   across menu reentry, and whether a guest-owned *data-only* trigger is
+   viable without disrupting other Arcade selections.
 4. Prototype a tiny native bootstrap in an **owned, disposable,
    paused** guest, with a one-shot installing/ready/failed handshake and
    preserved original continuation. First-stage hook publication and EE
