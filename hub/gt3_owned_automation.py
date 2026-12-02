@@ -55,6 +55,10 @@ class OwnedGt3Automation:
         return self.status
 
     def poll(self):
+        if self.status.state == 'connected' and self.staging.active is None:
+            self.status = AutoCohortStatus('ended',
+                'native cohort ended; a new attempt requires fresh owned emulators',
+                self.names)
         if self.status.state != 'waiting-for-pause':
             return self.status
         if (any(i not in self.launcher.processes or
