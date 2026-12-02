@@ -26,7 +26,8 @@ def classify_arcade(image):
     red_title = _count_red(image, (155, 70, 500, 140), 135, 65, 55)
     # Red-orange menu selection band at the final i.LINK Battle item.
     red_ilink = _count_red(image, (200, 525, 450, 565), 120, 35, 25)
-    arcade = red_title > 3000
+    # The GT3 red title screen has more red coverage than Arcade's banner.
+    arcade = 3000 < red_title < 11000
     return {'arcade': arcade, 'ilink_highlight': arcade and red_ilink > 2500,
             'title_red_pixels_estimate': red_title,
             'ilink_orange_pixels_estimate': red_ilink}
