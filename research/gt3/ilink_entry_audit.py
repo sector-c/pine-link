@@ -22,6 +22,14 @@ ORIGINAL_IMAGE_SHA256 = 'e7a00af1e924711e2441c9c0c00ad3a1f4b3f8b251cafac644a94d0
 ANCHORS = {
     0x0010FB40: 0x27BDFFF0,  # select_game_hook: selected button callback
     0x0010FB48: 0x0C043ED8,  # calls setModeByName at 0x10FB60
+    0x0010FD18: 0x3C050029,  # menu button registration table high address
+    0x0010FD20: 0x24A227B8,  # table base 0x002927B8
+    0x0010FD38: 0x3C080011,  # select_game_hook address high half
+    0x0010FD40: 0x2508FB40,  # callback target is 0x0010FB40
+    0x0010FDA4: 0x2463BD98,  # name pointer "i_link_battle" at 0x0030BD98
+    0x0010FDA8: 0x24420008,  # increment record pointer to 0x002927E0
+    0x0010FDB0: 0xAC430000,  # store i_link_battle string ptr at [0x002927E0]
+    0x0010FDB8: 0xAC480004,  # store callback at [0x002927E4]
     0x00114FC0: 0x27BDFF90,  # runILink entry, called from mainLoop
     0x001151C0: 0x27BDFFC0,  # ArcadeControl::mainLoop
     0x001152C8: 0x8F8595D4,  # load prior-race reentry flag as arg 1
@@ -35,9 +43,8 @@ ANCHORS = {
     0x001157D0: 0x27BDFDB0,  # runConnectPage entry
     0x00115880: 0x0C08B4EE,  # original pdi1394 object access
     0x00115888: 0x0C08B4D8,  # original link session setup
-    0x0029283C: 0x0010FB40,  # original menu callback pointer in const data
-    0x00294958: 0x00114FC0,  # original runILink function pointer
-    0x00294C88: 0x001157D0,  # original runConnectPage function pointer
+    # Do NOT mistake 0x0029283C for the live callback record: it is a
+    # function-address word in a separate metadata-like region.
 }
 
 # Exact direct-call graph edges in the decoded original code.
@@ -85,6 +92,10 @@ def audit_decoded_image(image, *, verify_digest=True):
     for address, expected in ANCHORS.items():
         if word(image, address) != expected:
             raise EntryAuditRejected(f'USA 1.10 transition instruction mismatch at 0x{address:08x}')
+    if image.find(b'i_link_battle\x00') != 0x0030BD98 - ORIGINAL_IMAGE_BASE:
+        raise EntryAuditRejected('original i_link_battle callback name not at verified address')
+    if word(image, 0x002927E4) != 0:
+        raise EntryAuditRejected('unexpected static callback slot; runtime ownership unknown')
     for site, target in EDGES:
         if jal_destination(site, word(image, site)) != target:
             raise EntryAuditRejected(f'original transition call mismatch at 0x{site:08x}')
@@ -101,6 +112,11 @@ def audit_decoded_image(image, *, verify_digest=True):
         'original_identity': list(IDENTITY),
         'original_image_sha256': hashlib.sha256(image).hexdigest(),
         'normal_select_callback': '0x0010FB40',
+        'button_table_initializer': '0x0010FD18',
+        'ilink_button_name_record': '0x002927E0',
+        'ilink_button_callback_slot': '0x002927E4',
+        'ilink_button_callback_value_when_registered': '0x0010FB40',
+        'callback_runtime_copy_or_reload_verified': False,
         'normal_ilink_dispatch': '0x001152CC',
         'normal_dispatch_target': '0x00114FC0',
         'alternate_connect_call': '0x00114AFC',
@@ -117,6 +133,7 @@ def audit_decoded_image(image, *, verify_digest=True):
             'EE JIT instruction coherence for newly written branch instructions',
             'guest-native allocator and worker quiescence before all 14 hooks',
             'entrypoint execution ordering measured in an actual live game',
+            'whether PageManager copies menu callbacks before or after a data-slot change',
         ],
     }
 
