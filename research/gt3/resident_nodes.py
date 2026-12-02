@@ -145,10 +145,7 @@ def _dispose_nodes(nodes):
 
 class FreshResidentCohort:
     """One-time host attachment of independently staged fresh nodes."""
-    def __init__(self, nodes, *, stop_timeout=5, key_policy='raw'):
-        if key_policy not in ('observed', 'raw'):
-            raise ValueError('GT3 session key policy must be observed or raw')
-        self.key_policy = key_policy
+    def __init__(self, nodes, *, stop_timeout=5):
         self.nodes = tuple(nodes)
         if (not 2 <= len(self.nodes) <= 8 or
                 len({n.identity for n in self.nodes}) != len(self.nodes) or
@@ -171,8 +168,7 @@ class FreshResidentCohort:
             self.host = m.FullResidentHost(tuple(n.peer for n in self.nodes),
                         tuple(n.plan.elf for n in self.nodes), stock,
                         explicitly_disposable=True, worker_entry='late-pfim',
-                        coalesce_observed_key=self.key_policy == 'observed',
-                        key_refresh_seconds=1.0 if self.key_policy == 'observed' else None)
+                        coalesce_observed_key=False, key_refresh_seconds=None)
             self.supervisor = DisposableGt3Supervisor(self.host, tuple(n.process for n in self.nodes),
                                                        stop_timeout=self.timeout)
             self.host.attach_while_paused()
