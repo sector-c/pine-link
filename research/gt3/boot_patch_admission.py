@@ -1,38 +1,38 @@
 """Create an identity-locked, no-op PCSX2 boot-patch *admission probe*.
 
 The emitted optional .pnach does NOT redirect executable control flow. It
-writes the exact original word to the exact original GT3 USA v1.10 Arcade
-entry JAL, solely to test PCSX2 per-game patch discovery and startup order
+writes the exact original word to the exact original GT3 USA v1.10 bootloader
+ExecPS2 handoff JAL, solely to test PCSX2 per-game patch discovery and startup order
 in a disposable emulator profile. Do not confuse this with a bootstrap.
 """
 import argparse
 from pathlib import Path
 
-from research.gt3.transition_entry_audit import audit, decode, word
+from research.gt3.bootstrap_handoff_audit import audit, image_bytes, word
 
 NAME = 'PBPX-95503_8AA991B0.pnach'
-ENTRY = 0x001152CC
-ORIGINAL = 0x0C0453F0
+ENTRY = 0x01000650
+ORIGINAL = 0x0C405BDC
 
 
-def build_admission_probe(original_core):
-    image = decode(original_core)
+def build_admission_probe(original_boot):
+    image = image_bytes(original_boot)
     report = audit(image)
-    if word(image, ENTRY) != ORIGINAL or report['candidate_arcade_dispatch_jal'] != f'0x{ENTRY:08x}':
+    if word(image, ENTRY) != ORIGINAL or report['original_execps2_handoff_call'] != f'0x{ENTRY:08x}':
         raise ValueError('original entry JAL no longer matches')
-    return ('// Research-only no-op probe: USA v1.10 original Arcade i.LINK dispatch.\n'
+    return ('// Research-only no-op probe: USA v1.10 original GT3 bootloader handoff.\n'
             '// Does not redirect execution or reserve guest memory.\n'
             '// Must never be used as proof of guest bootstrap execution.\n'
-            'patch=0,EE,001152CC,word,0C0453F0\n')
+            'patch=0,EE,01000650,word,0C405BDC\n')
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('original_core', type=Path)
+    p.add_argument('original_boot', type=Path)
     p.add_argument('--out-dir', type=Path, help='output directory; never installs into PCSX2 automatically')
     args = p.parse_args(argv)
     try:
-        content = build_admission_probe(args.original_core)
+        content = build_admission_probe(args.original_boot)
         if args.out_dir is None:
             print(f'Suggested private filename: {NAME}\n{content}', end='')
             return 0
