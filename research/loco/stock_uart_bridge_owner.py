@@ -514,9 +514,17 @@ def main(argv=None):
     p.add_argument('--max-delay',type=float,default=5.0)
     p.add_argument('--disposable-guest-writes',action='store_true')
     p.add_argument('--coalesce-identical-status',action='store_true')
+    p.add_argument('--jvs-start-state-dir', type=Path,
+                   help='trusted state root for JVS Start insertion')
+    p.add_argument('--jvs-start-slot', type=int,
+                   help='cabinet slot for verified JVS Start')
     p.add_argument('--trace-cards',action='store_true',
                    help='print only card command IDs and R/P/S transitions, no card bytes')
     a=p.parse_args(argv)
+    if ((a.jvs_start_state_dir is None) != (a.jvs_start_slot is None) or
+            (a.jvs_start_slot is not None and not 1 <= a.jvs_start_slot <= 8) or
+            (a.jvs_start_state_dir is not None and not a.jvs_start_state_dir.is_absolute())):
+        p.error('JVS Start requires an absolute reader state root and cabinet slot 1..8')
     windows = sys.platform == 'win32'
     reader_tcp = a.reader_tcp_port is not None
     if reader_tcp:
@@ -581,12 +589,18 @@ def main(argv=None):
                 not windows and snap[1] is None):
             raise b.BridgeRejected('PINE peer generation unavailable or incorrect')
         c.pin_connection(snap[0])
+        insert_callback = None
+        if a.jvs_start_state_dir is not None:
+            from hub.card_picker import CardPicker
+            insert_callback = lambda: CardPicker(a.jvs_start_state_dir, a.profile_id,
+                                                  a.jvs_start_slot).insert_selected_from_jvs()
         bridge=OwnerBridge(c,r,snap[0],max_ee_backlog=a.max_ee_backlog,
                            max_delay=a.max_delay,coalesce_status=a.coalesce_identical_status,
                            expected_process=expected_process,profile_id=a.profile_id,
                            enable_iop_uart_tx_budget=(a.disposable_guest_writes and
                                                       a.profile_id in ('cobra.ex','cobra.jp')),
-                            trace_cards=a.trace_cards)
+                            trace_cards=a.trace_cards,
+                            jvs_insert_callback=insert_callback)
         detached=run_bridge_loop(bridge,end,a.poll_ms,detach_requested)
         print(json.dumps({'status':'bridge_detached' if detached else 'bridge_expired',
                           'inherited_host_responses':0,
