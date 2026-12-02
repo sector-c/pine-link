@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-02",
+  "revision": "GT3 USA v1.10",
+  "emulator": "PCSX2 2.9.129 Linux stock",
+  "configuration": "two owned disposable unpaused guests",
+  "installer_status": [
+    2,
+    2
+  ],
+  "native_workers_ready": [
+    true,
+    true
+  ],
+  "rpc_requests": 8507,
+  "rpc_completions": 8507,
+  "callbacks": 3456,
+  "topology_generation": 2,
+  "guest_payload_bytes": 2468,
+  "guest_payload_sha256": "d8b4d43029b11f30d64aa49b0f309344aa0c988ad45fb9ab503aced00e79baee",
+  "peers": [
+    {
+      "peer": 0,
+      "console_id": 2,
+      "pfim_requests": 1733,
+      "pfis_requests": 2527,
+      "pfis_completions": 2527,
+      "pfis_frames_submitted": 2527,
+      "pfis_error_replies": 0,
+      "hud_verified": false
+    },
+    {
+      "peer": 1,
+      "console_id": 1,
+      "pfim_requests": 1721,
+      "pfis_requests": 2526,
+      "pfis_completions": 2526,
+      "pfis_frames_submitted": 2526,
+      "pfis_error_replies": 0,
+      "hud_verified": true,
+      "lap_hud": "1/2",
+      "throttle_observed_mph": 19
+    }
+  ],
+  "game_results_verified": false,
+  "same_cohort_second_race_verified": false,
+  "manual_pause_commands": 0,
+  "host_fault_events": 0,
+  "owned_processes_reaped": true,
+  "pcsx2_exitcodes": [
+    -9,
+    -9
+  ],
+  "evidence_archive_sha256": "3be3f37e9ce038579bdce7b85cefe22adbb22a84b16fa1cc495f1b70b5c7eec0",
+  "production_enabled": false
+}
