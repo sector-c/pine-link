@@ -15,6 +15,7 @@ from platforms.process import stop_owned_processes
 from research.gt3.hook_transaction import IDENTITY
 from research.gt3.menu_observe import sample_menu
 from .gt3_staging import Gt3Staging
+from .gt3_pine_status import summarize_native_relay
 from .manager import HubManager
 
 
@@ -66,6 +67,7 @@ class Launcher:
                 print(i+1, s.lifecycle, stage[1].state if stage else '', flush=True)
             if self.staging.active:
                 print('COHORT', self.staging.active[1].state, self.staging.active[1].status, flush=True)
+                print('PINE EE', summarize_native_relay(self.staging.active[1].status), flush=True)
                 print('MENU', self.staging.menu_snapshot(self.staging.active[0]), flush=True)
             print('QUEUE', self.staging.queue_status, flush=True)
             print('AUTOSTAGE', self.staging.auto_stage_status, flush=True)
@@ -87,6 +89,8 @@ class Launcher:
         if op == 'race' and values == ['status']:
             sid = self.staging.active[0] if self.staging.active else None
             print('RACE', self.staging.race_snapshot(sid), flush=True)
+            if self.staging.active:
+                print('PINE EE', summarize_native_relay(self.staging.active[1].status), flush=True)
             return True
         if op == 'autostage':
             if values == ['status']:
