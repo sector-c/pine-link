@@ -37,11 +37,22 @@ class NormalGt3EntrypointTests(unittest.TestCase):
             self.assertEqual(args,['--pcsx2',str(Path(d,'bin/pcsx2').resolve()),
                                    '--iso',str(Path(d,'games/GT3.iso').resolve()),
                                    '--profiles',str(Path(d,'profiles/A').resolve()),
-                                   str(Path(d,'profiles/B').resolve()),'--disposable'])
+                                   str(Path(d,'profiles/B').resolve()),'--disposable','--auto-start'])
             with patch('hub.config.DEFAULT_CONFIG',cfg), patch('hub.gt3_cli.main',return_value=0) as gt3, patch('hub.cli.main') as hub:
                 self.assertEqual(main([]),0)
                 gt3.assert_called_once_with(args)
                 hub.assert_not_called()
+
+    def test_explicit_manual_mode_keeps_auto_launch_disabled(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg=self.make_config(d,extra='auto_start = false\n')
+            self.assertNotIn('--auto-start',configured_args(cfg))
+
+    def test_bad_auto_launch_boolean_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg=self.make_config(d,extra='auto_start = maybe\n')
+            with self.assertRaises(ValueError):
+                configured_args(cfg)
 
     def test_explicit_gt3_config_routes_with_normal_config_flag(self):
         with tempfile.TemporaryDirectory() as d:
