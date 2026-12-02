@@ -91,6 +91,102 @@ class RaceLifecycleTests(unittest.TestCase):
         self.assertTrue(obs.frame_history)
         self.assertFalse(obs.same_cohort_return)
 
+    def test_topology_change_after_frames_never_requalifies_old_cohort(self):
+        self.inspect(frames=5)
+        for _ in range(4):
+            obs = self.inspect(('ar/top','ar/top','ar/top'), frames=0, generation=1)
+            self.assertFalse(obs.same_cohort_return or obs.completed_verified)
+            self.assertTrue(obs.frame_history and obs.membership_locked)
+
+    def test_initial_topology_change_before_frames_can_observe_race(self):
+        self.inspect(('ar/top','ar/top'), frames=0)
+        self.inspect(frames=0, generation=1)
+        self.inspect(frames=2, generation=1)
+        self.inspect(('ar/top','ar/top'), frames=2, generation=1)
+        obs = self.inspect(('ar/top','ar/top'), frames=2, generation=1)
+        self.assertTrue(obs.same_cohort_return)
+        self.assertFalse(obs.completed_verified)
+
+    def test_frame_counter_regression_does_not_requalify_return(self):
+        self.inspect(frames=5)
+        for _ in range(4):
+            obs = self.inspect(('ar/top','ar/top'), frames=2)
+            self.assertFalse(obs.same_cohort_return)
+            self.assertTrue(obs.frame_history)
+
+    def test_invalid_sample_cannot_reuse_cached_menu(self):
+        self.inspect(frames=2)
+        self.inspect(('ar/top','ar/top'), frames=2)
+        host, _ = sample(frames=2, ready=True, linked=True, control=1, seq=2)
+        rows = [row('ar/top', info=(IDENTITY,0), seq=2)]*2
+        obs = observe_native(self.phase, host, rows)
+        cached = MenuSnapshot(obs, self.time, 'sampled')
+        self.race.invalidate('sample expired')
+        for _ in range(3):
+            self.assertFalse(self.race.update(cached,host).same_cohort_return)
+        self.assertFalse(self.inspect(('ar/top','ar/top'), frames=2).same_cohort_return)
+        self.assertTrue(self.inspect(('ar/top','ar/top'), frames=2).same_cohort_return)
+
+    def test_old_result_candidate_cleared_on_new_frame_cycle(self):
+        self.inspect(frames=1)
+        evidence = LinkedResultEvidence(IDENTITY,True,'ResultLinkBattle',0x1000,True,True,True)
+        self.inspect(frames=2, results=(evidence,evidence))
+        self.inspect(('ar/top','ar/top'), frames=2)
+        self.assertTrue(self.inspect(('ar/top','ar/top'), frames=2).result_candidate)
+        self.assertFalse(self.inspect(frames=3).result_candidate)
+        self.inspect(('ar/top','ar/top'), frames=3)
+        obs = self.inspect(('ar/top','ar/top'), frames=3)
+        self.assertEqual(obs.state,'post-frame-menu-return')
+        self.assertTrue(obs.same_cohort_return)
+        self.assertFalse(obs.result_candidate or obs.completed_verified)
+
+    def test_nonfinite_timestamp_rejected(self):
+        self.inspect(frames=2)
+        host, _ = sample(frames=2, ready=True, linked=True, control=1, seq=2)
+        rows = [row('ar/top', info=(IDENTITY,0), seq=2)]*2
+        obs = observe_native(self.phase,host,rows)
+        for stamp in (float('nan'), float('inf'), -float('inf')):
+            result = self.race.update(MenuSnapshot(obs,stamp,'sampled'),host)
+            self.assertEqual(result.state,'unknown')
+            self.assertFalse(result.same_cohort_return)
+
+    def test_counter_reset_during_missing_menu_permanently_blocks_return(self):
+        self.inspect(frames=5)
+        host, _ = sample(frames=2, ready=True, linked=True, control=1, seq=2)
+        self.race.update(MenuSnapshot(None, None, 'sampling failed'), host)
+        for _ in range(4):
+            self.assertFalse(self.inspect(('ar/top','ar/top'), frames=6).same_cohort_return)
+
+    def test_unobserved_menu_cannot_hide_topology_change_and_restore(self):
+        self.inspect(frames=5)
+        host, _ = sample(frames=5, generation=1, ready=True, linked=True, control=1, seq=5)
+        self.race.update(MenuSnapshot(None, None, 'sampling failed'), host)
+        for _ in range(4):
+            self.assertFalse(self.inspect(('ar/top','ar/top'), frames=5).same_cohort_return)
+
+    def test_pending_completion_prevents_stable_return(self):
+        self.inspect(frames=5)
+        host, _ = sample(frames=5, ready=True, linked=True, control=1, seq=5)
+        host['traffic']['peers'][1]['pfis_completions_published'] = 4
+        # Start with the outstanding completion already present at first sight.
+        race = RaceCycleTracker()
+        rows = [row('ar/top', info=(IDENTITY,0), seq=5)]*2
+        obs = observe_native(self.phase, host, rows)
+        for stamp in (1., 2., 3.):
+            self.assertFalse(race.update(MenuSnapshot(obs,stamp,'sampled'),host).same_cohort_return)
+        host['traffic']['peers'][1]['pfis_completions_published'] = 5
+        for stamp, expected in ((3.,False),(4.,False),(5.,True)):
+            self.assertEqual(race.update(MenuSnapshot(obs,stamp,'sampled'),host).same_cohort_return,expected)
+        self.assertFalse(race.status.completed_verified)
+
+    def test_initial_missing_menu_latches_frame_history(self):
+        host, _ = sample(frames=4, ready=True, linked=True, control=1, seq=4)
+        obs = self.race.update(MenuSnapshot(None,None,'sampling failed'),host)
+        self.assertTrue(obs.frame_history)
+        self.assertFalse(obs.same_cohort_return)
+        for _ in range(4):
+            self.assertFalse(self.inspect(('ar/top','ar/top'), frames=0, generation=1).same_cohort_return)
+
     def test_corrupt_peers_or_frame_failure_clears_return(self):
         self.inspect(frames=2)
         self.inspect(('ar/top','ar/top'), frames=2)
