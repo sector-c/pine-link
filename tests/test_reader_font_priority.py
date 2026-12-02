@@ -39,8 +39,8 @@ def add_synthetic_originals(directory):
     These are NOT firmware files and must never be distributed as such. Their
     purpose is to prove precedence without adding full Sanwa ROMs to tests.
     """
-    flash=sanwa_fonts.load_font(FONT_DIR/'sanwa-fonts.bin')
-    resident=sanwa_fonts.load_resident(FONT_DIR/'sanwa-fonts.bin')
+    flash=sanwa_fonts.load_font(FONT_DIR/'crp-1231br-fonts.bin')
+    resident=sanwa_fonts.load_resident(FONT_DIR/'crp-1231br-fonts.bin')
     (directory/'MBM29F800BA.BIN').write_bytes(flash._flash)
     raw=bytearray(131072)
     start,end=sanwa_fonts.BR_START,sanwa_fonts.BR_END
@@ -55,7 +55,7 @@ class FontSourcePriorityTests(unittest.TestCase):
         self.temporary=tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.d=Path(self.temporary.name)
-        shutil.copy2(FONT_DIR/'sanwa-fonts.bin',self.d/'sanwa-fonts.bin')
+        shutil.copy2(FONT_DIR/'crp-1231br-fonts.bin',self.d/'crp-1231br-fonts.bin')
         shutil.copy2(FONT_DIR/'BIZUDGothic-SJIS.raster',self.d/'BIZUDGothic-SJIS.raster')
 
     def test_auto_prefers_each_original_dump_to_font_pack(self):
@@ -90,7 +90,7 @@ class FontSourcePriorityTests(unittest.TestCase):
     def test_override_hardware_pack_fallback_and_corrupt_file(self):
         add_synthetic_originals(self.d)
         self.assertIs(sanwa_fonts.load_font(fonts_dir=self.d,preference='pack'),
-                      sanwa_fonts.load_font(self.d/'sanwa-fonts.bin'))
+                      sanwa_fonts.load_font(self.d/'crp-1231br-fonts.bin'))
         self.assertIsNone(sanwa_fonts.load_font(preference='fallback',fonts_dir=self.d))
         self.assertIsNone(sanwa_fonts.load_resident(preference='fallback',fonts_dir=self.d))
         self.assertIsNone(sanwa_fonts.load_font(self.d/'MBM29F800BA.BIN',preference='fallback'))
@@ -103,7 +103,7 @@ class FontSourcePriorityTests(unittest.TestCase):
             render_job_png(LATIN,font_source='unsupported',fonts_dir=self.d)
 
     def test_rebuilt_override_is_rejected(self):
-        # Old alias is no longer a public selection. The file name remains sanwa-fonts.bin.
+        # Old alias is no longer a public selection. Only pack mode and the canonical hardware-specific filename are supported.
         self.assertEqual(sanwa_fonts.FONT_SOURCES, ('auto', 'hardware', 'pack', 'fallback'))
         with self.assertRaises(ValueError):
             sanwa_fonts.load_font(preference='rebuilt', fonts_dir=self.d)
@@ -131,12 +131,14 @@ class FontSourcePriorityTests(unittest.TestCase):
                 self.assertIn(b'invalid choice', proc.stderr)
 
     def test_canonical_pack_is_shipped(self):
-        self.assertTrue((FONT_DIR / 'sanwa-fonts.bin').exists())
+        self.assertTrue((FONT_DIR / 'crp-1231br-fonts.bin').exists())
+        self.assertEqual(sanwa_fonts.PACK_FILE, 'crp-1231br-fonts.bin')
+        self.assertFalse((FONT_DIR / ('sanwa' + '-fonts.bin')).exists())
         self.assertFalse((FONT_DIR / 'rebuilt-fonts.bin').exists())
 
     def test_fallback_when_packed_and_originals_missing(self):
         expected=render_job_png(CAPTURE,font_source='fallback',fonts_dir=self.d)
-        (self.d/'sanwa-fonts.bin').unlink()
+        (self.d/'crp-1231br-fonts.bin').unlink()
         self.assertIsNone(sanwa_fonts.load_font(fonts_dir=self.d))
         self.assertIsNone(sanwa_fonts.load_resident(fonts_dir=self.d))
         self.assertEqual(render_job_png(CAPTURE,fonts_dir=self.d),expected)

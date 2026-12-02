@@ -1,9 +1,9 @@
-# Consolidated `sanwa-fonts.bin` resource
+# Consolidated `crp-1231br-fonts.bin` resource
 
 **Status:** font-only runtime integration, with bit-exact comparisons to the
 previous ROM-backed renderer. This does **not** emulate printer firmware.
 
-`adapters/reader/fonts/sanwa-fonts.bin` is a ZIP-structured font-only resource
+`adapters/reader/fonts/crp-1231br-fonts.bin` is a ZIP-structured font-only resource
 (329,185 bytes; the `.bin` extension is the selected project filename).
 It combines the presently mapped glyph data from the supplementary Sanwa flash
 and BR resident printer ROM without copying the remainder of either full ROM.
@@ -15,8 +15,8 @@ The default reader font selection has three levels:
    `MBM29F800BA.BIN` (supplementary flash) and
    `crp-1231br-10_ver01.07.epr` (resident). Each bank is selected
    independently: if only one original dump is present, the other bank is
-   loaded from `sanwa-fonts.bin` when available.
-2. **Bundled `sanwa-fonts.bin`**, containing the currently mapped bitmaps,
+   loaded from `crp-1231br-fonts.bin` when available.
+2. **Bundled `crp-1231br-fonts.bin`**, containing the currently mapped bitmaps,
    used for any bank lacking its corresponding verified hardware dump.
 3. **Bundled BIZ UD Gothic raster**, `BIZUDGothic-SJIS.raster`, used for
    glyphs not covered above or when neither Sanwa source can supply a character.
@@ -27,7 +27,7 @@ The default reader font selection has three levels:
 
 Override with `--font-source auto|hardware|pack|fallback` on the reader
 CLI, or `PINE_PRINT_FONT_SOURCE`. The `pack` override explicitly selects
-the canonical `sanwa-fonts.bin`; the old `rebuilt` override is not supported.
+the canonical `crp-1231br-fonts.bin`; the old `rebuilt` override is not supported.
 If the selected source is absent, the BIZ UD Gothic fallback provides
 printable characters instead of failing a print job. The built-in
 5x7 emergency glyph remains for unsupported codepoints.
@@ -50,7 +50,7 @@ Keep any research dumps outside the distribution unless independently licensed.
 
 ### Attribution, originality, and redistribution status
 
-`sanwa-fonts.bin` is a **PiNE.LINK-authored, reverse-engineered font atlas**:
+`crp-1231br-fonts.bin` is a **PiNE.LINK-authored, reverse-engineered font atlas**:
 its container layout, source identification, bitmap decoding, extraction tool,
 character-address mappings, validation and reader integration were developed by
 this project. It is **not** an executable firmware dump and does not contain
@@ -88,18 +88,18 @@ From the repository root, with independently provided original dumps:
 python tools/build_sanwa_fontpack.py \
   /path/to/crp-1231br-10_ver01.07.epr \
   /path/to/MBM29F800BA.BIN \
-  --out /tmp/sanwa-fonts.bin
+  --out /tmp/crp-1231br-fonts.bin
 ```
 
 The builder verifies the exact source-file SHA-256 values before generating
 any output and re-reads every packed bitmap record afterward. To replace the
 bundled file intentionally, copy the validated output to
-`adapters/reader/fonts/sanwa-fonts.bin` and run the regression tests.
+`adapters/reader/fonts/crp-1231br-fonts.bin` and run the regression tests.
 
 ### Print replay and parity qualification
 
 ```sh
-# Uses the bundled sanwa-fonts.bin automatically; no firmware files needed.
+# Uses the bundled crp-1231br-fonts.bin automatically; no firmware files needed.
 python tools/replay_sanwa_print.py capture.json /tmp/pack.png
 
 # Comparator with both original raw dumps provided explicitly:

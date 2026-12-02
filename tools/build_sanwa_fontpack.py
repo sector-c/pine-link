@@ -143,6 +143,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('br',type=Path)
     parser.add_argument('flash',type=Path)
-    parser.add_argument('--out',type=Path,default=Path('adapters/reader/fonts/sanwa-fonts.bin'))
+    parser.add_argument('--out',type=Path,default=Path('adapters/reader/fonts/crp-1231br-fonts.bin'))
     args=parser.parse_args()
     run(args.br,args.flash,args.out)

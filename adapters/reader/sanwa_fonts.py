@@ -28,7 +28,7 @@ BANK_SHA256 = {
     'wide': '01fe69178bfe6f0a9f14e0340eff65d492576118648b80a6fc55b3502126ac4a',
 }
 FONT_DIR = Path(__file__).resolve().parent / 'fonts'
-PACK_FILE = 'sanwa-fonts.bin'
+PACK_FILE = 'crp-1231br-fonts.bin'
 # Hardware originals win over the compact atlas when both exist. Each ROM
 # bank resolves independently, so one missing dump can use the packed bank.
 FLASH_DUMPS = ('MBM29F800BA.BIN', 'MBM29F800BA(1).BIN')
@@ -315,7 +315,7 @@ PACK_MAX_SIZE = 2_000_000
 
 @lru_cache(maxsize=3)
 def _load_packed(path: str, mtime_ns: int, size: int):
-    """Read verified sanwa-fonts.bin; return (flash, resident) or None.
+    """Read verified crp-1231br-fonts.bin; return (flash, resident) or None.
 
     The input is ZIP-structured despite its .bin extension. A strict name,
     size, digest and source check precedes unpacking to the decoder layout.
