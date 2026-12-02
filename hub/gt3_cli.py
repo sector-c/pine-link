@@ -16,6 +16,7 @@ from research.gt3.hook_transaction import IDENTITY
 from research.gt3.menu_observe import sample_menu
 from .gt3_staging import Gt3Staging
 from .gt3_pine_status import summarize_native_relay
+from .gt3_owned_automation import OwnedGt3Automation
 from .manager import HubManager
 
 
@@ -29,6 +30,7 @@ class Launcher:
         self.exe, self.iso, self.profiles, self.runtimes = exe, iso, profiles, runtimes
         self.slots = tuple(s.endpoint for s in hub.snapshot())
         self.processes = {}
+        self.automation = OwnedGt3Automation(self)
 
     def launch(self, i):
         if self.hub.protocol_snapshot().blocked:
@@ -71,10 +73,21 @@ class Launcher:
                 print('MENU', self.staging.menu_snapshot(self.staging.active[0]), flush=True)
             print('QUEUE', self.staging.queue_status, flush=True)
             print('AUTOSTAGE', self.staging.auto_stage_status, flush=True)
+            print('GT3 AUTOMATION', self.automation.status, flush=True)
             if self.staging.active:
                 print('RACE', self.staging.race_snapshot(self.staging.active[0]), flush=True)
             return True
+        if op == 'auto' and values == ['status']:
+            print('GT3 AUTOMATION', self.automation.status, flush=True)
+            return True
+        if op == 'auto' and values == ['cancel']:
+            print('GT3 AUTOMATION', self.automation.cancel(), flush=True)
+            return True
+        if op == 'auto' and values == ['start']:
+            print('GT3 AUTOMATION', self.automation.start(tuple(range(len(self.profiles)))), flush=True)
+            return True
         if op == 'reset' and not values:
+            self.automation.cancel()
             self.hub.reset_protocol()
             self.staging.reap()
             return True
@@ -82,6 +95,7 @@ class Launcher:
             self.staging.end_cohort()
             return True
         if op == 'stop' and values == ['all']:
+            self.automation.cancel()
             self.staging.stop()
             for p in self.processes.values():
                 stop_process(p)
@@ -169,14 +183,17 @@ def main(argv=None):
     parser.add_argument('--iso', type=Path)
     parser.add_argument('--profiles', type=Path, nargs='+')
     parser.add_argument('--disposable', action='store_true', required=True)
+    parser.add_argument('--auto-start', action='store_true',
+                        help='launch owned VMs and automatically stage/connect once all are safely paused')
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
         parser.error('explicit executable, ISO and profiles required')
     profiles = tuple(p.resolve() for p in args.profiles)
-    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles)
+    return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles,
+                auto_start=args.auto_start)
 
 
-def _run(parser, exe, isos, profiles):
+def _run(parser, exe, isos, profiles, *, auto_start=False):
 
     root = Path(__file__).resolve().parents[1] / 'protocols'
     profile = scan(root).entries.get(IDENTITY)
@@ -204,13 +221,20 @@ def _run(parser, exe, isos, profiles):
             staging = Gt3Staging(hub, menu_provider=sample_menu)
             print('GT3 original PFIM keys: unmodified (no coalescing or refresh)', flush=True)
             launcher = Launcher(hub, staging, exe, isos, profiles, runtimes)
-            print('Persistent GT3 hub; launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, status, end, stop N, stop all, reset, quit', flush=True)
+            print('Persistent GT3 hub; auto start/status/cancel, launch N, pause original VM before i.LINK, stage N, connect N N..., check N N..., resize N N... CONFIRM, queue N N... CONFIRM, queue status/cancel, autostage N... CONFIRM, autostage status/cancel, race status, status, end, stop N, stop all, reset, quit', flush=True)
             threading.Thread(target=read_commands, daemon=True).start()
             try:
+                if auto_start:
+                    print('GT3 AUTOMATION',
+                          launcher.automation.start(tuple(range(len(profiles)))), flush=True)
                 while not shutdown.is_set():
                     hub.tick(); staging.reap()
                     prior_stage = staging.auto_stage_status
                     current_stage = staging.service_auto_staging()
+                    prior_auto = launcher.automation.status
+                    current_auto = launcher.automation.poll()
+                    if current_auto != prior_auto:
+                        print('GT3 AUTOMATION', current_auto, flush=True)
                     if current_stage != prior_stage and (current_stage.state != prior_stage.state
                             or current_stage.state in ('staged','failed','invalidated','expired')):
                         print('AUTOSTAGE', current_stage, flush=True)

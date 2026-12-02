@@ -18,6 +18,7 @@ In the existing `pine_link.ini`, configure the following section:
 [PiNE.GT3]
 enabled = true
 disposable = true
+auto_start = true
 pcsx2 = /absolute/path/to/pcsx2
 iso = /absolute/path/to/original_GT3_USA_v1.10.iso
 profile_1 = /absolute/path/to/private/PCSX2_A
@@ -42,40 +43,52 @@ python pine_link.py
 If `enabled=false` (the default), the ordinary eight-slot hub starts
 instead. Existing Cobra/card reader behavior is unchanged.
 
-## Console installation workflow
+## Automatic owned startup (default when GT3 enabled)
 
-The GT3 hub starts idle and displays its operator commands. Type:
+Once `[PiNE.GT3]` is explicitly enabled and disposable ownership consent
+is given, normal `python pine_link.py` starts **all configured, new
+PCSX2 instances**. It then watches their private PINE endpoints for the
+original GT3 USA v1.10 game identity, original initialized driver, stable
+process/connection generation, and **two consecutive paused-VM samples**.
+
+The only remaining action is to **pause each emulator with PCSX2's own
+Pause command**, after the original GT3 driver has initialized and
+**before** entering Arcade > i.LINK Battle. You do not need to type
+`launch`, `stage`, or `connect`.
+
+When *all* owned VMs pass these checks, PiNE.LINK stages the original
+14-hook native EE adapter and automatically connects the fixed multiplayer
+cohort. Look for:
 
 ```text
-launch 1
-launch 2
+GT3 AUTOMATION ... state='connected'
 ```
 
-Both stock emulators now boot the original disc image in **owned**
-processes. Once the GT3 original IOP driver has initialized but
-**before** entering Arcade > i.LINK Battle, pause **both emulators using
-PCSX2 pause** (not the in-game pause menu). Keep them paused and type:
+**Then resume all emulators** and enter Arcade > i.LINK Battle > Compete.
 
-```text
-stage 1
-stage 2
-connect 1 2
-```
+Do **not** resume before PiNE.LINK reports the connected state. If
+preflight, process identity, generation, native signatures, or timeout
+checks fail, the automation refuses to retry and terminates its owned
+disposable emulators. Restart fresh VMs; don't force attachment to an
+already running guest.
 
-If any stage rejects a process, identity, memory signature or pause
-boundary, **do not force installation**. Resolve the preflight or
-restart fresh guests. Once connected, resume both emulators, navigate
-to Arcade > i.LINK Battle > Compete, and select a track and car.
+PINE can *observe* pause state but cannot reliably issue the stock
+PCSX2 Pause/Resume action. Automatic emulator suspension and unowned
+hot-attachment are deliberately not implemented.
 
-Use `status` and `race status` to inspect PFIM, PFIS and PFWE host
-counters. `stop all` terminates the owned cohort; `quit` closes the
-manager. A new cohort requires **fresh** emulators, not attaching a new
-host to old guest hooks.
+### Manual operation, when needed
 
-**Windows:** This GT3 native owner-managed route currently requires
-Linux because its process identity and private Unix PINE socket safety
-checks are not qualified on Windows. Normal PiNE.LINK Cobra/card reader
-support remains independently available on Windows.
+Set `auto_start = false` under `[PiNE.GT3]`. The same native relay
+remains available through the original `launch 1`, `launch 2`,
+pause both guests, `stage 1`, `stage 2`, `connect 1 2`, and
+resume workflow. Alternatively, at the hub prompt enter `auto start`
+to begin the same owned automatic launch and pause-gated connection.
+`auto status` and `auto cancel` are available. These are **not
+separate connection engines**.
+
+Use `status` or `race status` to inspect original PFIM/PFIS/PFWE
+traffic. Exit with `quit` or `stop all` to dispose the owned
+emulator processes safely. A new attempt requires fresh processes.
 
 ## Explicit command-line access
 
@@ -86,7 +99,7 @@ available through:
 python pine_link.py --gt3 --pcsx2 /path/to/pcsx2 \
   --iso /path/to/GT3.iso \
   --profiles /path/to/profileA /path/to/profileB \
-  --disposable
+  --disposable --auto-start
 ```
 
 The existing `--gt3-hub` command is retained as a compatibility
