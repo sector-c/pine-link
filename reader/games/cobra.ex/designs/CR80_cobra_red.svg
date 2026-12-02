@@ -7,49 +7,49 @@
     <linearGradient id="gold-foil-vector" gradientUnits="userSpaceOnUse" x1="0" y1="33" x2="0" y2="61"><stop offset="0%" stop-color="#fff56e"/><stop offset="25%" stop-color="#f7da17"/><stop offset="55%" stop-color="#ffe84b"/><stop offset="100%" stop-color="#f5bd08"/></linearGradient>
     <linearGradient id="card-bg-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1292.885" y2="1292.885"><stop offset="0%" stop-color="#26040a"/><stop offset="30%" stop-color="#7d0f17"/><stop offset="52%" stop-color="#b81a22"/><stop offset="78%" stop-color="#5a0a10"/><stop offset="100%" stop-color="#1c0306"/></linearGradient>
     <radialGradient id="card-bg-sheen" cx="0.5" cy="0.32" r="0.72"><stop offset="0%" stop-color="#ff6a55" stop-opacity="0.32"/><stop offset="100%" stop-color="#ff6a55" stop-opacity="0"/></radialGradient>
+    <filter id="neon-glow" filterUnits="userSpaceOnUse" x="-60" y="-60" width="1120" height="1700"><feGaussianBlur stdDeviation="5"/></filter>
   </defs>
   <g id="card-background" inkscape:groupmode="layer" inkscape:label="-1 • Card background gradient (CR80 trim shape; outside stays transparent)">
     <rect id="card-background-gradient" x="0" y="0" width="1000" height="1585.77" rx="58.91" ry="58.91" fill="url(#card-bg-gradient)"/>
     <rect id="card-background-sheen" x="0" y="0" width="1000" height="1585.77" rx="58.91" ry="58.91" fill="url(#card-bg-sheen)"/>
   </g>
-  <g id="form-backing" inkscape:groupmode="layer" inkscape:label="00 • White section panels (gaps show the background)">
+  <g id="form-backing" inkscape:groupmode="layer" inkscape:label="00 • White section panels (gaps show the background)" opacity="0.752">
     <path id="form-backing-name" d="M 365.971,284 L 383.971,302 L 616.029,302 L 634.029,284 L 888,284 L 888,131.142 L 859.858,103 L 140.142,103 L 112,131.142 L 112,284 Z M 112,908 L 112,914.858 L 140.142,943 L 859.858,943 L 888,914.858 L 888,908 Z" fill="#ffffff" stroke="none"/>
     <path id="form-backing-story" d="M 639,296 L 621,314 L 379,314 L 361,296 L 112,296 L 112,483 L 365.971,483 L 383.971,501 L 616.029,501 L 634.029,483 L 888,483 L 888,296 Z" fill="#ffffff" stroke="none"/>
     <path id="form-backing-psycho-gun" d="M 639,495 L 621,513 L 379,513 L 361,495 L 112,495 L 112,812 L 365.971,812 L 383.971,830 L 616.029,830 L 634.029,812 L 888,812 L 888,495 Z" fill="#ffffff" stroke="none"/>
     <path id="form-backing-password" d="M 639,824 L 621,842 L 379,842 L 361,824 L 112,824 L 112,914.858 L 140.142,943 L 859.858,943 L 888,914.858 L 888,824 Z" fill="#ffffff" stroke="none"/>
   </g>
   <g id="form-section-bands" inkscape:groupmode="layer" inkscape:label="02 • Fixed black section dividers">
-    <path id="name-tab-left" d="M 363,129 L 383,109 L 139.799,109 L 119.799,129 Z" fill="#383835"/>
-    <path id="name-tab-right" d="M 617,109 L 637,129 L 880.201,129 L 860.201,109 Z" fill="#383835"/>
-    <path id="story-section-bar" d="M 640.657,300 L 622.657,318 L 377.343,318 L 359.343,300 L 116,300 L 116,322 L 884,322 L 884,300 Z" fill="#383835"/>
-    <path id="psycho-section-bar" d="M 640.657,499 L 622.657,517 L 377.343,517 L 359.343,499 L 116,499 L 116,521 L 884,521 L 884,499 Z" fill="#383835"/>
-    <path id="password-section-bar" d="M 640.657,828 L 622.657,846 L 377.343,846 L 359.343,828 L 116,828 L 116,850 L 884,850 L 884,828 Z" fill="#383835"/>
+    <path id="name-section-bar" d="M 139.799,109 L 119.799,129 L 363,129 L 376,116 L 624,116 L 637,129 L 880.201,129 L 860.201,109 Z" fill="#000000"/>
+    <path id="story-section-bar" d="M 640.657,300 L 622.657,318 L 377.343,318 L 359.343,300 L 116,300 L 116,322 L 884,322 L 884,300 Z" fill="#000000"/>
+    <path id="psycho-section-bar" d="M 640.657,499 L 622.657,517 L 377.343,517 L 359.343,499 L 116,499 L 116,521 L 884,521 L 884,499 Z" fill="#000000"/>
+    <path id="password-section-bar" d="M 640.657,828 L 622.657,846 L 377.343,846 L 359.343,828 L 116,828 L 116,850 L 884,850 L 884,828 Z" fill="#000000"/>
   </g>
   <g id="form-static-rules" inkscape:groupmode="layer" inkscape:label="03 • Blank STORY cells, MODE divider, stat baselines, ITEM slots">
-    <rect id="story-cobra-box" x="239" y="339" width="278" height="57" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="story-cobra-box" x="239" y="339" width="278" height="57" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="story-cobra-cell-1" x1="294.6" y1="339" x2="294.6" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-cell-2" x1="350.2" y1="339" x2="350.2" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-cell-3" x1="405.8" y1="339" x2="405.8" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-cell-4" x1="461.4" y1="339" x2="461.4" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-baseline" x1="121" y1="396" x2="517" y2="396" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="story-lady-box" x="239" y="404" width="278" height="57" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="story-lady-box" x="239" y="404" width="278" height="57" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="story-lady-cell-1" x1="294.6" y1="404" x2="294.6" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-cell-2" x1="350.2" y1="404" x2="350.2" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-cell-3" x1="405.8" y1="404" x2="405.8" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-cell-4" x1="461.4" y1="404" x2="461.4" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-baseline" x1="121" y1="461" x2="517" y2="461" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="mode-printed-outline" x="626" y="336" width="225" height="125" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="mode-printed-outline" x="626" y="336" width="225" height="125" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="mode-printed-divider" x1="626" y1="396" x2="851" y2="396" stroke="#57565a" stroke-width="2.5"/>
     <line id="mode-baseline" x1="550" y1="461" x2="851" y2="461" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="maxlock-blank-track" x="239" y="542" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="maxlock-blank-track" x="239" y="542" width="278" height="58" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="maxlock-baseline" x1="121" y1="600" x2="517" y2="600" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="power-blank-track" x="239" y="607.3" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="power-blank-track" x="239" y="607.3" width="278" height="58" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="power-baseline" x1="121" y1="665.3" x2="517" y2="665.3" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="hitscan-blank-track" x="239" y="672.6" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="hitscan-blank-track" x="239" y="672.6" width="278" height="58" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="hitscan-baseline" x1="121" y1="730.6" x2="517" y2="730.6" stroke="#57565a" stroke-width="2.5"/>
     <line id="psycho-points-baseline" x1="528" y1="665.3" x2="851" y2="665.3" stroke="#57565a" stroke-width="2.5"/>
     <line id="next-baseline" x1="610" y1="730.6" x2="851" y2="730.6" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="item-blank-slots" x="239" y="738" width="612" height="56" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="item-blank-slots" x="239" y="738" width="612" height="56" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="item-cell-1" x1="350" y1="738" x2="350" y2="794" stroke="#57565a" stroke-width="2.0"/>
     <line id="item-cell-2" x1="461" y1="738" x2="461" y2="794" stroke="#57565a" stroke-width="2.0"/>
     <line id="item-cell-3" x1="572" y1="738" x2="572" y2="794" stroke="#57565a" stroke-width="2.0"/>
@@ -96,6 +96,8 @@
     <path id="orientation-text" d="M 935.25,71.5 L 935.25,98 L 943.75,98 L 943.75,71.5 Z M 960.25,98 L 960.25,83.676 L 970.25,98 L 978.75,98 L 978.75,71.5 L 970.25,71.5 L 970.25,85.824 L 960.25,71.5 L 951.75,71.5 L 951.75,98 Z" fill="#2a282c" stroke="#f3efe2" stroke-width="5" stroke-linejoin="round" paint-order="stroke fill"><title>IN</title></path>
   </g>
   <g id="frame-trim" inkscape:groupmode="layer" inkscape:label="01 • Gold perimeter and frame (editable paths)">
+    <path id="glow-shoulders" d="M 84,0 L 84,97.858 A 10 10 0 0 1 81.071,104.929 L 30.929,155.071 A 10 10 0 0 0 28,162.142 L 28,888.858 A 10 10 0 0 0 30.929,895.929 L 81.071,946.071 A 10 10 0 0 1 84,953.142 L 84,1468.858 A 10 10 0 0 0 86.929,1475.929 L 111.071,1500.071 A 10 10 0 0 0 118.142,1503 L 881.858,1503 A 10 10 0 0 0 888.929,1500.071 L 913.071,1475.929 A 10 10 0 0 0 916,1468.858 L 916,953.142 A 10 10 0 0 1 918.929,946.071 L 969.071,895.929 A 10 10 0 0 0 972,888.858 L 972,162.142 A 10 10 0 0 0 969.071,155.071 L 918.929,104.929 A 10 10 0 0 1 916,97.858 L 916,0" fill="none" stroke="#ffb81c" stroke-width="10" stroke-linecap="butt" stroke-linejoin="round" filter="url(#neon-glow)"/>
+    <path id="glow-form-surround" d="M 138.485,93 L 861.515,93 A 6 6 0 0 1 865.757,94.757 L 896.243,125.243 A 6 6 0 0 1 898,129.485 L 898,916.515 A 6 6 0 0 1 896.243,920.757 L 865.757,951.243 A 6 6 0 0 1 861.515,953 L 138.485,953 A 6 6 0 0 1 134.243,951.243 L 103.757,920.757 A 6 6 0 0 1 102,916.515 L 102,129.485 A 6 6 0 0 1 103.757,125.243 L 134.243,94.757 A 6 6 0 0 1 138.485,93 Z" fill="none" stroke="#ffb81c" stroke-width="7" stroke-linejoin="round" filter="url(#neon-glow)"/>
     <path id="gold-shoulders-and-lower-panel" d="M 84,0 L 84,97.858 A 10 10 0 0 1 81.071,104.929 L 30.929,155.071 A 10 10 0 0 0 28,162.142 L 28,888.858 A 10 10 0 0 0 30.929,895.929 L 81.071,946.071 A 10 10 0 0 1 84,953.142 L 84,1468.858 A 10 10 0 0 0 86.929,1475.929 L 111.071,1500.071 A 10 10 0 0 0 118.142,1503 L 881.858,1503 A 10 10 0 0 0 888.929,1500.071 L 913.071,1475.929 A 10 10 0 0 0 916,1468.858 L 916,953.142 A 10 10 0 0 1 918.929,946.071 L 969.071,895.929 A 10 10 0 0 0 972,888.858 L 972,162.142 A 10 10 0 0 0 969.071,155.071 L 918.929,104.929 A 10 10 0 0 1 916,97.858 L 916,0" fill="none" stroke="#281d14" stroke-width="12" stroke-linecap="butt" stroke-linejoin="round"/>
     <path id="gold-shoulders-and-lower-panel-highlight" d="M 84,0 L 84,97.858 A 10 10 0 0 1 81.071,104.929 L 30.929,155.071 A 10 10 0 0 0 28,162.142 L 28,888.858 A 10 10 0 0 0 30.929,895.929 L 81.071,946.071 A 10 10 0 0 1 84,953.142 L 84,1468.858 A 10 10 0 0 0 86.929,1475.929 L 111.071,1500.071 A 10 10 0 0 0 118.142,1503 L 881.858,1503 A 10 10 0 0 0 888.929,1500.071 L 913.071,1475.929 A 10 10 0 0 0 916,1468.858 L 916,953.142 A 10 10 0 0 1 918.929,946.071 L 969.071,895.929 A 10 10 0 0 0 972,888.858 L 972,162.142 A 10 10 0 0 0 969.071,155.071 L 918.929,104.929 A 10 10 0 0 1 916,97.858 L 916,0" fill="none" stroke="#ffeb57" stroke-width="5.5" stroke-linecap="butt" stroke-linejoin="round"/>
     <path id="form-surround-dark" d="M 138.485,93 L 861.515,93 A 6 6 0 0 1 865.757,94.757 L 896.243,125.243 A 6 6 0 0 1 898,129.485 L 898,916.515 A 6 6 0 0 1 896.243,920.757 L 865.757,951.243 A 6 6 0 0 1 861.515,953 L 138.485,953 A 6 6 0 0 1 134.243,951.243 L 103.757,920.757 A 6 6 0 0 1 102,916.515 L 102,129.485 A 6 6 0 0 1 103.757,125.243 L 134.243,94.757 A 6 6 0 0 1 138.485,93 Z" fill="none" stroke="#1d151a" stroke-width="6.5" stroke-linejoin="round"/>

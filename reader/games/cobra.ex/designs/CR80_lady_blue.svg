@@ -13,44 +13,43 @@
     <rect id="card-background-gradient" x="0" y="0" width="1000" height="1585.77" rx="58.91" ry="58.91" fill="url(#card-bg-gradient)"/>
     <rect id="card-background-sheen" x="0" y="0" width="1000" height="1585.77" rx="58.91" ry="58.91" fill="url(#card-bg-sheen)"/>
   </g>
-  <g id="form-backing" inkscape:groupmode="layer" inkscape:label="00 • White section panels (gaps show the background)">
+  <g id="form-backing" inkscape:groupmode="layer" inkscape:label="00 • White section panels (gaps show the background)" opacity="0.752">
     <path id="form-backing-name" d="M 365.971,284 L 383.971,302 L 616.029,302 L 634.029,284 L 888,284 L 888,131.142 L 859.858,103 L 140.142,103 L 112,131.142 L 112,284 Z M 112,908 L 112,914.858 L 140.142,943 L 859.858,943 L 888,914.858 L 888,908 Z" fill="#ffffff" stroke="none"/>
     <path id="form-backing-story" d="M 639,296 L 621,314 L 379,314 L 361,296 L 112,296 L 112,483 L 365.971,483 L 383.971,501 L 616.029,501 L 634.029,483 L 888,483 L 888,296 Z" fill="#ffffff" stroke="none"/>
     <path id="form-backing-psycho-gun" d="M 639,495 L 621,513 L 379,513 L 361,495 L 112,495 L 112,812 L 365.971,812 L 383.971,830 L 616.029,830 L 634.029,812 L 888,812 L 888,495 Z" fill="#ffffff" stroke="none"/>
     <path id="form-backing-password" d="M 639,824 L 621,842 L 379,842 L 361,824 L 112,824 L 112,914.858 L 140.142,943 L 859.858,943 L 888,914.858 L 888,824 Z" fill="#ffffff" stroke="none"/>
   </g>
   <g id="form-section-bands" inkscape:groupmode="layer" inkscape:label="02 • Fixed black section dividers">
-    <path id="name-tab-left" d="M 363,129 L 383,109 L 139.799,109 L 119.799,129 Z" fill="#383835"/>
-    <path id="name-tab-right" d="M 617,109 L 637,129 L 880.201,129 L 860.201,109 Z" fill="#383835"/>
-    <path id="story-section-bar" d="M 640.657,300 L 622.657,318 L 377.343,318 L 359.343,300 L 116,300 L 116,322 L 884,322 L 884,300 Z" fill="#383835"/>
-    <path id="psycho-section-bar" d="M 640.657,499 L 622.657,517 L 377.343,517 L 359.343,499 L 116,499 L 116,521 L 884,521 L 884,499 Z" fill="#383835"/>
-    <path id="password-section-bar" d="M 640.657,828 L 622.657,846 L 377.343,846 L 359.343,828 L 116,828 L 116,850 L 884,850 L 884,828 Z" fill="#383835"/>
+    <path id="name-section-bar" d="M 139.799,109 L 119.799,129 L 363,129 L 376,116 L 624,116 L 637,129 L 880.201,129 L 860.201,109 Z" fill="#000000"/>
+    <path id="story-section-bar" d="M 640.657,300 L 622.657,318 L 377.343,318 L 359.343,300 L 116,300 L 116,322 L 884,322 L 884,300 Z" fill="#000000"/>
+    <path id="psycho-section-bar" d="M 640.657,499 L 622.657,517 L 377.343,517 L 359.343,499 L 116,499 L 116,521 L 884,521 L 884,499 Z" fill="#000000"/>
+    <path id="password-section-bar" d="M 640.657,828 L 622.657,846 L 377.343,846 L 359.343,828 L 116,828 L 116,850 L 884,850 L 884,828 Z" fill="#000000"/>
   </g>
   <g id="form-static-rules" inkscape:groupmode="layer" inkscape:label="03 • Blank STORY cells, MODE divider, stat baselines, ITEM slots">
-    <rect id="story-cobra-box" x="239" y="339" width="278" height="57" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="story-cobra-box" x="239" y="339" width="278" height="57" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="story-cobra-cell-1" x1="294.6" y1="339" x2="294.6" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-cell-2" x1="350.2" y1="339" x2="350.2" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-cell-3" x1="405.8" y1="339" x2="405.8" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-cell-4" x1="461.4" y1="339" x2="461.4" y2="396" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-cobra-baseline" x1="121" y1="396" x2="517" y2="396" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="story-lady-box" x="239" y="404" width="278" height="57" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="story-lady-box" x="239" y="404" width="278" height="57" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="story-lady-cell-1" x1="294.6" y1="404" x2="294.6" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-cell-2" x1="350.2" y1="404" x2="350.2" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-cell-3" x1="405.8" y1="404" x2="405.8" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-cell-4" x1="461.4" y1="404" x2="461.4" y2="461" stroke="#57565a" stroke-width="2.0"/>
     <line id="story-lady-baseline" x1="121" y1="461" x2="517" y2="461" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="mode-printed-outline" x="626" y="336" width="225" height="125" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="mode-printed-outline" x="626" y="336" width="225" height="125" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="mode-printed-divider" x1="626" y1="396" x2="851" y2="396" stroke="#57565a" stroke-width="2.5"/>
     <line id="mode-baseline" x1="550" y1="461" x2="851" y2="461" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="maxlock-blank-track" x="239" y="542" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="maxlock-blank-track" x="239" y="542" width="278" height="58" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="maxlock-baseline" x1="121" y1="600" x2="517" y2="600" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="power-blank-track" x="239" y="607.3" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="power-blank-track" x="239" y="607.3" width="278" height="58" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="power-baseline" x1="121" y1="665.3" x2="517" y2="665.3" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="hitscan-blank-track" x="239" y="672.6" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="hitscan-blank-track" x="239" y="672.6" width="278" height="58" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="hitscan-baseline" x1="121" y1="730.6" x2="517" y2="730.6" stroke="#57565a" stroke-width="2.5"/>
     <line id="psycho-points-baseline" x1="528" y1="665.3" x2="851" y2="665.3" stroke="#57565a" stroke-width="2.5"/>
     <line id="next-baseline" x1="610" y1="730.6" x2="851" y2="730.6" stroke="#57565a" stroke-width="2.5"/>
-    <rect id="item-blank-slots" x="239" y="738" width="612" height="56" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="item-blank-slots" x="239" y="738" width="612" height="56" rx="4" ry="4" fill="#ffffff" stroke="#57565a" stroke-width="2.5"/>
     <line id="item-cell-1" x1="350" y1="738" x2="350" y2="794" stroke="#57565a" stroke-width="2.0"/>
     <line id="item-cell-2" x1="461" y1="738" x2="461" y2="794" stroke="#57565a" stroke-width="2.0"/>
     <line id="item-cell-3" x1="572" y1="738" x2="572" y2="794" stroke="#57565a" stroke-width="2.0"/>
