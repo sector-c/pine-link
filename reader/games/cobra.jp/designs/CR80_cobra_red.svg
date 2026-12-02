@@ -1,0 +1,838 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="53.98mm"
+   height="85.60mm"
+   viewBox="0 0 1000 1585.77"
+   version="1.1"
+   id="cr80-card-overlay"
+   sodipodi:docname="CR80_cobra_red.svg"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:document-units="mm"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="2.5500146"
+     inkscape:cx="102.15628"
+     inkscape:cy="161.76378"
+     inkscape:window-width="1920"
+     inkscape:window-height="1027"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="form-static-rules" />
+  <title
+     id="document-title">CR80 blank card overlay • geometric editable vector</title>
+  <desc
+     id="desc1">Fixed printed artwork only. Everything is built from shared parameters and mirrored about the vertical centre axis x=500. Page is exactly CR80 (53.98 x 85.60 mm); 1 unit = 0.05398 mm.</desc>
+  <defs
+     id="defs1">
+    <linearGradient
+       id="gold-foil-vector"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#fff56e"
+         id="stop1" />
+      <stop
+         offset="25%"
+         stop-color="#f7da17"
+         id="stop2" />
+      <stop
+         offset="55%"
+         stop-color="#ffe84b"
+         id="stop3" />
+      <stop
+         offset="100%"
+         stop-color="#f5bd08"
+         id="stop4" />
+    </linearGradient>
+    <linearGradient
+       id="card-bg-gradient"
+       gradientUnits="userSpaceOnUse"
+       x1="0"
+       y1="0"
+       x2="1292.885"
+       y2="1292.885">
+      <stop
+         offset="0%"
+         stop-color="#26040a"
+         id="stop5" />
+      <stop
+         offset="30%"
+         stop-color="#7d0f17"
+         id="stop6" />
+      <stop
+         offset="52%"
+         stop-color="#b81a22"
+         id="stop7" />
+      <stop
+         offset="78%"
+         stop-color="#5a0a10"
+         id="stop8" />
+      <stop
+         offset="100%"
+         stop-color="#1c0306"
+         id="stop9" />
+    </linearGradient>
+    <radialGradient
+       id="card-bg-sheen"
+       cx="0.5"
+       cy="0.32"
+       r="0.72">
+      <stop
+         offset="0%"
+         stop-color="#ff6a55"
+         stop-opacity="0.32"
+         id="stop10" />
+      <stop
+         offset="100%"
+         stop-color="#ff6a55"
+         stop-opacity="0"
+         id="stop11" />
+    </radialGradient>
+  </defs>
+  <g
+     id="card-background"
+     inkscape:groupmode="layer"
+     inkscape:label="-1 • Card background gradient (CR80 trim shape; outside stays transparent)">
+    <rect
+       id="card-background-gradient"
+       x="0"
+       y="0"
+       width="1000"
+       height="1585.77"
+       rx="58.91"
+       ry="58.91"
+       fill="url(#card-bg-gradient)" />
+    <rect
+       id="card-background-sheen"
+       x="0"
+       y="0"
+       width="1000"
+       height="1585.77"
+       rx="58.91"
+       ry="58.91"
+       fill="url(#card-bg-sheen)" />
+  </g>
+  <g
+     id="form-backing"
+     inkscape:groupmode="layer"
+     inkscape:label="00 • White form backing (optional - hide for transparent form)"
+     style="display:inline;opacity:0.752">
+    <path
+       id="form-backing-white"
+       d="m 169.728,104 h 660.544 a 9,9 0 0 1 6.364,2.636 l 38.728,38.728 a 9,9 0 0 1 2.636,6.364 v 731.544 a 9,9 0 0 1 -2.636,6.364 l -38.728,38.728 A 9,9 0 0 1 830.272,931 H 169.728 a 9,9 0 0 1 -6.364,-2.636 L 124.636,889.636 A 9,9 0 0 1 122,883.272 V 151.728 a 9,9 0 0 1 2.636,-6.364 l 38.728,-38.728 A 9,9 0 0 1 169.728,104 Z"
+       fill="#ffffff"
+       stroke="none" />
+  </g>
+  <g
+     id="form-section-bands"
+     inkscape:groupmode="layer"
+     inkscape:label="02 • Fixed black section dividers">
+    <path
+       id="name-tab-left"
+       d="M 382,145 L 392,135 L 372,115 L 155,115 L 125,145 Z"
+       fill="#232126" />
+    <path
+       id="name-tab-right"
+       d="M 628,115 L 608,135 L 618,145 L 875,145 L 845,115 Z"
+       fill="#232126" />
+    <path
+       id="name-center-strip"
+       d="M 608,130 L 608,135 L 392,135 L 392,130 Z"
+       fill="#232126" />
+    <path
+       id="name-section-hairline"
+       d="M 155,115 L 372,115 L 392,135 L 608,135 L 628,115 L 845,115"
+       fill="none"
+       stroke="#e8e8e4"
+       stroke-width="4"
+       stroke-linejoin="round" />
+    <path
+       id="story-section-bar"
+       d="M 122,287 L 372,287 L 381,296 L 619,296 L 628,287 L 878,287 L 878,324 L 122,324 Z"
+       fill="#232126" />
+    <path
+       id="story-section-hairline"
+       d="M 122,287 L 372,287 L 392,307 L 608,307 L 628,287 L 878,287"
+       fill="none"
+       stroke="#e8e8e4"
+       stroke-width="4"
+       stroke-linejoin="round" />
+    <path
+       id="psycho-section-bar"
+       d="M 122,487 L 372,487 L 381,496 L 619,496 L 628,487 L 878,487 L 878,524 L 122,524 Z"
+       fill="#232126" />
+    <path
+       id="psycho-section-hairline"
+       d="M 122,487 L 372,487 L 392,507 L 608,507 L 628,487 L 878,487"
+       fill="none"
+       stroke="#e8e8e4"
+       stroke-width="4"
+       stroke-linejoin="round" />
+    <path
+       id="password-section-bar"
+       d="M 122,804 L 372,804 L 381,813 L 619,813 L 628,804 L 878,804 L 878,841 L 122,841 Z"
+       fill="#232126" />
+    <path
+       id="password-section-hairline"
+       d="M 122,804 L 372,804 L 392,824 L 608,824 L 628,804 L 878,804"
+       fill="none"
+       stroke="#e8e8e4"
+       stroke-width="4"
+       stroke-linejoin="round" />
+  </g>
+  <g
+     id="form-static-rules"
+     inkscape:groupmode="layer"
+     inkscape:label="03 • Blank STORY cells, MODE divider, stat baselines, ITEM slots">
+    <rect
+       id="story-cobra-box"
+       x="253"
+       y="339"
+       width="270"
+       height="52"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="story-cobra-cell-1"
+       x1="307"
+       y1="339"
+       x2="307"
+       y2="391"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-cobra-cell-2"
+       x1="361"
+       y1="339"
+       x2="361"
+       y2="391"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-cobra-cell-3"
+       x1="415"
+       y1="339"
+       x2="415"
+       y2="391"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-cobra-cell-4"
+       x1="469"
+       y1="339"
+       x2="469"
+       y2="391"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-cobra-baseline"
+       x1="138"
+       y1="391"
+       x2="523"
+       y2="391"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <rect
+       id="story-lady-box"
+       x="253"
+       y="407"
+       width="270"
+       height="52"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="story-lady-cell-1"
+       x1="307"
+       y1="407"
+       x2="307"
+       y2="459"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-lady-cell-2"
+       x1="361"
+       y1="407"
+       x2="361"
+       y2="459"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-lady-cell-3"
+       x1="415"
+       y1="407"
+       x2="415"
+       y2="459"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-lady-cell-4"
+       x1="469"
+       y1="407"
+       x2="469"
+       y2="459"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="story-lady-baseline"
+       x1="138"
+       y1="459"
+       x2="523"
+       y2="459"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <rect
+       id="mode-printed-outline"
+       x="624"
+       y="339"
+       width="238"
+       height="120"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="mode-printed-divider"
+       x1="624"
+       y1="399"
+       x2="862"
+       y2="399"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <line
+       id="mode-baseline"
+       x1="549"
+       y1="459"
+       x2="862"
+       y2="459"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <rect
+       id="maxlock-blank-track"
+       x="262"
+       y="545"
+       width="270"
+       height="48"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="maxlock-baseline"
+       x1="138"
+       y1="593"
+       x2="532"
+       y2="593"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <rect
+       id="power-blank-track"
+       x="262"
+       y="608"
+       width="270"
+       height="48"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="power-baseline"
+       x1="138"
+       y1="656"
+       x2="532"
+       y2="656"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <rect
+       id="hitscan-blank-track"
+       x="262"
+       y="671"
+       width="270"
+       height="48"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="hitscan-baseline"
+       x1="138"
+       y1="719"
+       x2="532"
+       y2="719"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <line
+       id="psycho-points-baseline"
+       x1="562"
+       y1="656"
+       x2="862"
+       y2="656"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <line
+       id="next-baseline"
+       x1="594"
+       y1="719"
+       x2="862"
+       y2="719"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <rect
+       id="item-blank-slots"
+       x="262"
+       y="739"
+       width="600"
+       height="48"
+       rx="4"
+       ry="4"
+       fill="none"
+       stroke="#57565a"
+       stroke-width="2.5"
+       style="fill:#ffffff;fill-opacity:1" />
+    <line
+       id="item-cell-1"
+       x1="362"
+       y1="739"
+       x2="362"
+       y2="787"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="item-cell-2"
+       x1="462"
+       y1="739"
+       x2="462"
+       y2="787"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="item-cell-3"
+       x1="562"
+       y1="739"
+       x2="562"
+       y2="787"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="item-cell-4"
+       x1="662"
+       y1="739"
+       x2="662"
+       y2="787"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="item-cell-5"
+       x1="762"
+       y1="739"
+       x2="762"
+       y2="787"
+       stroke="#57565a"
+       stroke-width="2.0" />
+    <line
+       id="item-baseline"
+       x1="138"
+       y1="787"
+       x2="262"
+       y2="787"
+       stroke="#57565a"
+       stroke-width="2.5" />
+    <line
+       id="password-preprinted-hyphen-1"
+       x1="323"
+       y1="873"
+       x2="361"
+       y2="873"
+       stroke="#202027"
+       stroke-width="5"
+       stroke-linecap="square" />
+    <line
+       id="password-preprinted-hyphen-2"
+       x1="481"
+       y1="873"
+       x2="519"
+       y2="873"
+       stroke="#202027"
+       stroke-width="5"
+       stroke-linecap="square" />
+    <line
+       id="password-preprinted-hyphen-3"
+       x1="639"
+       y1="873"
+       x2="677"
+       y2="873"
+       stroke="#202027"
+       stroke-width="5"
+       stroke-linecap="square" />
+  </g>
+  <g
+     id="form-static-labels"
+     inkscape:groupmode="layer"
+     inkscape:label="04 • Factory printed labels (individually editable SVG text)">
+    <text
+       id="printed-name"
+       x="154"
+       y="137.665"
+       fill="#f8f8f8"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">NAME</text>
+    <text
+       id="printed-story"
+       x="138"
+       y="313.165"
+       fill="#fafafa"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">STORY</text>
+    <text
+       id="printed-psycho-gun"
+       x="138"
+       y="513.165"
+       fill="#fafafa"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">PSYCHO-GUN</text>
+    <text
+       id="printed-psycho-point"
+       x="862"
+       y="513.165"
+       fill="#fafafa"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65"
+       text-anchor="end">PSYCHO-POINT</text>
+    <text
+       id="printed-password"
+       x="138"
+       y="830.165"
+       fill="#fafafa"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">PASSWORD</text>
+    <text
+       id="printed-cobra"
+       x="138"
+       y="382"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="25px"
+       letter-spacing="-0.65">COBRA</text>
+    <text
+       id="printed-lady"
+       x="138"
+       y="450"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="25px"
+       letter-spacing="-0.65">LADY</text>
+    <text
+       id="printed-mode"
+       x="549"
+       y="450"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="20px"
+       letter-spacing="-0.65">MODE</text>
+    <text
+       id="printed-maxlock"
+       x="138"
+       y="584"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">MAXLOCK</text>
+    <text
+       id="printed-power"
+       x="138"
+       y="647"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">POWER</text>
+    <text
+       id="printed-hitscan"
+       x="138"
+       y="710"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="21px"
+       letter-spacing="-0.65">HITSCAN</text>
+    <text
+       id="printed-next"
+       x="594"
+       y="710"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="25px"
+       letter-spacing="-0.65">NEXT</text>
+    <text
+       id="printed-item"
+       x="138"
+       y="778"
+       fill="#29272b"
+       font-family="'DejaVu Sans'"
+       font-weight="900"
+       font-size="25px"
+       letter-spacing="-0.65">ITEM</text>
+  </g>
+  <g
+     id="header-title"
+     inkscape:groupmode="layer"
+     inkscape:label="05 • PSYCHO-GUN CARD header (geometric block letters, P G C A R D gold)">
+    <path
+       id="headline-01-P"
+       d="M 177,50 L 177,78 L 187,78 L 187,66 L 209,66 L 215,60 L 215,56 L 209,50 Z M 187,62 L 187,54 L 205,54 L 205,62 Z"
+       fill="url(#gold-foil-vector)"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title11">P</title>
+    </path>
+    <path
+       id="headline-02-S"
+       d="M 223,61 L 228,66 L 251,66 L 251,74 L 223,74 L 223,78 L 255,78 L 261,72 L 261,67 L 256,62 L 233,62 L 233,54 L 261,54 L 261,50 L 229,50 L 223,56 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title12">S</title>
+    </path>
+    <path
+       id="headline-03-Y"
+       d="M 269,50 L 269,66 L 297,66 L 297,74 L 269,74 L 269,78 L 307,78 L 307,50 L 297,50 L 297,62 L 279,62 L 279,50 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title13">Y</title>
+    </path>
+    <path
+       id="headline-04-C"
+       d="M 353,50 L 321,50 L 315,56 L 315,72 L 321,78 L 353,78 L 353,74 L 325,74 L 325,54 L 353,54 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title14">C</title>
+    </path>
+    <path
+       id="headline-05-H"
+       d="M 371,50 L 361,50 L 361,78 L 371,78 L 371,66 L 389,66 L 389,78 L 399,78 L 399,50 L 389,50 L 389,62 L 371,62 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title15">H</title>
+    </path>
+    <path
+       id="headline-06-O"
+       d="M 439,50 L 413,50 L 407,56 L 407,72 L 413,78 L 439,78 L 445,72 L 445,56 Z M 435,74 L 417,74 L 417,54 L 435,54 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title16">O</title>
+    </path>
+    <path
+       id="headline-07-hyphen"
+       d="M 477,62 L 477,66 L 457,66 L 457,62 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title17">-</title>
+    </path>
+    <path
+       id="headline-08-G"
+       d="M 489,56 L 489,72 L 495,78 L 521,78 L 527,72 L 527,62 L 508,62 L 508,66 L 517,66 L 517,74 L 499,74 L 499,54 L 527,54 L 527,50 L 495,50 Z"
+       fill="url(#gold-foil-vector)"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title18">G</title>
+    </path>
+    <path
+       id="headline-09-U"
+       d="M 535,72 L 541,78 L 567,78 L 573,72 L 573,50 L 563,50 L 563,74 L 545,74 L 545,50 L 535,50 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title19">U</title>
+    </path>
+    <path
+       id="headline-10-N"
+       d="M 581,78 L 591,78 L 591,60 L 609,78 L 619,78 L 619,50 L 609,50 L 609,68 L 591,50 L 581,50 Z"
+       fill="#f8f6f3"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title20">N</title>
+    </path>
+    <path
+       id="headline-11-C"
+       d="M 685,50 L 653,50 L 647,56 L 647,72 L 653,78 L 685,78 L 685,74 L 657,74 L 657,54 L 685,54 Z"
+       fill="url(#gold-foil-vector)"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title21">C</title>
+    </path>
+    <path
+       id="headline-12-A"
+       d="M 703,78 L 706.143,70 L 717.857,70 L 721,78 L 731,78 L 720,50 L 704,50 L 693,78 Z M 716.286,66 L 707.714,66 L 712,55.091 Z"
+       fill="url(#gold-foil-vector)"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title22">A</title>
+    </path>
+    <path
+       id="headline-13-R"
+       d="M 739,50 L 739,78 L 749,78 L 749,66 L 755,66 L 767,78 L 777,78 L 765,66 L 771,66 L 777,60 L 777,56 L 771,50 Z M 749,62 L 749,54 L 767,54 L 767,62 Z"
+       fill="url(#gold-foil-vector)"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title23">R</title>
+    </path>
+    <path
+       id="headline-14-D"
+       d="M 817,78 L 823,72 L 823,56 L 817,50 L 785,50 L 785,78 Z M 795,54 L 813,54 L 813,74 L 795,74 Z"
+       fill="url(#gold-foil-vector)"
+       stroke="#2d2929"
+       stroke-width="0.9"
+       paint-order="stroke fill"
+       fill-rule="evenodd">
+      <title
+         id="title24">D</title>
+    </path>
+  </g>
+  <g
+     id="in-orientation"
+     inkscape:groupmode="layer"
+     inkscape:label="06 • IN / insertion icon">
+    <path
+       id="orientation-triangle"
+       d="M 953,22 L 974.5,58.5 L 931.5,58.5 Z"
+       fill="#2a282c"
+       stroke="#f3efe2"
+       stroke-width="5"
+       stroke-linejoin="round" />
+    <path
+       id="orientation-text"
+       d="M 931.5,73.5 L 931.5,102.5 L 939.5,102.5 L 939.5,73.5 Z M 956.5,102.5 L 956.5,86.389 L 966.5,102.5 L 974.5,102.5 L 974.5,73.5 L 966.5,73.5 L 966.5,89.611 L 956.5,73.5 L 948.5,73.5 L 948.5,102.5 Z"
+       fill="#2a282c"
+       stroke="#f3efe2"
+       stroke-width="5"
+       stroke-linejoin="round"
+       paint-order="stroke fill">
+      <title
+         id="title25">IN</title>
+    </path>
+  </g>
+  <g
+     id="frame-trim"
+     inkscape:groupmode="layer"
+     inkscape:label="01 • Gold perimeter and frame (editable paths)">
+    <path
+       id="gold-shoulders-and-lower-panel"
+       d="M 106,0 L 106,110.858 A 10 10 0 0 1 103.071,117.929 L 51.929,169.071 A 10 10 0 0 0 49,176.142 L 49,887.858 A 10 10 0 0 0 51.929,894.929 L 78.071,921.071 A 10 10 0 0 1 81,928.142 L 81,1480 A 30 30 0 0 0 111,1510 L 889,1510 A 30 30 0 0 0 919,1480 L 919,928.142 A 10 10 0 0 1 921.929,921.071 L 948.071,894.929 A 10 10 0 0 0 951,887.858 L 951,176.142 A 10 10 0 0 0 948.071,169.071 L 896.929,117.929 A 10 10 0 0 1 894,110.858 L 894,0"
+       fill="none"
+       stroke="#281d14"
+       stroke-width="12"
+       stroke-linecap="butt"
+       stroke-linejoin="round" />
+    <path
+       id="gold-shoulders-and-lower-panel-highlight"
+       d="M 106,0 L 106,110.858 A 10 10 0 0 1 103.071,117.929 L 51.929,169.071 A 10 10 0 0 0 49,176.142 L 49,887.858 A 10 10 0 0 0 51.929,894.929 L 78.071,921.071 A 10 10 0 0 1 81,928.142 L 81,1480 A 30 30 0 0 0 111,1510 L 889,1510 A 30 30 0 0 0 919,1480 L 919,928.142 A 10 10 0 0 1 921.929,921.071 L 948.071,894.929 A 10 10 0 0 0 951,887.858 L 951,176.142 A 10 10 0 0 0 948.071,169.071 L 896.929,117.929 A 10 10 0 0 1 894,110.858 L 894,0"
+       fill="none"
+       stroke="#ffeb57"
+       stroke-width="5.5"
+       stroke-linecap="butt"
+       stroke-linejoin="round" />
+    <path
+       id="form-surround-dark"
+       d="M 169.728,104 L 830.272,104 A 9 9 0 0 1 836.636,106.636 L 875.364,145.364 A 9 9 0 0 1 878,151.728 L 878,883.272 A 9 9 0 0 1 875.364,889.636 L 836.636,928.364 A 9 9 0 0 1 830.272,931 L 169.728,931 A 9 9 0 0 1 163.364,928.364 L 124.636,889.636 A 9 9 0 0 1 122,883.272 L 122,151.728 A 9 9 0 0 1 124.636,145.364 L 163.364,106.636 A 9 9 0 0 1 169.728,104 Z"
+       fill="none"
+       stroke="#1d151a"
+       stroke-width="13"
+       stroke-linejoin="round" />
+    <path
+       id="form-surround-gold"
+       d="M 169.728,104 L 830.272,104 A 9 9 0 0 1 836.636,106.636 L 875.364,145.364 A 9 9 0 0 1 878,151.728 L 878,883.272 A 9 9 0 0 1 875.364,889.636 L 836.636,928.364 A 9 9 0 0 1 830.272,931 L 169.728,931 A 9 9 0 0 1 163.364,928.364 L 124.636,889.636 A 9 9 0 0 1 122,883.272 L 122,151.728 A 9 9 0 0 1 124.636,145.364 L 163.364,106.636 A 9 9 0 0 1 169.728,104 Z"
+       fill="none"
+       stroke="#f5c92e"
+       stroke-width="5.8"
+       stroke-linejoin="round" />
+  </g>
+</svg>

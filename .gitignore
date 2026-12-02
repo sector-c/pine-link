@@ -4,7 +4,23 @@ __pycache__/
 logs/
 
 # Portable PiNE.READER card data (never commit player cards).
-/reader/
+/reader/*
+!/reader/games/
+/reader/games/*
+!/reader/games/cobra.ex/
+/reader/games/cobra.ex/*
+!/reader/games/cobra.ex/designs/
+/reader/games/cobra.ex/designs/*
+!/reader/games/cobra.ex/designs/CR80_cobra_red.svg
+!/reader/games/cobra.ex/designs/CR80_crystalboy_gold.svg
+!/reader/games/cobra.ex/designs/CR80_lady_blue.svg
+!/reader/games/cobra.jp/
+/reader/games/cobra.jp/*
+!/reader/games/cobra.jp/designs/
+/reader/games/cobra.jp/designs/*
+!/reader/games/cobra.jp/designs/CR80_cobra_red.svg
+!/reader/games/cobra.jp/designs/CR80_crystalboy_gold.svg
+!/reader/games/cobra.jp/designs/CR80_lady_blue.svg
 
 # Default Cabinet Manager output and qualification evidence (local game data).
 /pine_cabinets*/

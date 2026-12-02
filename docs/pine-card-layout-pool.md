@@ -12,9 +12,9 @@ The original Cobra UART and printer acknowledgements remain unchanged.
 ```text
 reader/games/cobra.jp/
 ├── designs/
-│   ├── blue.svg
-│   ├── gold.svg
-│   └── custom.svg
+│   ├── CR80_cobra_red.svg
+│   ├── CR80_crystalboy_gold.svg
+│   └── CR80_lady_blue.svg
 └── cards/
     ├── card.bin            # zero-byte blank marker
     ├── card.bin.1          # player magnetic track
@@ -25,7 +25,7 @@ reader/games/cobra.jp/
 
 Each Cobra EX/JP game revision has its own SVG pool and shared player library;
 all cabinets of that revision use the same designs. Selection and insertion
-markers remain per-cabinet under `slots/slot-N/`. PiNE.LINK does not ship third-party card designs.
+markers remain per-cabinet under `slots/slot-N/`. The three user-supplied CR80 designs (Cobra red, Crystal Boy gold, and Lady blue) are bundled in both revision pools. Additional local SVG designs remain optional.
 
 ## The requested metadata filename: card_layout.json
 
