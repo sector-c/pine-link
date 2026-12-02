@@ -1,0 +1,19 @@
+{
+  "scope": "actual stock PCSX2 no-pause live test of importable reconstructed staging and host; PFIM only",
+  "runner_sha256": "f253e14b07c4b62cd6a41bf99c2fc0e3ae4e7b3b42306bb5c3541109ba008e78",
+  "trace_sha256": "09278b2a048af69b31ae33eb70954dc2d96837f4969eeabc64cfa9bcb3ce556f",
+  "archive_sha256": "c26eb1a58f9fe77f1c49614c81a9aa6b13bdf1e8e34e6b2a8c5d8f6ae1255ce8",
+  "stage_module_blob": "2900d31b3e7b70864d2e32647aeeaac6afe47a4b",
+  "guest_package_blob": "e9db6b0c4d3e780940302d052cb8add771feeebd",
+  "host_module_blob": "0179bbf6d23370b098188e0f53b4c6d8d7e08973",
+  "stage": {"at_seconds": 70.30, "staged": 2, "armed": 2, "initial_guest_statuses": [0, 0],
+    "payload_sha256": "d8b4d43029b11f30d64aa49b0f309344aa0c988ad45fb9ab503aced00e79baee"},
+  "attached": {"at_seconds": 70.31, "state": "active", "preinstalled_peers": 0, "cohort_size": 2},
+  "complete": {"at_seconds": 244.65, "guest_statuses": [2, 2], "native_workers_ready": [true, true],
+    "rpc_requests": 1833, "rpc_completions": 1833, "callbacks": 1836,
+    "pfim_requests_per_peer": [660, 1173], "pfis_requests_per_peer": [0, 0],
+    "pfis_error_replies_per_peer": [0, 0], "topology_generation": 2, "host_faults": 0},
+  "disposed": {"at_seconds": 254.80, "exitcodes": [-9, -9]},
+  "manual_pause": false, "racing_hud_verified": false, "results_verified": false,
+  "main_branch_no_pause_enabled": false, "safe_for_production": false
+}
