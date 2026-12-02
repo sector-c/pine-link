@@ -43,6 +43,17 @@ class AutoCohortTests(unittest.TestCase):
         self.staging.connect.assert_called_once()
         self.stopped.assert_not_called()
 
+    def test_finished_cohort_never_claims_connected_or_reattaches(self):
+        self.auto.start((0,1))
+        self.staging.auto_stage_status=SimpleNamespace(state='staged')
+        self.auto.poll()
+        self.assertEqual(self.auto.status.state,'connected')
+        self.staging.active=None
+        self.assertEqual(self.auto.poll().state,'ended')
+        self.staging.connect.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError,'single-use'):
+            self.auto.start((0,1))
+
     def test_never_adopts_running_process_or_existing_stages(self):
         proc=Mock()
         proc.poll.return_value=None
