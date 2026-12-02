@@ -21,6 +21,10 @@ The old `steer_race.py` advanced `next_pulse` into the future after the first st
 
 A focused local implementation of the updated control logic passed **11 deterministic tests** for independent directions, actual steering release after each period, throttle coast intervals, per-guest speed cutoff, feedback validation/staleness and cleanup after failure. Corresponding expanded regression tests were committed to this research PR. **No real emulator steering, lap increment, or results-screen transition has been verified for this change.** The observed safety guard cuts *throttle*, not brakes, so it cannot mathematically guarantee the speed will never exceed the selected threshold.
 
+## Two-display XTest smoke test
+
+After extracting the supplied PCSX2 AppImage, a separate focused host-only input test started two independent Xvfb X11 displays (`:191`, `:192`). The updated `X11Pad` reported real `XTestFakeKeyEvent` success, and `XQueryKeymap` confirmed **K held only on :191** and **D held only on :192**. Both keys were then released and queried as up. This passes independent X11 input delivery and cleanup, **not gameplay steering, PCSX2 focus binding, or race completion**.
+
 ## Resume procedure for a real two-lap verification
 
 1. Restore two **owned disposable** GT3 USA v1.10 PCSX2 instances, the original automatic no-pause guest installer, and the existing relay. Keep the working main relay and other user sessions untouched. Ensure each process and PINE socket has exclusive ownership and serialized request/reply reads.
