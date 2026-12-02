@@ -45,3 +45,14 @@ This is **restartless return-to-setup evidence after cancellation**, not verifie
 4. Validate an aborted race -> same-cohort setup -> subsequent PFIS cycle on the reconstructed path, and separately qualify true results-screen transition after a completed race.
 
 No original copyrighted game code or private archive was committed as part of this note. No runtime guest or main-branch behavior is changed.
+
+## Independent original CORE static cross-check (new)
+
+The user-provided decoded original CORE from the private GT3 disc was independently inspected. SHA-256: `e7a00af1e924711e2441c9c0c00ad3a1f4b3f8b251cafac644a94d059abf3645` (2,437,603 decoded bytes).
+
+- Original memory `0x0028581C`: `0x03E00008` (`jr ra`); `0x00285820`: `0x27BD0020` (stack restore in the branch delay slot).
+- Original memory `[0x00285824,0x00285840)`: exactly **28 zero bytes**, matching the transcript's 7-instruction gate size.
+- The next original word at `0x00285840` is `0x24030000` (entry of the adjacent syscall-style veneer); therefore the historical gate window ends immediately before live code.
+- A scan of the entire 2,437,603-byte decoded CORE, over aligned instruction words, identified **zero direct J/JAL or recognized immediate-branch targets** and **zero exact literal 32-bit pointers** into `[0x00285824,0x00285840)`.
+
+This is strong static support for the **location and fit** of the historical seven-word design, not confirmation of its exact seven machine instructions or proof of safe runtime installation. Indirect dispatch, nonliteral pointer construction, layout-specific accesses and runtime lifecycle remain unverified. The newly reconstructed eight-word gate is independently live-tested and should not be replaced without a comparative live qualification.
