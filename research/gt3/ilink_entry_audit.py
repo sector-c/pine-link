@@ -31,6 +31,9 @@ ANCHORS = {
     0x0010FDB0: 0xAC430000,  # store i_link_battle string ptr at [0x002927E0]
     0x0010FDB8: 0xAC480004,  # store callback at [0x002927E4]
     0x00114FC0: 0x27BDFF90,  # runILink entry, called from mainLoop
+    0x00114178: 0x3C020029,  # Arcade menu object loads button table high
+    0x00114180: 0x244227B8,  # table base 0x002927B8
+    0x00114188: 0xAE220B18,  # store table pointer in menu-owned object member
     0x001151C0: 0x27BDFFC0,  # ArcadeControl::mainLoop
     0x001152C8: 0x8F8595D4,  # load prior-race reentry flag as arg 1
     0x001152CC: 0x0C0453F0,  # JAL runILink, earliest normal dispatch site
@@ -113,6 +116,8 @@ def audit_decoded_image(image, *, verify_digest=True):
         'original_image_sha256': hashlib.sha256(image).hexdigest(),
         'normal_select_callback': '0x0010FB40',
         'button_table_initializer': '0x0010FD18',
+        'menu_object_table_pointer_store': '0x00114188',
+        'menu_object_table_base': '0x002927B8',
         'ilink_button_name_record': '0x002927E0',
         'ilink_button_callback_slot': '0x002927E4',
         'ilink_button_callback_value_when_registered': '0x0010FB40',
