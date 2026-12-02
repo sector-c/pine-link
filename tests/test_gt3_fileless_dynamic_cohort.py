@@ -149,6 +149,19 @@ class FilelessCohortTests(unittest.TestCase):
         h.dispose()
         self.assertTrue(all(p.poll() is not None for p in procs))
 
+    def test_corrupt_dynamic_payload_reports_exact_peer_and_byte(self):
+        peers,procs=self.prepare()
+        pkgs=upload_native_payloads(peers,procs,explicitly_disposable=True,
+                                    owner=self.own,sleep=lambda x:None)
+        h=FilelessDynamicHost(peers,procs,pkgs,explicitly_disposable=True,owner=self.own)
+        h.attach();h.arm()
+        address=pkgs[1]['native_pointer']+8
+        peers[1].memory[address]^=1
+        with self.assertRaisesRegex(FilelessRejected,'peer=1 offset=0x8'):
+            h.poll()
+        self.assertTrue(h.faulted)
+        h.dispose()
+
     def test_stale_inventory_after_installed_fails_closed(self):
         peers,procs=self.prepare()
         pkgs=upload_native_payloads(peers,procs,explicitly_disposable=True,
