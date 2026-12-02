@@ -160,5 +160,51 @@ class RealStagingIntegrationTests(unittest.TestCase):
 
 
 
+class EarlyExitCleanupTests(unittest.TestCase):
+    def test_failing_owned_autostart_closes_hub_and_stops_owned_process(self):
+        """Auto-start runs inside the normal managed hub's finalizer."""
+        import tempfile
+        from pathlib import Path
+        from hub.gt3_cli import _run
+        with tempfile.TemporaryDirectory() as folder:
+            d=Path(folder)
+            exe=d/'pcsx2'
+            exe.write_text('exe')
+            exe.chmod(0o755)
+            iso=d/'gt3.iso'
+            iso.write_text('image')
+            profiles=(d/'a',d/'b')
+            for p in profiles:
+                p.mkdir()
+            backend=Mock()
+            backend.capabilities.managed_launch=True
+            backend.capabilities.peer_identity=True
+            backend.runtime_slot.side_effect=lambda p:str(p)
+            hub=Mock()
+            staging=Mock()
+            launcher=Mock()
+            launcher.processes={0:Mock()}
+            launcher.automation.start.side_effect=RuntimeError('launch failure')
+            registry=SimpleNamespace(entries={
+                ('pbpx-95503','8aa991b0','1.10'):
+                SimpleNamespace(engine='gt3-managed-v1',nodes=8)})
+            parser=Mock()
+            with (
+                patch('hub.gt3_cli.get_backend',return_value=backend),
+                patch('hub.gt3_cli.scan',return_value=registry),
+                patch('hub.gt3_cli.HubManager',return_value=hub),
+                patch('hub.gt3_cli.Gt3Staging',return_value=staging),
+                patch('hub.gt3_cli.Launcher',return_value=launcher),
+                patch('hub.gt3_cli.threading.Thread'),
+                patch('hub.gt3_cli.signal.signal'),
+                patch('hub.gt3_cli.stop_process') as stop,
+            ):
+                with self.assertRaisesRegex(RuntimeError,'launch failure'):
+                    _run(parser,exe,(iso,iso),profiles,auto_start=True)
+                hub.close.assert_called_once_with()
+                stop.assert_called_once_with(launcher.processes[0])
+
+
+
 if __name__=='__main__':
     unittest.main()
