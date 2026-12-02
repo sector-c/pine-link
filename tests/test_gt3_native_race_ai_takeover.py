@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 from research.gt3.native_race_ai_takeover import (
     AITakeoverRejected,inspect_local_player,enable_owned_cohort_ai,
-    ACTIVE_GAME_OBJECT,REQUESTED_GAME_OBJECT,COURSE_OFFSET,CAR_ZERO_OFFSET,
+    ACTIVE_GAME_OBJECT,REQUESTED_GAME_OBJECT,CAR_BOX_GLOBAL,COURSE_GLOBAL,
+    BOXES_OFFSET,COURSE_OFFSET,CAR_ZERO_OFFSET,
     DYNAMIC_STATE_OFFSET,DRIVER_OFFSET,CTRL_MODE_OFFSET)
 
 
@@ -15,6 +16,7 @@ class FakePine:
     def __init__(self, base):
         self.mem={}
         self.dc=base
+        self.boxes=base+BOXES_OFFSET
         self.course=base+0x18000
         self.org=base+0x19000
         self.race=base+0x1A000
@@ -22,6 +24,7 @@ class FakePine:
         self.addr=self.car+DYNAMIC_STATE_OFFSET+DRIVER_OFFSET
         self.mem.update({
             ACTIVE_GAME_OBJECT:self.race,REQUESTED_GAME_OBJECT:self.race,
+            CAR_BOX_GLOBAL:self.boxes,COURSE_GLOBAL:self.course,
             self.race:0x00333b18,self.dc+COURSE_OFFSET:self.course,
             self.car:self.org,self.car+4:self.dc,
             self.org+0x3c:self.race,self.race+4:self.org,self.race+8:self.dc,
@@ -64,6 +67,7 @@ class AITakeoverTests(unittest.TestCase):
         self.assertFalse(any(p.calls for p in self.p))
     def test_original_org_and_conductor_chain_required(self):
         invalids=[(ACTIVE_GAME_OBJECT,0),(REQUESTED_GAME_OBJECT,0),
+                  (CAR_BOX_GLOBAL,0),(COURSE_GLOBAL,0),
                   (self.p[1].race,0),(self.p[1].car+4,0),
                   (self.p[1].org+0x3c,0),(self.p[1].race+8,0),
                   (self.p[1].dc+COURSE_OFFSET,0)]
@@ -95,6 +99,10 @@ class AITakeoverTests(unittest.TestCase):
         for p in self.p:p.mem[p.addr&~3]=0xAA000000
         self.enable()
         for p in self.p:self.assertEqual(p.mem[p.addr&~3],0xAA000100)
+    def test_race_objects_can_reside_above_native_allocator_limit(self):
+        self.p=[FakePine(0x01fc0000),FakePine(0x01fd0000)]
+        self.enable()
+        self.assertTrue(all(p.mem[p.addr&~3]==0x100 for p in self.p))
     def test_core_original_machine_words(self):
         source=os.environ.get('GT3_ORIGINAL_CORE_DECODED')
         if not source:self.skipTest('private original decoded CORE not available')
