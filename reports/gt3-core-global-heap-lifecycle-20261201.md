@@ -1,0 +1,40 @@
+# GT3 USA v1.10: CORE global heap contract and live initialization (2026-12-01)
+
+## Result
+**Twice reproduced in stock PCSX2 2.9.129, read-only PINE.** GT3 CORE sets up its own global allocator after its original bootloader has loaded CORE and during the observed kernel/bootloader memory transition.
+
+The original decoded CORE code and initialized data (not just a decomp source guess) establish:
+- `_end` = `0x004B2C0C`; aligned arena base = `0x004B2C10`
+- arena limit = `0x01F00000`, exclusive; arena size = `0x01A4D3F0` (27,579,376 bytes, about 26.3 MiB)
+- global allocator object at `0x004A9EC0` (inside CORE BSS)
+- static heap state words: `heap_base=0x003531C8`, `heap_size=0x003531CC`, `heap_start=0x003531D0`, `heap_limit=0x003531D4`
+- `heap_init_once=0x0026C228`: on first call, `memset(base,0,size)` at JAL `0x0026C270`, then `Allocator::assign` at JAL `0x0026C284`. Subsequent calls skip the clear.
+- `malloc=0x0026C3A8`; `memalign=0x0026C428`; `free=0x0026C380`.
+- Arcade i.LINK dispatch remains original: JAL at `0x001152CC`.
+
+Source interpretation from `Silentwarior112/gt3-decomp/core/src/engine/pdistd/T532_heap.cpp`, `core/src/game/menu/framework/T204_menu_heap.cpp`, `core/ref/CONTEXT.md`. Original core bytes verified by `research/gt3/core_heap_audit.py`.
+
+## Repeated runtime observations
+
+Tested against the original GT3 bootloader and decoded CORE on an isolated Linux/Xvfb PCSX2 profile with PINE enabled. The temporary ISO is **incomplete**; this is an **early-boot** verification and not a full-game or i.LINK lobby test. All PINE operations were Read32; no injected instructions were run.
+
+| Run | Sample | Boot entry | CORE entry | heap_base | heap_size | Allocator object first word |
+|---|---|---|---|---|---|---|
+| A | 4.210s | original | original | 0 | 0 | 0 |
+| A | 7.519s | zero | original | `0x004B2C10` | `0x01A4D3F0` | `0x004B2C10` |
+| B | 4.211s | original | original | 0 | 0 | 0 |
+| B | 7.517s | zero | original | `0x004B2C10` | `0x01A4D3F0` | `0x004B2C10` |
+
+In both runs, the initialized `heap_start` and `heap_limit` match the static program data (`0x004B2C0C` / `0x01F00000`). The unchanged i.LINK JAL verifies the expected CORE text was loaded.
+
+**Implications:** the initially free global heap is explicitly zeroed on GT3's first malloc-family call. Hand-placing code in that range before initialization would be erased. Using a **live, owned allocation from GT3's global allocator after initialization** is a substantially better design than guessed unused EE RAM.
+
+**Important distinction:** menu objects use an independent stack of four temporary `pdistd::Allocator` instances, pushed/popped in `T204_menu_heap.cpp`. Do not use the current menu allocator for code that must survive leaving Arcade mode.
+
+## Remaining validation before installing an executable worker
+1. Determine a safe, game-controlled one-shot allocation call site after global heap init but before first link-dependent operation; preserve ABI and original arguments.
+2. Prove an allocation through GT3 global allocator stays owned over menu backtracking, repeat entry, and race/exit transitions. A byte snapshot is **not** allocation ownership.
+3. Validate EE instruction cache/recompiler execution of the allocated code and avoid unsafe PINE writes on a concurrently executing EE.
+4. Repeat with complete original media and two running emulators; the incomplete ISO cannot establish a successful i.LINK race.
+
+No production hooks or relay modifications in this research.
