@@ -45,8 +45,10 @@ class TransitionEntryAuditTests(unittest.TestCase):
                          'only run against a privately supplied USA v1.10 CORE.GT3')
     def test_real_original_code_flow(self):
         report=audit.audit(audit.decode(os.environ['GT3_ORIGINAL_CORE']))
-        self.assertEqual(report['candidate_pre_session_entry_jal'],'0x001856b8')
+        self.assertEqual(report['candidate_arcade_dispatch_jal'],'0x001152cc')
         self.assertEqual(report['native_session_enable_call'],'0x0022d904')
+        self.assertEqual(report['arcade_connect_page_entry'],'0x001157d0')
+        self.assertTrue(report['late_race_start_not_bootstrap_candidate'])
         self.assertFalse(report['safe_to_install_adapter'])
         self.assertFalse(report['menu_transition_verified_live'])
 
