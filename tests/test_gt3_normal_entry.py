@@ -53,7 +53,7 @@ class NormalGt3EntrypointTests(unittest.TestCase):
     def test_malformed_enabled_config_fails_without_guest_launch(self):
         with tempfile.TemporaryDirectory() as d:
             cfg=Path(d)/'bad.ini'
-            cfg.write_text('[PiNE.GT3\\nnope')
+            cfg.write_text('[PiNE.GT3\nnope')
             with patch('hub.config.DEFAULT_CONFIG',cfg), patch('hub.gt3_cli.main') as gt3:
                 self.assertEqual(main([]),2)
                 gt3.assert_not_called()
@@ -79,8 +79,8 @@ class NormalGt3EntrypointTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cfg=self.make_config(d)
             cfg.write_text(cfg.read_text().replace(
-                'profile_2 = profiles/B\\n',
-                'profile_2 =\\nprofile_3 = profiles/C\\n'))
+                'profile_2 = profiles/B\n',
+                'profile_2 =\nprofile_3 = profiles/C\n'))
             with self.assertRaisesRegex(ValueError,'contiguous'):
                 configured_args(cfg)
 
