@@ -51,6 +51,7 @@ def inspect_chain(read, cap=20000):
         return {"initialized": False, "object": [hex(x) for x in before]}
     cur, prev, seen = head, 0, set()
     allocated, free = [], []
+    canonical = []
     errors = []
     while START <= cur < END and len(seen) < cap:
         if cur in seen:
@@ -58,6 +59,7 @@ def inspect_chain(read, cap=20000):
             break
         seen.add(cur)
         p, nxt, prev_free, next_free = [read(cur + 4 * i) for i in range(4)]
+        canonical.append([cur, nxt, prev_free, next_free])
         if p != prev:
             errors.append(f"bad previous block pointer at {cur:#x}")
             break
@@ -79,8 +81,6 @@ def inspect_chain(read, cap=20000):
     after = [read(OBJ + 4 * i) for i in range(6)]
     if after != before:
         errors.append("allocator object changed during non-atomic sampling")
-    canonical = [[address, read(address + 4), read(address + 8), read(address + 12)]
-                 for address in sorted(seen)]
     chain_fingerprint = hashlib.sha256(json.dumps(canonical, separators=(",", ":")).encode("ascii")).hexdigest()
     return {
         "initialized": True,
