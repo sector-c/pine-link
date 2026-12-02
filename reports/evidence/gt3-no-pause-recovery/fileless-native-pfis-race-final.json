@@ -1,0 +1,94 @@
+{
+  "scope": "Fileless native GT3 heap allocator dual-console live PFIS qualification, research-only, not completed race or production.",
+  "date": "2026-12-02",
+  "guest": {
+    "original_iso_untouched": true,
+    "original_iso_copied": false,
+    "stock_pcsx2": true,
+    "patch_files": 0,
+    "emulator_pauses": 0,
+    "owned_disposable_guests": 2,
+    "native_allocated_address_per_peer": [
+      "0x01D205C0",
+      "0x01D205C0"
+    ],
+    "native_allocated_bytes_per_peer": 32768,
+    "guest_adapter_payload_sha256": "66838b5a0686d70bb29f9f27e0e7e44dfed0d5d87cc425f4aa0007287551dc53",
+    "installed_hook_count_per_peer": [
+      13,
+      13
+    ],
+    "installer_statuses": [
+      2,
+      2
+    ],
+    "workers_ready": [
+      true,
+      true
+    ]
+  },
+  "original_ui": {
+    "both_settings_compete": true,
+    "complementary_ids": [
+      2,
+      1
+    ],
+    "compete_accepted": true,
+    "track": "Super Speedway",
+    "race_hud_console": 1,
+    "lap_shown": "1/2",
+    "other_console": "camera/presentation; controllable HUD not confirmed",
+    "results_screen_verified": false
+  },
+  "final_at_seconds": 301.8,
+  "rpc_requests": 5717,
+  "rpc_completions": 5717,
+  "callbacks_published": 2529,
+  "topology_generation": 2,
+  "peer0": {
+    "pfim_requests": 1007,
+    "pfim_completions_published": 1007,
+    "pfis_requests": 1595,
+    "pfis_frames_submitted": 1595,
+    "pfis_completions_published": 1595,
+    "pfis_failure_replies": 0,
+    "pfis_future_replies": 0,
+    "pfis_cancelled_replies": 0
+  },
+  "peer1": {
+    "pfim_requests": 1520,
+    "pfim_completions_published": 1520,
+    "pfis_requests": 1595,
+    "pfis_frames_submitted": 1595,
+    "pfis_completions_published": 1595,
+    "pfis_failure_replies": 0,
+    "pfis_future_replies": 0,
+    "pfis_cancelled_replies": 0
+  },
+  "total_pfis_frames": 3190,
+  "total_pfis_completions": 3190,
+  "reported_host_faults": 0,
+  "dispose": {
+    "at_seconds": 311.965,
+    "exitcodes": [
+      -9,
+      -9
+    ],
+    "graceful": false,
+    "all_owned_processes_exited": true
+  },
+  "evidence": {
+    "archive_filename": "gt3-pr81-fileless-native-pfis-race-verified-20261202.zip",
+    "archive_sha256": "1c6f193a7a626f586be105cd01dde191d1f77843d265a034b84915fa2f27c8a7",
+    "trace_sha256": "29e97f4eff5cbc4dd288ca03157ffd4549190e885d057b87054b4786752d0a76",
+    "runner_sha256": "903b32337f25d721bebbaa182768e537a716a0b829fa61f2d46e848c65fcedf9"
+  },
+  "focus_tests": {
+    "passed": 57,
+    "errors": 0,
+    "skips": 0,
+    "original_core_sha256": "e7a00af1e924711e2441c9c0c00ad3a1f4b3f8b251cafac644a94d059abf3645"
+  },
+  "safe_for_production": false,
+  "merged_to_main": false
+}
