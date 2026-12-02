@@ -30,6 +30,7 @@ ANCHORS = {
     0x001152D4: 0x0040882D,  # result stored in s1
     0x00115090: 0x0C0455F4,  # JAL runConnectPage (normal flow)
     0x001150A4: 0x0C045698,  # JAL runWaitOtherPage, only after connection
+    0x00114AFC: 0x0C0455F4,  # alternate runILinkOnly entry into connect
     0x00114AFC: 0x0C0455F4,  # alternate runILinkOnly path bypassing dispatch
     0x001157D0: 0x27BDFDB0,  # runConnectPage entry
     0x00115880: 0x0C08B4EE,  # original pdi1394 object access
