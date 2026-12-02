@@ -1,878 +1,107 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<svg
-   width="53.98mm"
-   height="85.60mm"
-   viewBox="0 0 1000 1585.77"
-   version="1.1"
-   id="cr80-card-overlay"
-   sodipodi:docname="CR80_lady_blue.svg"
-   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
-   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
-   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
-   xmlns="http://www.w3.org/2000/svg"
-   xmlns:svg="http://www.w3.org/2000/svg">
-  <sodipodi:namedview
-     id="namedview1"
-     pagecolor="#ffffff"
-     bordercolor="#000000"
-     borderopacity="0.25"
-     inkscape:document-units="mm"
-     inkscape:showpageshadow="2"
-     inkscape:pageopacity="0.0"
-     inkscape:pagecheckerboard="0"
-     inkscape:deskcolor="#d1d1d1"
-     showgrid="false"
-     inkscape:zoom="2.5500146"
-     inkscape:cx="102.15628"
-     inkscape:cy="130.39141"
-     inkscape:window-width="1920"
-     inkscape:window-height="1027"
-     inkscape:window-x="-8"
-     inkscape:window-y="-8"
-     inkscape:window-maximized="1"
-     inkscape:current-layer="form-section-bands" />
-  <title
-     id="document-title">CR80 blank card overlay • geometric editable vector</title>
-  <desc
-     id="desc1">Fixed printed artwork only. Everything is built from shared parameters and mirrored about the vertical centre axis x=500. Page is exactly CR80 (53.98 x 85.60 mm); 1 unit = 0.05398 mm.</desc>
-  <defs
-     id="defs1">
-    <linearGradient
-       id="gold-foil-vector"
-       x1="0"
-       y1="0"
-       x2="0"
-       y2="1">
-      <stop
-         offset="0%"
-         stop-color="#f2fbff"
-         id="stop1" />
-      <stop
-         offset="25%"
-         stop-color="#a9defa"
-         id="stop2" />
-      <stop
-         offset="55%"
-         stop-color="#e0f5ff"
-         id="stop3" />
-      <stop
-         offset="100%"
-         stop-color="#6cbcf0"
-         id="stop4" />
-    </linearGradient>
-    <linearGradient
-       id="card-bg-gradient"
-       gradientUnits="userSpaceOnUse"
-       x1="0"
-       y1="0"
-       x2="1292.885"
-       y2="1292.885">
-      <stop
-         offset="0%"
-         stop-color="#030818"
-         id="stop5" />
-      <stop
-         offset="30%"
-         stop-color="#0a2468"
-         id="stop6" />
-      <stop
-         offset="52%"
-         stop-color="#1550c8"
-         id="stop7" />
-      <stop
-         offset="78%"
-         stop-color="#08205c"
-         id="stop8" />
-      <stop
-         offset="100%"
-         stop-color="#030a1e"
-         id="stop9" />
-    </linearGradient>
-    <radialGradient
-       id="card-bg-sheen"
-       cx="0.5"
-       cy="0.32"
-       r="0.72">
-      <stop
-         offset="0%"
-         stop-color="#58b4ff"
-         stop-opacity="0.32"
-         id="stop10" />
-      <stop
-         offset="100%"
-         stop-color="#58b4ff"
-         stop-opacity="0"
-         id="stop11" />
-    </radialGradient>
-    <filter
-       id="neon-glow"
-       filterUnits="userSpaceOnUse"
-       x="-60"
-       y="-60"
-       width="1120"
-       height="1700">
-      <feGaussianBlur
-         stdDeviation="5"
-         id="feGaussianBlur11" />
-    </filter>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="53.98mm" height="85.60mm" viewBox="0 0 1000 1585.77" version="1.1" id="cr80-card-overlay">
+  <sodipodi:namedview id="namedview1" pagecolor="#ffffff" bordercolor="#000000" borderopacity="0.25" inkscape:document-units="mm"/>
+  <title id="document-title">CR80 blank card overlay • geometric editable vector</title>
+  <desc id="desc1">Fixed printed artwork only. Everything is built from shared parameters and mirrored about the vertical centre axis x=500. Page is exactly CR80 (53.98 x 85.60 mm); 1 unit = 0.05398 mm.</desc>
+  <defs id="defs1">
+    <linearGradient id="gold-foil-vector" gradientUnits="userSpaceOnUse" x1="0" y1="33" x2="0" y2="61"><stop offset="0%" stop-color="#f2fbff"/><stop offset="25%" stop-color="#a9defa"/><stop offset="55%" stop-color="#e0f5ff"/><stop offset="100%" stop-color="#6cbcf0"/></linearGradient>
+    <linearGradient id="card-bg-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1292.885" y2="1292.885"><stop offset="0%" stop-color="#030818"/><stop offset="30%" stop-color="#0a2468"/><stop offset="52%" stop-color="#1550c8"/><stop offset="78%" stop-color="#08205c"/><stop offset="100%" stop-color="#030a1e"/></linearGradient>
+    <radialGradient id="card-bg-sheen" cx="0.5" cy="0.32" r="0.72"><stop offset="0%" stop-color="#58b4ff" stop-opacity="0.32"/><stop offset="100%" stop-color="#58b4ff" stop-opacity="0"/></radialGradient>
+    <filter id="neon-glow" filterUnits="userSpaceOnUse" x="-60" y="-60" width="1120" height="1700"><feGaussianBlur stdDeviation="5"/></filter>
   </defs>
-  <g
-     id="card-background"
-     inkscape:groupmode="layer"
-     inkscape:label="-1 • Card background gradient (CR80 trim shape; outside stays transparent)"
-     style="display:inline">
-    <rect
-       id="card-background-gradient"
-       x="0"
-       y="0"
-       width="1000"
-       height="1585.77"
-       rx="58.91"
-       ry="58.91"
-       fill="url(#card-bg-gradient)" />
-    <rect
-       id="card-background-sheen"
-       x="0"
-       y="0"
-       width="1000"
-       height="1585.77"
-       rx="58.91"
-       ry="58.91"
-       fill="url(#card-bg-sheen)" />
+  <g id="card-background" inkscape:groupmode="layer" inkscape:label="-1 • Card background gradient (CR80 trim shape; outside stays transparent)">
+    <rect id="card-background-gradient" x="0" y="0" width="1000" height="1585.77" rx="58.91" ry="58.91" fill="url(#card-bg-gradient)"/>
+    <rect id="card-background-sheen" x="0" y="0" width="1000" height="1585.77" rx="58.91" ry="58.91" fill="url(#card-bg-sheen)"/>
   </g>
-  <g
-     id="form-backing"
-     inkscape:groupmode="layer"
-     inkscape:label="00 • White form backing (optional - hide for transparent form)"
-     style="display:inline;opacity:1">
-    <path
-       id="form-backing-white"
-       d="m 169.728,104 h 660.544 a 9,9 0 0 1 6.364,2.636 l 38.728,38.728 a 9,9 0 0 1 2.636,6.364 v 731.544 a 9,9 0 0 1 -2.636,6.364 l -38.728,38.728 A 9,9 0 0 1 830.272,931 H 169.728 a 9,9 0 0 1 -6.364,-2.636 L 124.636,889.636 A 9,9 0 0 1 122,883.272 V 151.728 a 9,9 0 0 1 2.636,-6.364 l 38.728,-38.728 A 9,9 0 0 1 169.728,104 Z"
-       fill="#ffffff"
-       stroke="none"
-       style="display:inline;opacity:0.705" />
+  <g id="form-backing" inkscape:groupmode="layer" inkscape:label="00 • White section panels (gaps show the background)">
+    <path id="form-backing-name" d="M 365.971,284 L 383.971,302 L 616.029,302 L 634.029,284 L 888,284 L 888,131.142 L 859.858,103 L 140.142,103 L 112,131.142 L 112,284 Z M 112,908 L 112,914.858 L 140.142,943 L 859.858,943 L 888,914.858 L 888,908 Z" fill="#ffffff" stroke="none"/>
+    <path id="form-backing-story" d="M 639,296 L 621,314 L 379,314 L 361,296 L 112,296 L 112,483 L 365.971,483 L 383.971,501 L 616.029,501 L 634.029,483 L 888,483 L 888,296 Z" fill="#ffffff" stroke="none"/>
+    <path id="form-backing-psycho-gun" d="M 639,495 L 621,513 L 379,513 L 361,495 L 112,495 L 112,812 L 365.971,812 L 383.971,830 L 616.029,830 L 634.029,812 L 888,812 L 888,495 Z" fill="#ffffff" stroke="none"/>
+    <path id="form-backing-password" d="M 639,824 L 621,842 L 379,842 L 361,824 L 112,824 L 112,914.858 L 140.142,943 L 859.858,943 L 888,914.858 L 888,824 Z" fill="#ffffff" stroke="none"/>
   </g>
-  <g
-     id="form-section-bands"
-     inkscape:groupmode="layer"
-     inkscape:label="02 • Fixed black section dividers"
-     style="display:inline">
-    <path
-       id="name-tab-left"
-       d="m 382,145 10,-10 -20,-20 H 155 l -30,30 z"
-       fill="#232126" />
-    <path
-       id="name-tab-right"
-       d="m 628,115 -20,20 10,10 h 257 l -30,-30 z"
-       fill="#232126" />
-    <path
-       id="name-center-strip"
-       d="m 608,130 v 5 H 392 v -5 z"
-       fill="#232126" />
-    <path
-       id="name-section-hairline"
-       d="m 155,115 h 217 l 20,20 h 216 l 20,-20 h 217"
-       fill="none"
-       stroke="#e8e8e4"
-       stroke-width="4"
-       stroke-linejoin="round" />
-    <path
-       id="story-section-bar"
-       d="m 122,287 h 250 l 9,9 h 238 l 9,-9 h 250 v 37 H 122 Z"
-       fill="#232126" />
-    <path
-       id="story-section-hairline"
-       d="m 122,287 h 250 l 20,20 h 216 l 20,-20 h 250"
-       fill="none"
-       stroke="#e8e8e4"
-       stroke-width="4"
-       stroke-linejoin="round" />
-    <path
-       id="psycho-section-bar"
-       d="m 122,487 h 250 l 9,9 h 238 l 9,-9 h 250 v 37 H 122 Z"
-       fill="#232126" />
-    <path
-       id="psycho-section-hairline"
-       d="m 122,487 h 250 l 20,20 h 216 l 20,-20 h 250"
-       fill="none"
-       stroke="#e8e8e4"
-       stroke-width="4"
-       stroke-linejoin="round"
-       style="display:inline" />
-    <path
-       id="password-section-bar"
-       d="m 122,804 h 250 l 9,9 h 238 l 9,-9 h 250 v 37 H 122 Z"
-       fill="#232126"
-       style="display:inline" />
-    <path
-       id="password-section-hairline"
-       d="m 122,804 h 250 l 20,20 h 216 l 20,-20 h 250"
-       fill="none"
-       stroke="#e8e8e4"
-       stroke-width="4"
-       stroke-linejoin="round"
-       style="display:inline" />
+  <g id="form-section-bands" inkscape:groupmode="layer" inkscape:label="02 • Fixed black section dividers">
+    <path id="name-tab-left" d="M 363,129 L 383,109 L 139.799,109 L 119.799,129 Z" fill="#383835"/>
+    <path id="name-tab-right" d="M 617,109 L 637,129 L 880.201,129 L 860.201,109 Z" fill="#383835"/>
+    <path id="story-section-bar" d="M 640.657,300 L 622.657,318 L 377.343,318 L 359.343,300 L 116,300 L 116,322 L 884,322 L 884,300 Z" fill="#383835"/>
+    <path id="psycho-section-bar" d="M 640.657,499 L 622.657,517 L 377.343,517 L 359.343,499 L 116,499 L 116,521 L 884,521 L 884,499 Z" fill="#383835"/>
+    <path id="password-section-bar" d="M 640.657,828 L 622.657,846 L 377.343,846 L 359.343,828 L 116,828 L 116,850 L 884,850 L 884,828 Z" fill="#383835"/>
   </g>
-  <g
-     id="form-static-rules"
-     inkscape:groupmode="layer"
-     inkscape:label="03 • Blank STORY cells, MODE divider, stat baselines, ITEM slots"
-     style="display:inline">
-    <rect
-       id="story-cobra-box"
-       x="253"
-       y="339"
-       width="270"
-       height="52"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="story-cobra-cell-1"
-       x1="307"
-       y1="339"
-       x2="307"
-       y2="391"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-cobra-cell-2"
-       x1="361"
-       y1="339"
-       x2="361"
-       y2="391"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-cobra-cell-3"
-       x1="415"
-       y1="339"
-       x2="415"
-       y2="391"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-cobra-cell-4"
-       x1="469"
-       y1="339"
-       x2="469"
-       y2="391"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-cobra-baseline"
-       x1="138"
-       y1="391"
-       x2="523"
-       y2="391"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <rect
-       id="story-lady-box"
-       x="253"
-       y="407"
-       width="270"
-       height="52"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="story-lady-cell-1"
-       x1="307"
-       y1="407"
-       x2="307"
-       y2="459"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-lady-cell-2"
-       x1="361"
-       y1="407"
-       x2="361"
-       y2="459"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-lady-cell-3"
-       x1="415"
-       y1="407"
-       x2="415"
-       y2="459"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-lady-cell-4"
-       x1="469"
-       y1="407"
-       x2="469"
-       y2="459"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="story-lady-baseline"
-       x1="138"
-       y1="459"
-       x2="523"
-       y2="459"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <rect
-       id="mode-printed-outline"
-       x="624"
-       y="339"
-       width="238"
-       height="120"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="mode-printed-divider"
-       x1="624"
-       y1="399"
-       x2="862"
-       y2="399"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <line
-       id="mode-baseline"
-       x1="549"
-       y1="459"
-       x2="862"
-       y2="459"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <rect
-       id="maxlock-blank-track"
-       x="262"
-       y="545"
-       width="270"
-       height="48"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="maxlock-baseline"
-       x1="138"
-       y1="593"
-       x2="532"
-       y2="593"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <rect
-       id="power-blank-track"
-       x="262"
-       y="608"
-       width="270"
-       height="48"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="power-baseline"
-       x1="138"
-       y1="656"
-       x2="532"
-       y2="656"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <rect
-       id="hitscan-blank-track"
-       x="262"
-       y="671"
-       width="270"
-       height="48"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="hitscan-baseline"
-       x1="138"
-       y1="719"
-       x2="532"
-       y2="719"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <line
-       id="psycho-points-baseline"
-       x1="562"
-       y1="656"
-       x2="862"
-       y2="656"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <line
-       id="next-baseline"
-       x1="594"
-       y1="719"
-       x2="862"
-       y2="719"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <rect
-       id="item-blank-slots"
-       x="262"
-       y="739"
-       width="600"
-       height="48"
-       rx="4"
-       ry="4"
-       fill="none"
-       stroke="#57565a"
-       stroke-width="2.5"
-       style="fill:#ffffff;fill-opacity:1" />
-    <line
-       id="item-cell-1"
-       x1="362"
-       y1="739"
-       x2="362"
-       y2="787"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="item-cell-2"
-       x1="462"
-       y1="739"
-       x2="462"
-       y2="787"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="item-cell-3"
-       x1="562"
-       y1="739"
-       x2="562"
-       y2="787"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="item-cell-4"
-       x1="662"
-       y1="739"
-       x2="662"
-       y2="787"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="item-cell-5"
-       x1="762"
-       y1="739"
-       x2="762"
-       y2="787"
-       stroke="#57565a"
-       stroke-width="2" />
-    <line
-       id="item-baseline"
-       x1="138"
-       y1="787"
-       x2="262"
-       y2="787"
-       stroke="#57565a"
-       stroke-width="2.5" />
-    <line
-       id="password-preprinted-hyphen-1"
-       x1="323"
-       y1="873"
-       x2="361"
-       y2="873"
-       stroke="#202027"
-       stroke-width="5"
-       stroke-linecap="square" />
-    <line
-       id="password-preprinted-hyphen-2"
-       x1="481"
-       y1="873"
-       x2="519"
-       y2="873"
-       stroke="#202027"
-       stroke-width="5"
-       stroke-linecap="square" />
-    <line
-       id="password-preprinted-hyphen-3"
-       x1="639"
-       y1="873"
-       x2="677"
-       y2="873"
-       stroke="#202027"
-       stroke-width="5"
-       stroke-linecap="square" />
+  <g id="form-static-rules" inkscape:groupmode="layer" inkscape:label="03 • Blank STORY cells, MODE divider, stat baselines, ITEM slots">
+    <rect id="story-cobra-box" x="239" y="339" width="278" height="57" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="story-cobra-cell-1" x1="294.6" y1="339" x2="294.6" y2="396" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-cobra-cell-2" x1="350.2" y1="339" x2="350.2" y2="396" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-cobra-cell-3" x1="405.8" y1="339" x2="405.8" y2="396" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-cobra-cell-4" x1="461.4" y1="339" x2="461.4" y2="396" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-cobra-baseline" x1="121" y1="396" x2="517" y2="396" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="story-lady-box" x="239" y="404" width="278" height="57" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="story-lady-cell-1" x1="294.6" y1="404" x2="294.6" y2="461" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-lady-cell-2" x1="350.2" y1="404" x2="350.2" y2="461" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-lady-cell-3" x1="405.8" y1="404" x2="405.8" y2="461" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-lady-cell-4" x1="461.4" y1="404" x2="461.4" y2="461" stroke="#57565a" stroke-width="2.0"/>
+    <line id="story-lady-baseline" x1="121" y1="461" x2="517" y2="461" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="mode-printed-outline" x="626" y="336" width="225" height="125" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="mode-printed-divider" x1="626" y1="396" x2="851" y2="396" stroke="#57565a" stroke-width="2.5"/>
+    <line id="mode-baseline" x1="550" y1="461" x2="851" y2="461" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="maxlock-blank-track" x="239" y="542" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="maxlock-baseline" x1="121" y1="600" x2="517" y2="600" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="power-blank-track" x="239" y="607.3" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="power-baseline" x1="121" y1="665.3" x2="517" y2="665.3" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="hitscan-blank-track" x="239" y="672.6" width="278" height="58" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="hitscan-baseline" x1="121" y1="730.6" x2="517" y2="730.6" stroke="#57565a" stroke-width="2.5"/>
+    <line id="psycho-points-baseline" x1="528" y1="665.3" x2="851" y2="665.3" stroke="#57565a" stroke-width="2.5"/>
+    <line id="next-baseline" x1="610" y1="730.6" x2="851" y2="730.6" stroke="#57565a" stroke-width="2.5"/>
+    <rect id="item-blank-slots" x="239" y="738" width="612" height="56" rx="4" ry="4" fill="none" stroke="#57565a" stroke-width="2.5"/>
+    <line id="item-cell-1" x1="350" y1="738" x2="350" y2="794" stroke="#57565a" stroke-width="2.0"/>
+    <line id="item-cell-2" x1="461" y1="738" x2="461" y2="794" stroke="#57565a" stroke-width="2.0"/>
+    <line id="item-cell-3" x1="572" y1="738" x2="572" y2="794" stroke="#57565a" stroke-width="2.0"/>
+    <line id="item-cell-4" x1="683" y1="738" x2="683" y2="794" stroke="#57565a" stroke-width="2.0"/>
+    <line id="item-cell-5" x1="794" y1="738" x2="794" y2="794" stroke="#57565a" stroke-width="2.0"/>
+    <line id="item-baseline" x1="121" y1="794" x2="239" y2="794" stroke="#57565a" stroke-width="2.5"/>
+    <line id="password-preprinted-hyphen-1" x1="293" y1="896" x2="319" y2="896" stroke="#202027" stroke-width="4" stroke-linecap="square"/>
+    <line id="password-preprinted-hyphen-2" x1="487" y1="896" x2="513" y2="896" stroke="#202027" stroke-width="4" stroke-linecap="square"/>
+    <line id="password-preprinted-hyphen-3" x1="681" y1="896" x2="707" y2="896" stroke="#202027" stroke-width="4" stroke-linecap="square"/>
   </g>
-  <g
-     id="form-static-labels"
-     inkscape:groupmode="layer"
-     inkscape:label="04 • Factory printed labels (individually editable SVG text)"
-     style="display:inline">
-    <text
-       id="printed-name"
-       x="154"
-       y="137.66499"
-       fill="#f8f8f8"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">NAME</text>
-    <text
-       id="printed-story"
-       x="138"
-       y="313.16501"
-       fill="#fafafa"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">STORY</text>
-    <text
-       id="printed-psycho-gun"
-       x="138"
-       y="513.16498"
-       fill="#fafafa"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">PSYCHO-GUN</text>
-    <text
-       id="printed-psycho-point"
-       x="862"
-       y="513.16498"
-       fill="#fafafa"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65"
-       text-anchor="end">PSYCHO-POINT</text>
-    <text
-       id="printed-password"
-       x="138"
-       y="830.16498"
-       fill="#fafafa"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">PASSWORD</text>
-    <text
-       id="printed-cobra"
-       x="138"
-       y="382"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="25px"
-       letter-spacing="-0.65">COBRA</text>
-    <text
-       id="printed-lady"
-       x="138"
-       y="450"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="25px"
-       letter-spacing="-0.65">LADY</text>
-    <text
-       id="printed-mode"
-       x="549"
-       y="450"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="20px"
-       letter-spacing="-0.65">MODE</text>
-    <text
-       id="printed-maxlock"
-       x="138"
-       y="584"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">MAXLOCK</text>
-    <text
-       id="printed-power"
-       x="138"
-       y="647"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">POWER</text>
-    <text
-       id="printed-hitscan"
-       x="138"
-       y="710"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="21px"
-       letter-spacing="-0.65">HITSCAN</text>
-    <text
-       id="printed-next"
-       x="594"
-       y="710"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="25px"
-       letter-spacing="-0.65">NEXT</text>
-    <text
-       id="printed-item"
-       x="138"
-       y="778"
-       fill="#29272b"
-       font-family="'DejaVu Sans'"
-       font-weight="900"
-       font-size="25px"
-       letter-spacing="-0.65">ITEM</text>
+  <g id="form-static-labels" inkscape:groupmode="layer" inkscape:label="04 • Factory printed labels (outlined, no fonts needed)">
+    <path id="printed-name" d="M142.81 124.72V114.28H145.13L150.98 121.24V114.28H153.25V124.72H150.93L145.06 117.73V124.72ZM155.41 124.72V116.43Q155.41 115.83 155.69 115.35Q155.98 114.86 156.48 114.57Q156.97 114.28 157.55 114.28H163.68Q164.28 114.28 164.76 114.57Q165.25 114.86 165.55 115.35Q165.84 115.83 165.84 116.43V124.72H163.57V121.36H157.65V124.72H155.41ZM157.65 119.09H163.57V116.54Q163.57 116.54 163.57 116.54Q163.57 116.54 163.57 116.54H157.65Q157.65 116.54 157.65 116.54Q157.65 116.54 157.65 116.54V119.09ZM168 124.72V114.28H170.32L173.86 118.5L177.38 114.28H179.71V124.72H177.45V117.72L173.86 122.01L170.25 117.73V124.72ZM181.98 124.72V114.28H191.63V116.54H184.26V118.37H190.19V120.63H184.26V122.46H191.63V124.72Z" fill="#ffffff"><title>NAME (Orbitron 900, outlined)</title></path>
+    <path id="printed-story" d="M125.43 318.12Q124.75 318.12 124.18 317.78Q123.6 317.44 123.26 316.86Q122.92 316.28 122.92 315.6V314.47H125.55V315.47Q125.55 315.47 125.55 315.47Q125.55 315.47 125.55 315.47H132.49Q132.49 315.47 132.49 315.47Q132.49 315.47 132.49 315.47V313.33Q132.49 313.33 132.49 313.33Q132.49 313.33 132.49 313.33H125.43Q124.75 313.33 124.18 312.99Q123.6 312.65 123.26 312.08Q122.92 311.51 122.92 310.81V308.4Q122.92 307.7 123.26 307.13Q123.6 306.56 124.18 306.22Q124.75 305.88 125.43 305.88H132.64Q133.32 305.88 133.89 306.22Q134.46 306.56 134.81 307.13Q135.16 307.7 135.16 308.4V309.54H132.49V308.53Q132.49 308.53 132.49 308.53Q132.49 308.53 132.49 308.53H125.55Q125.55 308.53 125.55 308.53Q125.55 308.53 125.55 308.53V310.67Q125.55 310.67 125.55 310.67Q125.55 310.67 125.55 310.67H132.64Q133.32 310.67 133.89 311.01Q134.46 311.35 134.81 311.92Q135.16 312.49 135.16 313.19V315.6Q135.16 316.28 134.81 316.86Q134.46 317.44 133.89 317.78Q133.32 318.12 132.64 318.12ZM141.71 318.12V308.53H136.92V305.88H149.16V308.53H144.36V318.12ZM153.41 318.12Q152.73 318.12 152.15 317.78Q151.58 317.44 151.24 316.86Q150.9 316.28 150.9 315.6V308.4Q150.9 307.7 151.24 307.13Q151.58 306.56 152.15 306.22Q152.73 305.88 153.41 305.88H160.62Q161.3 305.88 161.87 306.22Q162.44 306.56 162.79 307.13Q163.14 307.7 163.14 308.4V315.6Q163.14 316.28 162.79 316.86Q162.44 317.44 161.87 317.78Q161.3 318.12 160.62 318.12ZM153.53 315.47H160.47Q160.47 315.47 160.47 315.47Q160.47 315.47 160.47 315.47V308.53Q160.47 308.53 160.47 308.53Q160.47 308.53 160.47 308.53H153.53Q153.53 308.53 153.53 308.53Q153.53 308.53 153.53 308.53V315.47Q153.53 315.47 153.53 315.47Q153.53 315.47 153.53 315.47ZM175.01 318.12 171.46 313.89H174.91L177.73 317.22V318.12ZM165.51 318.12V305.9H175.21Q175.91 305.9 176.48 306.24Q177.05 306.58 177.4 307.15Q177.75 307.73 177.75 308.41V311.57Q177.75 312.25 177.4 312.83Q177.05 313.41 176.48 313.75Q175.91 314.09 175.21 314.09L168.14 314.11V318.12ZM168.14 311.44H175.08Q175.08 311.44 175.08 311.44Q175.08 311.44 175.08 311.44V308.53Q175.08 308.53 175.08 308.53Q175.08 308.53 175.08 308.53H168.14Q168.14 308.53 168.14 308.53Q168.14 308.53 168.14 308.53V311.44Q168.14 311.44 168.14 311.44Q168.14 311.44 168.14 311.44ZM184.59 318.12V313.55L178.93 305.88H182.07L185.91 310.71L189.74 305.88H192.92L187.24 313.56V318.12Z" fill="#ffffff"><title>STORY (Orbitron 900, outlined)</title></path>
+    <path id="printed-psycho-gun" d="M122.95 517.12V504.9H132.66Q133.36 504.9 133.93 505.24Q134.5 505.58 134.84 506.15Q135.19 506.73 135.19 507.41V510.57Q135.19 511.25 134.84 511.83Q134.5 512.41 133.93 512.75Q133.36 513.09 132.66 513.09L125.59 513.11V517.12ZM125.59 510.44H132.52Q132.52 510.44 132.52 510.44Q132.52 510.44 132.52 510.44V507.53Q132.52 507.53 132.52 507.53Q132.52 507.53 132.52 507.53H125.59Q125.59 507.53 125.59 507.53Q125.59 507.53 125.59 507.53V510.44Q125.59 510.44 125.59 510.44Q125.59 510.44 125.59 510.44ZM139.38 517.12Q138.7 517.12 138.12 516.78Q137.55 516.44 137.21 515.86Q136.87 515.28 136.87 514.6V513.47H139.5V514.47Q139.5 514.47 139.5 514.47Q139.5 514.47 139.5 514.47H146.44Q146.44 514.47 146.44 514.47Q146.44 514.47 146.44 514.47V512.33Q146.44 512.33 146.44 512.33Q146.44 512.33 146.44 512.33H139.38Q138.7 512.33 138.12 511.99Q137.55 511.65 137.21 511.08Q136.87 510.51 136.87 509.81V507.4Q136.87 506.7 137.21 506.13Q137.55 505.56 138.12 505.22Q138.7 504.88 139.38 504.88H146.59Q147.27 504.88 147.84 505.22Q148.41 505.56 148.76 506.13Q149.11 506.7 149.11 507.4V508.54H146.44V507.53Q146.44 507.53 146.44 507.53Q146.44 507.53 146.44 507.53H139.5Q139.5 507.53 139.5 507.53Q139.5 507.53 139.5 507.53V509.67Q139.5 509.67 139.5 509.67Q139.5 509.67 139.5 509.67H146.59Q147.27 509.67 147.84 510.01Q148.41 510.35 148.76 510.92Q149.11 511.49 149.11 512.19V514.6Q149.11 515.28 148.76 515.86Q148.41 516.44 147.84 516.78Q147.27 517.12 146.59 517.12ZM156.03 517.12V512.55L150.37 504.88H153.51L157.36 509.71L161.18 504.88H164.36L158.68 512.56V517.12ZM168.19 517.12Q167.5 517.12 166.93 516.78Q166.36 516.44 166.02 515.87Q165.68 515.3 165.68 514.6V507.4Q165.68 506.7 166.02 506.13Q166.36 505.56 166.93 505.22Q167.5 504.88 168.19 504.88H177.88V507.53H168.87Q168.6 507.53 168.46 507.67Q168.31 507.8 168.31 508.09V513.91Q168.31 514.18 168.46 514.32Q168.6 514.47 168.87 514.47H177.88V517.12ZM180.17 517.12V504.88H182.8V509.67H190.03V504.88H192.66V517.12H190.03V512.33H182.8V517.12ZM197.6 517.12Q196.92 517.12 196.34 516.78Q195.76 516.44 195.42 515.86Q195.08 515.28 195.08 514.6V507.4Q195.08 506.7 195.42 506.13Q195.76 505.56 196.34 505.22Q196.92 504.88 197.6 504.88H204.81Q205.49 504.88 206.06 505.22Q206.63 505.56 206.98 506.13Q207.32 506.7 207.32 507.4V514.6Q207.32 515.28 206.98 515.86Q206.63 516.44 206.06 516.78Q205.49 517.12 204.81 517.12ZM197.72 514.47H204.66Q204.66 514.47 204.66 514.47Q204.66 514.47 204.66 514.47V507.53Q204.66 507.53 204.66 507.53Q204.66 507.53 204.66 507.53H197.72Q197.72 507.53 197.72 507.53Q197.72 507.53 197.72 507.53V514.47Q197.72 514.47 197.72 514.47Q197.72 514.47 197.72 514.47ZM209.75 513.4V510.8H216.83V513.4ZM221.5 517.12Q220.82 517.12 220.24 516.78Q219.66 516.44 219.32 515.86Q218.98 515.28 218.98 514.6V507.4Q218.98 506.7 219.32 506.13Q219.66 505.56 220.24 505.22Q220.82 504.88 221.5 504.88H228.69Q229.39 504.88 229.96 505.22Q230.53 505.56 230.87 506.13Q231.22 506.7 231.22 507.4V508.55H228.55V507.53Q228.55 507.53 228.55 507.53Q228.55 507.53 228.55 507.53H221.62Q221.62 507.53 221.62 507.53Q221.62 507.53 221.62 507.53V514.47Q221.62 514.47 221.62 514.47Q221.62 514.47 221.62 514.47H228.55Q228.55 514.47 228.55 514.47Q228.55 514.47 228.55 514.47V512.63H225.9V509.98H231.22V514.6Q231.22 515.28 230.87 515.86Q230.53 516.44 229.96 516.78Q229.39 517.12 228.69 517.12ZM236.08 517.12Q235.4 517.12 234.82 516.78Q234.24 516.44 233.9 515.86Q233.56 515.28 233.56 514.6V504.88H236.19V514.47Q236.19 514.47 236.19 514.47Q236.19 514.47 236.19 514.47H243.13Q243.13 514.47 243.13 514.47Q243.13 514.47 243.13 514.47V504.88H245.8V514.6Q245.8 515.28 245.45 515.86Q245.1 516.44 244.53 516.78Q243.96 517.12 243.28 517.12H236.08ZM248.17 517.12V504.88H250.89L257.74 513.04V504.88H260.41V517.12H257.69L250.8 508.93V517.12Z" fill="#ffffff"><title>PSYCHO-GUN (Orbitron 900, outlined)</title></path>
+    <path id="printed-psycho-point" d="M722.71 517.12V504.9H732.42Q733.12 504.9 733.69 505.24Q734.26 505.58 734.6 506.15Q734.95 506.73 734.95 507.41V510.57Q734.95 511.25 734.6 511.83Q734.26 512.41 733.69 512.75Q733.12 513.09 732.42 513.09L725.35 513.11V517.12ZM725.35 510.44H732.28Q732.28 510.44 732.28 510.44Q732.28 510.44 732.28 510.44V507.53Q732.28 507.53 732.28 507.53Q732.28 507.53 732.28 507.53H725.35Q725.35 507.53 725.35 507.53Q725.35 507.53 725.35 507.53V510.44Q725.35 510.44 725.35 510.44Q725.35 510.44 725.35 510.44ZM739.14 517.12Q738.46 517.12 737.88 516.78Q737.31 516.44 736.97 515.86Q736.63 515.28 736.63 514.6V513.47H739.26V514.47Q739.26 514.47 739.26 514.47Q739.26 514.47 739.26 514.47H746.2Q746.2 514.47 746.2 514.47Q746.2 514.47 746.2 514.47V512.33Q746.2 512.33 746.2 512.33Q746.2 512.33 746.2 512.33H739.14Q738.46 512.33 737.88 511.99Q737.31 511.65 736.97 511.08Q736.63 510.51 736.63 509.81V507.4Q736.63 506.7 736.97 506.13Q737.31 505.56 737.88 505.22Q738.46 504.88 739.14 504.88H746.35Q747.03 504.88 747.6 505.22Q748.17 505.56 748.52 506.13Q748.87 506.7 748.87 507.4V508.54H746.2V507.53Q746.2 507.53 746.2 507.53Q746.2 507.53 746.2 507.53H739.26Q739.26 507.53 739.26 507.53Q739.26 507.53 739.26 507.53V509.67Q739.26 509.67 739.26 509.67Q739.26 509.67 739.26 509.67H746.35Q747.03 509.67 747.6 510.01Q748.17 510.35 748.52 510.92Q748.87 511.49 748.87 512.19V514.6Q748.87 515.28 748.52 515.86Q748.17 516.44 747.6 516.78Q747.03 517.12 746.35 517.12ZM755.79 517.12V512.55L750.13 504.88H753.28L757.12 509.71L760.94 504.88H764.12L758.44 512.56V517.12ZM767.95 517.12Q767.26 517.12 766.69 516.78Q766.12 516.44 765.78 515.87Q765.44 515.3 765.44 514.6V507.4Q765.44 506.7 765.78 506.13Q766.12 505.56 766.69 505.22Q767.26 504.88 767.95 504.88H777.64V507.53H768.63Q768.36 507.53 768.22 507.67Q768.07 507.8 768.07 508.09V513.91Q768.07 514.18 768.22 514.32Q768.36 514.47 768.63 514.47H777.64V517.12ZM779.93 517.12V504.88H782.56V509.67H789.79V504.88H792.42V517.12H789.79V512.33H782.56V517.12ZM797.36 517.12Q796.68 517.12 796.1 516.78Q795.52 516.44 795.18 515.86Q794.85 515.28 794.85 514.6V507.4Q794.85 506.7 795.18 506.13Q795.52 505.56 796.1 505.22Q796.68 504.88 797.36 504.88H804.57Q805.25 504.88 805.82 505.22Q806.39 505.56 806.74 506.13Q807.09 506.7 807.09 507.4V514.6Q807.09 515.28 806.74 515.86Q806.39 516.44 805.82 516.78Q805.25 517.12 804.57 517.12ZM797.48 514.47H804.42Q804.42 514.47 804.42 514.47Q804.42 514.47 804.42 514.47V507.53Q804.42 507.53 804.42 507.53Q804.42 507.53 804.42 507.53H797.48Q797.48 507.53 797.48 507.53Q797.48 507.53 797.48 507.53V514.47Q797.48 514.47 797.48 514.47Q797.48 514.47 797.48 514.47ZM809.51 513.4V510.8H816.59V513.4ZM818.74 517.12V504.9H828.45Q829.15 504.9 829.72 505.24Q830.29 505.58 830.64 506.15Q830.98 506.73 830.98 507.41V510.57Q830.98 511.25 830.64 511.83Q830.29 512.41 829.72 512.75Q829.15 513.09 828.45 513.09L821.38 513.11V517.12ZM821.38 510.44H828.32Q828.32 510.44 828.32 510.44Q828.32 510.44 828.32 510.44V507.53Q828.32 507.53 828.32 507.53Q828.32 507.53 828.32 507.53H821.38Q821.38 507.53 821.38 507.53Q821.38 507.53 821.38 507.53V510.44Q821.38 510.44 821.38 510.44Q821.38 510.44 821.38 510.44ZM835.17 517.12Q834.49 517.12 833.91 516.78Q833.34 516.44 833 515.86Q832.66 515.28 832.66 514.6V507.4Q832.66 506.7 833 506.13Q833.34 505.56 833.91 505.22Q834.49 504.88 835.17 504.88H842.38Q843.06 504.88 843.63 505.22Q844.2 505.56 844.55 506.13Q844.9 506.7 844.9 507.4V514.6Q844.9 515.28 844.55 515.86Q844.2 516.44 843.63 516.78Q843.06 517.12 842.38 517.12ZM835.29 514.47H842.23Q842.23 514.47 842.23 514.47Q842.23 514.47 842.23 514.47V507.53Q842.23 507.53 842.23 507.53Q842.23 507.53 842.23 507.53H835.29Q835.29 507.53 835.29 507.53Q835.29 507.53 835.29 507.53V514.47Q835.29 514.47 835.29 514.47Q835.29 514.47 835.29 514.47ZM846.84 517.12V504.88H849.44V517.12ZM851.4 517.12V504.88H854.12L860.98 513.04V504.88H863.64V517.12H860.92L854.04 508.93V517.12ZM870.23 517.12V507.53H865.44V504.88H877.68V507.53H872.88V517.12Z" fill="#ffffff"><title>PSYCHO-POINT (Orbitron 900, outlined)</title></path>
+    <path id="printed-password" d="M122.95 846.12V833.9H132.66Q133.36 833.9 133.93 834.24Q134.5 834.58 134.84 835.15Q135.19 835.73 135.19 836.41V839.58Q135.19 840.25 134.84 840.83Q134.5 841.41 133.93 841.75Q133.36 842.09 132.66 842.09L125.59 842.11V846.12ZM125.59 839.44H132.52Q132.52 839.44 132.52 839.44Q132.52 839.44 132.52 839.44V836.53Q132.52 836.53 132.52 836.53Q132.52 836.53 132.52 836.53H125.59Q125.59 836.53 125.59 836.53Q125.59 836.53 125.59 836.53V839.44Q125.59 839.44 125.59 839.44Q125.59 839.44 125.59 839.44ZM136.93 846.12V836.4Q136.93 835.7 137.27 835.13Q137.61 834.56 138.19 834.22Q138.77 833.88 139.45 833.88H146.64Q147.34 833.88 147.91 834.22Q148.48 834.56 148.82 835.13Q149.17 835.7 149.17 836.4V846.12H146.5V842.18H139.57V846.12H136.93ZM139.57 839.52H146.5V836.53Q146.5 836.53 146.5 836.53Q146.5 836.53 146.5 836.53H139.57Q139.57 836.53 139.57 836.53Q139.57 836.53 139.57 836.53V839.52ZM154.09 846.12Q153.41 846.12 152.83 845.78Q152.26 845.44 151.92 844.86Q151.58 844.28 151.58 843.6V842.47H154.21V843.47Q154.21 843.47 154.21 843.47Q154.21 843.47 154.21 843.47H161.15Q161.15 843.47 161.15 843.47Q161.15 843.47 161.15 843.47V841.33Q161.15 841.33 161.15 841.33Q161.15 841.33 161.15 841.33H154.09Q153.41 841.33 152.83 840.99Q152.26 840.65 151.92 840.08Q151.58 839.51 151.58 838.81V836.4Q151.58 835.7 151.92 835.13Q152.26 834.56 152.83 834.22Q153.41 833.88 154.09 833.88H161.3Q161.98 833.88 162.55 834.22Q163.12 834.56 163.47 835.13Q163.82 835.7 163.82 836.4V837.53H161.15V836.53Q161.15 836.53 161.15 836.53Q161.15 836.53 161.15 836.53H154.21Q154.21 836.53 154.21 836.53Q154.21 836.53 154.21 836.53V838.67Q154.21 838.67 154.21 838.67Q154.21 838.67 154.21 838.67H161.3Q161.98 838.67 162.55 839.01Q163.12 839.35 163.47 839.92Q163.82 840.49 163.82 841.19V843.6Q163.82 844.28 163.47 844.86Q163.12 845.44 162.55 845.78Q161.98 846.12 161.3 846.12ZM168.67 846.12Q167.99 846.12 167.41 845.78Q166.83 845.44 166.49 844.86Q166.15 844.28 166.15 843.6V842.47H168.79V843.47Q168.79 843.47 168.79 843.47Q168.79 843.47 168.79 843.47H175.72Q175.72 843.47 175.72 843.47Q175.72 843.47 175.72 843.47V841.33Q175.72 841.33 175.72 841.33Q175.72 841.33 175.72 841.33H168.67Q167.99 841.33 167.41 840.99Q166.83 840.65 166.49 840.08Q166.15 839.51 166.15 838.81V836.4Q166.15 835.7 166.49 835.13Q166.83 834.56 167.41 834.22Q167.99 833.88 168.67 833.88H175.88Q176.56 833.88 177.13 834.22Q177.7 834.56 178.04 835.13Q178.39 835.7 178.39 836.4V837.53H175.72V836.53Q175.72 836.53 175.72 836.53Q175.72 836.53 175.72 836.53H168.79Q168.79 836.53 168.79 836.53Q168.79 836.53 168.79 836.53V838.67Q168.79 838.67 168.79 838.67Q168.79 838.67 168.79 838.67H175.88Q176.56 838.67 177.13 839.01Q177.7 839.35 178.04 839.92Q178.39 840.49 178.39 841.19V843.6Q178.39 844.28 178.04 844.86Q177.7 845.44 177.13 845.78Q176.56 846.12 175.88 846.12ZM184.3 846.12 179.84 833.88H182.65L185.32 841.17L187.99 833.88H190.42L193.1 841.17L195.77 833.88H198.56L194.11 846.12H192.09L189.19 838.25L186.32 846.12ZM202.46 846.12Q201.78 846.12 201.2 845.78Q200.63 845.44 200.29 844.86Q199.95 844.28 199.95 843.6V836.4Q199.95 835.7 200.29 835.13Q200.63 834.56 201.2 834.22Q201.78 833.88 202.46 833.88H209.67Q210.35 833.88 210.92 834.22Q211.49 834.56 211.84 835.13Q212.19 835.7 212.19 836.4V843.6Q212.19 844.28 211.84 844.86Q211.49 845.44 210.92 845.78Q210.35 846.12 209.67 846.12ZM202.58 843.47H209.52Q209.52 843.47 209.52 843.47Q209.52 843.47 209.52 843.47V836.53Q209.52 836.53 209.52 836.53Q209.52 836.53 209.52 836.53H202.58Q202.58 836.53 202.58 836.53Q202.58 836.53 202.58 836.53V843.47Q202.58 843.47 202.58 843.47Q202.58 843.47 202.58 843.47ZM224.06 846.12 220.51 841.89H223.96L226.78 845.22V846.12ZM214.56 846.12V833.9H224.26Q224.96 833.9 225.53 834.24Q226.1 834.58 226.45 835.15Q226.8 835.73 226.8 836.41V839.58Q226.8 840.25 226.45 840.83Q226.1 841.41 225.53 841.75Q224.96 842.09 224.26 842.09L217.19 842.11V846.12ZM217.19 839.44H224.13Q224.13 839.44 224.13 839.44Q224.13 839.44 224.13 839.44V836.53Q224.13 836.53 224.13 836.53Q224.13 836.53 224.13 836.53H217.19Q217.19 836.53 217.19 836.53Q217.19 836.53 217.19 836.53V839.44Q217.19 839.44 217.19 839.44Q217.19 839.44 217.19 839.44ZM229.12 846.12V833.88H238.82Q239.52 833.88 240.09 834.22Q240.66 834.56 241.01 835.13Q241.36 835.7 241.36 836.4V843.6Q241.36 844.28 241.01 844.86Q240.66 845.44 240.09 845.78Q239.52 846.12 238.82 846.12ZM231.73 843.47H238.69Q238.69 843.47 238.69 843.47Q238.69 843.47 238.69 843.47V836.53Q238.69 836.53 238.69 836.53Q238.69 836.53 238.69 836.53H231.73Q231.73 836.53 231.73 836.53Q231.73 836.53 231.73 836.53V843.47Q231.73 843.47 231.73 843.47Q231.73 843.47 231.73 843.47Z" fill="#ffffff"><title>PASSWORD (Orbitron 900, outlined)</title></path>
+    <path id="printed-cobra" d="M122.64 388.68V380.83Q122.64 377.51 125.94 377.51H131.77L132.84 378.35V379.44H125.96Q124.76 379.44 124.76 380.62V388.89Q124.76 390.07 125.96 390.07H132.84V391.16L131.77 392H125.94Q122.64 392 122.64 388.68ZM135.93 388.68V380.83Q135.93 377.51 139.23 377.51H144.1Q147.4 377.51 147.4 380.83V388.68Q147.4 392 144.1 392H139.23Q135.93 392 135.93 388.68ZM138.05 388.89Q138.05 390.07 139.25 390.07H144.08Q145.28 390.07 145.28 388.89V380.62Q145.28 379.44 144.08 379.44H139.25Q138.05 379.44 138.05 380.62ZM151.28 392V377.51H157.98Q161.28 377.51 161.28 380.83V382.21Q161.28 382.93 160.86 383.43L160.12 384.31L161.01 385.05Q161.7 385.62 161.7 386.73V388.68Q161.7 392 158.4 392ZM153.41 390.07H158.38Q159.58 390.07 159.58 388.89V386.6Q159.58 385.41 158.38 385.41H153.41ZM153.41 383.47H157.96Q159.16 383.47 159.16 382.28V380.62Q159.16 379.44 157.96 379.44H153.41ZM165.25 392V377.51H172.16Q175.46 377.51 175.46 380.83V383.16Q175.46 385.85 173.25 386.31L175.88 391.52L175.62 392H173.82L171 386.46H167.37V392ZM167.37 384.52H172.14Q173.33 384.52 173.33 383.33V380.62Q173.33 379.44 172.14 379.44H167.37ZM177.68 391.56 182.32 377.51H185.7L190.32 391.56L190.05 392H188.27L187.17 388.56H180.85L179.74 392H177.98ZM181.46 386.62H186.57L184.23 379.44H183.79Z" fill="#29272b"><title>COBRA (Oxanium 500, outlined)</title></path>
+    <path id="printed-lady" d="M122.85 457V442.51H124.97V455.07H131.79V457ZM133.1 456.56 137.74 442.51H141.12L145.74 456.56L145.47 457H143.68L142.59 453.56H136.27L135.16 457H133.39ZM136.88 451.62H141.98L139.65 444.44H139.21ZM148.39 457V442.51H154.01Q159.43 442.51 159.43 447.97V451.54Q159.43 457 154.01 457ZM150.51 455.07H154.12Q157.31 455.07 157.31 451.88V447.63Q157.31 444.44 154.12 444.44H150.51ZM161.66 442.95 161.93 442.51H163.74L167.45 449.5L171.17 442.51H173L173.25 442.95L168.53 451.71V457H166.38V451.71Z" fill="#29272b"><title>LADY (Oxanium 500, outlined)</title></path>
+    <path id="printed-mode" d="M551.85 457V442.51H554.54L559.16 452.34L563.78 442.51H566.49V457H564.34V445.95L560.12 454.96H558.21L553.97 445.95V457ZM570.35 453.68V445.83Q570.35 442.51 573.65 442.51H578.52Q581.82 442.51 581.82 445.83V453.68Q581.82 457 578.52 457H573.65Q570.35 457 570.35 453.68ZM572.47 453.89Q572.47 455.07 573.67 455.07H578.5Q579.69 455.07 579.69 453.89V445.62Q579.69 444.44 578.5 444.44H573.67Q572.47 444.44 572.47 445.62ZM585.7 457V442.51H591.33Q596.75 442.51 596.75 447.97V451.54Q596.75 457 591.33 457ZM587.82 455.07H591.44Q594.63 455.07 594.63 451.88V447.63Q594.63 444.44 591.44 444.44H587.82ZM600.42 457V442.51H610V444.44H602.55V448.47H609.37V450.41H602.55V455.07H610V457Z" fill="#29272b"><title>MODE (Oxanium 500, outlined)</title></path>
+    <path id="printed-maxlock" d="M122.85 596V581.51H125.54L130.16 591.34L134.78 581.51H137.49V596H135.34V584.95L131.12 593.96H129.21L124.97 584.95V596ZM140.11 595.56 144.75 581.51H148.13L152.75 595.56L152.48 596H150.69L149.6 592.56H143.28L142.17 596H140.41ZM143.89 590.62H148.99L146.66 583.44H146.22ZM154.16 595.54 158.89 588.54 154.43 581.97 154.66 581.51H156.51L160.06 586.87L163.61 581.51H165.48L165.69 581.97L161.26 588.54L165.96 595.54L165.73 596H163.88L160.06 590.23L156.24 596H154.39ZM168.82 596V581.51H170.94V594.07H177.77V596ZM180.31 592.68V584.83Q180.31 581.51 183.61 581.51H188.48Q191.77 581.51 191.77 584.83V592.68Q191.77 596 188.48 596H183.61Q180.31 596 180.31 592.68ZM182.43 592.89Q182.43 594.07 183.63 594.07H188.46Q189.65 594.07 189.65 592.89V584.62Q189.65 583.44 188.46 583.44H183.63Q182.43 583.44 182.43 584.62ZM195.45 592.68V584.83Q195.45 581.51 198.75 581.51H204.59L205.66 582.35V583.44H198.77Q197.57 583.44 197.57 584.62V592.89Q197.57 594.07 198.77 594.07H205.66V595.16L204.59 596H198.75Q195.45 596 195.45 592.68ZM208.95 596V581.51H211.07V588.44L217.29 581.51H219.26L219.5 581.97L214.54 587.47L219.98 595.54L219.77 596H217.82L213.15 589.03L211.07 591.3V596Z" fill="#29272b"><title>MAXLOCK (Oxanium 500, outlined)</title></path>
+    <path id="printed-power" d="M122.85 661.3V646.81H129.76Q133.05 646.81 133.05 650.13V652.88Q133.05 656.18 129.76 656.18H124.97V661.3ZM124.97 654.24H129.74Q130.93 654.24 130.93 653.05V649.92Q130.93 648.74 129.74 648.74H124.97ZM136.31 657.98V650.13Q136.31 646.81 139.61 646.81H144.48Q147.78 646.81 147.78 650.13V657.98Q147.78 661.3 144.48 661.3H139.61Q136.31 661.3 136.31 657.98ZM138.43 658.19Q138.43 659.37 139.63 659.37H144.46Q145.66 659.37 145.66 658.19V649.92Q145.66 648.74 144.46 648.74H139.63Q138.43 648.74 138.43 649.92ZM150.42 647.25 150.74 646.81H152.46L155.29 659.37H155.55L158.53 648.34H160.65L163.61 659.37H163.88L166.7 646.81H168.42L168.73 647.25L165.54 661.3H162.08L159.58 651.95L157.1 661.3H153.64ZM171.59 661.3V646.81H181.17V648.74H173.71V652.77H180.54V654.71H173.71V659.37H181.17V661.3ZM184.47 661.3V646.81H191.38Q194.67 646.81 194.67 650.13V652.46Q194.67 655.15 192.47 655.61L195.09 660.82L194.84 661.3H193.03L190.22 655.76H186.59V661.3ZM186.59 653.82H191.35Q192.55 653.82 192.55 652.63V649.92Q192.55 648.74 191.35 648.74H186.59Z" fill="#29272b"><title>POWER (Oxanium 500, outlined)</title></path>
+    <path id="printed-hitscan" d="M122.85 726.6V712.11H124.97V718.07H131.77V712.11H133.89V726.6H131.77V720.01H124.97V726.6ZM137.99 726.6V712.11H140.11V726.6ZM142.86 714.04V712.11H154.41V714.04H149.71V726.6H147.57V714.04ZM156.53 725.76V724.67H163Q164.2 724.67 164.2 723.49V721.83Q164.2 720.8 163.3 720.64L158.91 719.73Q156.53 719.27 156.53 716.56V715.43Q156.53 712.11 159.83 712.11H164.83L165.9 712.95V714.04H159.85Q158.66 714.04 158.66 715.22V716.65Q158.66 717.68 159.56 717.84L163.97 718.7Q166.32 719.21 166.32 721.9V723.28Q166.32 726.6 163.02 726.6H157.61ZM169.58 723.28V715.43Q169.58 712.11 172.87 712.11H178.71L179.78 712.95V714.04H172.9Q171.7 714.04 171.7 715.22V723.49Q171.7 724.67 172.9 724.67H179.78V725.76L178.71 726.6H172.87Q169.58 726.6 169.58 723.28ZM181.63 726.16 186.27 712.11H189.65L194.27 726.16L194 726.6H192.22L191.12 723.16H184.8L183.69 726.6H181.93ZM185.41 721.22H190.52L188.18 714.04H187.74ZM196.92 726.6V712.11H199.25L206.33 723.22V712.11H208.45V726.6H206.12L199.04 715.49V726.6Z" fill="#29272b"><title>HITSCAN (Oxanium 500, outlined)</title></path>
+    <path id="printed-next" d="M611.85 726.6V712.11H614.18L621.26 723.22V712.11H623.38V726.6H621.05L613.97 715.49V726.6ZM627.47 726.6V712.11H637.05V714.04H629.59V718.07H636.42V720.01H629.59V724.67H637.05V726.6ZM639.11 726.14 643.83 719.14 639.38 712.57 639.61 712.11H641.46L645.01 717.47L648.56 712.11H650.43L650.64 712.57L646.21 719.14L650.91 726.14L650.68 726.6H648.83L645.01 720.83L641.19 726.6H639.34ZM652.42 714.04V712.11H663.97V714.04H659.27V726.6H657.13V714.04Z" fill="#29272b"><title>NEXT (Oxanium 500, outlined)</title></path>
+    <path id="printed-item" d="M122.85 790V775.51H124.97V790ZM127.72 777.44V775.51H139.27V777.44H134.57V790H132.43V777.44ZM142.02 790V775.51H151.6V777.44H144.14V781.47H150.97V783.41H144.14V788.07H151.6V790ZM154.9 790V775.51H157.59L162.21 785.34L166.83 775.51H169.53V790H167.39V778.95L163.17 787.96H161.26L157.02 778.95V790Z" fill="#29272b"><title>ITEM (Oxanium 500, outlined)</title></path>
   </g>
-  <g
-     id="header-title"
-     inkscape:groupmode="layer"
-     inkscape:label="05 • PSYCHO-GUN CARD header (geometric block letters, P G C A R D gold)"
-     style="display:inline">
-    <path
-       id="headline-01-P"
-       d="m 177,50 v 28 h 10 V 66 h 22 l 6,-6 v -4 l -6,-6 z m 10,12 v -8 h 18 v 8 z"
-       fill="url(#gold-foil-vector)"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title11">P</title>
-    </path>
-    <path
-       id="headline-02-S"
-       d="m 223,61 5,5 h 23 v 8 h -28 v 4 h 32 l 6,-6 v -5 l -5,-5 h -23 v -8 h 28 v -4 h -32 l -6,6 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title12">S</title>
-    </path>
-    <path
-       id="headline-03-Y"
-       d="m 269,50 v 16 h 28 v 8 h -28 v 4 h 38 V 50 H 297 V 62 H 279 V 50 Z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title13">Y</title>
-    </path>
-    <path
-       id="headline-04-C"
-       d="m 353,50 h -32 l -6,6 v 16 l 6,6 h 32 V 74 H 325 V 54 h 28 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title14">C</title>
-    </path>
-    <path
-       id="headline-05-H"
-       d="m 371,50 h -10 v 28 h 10 V 66 h 18 v 12 h 10 V 50 h -10 v 12 h -18 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title15">H</title>
-    </path>
-    <path
-       id="headline-06-O"
-       d="m 439,50 h -26 l -6,6 v 16 l 6,6 h 26 l 6,-6 V 56 Z m -4,24 H 417 V 54 h 18 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title16">O</title>
-    </path>
-    <path
-       id="headline-07-hyphen"
-       d="m 477,62 v 4 h -20 v -4 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title17">-</title>
-    </path>
-    <path
-       id="headline-08-G"
-       d="m 489,56 v 16 l 6,6 h 26 l 6,-6 V 62 h -19 v 4 h 9 v 8 H 499 V 54 h 28 v -4 h -32 z"
-       fill="url(#gold-foil-vector)"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title18">G</title>
-    </path>
-    <path
-       id="headline-09-U"
-       d="m 535,72 6,6 h 26 l 6,-6 V 50 H 563 V 74 H 545 V 50 h -10 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title19">U</title>
-    </path>
-    <path
-       id="headline-10-N"
-       d="m 581,78 h 10 V 60 l 18,18 h 10 V 50 H 609 V 68 L 591,50 h -10 z"
-       fill="#f8f6f3"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title20">N</title>
-    </path>
-    <path
-       id="headline-11-C"
-       d="m 685,50 h -32 l -6,6 v 16 l 6,6 h 32 V 74 H 657 V 54 h 28 z"
-       fill="url(#gold-foil-vector)"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title21">C</title>
-    </path>
-    <path
-       id="headline-12-A"
-       d="m 703,78 3.143,-8 h 11.714 L 721,78 h 10 L 720,50 h -16 l -11,28 z m 13.286,-12 h -8.572 L 712,55.091 Z"
-       fill="url(#gold-foil-vector)"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title22">A</title>
-    </path>
-    <path
-       id="headline-13-R"
-       d="m 739,50 v 28 h 10 V 66 h 6 l 12,12 h 10 L 765,66 h 6 l 6,-6 v -4 l -6,-6 z m 10,12 v -8 h 18 v 8 z"
-       fill="url(#gold-foil-vector)"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title23">R</title>
-    </path>
-    <path
-       id="headline-14-D"
-       d="m 817,78 6,-6 V 56 l -6,-6 H 785 V 78 Z M 795,54 h 18 v 20 h -18 z"
-       fill="url(#gold-foil-vector)"
-       stroke="#2d2929"
-       stroke-width="0.9"
-       paint-order="stroke fill"
-       fill-rule="evenodd">
-      <title
-         id="title24">D</title>
-    </path>
+  <g id="header-title" inkscape:groupmode="layer" inkscape:label="05 • PSYCHO-GUN CARD header (geometric block letters, P G C A R D gold)">
+    <path id="headline-01-P" d="M 152.5,33 L 152.5,61 L 162.5,61 L 162.5,49 L 187.5,49 L 193.5,43 L 193.5,39 L 187.5,33 Z M 162.5,45 L 162.5,37 L 183.5,37 L 183.5,45 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>P</title></path>
+    <path id="headline-02-S" d="M 202.5,44 L 207.5,49 L 233.5,49 L 233.5,57 L 202.5,57 L 202.5,61 L 237.5,61 L 243.5,55 L 243.5,50 L 238.5,45 L 212.5,45 L 212.5,37 L 243.5,37 L 243.5,33 L 208.5,33 L 202.5,39 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>S</title></path>
+    <path id="headline-03-Y" d="M 252.5,33 L 252.5,49 L 283.5,49 L 283.5,57 L 252.5,57 L 252.5,61 L 293.5,61 L 293.5,33 L 283.5,33 L 283.5,45 L 262.5,45 L 262.5,33 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>Y</title></path>
+    <path id="headline-04-C" d="M 343.5,33 L 308.5,33 L 302.5,39 L 302.5,55 L 308.5,61 L 343.5,61 L 343.5,57 L 312.5,57 L 312.5,37 L 343.5,37 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>C</title></path>
+    <path id="headline-05-H" d="M 362.5,33 L 352.5,33 L 352.5,61 L 362.5,61 L 362.5,49 L 383.5,49 L 383.5,61 L 393.5,61 L 393.5,33 L 383.5,33 L 383.5,45 L 362.5,45 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>H</title></path>
+    <path id="headline-06-O" d="M 437.5,33 L 408.5,33 L 402.5,39 L 402.5,55 L 408.5,61 L 437.5,61 L 443.5,55 L 443.5,39 Z M 433.5,57 L 412.5,57 L 412.5,37 L 433.5,37 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>O</title></path>
+    <path id="headline-07-hyphen" d="M 475.5,45 L 475.5,49 L 455.5,49 L 455.5,45 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>-</title></path>
+    <path id="headline-08-G" d="M 487.5,39 L 487.5,55 L 493.5,61 L 522.5,61 L 528.5,55 L 528.5,45 L 506.5,45 L 506.5,49 L 518.5,49 L 518.5,57 L 497.5,57 L 497.5,37 L 528.5,37 L 528.5,33 L 493.5,33 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>G</title></path>
+    <path id="headline-09-U" d="M 537.5,55 L 543.5,61 L 572.5,61 L 578.5,55 L 578.5,33 L 568.5,33 L 568.5,57 L 547.5,57 L 547.5,33 L 537.5,33 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>U</title></path>
+    <path id="headline-10-N" d="M 587.5,61 L 597.5,61 L 597.5,42.032 L 618.5,61 L 628.5,61 L 628.5,33 L 618.5,33 L 618.5,51.968 L 597.5,33 L 587.5,33 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>N</title></path>
+    <path id="headline-11-C" d="M 697.5,33 L 662.5,33 L 656.5,39 L 656.5,55 L 662.5,61 L 697.5,61 L 697.5,57 L 666.5,57 L 666.5,37 L 697.5,37 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>C</title></path>
+    <path id="headline-12-A" d="M 716.5,61 L 720.071,53 L 733.929,53 L 737.5,61 L 747.5,61 L 735,33 L 719,33 L 706.5,61 Z M 732.143,49 L 721.857,49 L 727,37.48 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>A</title></path>
+    <path id="headline-13-R" d="M 756.5,33 L 756.5,61 L 766.5,61 L 766.5,49 L 772.5,49 L 787.5,61 L 797.5,61 L 782.5,49 L 791.5,49 L 797.5,43 L 797.5,39 L 791.5,33 Z M 766.5,45 L 766.5,37 L 787.5,37 L 787.5,45 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>R</title></path>
+    <path id="headline-14-D" d="M 841.5,61 L 847.5,55 L 847.5,39 L 841.5,33 L 806.5,33 L 806.5,61 Z M 816.5,37 L 837.5,37 L 837.5,57 L 816.5,57 Z" fill="url(#gold-foil-vector)" stroke="#2d2929" stroke-width="0.9" paint-order="stroke fill" fill-rule="evenodd"><title>D</title></path>
   </g>
-  <g
-     id="in-orientation"
-     inkscape:groupmode="layer"
-     inkscape:label="06 • IN / insertion icon"
-     style="display:inline">
-    <path
-       id="orientation-triangle"
-       d="m 953,22 21.5,36.5 h -43 z"
-       fill="#2a282c"
-       stroke="#f3efe2"
-       stroke-width="5"
-       stroke-linejoin="round" />
-    <path
-       id="orientation-text"
-       d="m 931.5,73.5 v 29 h 8 v -29 z m 25,29 V 86.389 l 10,16.111 h 8 v -29 h -8 V 89.611 L 956.5,73.5 h -8 v 29 z"
-       fill="#2a282c"
-       stroke="#f3efe2"
-       stroke-width="5"
-       stroke-linejoin="round"
-       paint-order="stroke fill">
-      <title
-         id="title25">IN</title>
-    </path>
+  <g id="in-orientation" inkscape:groupmode="layer" inkscape:label="06 • IN / insertion icon">
+    <path id="orientation-triangle" d="M 957,18.5 L 979.5,55.5 L 934.5,55.5 Z" fill="#2a282c" stroke="#f3efe2" stroke-width="5" stroke-linejoin="round"/>
+    <path id="orientation-text" d="M 935.25,71.5 L 935.25,98 L 943.75,98 L 943.75,71.5 Z M 960.25,98 L 960.25,83.676 L 970.25,98 L 978.75,98 L 978.75,71.5 L 970.25,71.5 L 970.25,85.824 L 960.25,71.5 L 951.75,71.5 L 951.75,98 Z" fill="#2a282c" stroke="#f3efe2" stroke-width="5" stroke-linejoin="round" paint-order="stroke fill"><title>IN</title></path>
   </g>
-  <g
-     id="frame-trim"
-     inkscape:groupmode="layer"
-     inkscape:label="01 • Gold perimeter and frame (editable paths)"
-     style="display:inline">
-    <path
-       id="glow-shoulders"
-       d="m 106,0 v 110.858 a 10,10 0 0 1 -2.929,7.071 L 51.929,169.071 A 10,10 0 0 0 49,176.142 v 711.716 a 10,10 0 0 0 2.929,7.071 l 26.142,26.142 A 10,10 0 0 1 81,928.142 V 1480 a 30,30 0 0 0 30,30 h 778 a 30,30 0 0 0 30,-30 V 928.142 a 10,10 0 0 1 2.929,-7.071 l 26.142,-26.142 A 10,10 0 0 0 951,887.858 V 176.142 a 10,10 0 0 0 -2.929,-7.071 L 896.929,117.929 A 10,10 0 0 1 894,110.858 V 0"
-       fill="none"
-       stroke="#2aa8ff"
-       stroke-width="10"
-       stroke-linecap="butt"
-       stroke-linejoin="round"
-       filter="url(#neon-glow)" />
-    <path
-       id="glow-form-surround"
-       d="m 169.728,104 h 660.544 a 9,9 0 0 1 6.364,2.636 l 38.728,38.728 a 9,9 0 0 1 2.636,6.364 v 731.544 a 9,9 0 0 1 -2.636,6.364 l -38.728,38.728 A 9,9 0 0 1 830.272,931 H 169.728 a 9,9 0 0 1 -6.364,-2.636 L 124.636,889.636 A 9,9 0 0 1 122,883.272 V 151.728 a 9,9 0 0 1 2.636,-6.364 l 38.728,-38.728 A 9,9 0 0 1 169.728,104 Z"
-       fill="none"
-       stroke="#2aa8ff"
-       stroke-width="10"
-       stroke-linejoin="round"
-       filter="url(#neon-glow)" />
-    <path
-       id="gold-shoulders-and-lower-panel"
-       d="m 106,0 v 110.858 a 10,10 0 0 1 -2.929,7.071 L 51.929,169.071 A 10,10 0 0 0 49,176.142 v 711.716 a 10,10 0 0 0 2.929,7.071 l 26.142,26.142 A 10,10 0 0 1 81,928.142 V 1480 a 30,30 0 0 0 30,30 h 778 a 30,30 0 0 0 30,-30 V 928.142 a 10,10 0 0 1 2.929,-7.071 l 26.142,-26.142 A 10,10 0 0 0 951,887.858 V 176.142 a 10,10 0 0 0 -2.929,-7.071 L 896.929,117.929 A 10,10 0 0 1 894,110.858 V 0"
-       fill="none"
-       stroke="#02081c"
-       stroke-width="9"
-       stroke-linecap="butt"
-       stroke-linejoin="round" />
-    <path
-       id="gold-shoulders-and-lower-panel-highlight"
-       d="m 106,0 v 110.858 a 10,10 0 0 1 -2.929,7.071 L 51.929,169.071 A 10,10 0 0 0 49,176.142 v 711.716 a 10,10 0 0 0 2.929,7.071 l 26.142,26.142 A 10,10 0 0 1 81,928.142 V 1480 a 30,30 0 0 0 30,30 h 778 a 30,30 0 0 0 30,-30 V 928.142 a 10,10 0 0 1 2.929,-7.071 l 26.142,-26.142 A 10,10 0 0 0 951,887.858 V 176.142 a 10,10 0 0 0 -2.929,-7.071 L 896.929,117.929 A 10,10 0 0 1 894,110.858 V 0"
-       fill="none"
-       stroke="#8fe3ff"
-       stroke-width="4.5"
-       stroke-linecap="butt"
-       stroke-linejoin="round" />
-    <path
-       id="form-surround-dark"
-       d="m 169.728,104 h 660.544 a 9,9 0 0 1 6.364,2.636 l 38.728,38.728 a 9,9 0 0 1 2.636,6.364 v 731.544 a 9,9 0 0 1 -2.636,6.364 l -38.728,38.728 A 9,9 0 0 1 830.272,931 H 169.728 a 9,9 0 0 1 -6.364,-2.636 L 124.636,889.636 A 9,9 0 0 1 122,883.272 V 151.728 a 9,9 0 0 1 2.636,-6.364 l 38.728,-38.728 A 9,9 0 0 1 169.728,104 Z"
-       fill="none"
-       stroke="#02081c"
-       stroke-width="9"
-       stroke-linejoin="round" />
-    <path
-       id="form-surround-gold"
-       d="m 169.728,104 h 660.544 a 9,9 0 0 1 6.364,2.636 l 38.728,38.728 a 9,9 0 0 1 2.636,6.364 v 731.544 a 9,9 0 0 1 -2.636,6.364 l -38.728,38.728 A 9,9 0 0 1 830.272,931 H 169.728 a 9,9 0 0 1 -6.364,-2.636 L 124.636,889.636 A 9,9 0 0 1 122,883.272 V 151.728 a 9,9 0 0 1 2.636,-6.364 l 38.728,-38.728 A 9,9 0 0 1 169.728,104 Z"
-       fill="none"
-       stroke="#6fd6ff"
-       stroke-width="4.5"
-       stroke-linejoin="round" />
+  <g id="frame-trim" inkscape:groupmode="layer" inkscape:label="01 • Gold perimeter and frame (editable paths)">
+    <path id="glow-shoulders" d="M 84,0 L 84,97.858 A 10 10 0 0 1 81.071,104.929 L 30.929,155.071 A 10 10 0 0 0 28,162.142 L 28,888.858 A 10 10 0 0 0 30.929,895.929 L 81.071,946.071 A 10 10 0 0 1 84,953.142 L 84,1468.858 A 10 10 0 0 0 86.929,1475.929 L 111.071,1500.071 A 10 10 0 0 0 118.142,1503 L 881.858,1503 A 10 10 0 0 0 888.929,1500.071 L 913.071,1475.929 A 10 10 0 0 0 916,1468.858 L 916,953.142 A 10 10 0 0 1 918.929,946.071 L 969.071,895.929 A 10 10 0 0 0 972,888.858 L 972,162.142 A 10 10 0 0 0 969.071,155.071 L 918.929,104.929 A 10 10 0 0 1 916,97.858 L 916,0" fill="none" stroke="#2aa8ff" stroke-width="10" stroke-linecap="butt" stroke-linejoin="round" filter="url(#neon-glow)"/>
+    <path id="glow-form-surround" d="M 138.485,93 L 861.515,93 A 6 6 0 0 1 865.757,94.757 L 896.243,125.243 A 6 6 0 0 1 898,129.485 L 898,916.515 A 6 6 0 0 1 896.243,920.757 L 865.757,951.243 A 6 6 0 0 1 861.515,953 L 138.485,953 A 6 6 0 0 1 134.243,951.243 L 103.757,920.757 A 6 6 0 0 1 102,916.515 L 102,129.485 A 6 6 0 0 1 103.757,125.243 L 134.243,94.757 A 6 6 0 0 1 138.485,93 Z" fill="none" stroke="#2aa8ff" stroke-width="7" stroke-linejoin="round" filter="url(#neon-glow)"/>
+    <path id="gold-shoulders-and-lower-panel" d="M 84,0 L 84,97.858 A 10 10 0 0 1 81.071,104.929 L 30.929,155.071 A 10 10 0 0 0 28,162.142 L 28,888.858 A 10 10 0 0 0 30.929,895.929 L 81.071,946.071 A 10 10 0 0 1 84,953.142 L 84,1468.858 A 10 10 0 0 0 86.929,1475.929 L 111.071,1500.071 A 10 10 0 0 0 118.142,1503 L 881.858,1503 A 10 10 0 0 0 888.929,1500.071 L 913.071,1475.929 A 10 10 0 0 0 916,1468.858 L 916,953.142 A 10 10 0 0 1 918.929,946.071 L 969.071,895.929 A 10 10 0 0 0 972,888.858 L 972,162.142 A 10 10 0 0 0 969.071,155.071 L 918.929,104.929 A 10 10 0 0 1 916,97.858 L 916,0" fill="none" stroke="#02081c" stroke-width="9" stroke-linecap="butt" stroke-linejoin="round"/>
+    <path id="gold-shoulders-and-lower-panel-highlight" d="M 84,0 L 84,97.858 A 10 10 0 0 1 81.071,104.929 L 30.929,155.071 A 10 10 0 0 0 28,162.142 L 28,888.858 A 10 10 0 0 0 30.929,895.929 L 81.071,946.071 A 10 10 0 0 1 84,953.142 L 84,1468.858 A 10 10 0 0 0 86.929,1475.929 L 111.071,1500.071 A 10 10 0 0 0 118.142,1503 L 881.858,1503 A 10 10 0 0 0 888.929,1500.071 L 913.071,1475.929 A 10 10 0 0 0 916,1468.858 L 916,953.142 A 10 10 0 0 1 918.929,946.071 L 969.071,895.929 A 10 10 0 0 0 972,888.858 L 972,162.142 A 10 10 0 0 0 969.071,155.071 L 918.929,104.929 A 10 10 0 0 1 916,97.858 L 916,0" fill="none" stroke="#8fe3ff" stroke-width="4.5" stroke-linecap="butt" stroke-linejoin="round"/>
+    <path id="form-surround-dark" d="M 138.485,93 L 861.515,93 A 6 6 0 0 1 865.757,94.757 L 896.243,125.243 A 6 6 0 0 1 898,129.485 L 898,916.515 A 6 6 0 0 1 896.243,920.757 L 865.757,951.243 A 6 6 0 0 1 861.515,953 L 138.485,953 A 6 6 0 0 1 134.243,951.243 L 103.757,920.757 A 6 6 0 0 1 102,916.515 L 102,129.485 A 6 6 0 0 1 103.757,125.243 L 134.243,94.757 A 6 6 0 0 1 138.485,93 Z" fill="none" stroke="#02081c" stroke-width="6" stroke-linejoin="round"/>
+    <path id="form-surround-gold" d="M 138.485,93 L 861.515,93 A 6 6 0 0 1 865.757,94.757 L 896.243,125.243 A 6 6 0 0 1 898,129.485 L 898,916.515 A 6 6 0 0 1 896.243,920.757 L 865.757,951.243 A 6 6 0 0 1 861.515,953 L 138.485,953 A 6 6 0 0 1 134.243,951.243 L 103.757,920.757 A 6 6 0 0 1 102,916.515 L 102,129.485 A 6 6 0 0 1 103.757,125.243 L 134.243,94.757 A 6 6 0 0 1 138.485,93 Z" fill="none" stroke="#6fd6ff" stroke-width="3" stroke-linejoin="round"/>
   </g>
 </svg>

@@ -68,7 +68,7 @@ class ReaderAuto:
     def __init__(self, reader_exe, state_dir, *, cooldown=3.0, clock=time.monotonic,
                  popen=subprocess.Popen, process_identity=None, notice=print, host_platform=None,
                  hub=None, permission_provider=None, print_capture=False, selected_cards=None,
-                 trace_cards=False, insert_mode='automatic'):
+                 trace_cards=False, insert_mode='automatic', font_source=None):
         self.host_platform = sys.platform if host_platform is None else host_platform
         if self.host_platform not in ('linux', 'win32'):
             raise ValueError('reader auto supports Linux and Windows only')
@@ -82,6 +82,9 @@ class ReaderAuto:
         if print_capture and self.reader_exe is not None:
             raise ValueError('print capture requires the bundled Python reader')
         self.print_capture = print_capture is True
+        if font_source is not None and font_source not in ('auto','hardware','pack','fallback'):
+            raise ValueError('invalid reader font source')
+        self.font_source = font_source
         self.trace_cards = trace_cards is True
         if insert_mode not in ('start', 'automatic'):
             raise ValueError('reader insertion mode must be start or automatic')
@@ -223,6 +226,8 @@ class ReaderAuto:
                     model_command.append('--jvs-start-insert')
                 if self.print_capture:
                     model_command.append('--print-capture')
+                if self.font_source is not None:
+                    model_command.extend(['--font-source', self.font_source])
                 if selected_card is not None:
                     model_command.extend(['--selected-card', selected_card])
                 if self.reader_tcp:

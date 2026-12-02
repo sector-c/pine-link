@@ -58,6 +58,8 @@ def main(argv=None):
                         help='test-only safe tracing of Cobra card commands and R/P/S states')
     parser.add_argument('--reader-capture-prints', action='store_true',
                         help='capture completed 0x7C print data with each virtual card')
+    parser.add_argument('--reader-font-source', choices=('auto','hardware','pack','fallback'), default=None,
+                        help='renderer font source: auto=ROM dumps, then pack, then BIZ fallback')
     parser.add_argument('--reader-cooldown', type=float, default=3.0,
                         help='seconds after detach before trying a new guest generation (default: 3)')
     parser.add_argument('--reader-card', action='append', default=[], metavar='SLOT:CARD',
@@ -105,13 +107,15 @@ def main(argv=None):
             parser.error('JVS Start card insertion requires bundled reader; omit --reader-exe or choose automatic')
         if args.reader_trace_cards and args.reader_exe is not None:
             parser.error('--reader-trace-cards requires the bundled reader')
+        if args.reader_font_source is not None and args.reader_exe is not None:
+            parser.error('--reader-font-source requires the bundled reader')
         if args.reader_capture_prints and args.reader_exe is not None:
             parser.error('--reader-capture-prints requires the bundled reader (omit --reader-exe)')
         if args.reader_card and args.reader_exe is not None:
             parser.error('--reader-card requires the bundled reader (omit --reader-exe)')
         if not math.isfinite(args.reader_cooldown) or not 0 <= args.reader_cooldown <= 60:
             parser.error('--reader-cooldown must be finite 0..60')
-    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints or args.reader_trace_cards or args.reader_card or args.reader_insert_mode is not None:
+    elif args.reader_exe is not None or args.reader_state_dir is not None or args.reader_cooldown != 3.0 or args.reader_capture_prints or args.reader_trace_cards or args.reader_card or args.reader_insert_mode is not None or args.reader_font_source is not None:
         parser.error('reader options require --reader-auto')
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
@@ -194,6 +198,7 @@ def main(argv=None):
                                      cooldown=args.reader_cooldown, hub=hub,
                                       permission_provider=lambda: scan(settings.protocol_dir),
                                       print_capture=args.reader_capture_prints,
+                                      font_source=args.reader_font_source,
                                       selected_cards=selected_cards,
                                       trace_cards=args.reader_trace_cards,
                                        insert_mode=(args.reader_insert_mode or

@@ -8,6 +8,7 @@ are rejected instead of fetching external resources.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 import io
+from dataclasses import dataclass
 import re
 import struct
 import zlib
@@ -15,9 +16,38 @@ from xml.etree import ElementTree
 
 from .card_layout import CardLayout
 from .card_inventory import valid_saved_name
+from .sanwa_fonts import FONT_SOURCES, load_font, load_resident, load_fallback
 
 WIDTH, HEIGHT = 640, 1016
-SCALE, LINE, ASCII, FULL = 2, 24, 12, 24
+ASCII, FULL = 12, 24
+LEUCO_BLUE = (48, 67, 120)
+BLACK = (0, 0, 0)
+
+
+@dataclass(frozen=True)
+class PrintGeometry:
+    """Provisional physical geometry; the original CRP-1231LR pitch/origin is unverified."""
+    width: int = 312
+    height: int = 560
+    line_pitch: int = 28
+    # Card-template calibration: move the entire printer raster 7 output px
+    # left from the original 89 px estimate. On the bundled CR80 designs the
+    # five recorded 24-dot progression circles previously overran the box by
+    # 4 px; at 82 px they have approximately equal left/right margins.
+    # This remains a *preview* alignment, not a measured hardware offset.
+    origin_x: int = 82
+    origin_y: int = 93
+    scale: float = 640 / (53.98 * 8)
+
+    def __post_init__(self):
+        if (not all(type(v) is int for v in (self.width, self.height, self.line_pitch, self.origin_x, self.origin_y))
+                or not 24 <= self.width <= 1024 or not 24 <= self.height <= 1024
+                or not 24 <= self.line_pitch <= 64 or not 0 < self.scale <= 4
+                or not -WIDTH <= self.origin_x <= WIDTH or not -HEIGHT <= self.origin_y <= HEIGHT):
+            raise ValueError("invalid printer geometry")
+
+
+DEFAULT_GEOMETRY = PrintGeometry()
 MAX_PASSES, MAX_OPS = 64, 16384
 
 # Built-in 5x7 text: no mandatory installed fonts or native image codecs.
@@ -166,15 +196,75 @@ def _fonts(source):
     return fonts
 
 
+class _Raster:
+    """Temporary one-bit printer buffer in native dots, independent of card art."""
+    def __init__(self, geometry):
+        self.width, self.height = geometry.width, geometry.height
+        self.dots = bytearray(self.width * self.height)
+
+    def clear(self):
+        self.dots[:] = bytes(len(self.dots))
+
+
 def _rect(image,x,y,w,h):
     x1,y1=max(0,x),max(0,y)
-    x2,y2=min(WIDTH,x+w),min(HEIGHT,y+h)
+    x2,y2=min(image.width,x+w),min(image.height,y+h)
     if x1>=x2 or y1>=y2:
         return
-    row=b'\x00\x00\x00'*(x2-x1)
+    row=b'\x01'*(x2-x1)
     for yy in range(y1,y2):
-        pos=(yy*WIDTH+x1)*3
-        image[pos:pos+len(row)]=row
+        pos=yy*image.width+x1
+        image.dots[pos:pos+len(row)]=row
+
+
+def _conditions(raw):
+    """Documented prefix: medium, overwrite/overprint, font, coordinates.
+
+    Later bytes are kept in the capture; their meaning is not assumed.
+    Older jobs without 0x78 metadata retain the black/overprint default.
+    Rotated/unknown coordinate modes are rejected until qualified.
+    """
+    if raw is None:
+        return BLACK, True, False
+    data = _bytes(raw, 64)
+    if len(data) < 4 or any(v not in (0x30, 0x31) for v in data[1:3]):
+        raise ValueError('unsupported printer conditions')
+    if data[3] != 0x30:
+        raise ValueError('only standard printer coordinates are implemented')
+    return (LEUCO_BLUE if data[0] == 0x37 else BLACK,
+            data[1] == 0x31, data[2] == 0x31)
+
+
+def _composite(image, base, raster, geometry, color, overprint):
+    # Overwrite removes the prior thermal layer, never the SVG card artwork.
+    # Overprint adds ink to the existing layer. These are digital approximations
+    # of the physical media, not a thermal-chemistry simulation.
+    if not overprint:
+        image[:] = base
+    ink = bytes(color)
+    # Each native dot maps to an integer output interval, with no antialiasing.
+    xs = [geometry.origin_x + round(x*geometry.scale) for x in range(raster.width+1)]
+    ys = [geometry.origin_y + round(y*geometry.scale) for y in range(raster.height+1)]
+    for y in range(raster.height):
+        top, bottom = max(0,ys[y]), min(HEIGHT,ys[y+1])
+        if top >= bottom:
+            continue
+        row = raster.dots[y*raster.width:(y+1)*raster.width]
+        x = 0
+        while x < raster.width:
+            if not row[x]:
+                x += 1
+                continue
+            end = x+1
+            while end < raster.width and row[end]:
+                end += 1
+            left,right=max(0,xs[x]),min(WIDTH,xs[end])
+            if left < right:
+                pixels=ink*(right-left)
+                for yy in range(top,bottom):
+                    pos=(yy*WIDTH+left)*3
+                    image[pos:pos+len(pixels)]=pixels
+            x=end
 
 
 def _missing(image,x,y,w,h):
@@ -191,9 +281,34 @@ def _bitmap(image,packed,x,y,sx,sy):
                 _rect(image,x+xx*sx,y+yy*sy,sx,sy)
 
 
-def _text(image,char,x,y,sx,sy,advance):
+def _text(image,char,x,y,sx,sy,advance,flash=None,resident=None,bold=False,fallback=None):
     w,h=advance*sx,FULL*sy
     if char in (' ','\u3000'):
+        return
+    # The manual selects halfwidth weight. The exact original controller's
+    # standard bank selection is still experimental. Prefer the recovered
+    # resident heavy bank when explicitly requested, otherwise narrow flash.
+    rom=resident.glyph(char,bold=True) if bold and resident is not None and advance==ASCII else None
+    if rom is None and flash is not None:
+        rom=flash.glyph(char,fullwidth=(advance==FULL))
+    if rom is None and resident is not None and advance==ASCII:
+        rom=resident.glyph(char,bold=bold)
+    if rom is None and fallback is not None:
+        # Font outline rasterization occurs only when no mapped original glyph
+        # exists, or when the user explicitly chooses the fallback source.
+        rom = fallback.glyph(char, fullwidth=(advance == FULL))
+    if rom is not None:
+        for yy,row in enumerate(rom):
+            for xx,bit in enumerate(row):
+                if bit:
+                    _rect(image,x+xx*sx,y+yy*sy,sx,sy)
+        return
+    # U+2502 is the only valid double-byte Shift-JIS printable character
+    # not inked by either the verified font pack or bundled BIZ fallback.
+    # Use a simple center rule instead of the generic missing-glyph square.
+    # This is a compatibility substitute, NOT a recovered Sanwa glyph.
+    if char == '│' and advance == FULL:
+        _rect(image,x+11*sx,y,2*sx,FULL*sy)
         return
     matrix=FONT.get(char.upper()) if len(char)==1 else None
     if matrix is None:
@@ -209,7 +324,8 @@ def _text(image,char,x,y,sx,sy,advance):
                 _rect(image,left+gx*dx,top+gy*dy,dx,dy)
 
 
-def render_job_png(record, *, cards=None, card_name=None):
+def render_job_png(record, *, cards=None, card_name=None, sanwa_flash=None, sanwa_resident=None,
+                   font_source='auto', fonts_dir=None, geometry=DEFAULT_GEOMETRY):
     """Model checked 0x7C data; return PNG bytes without touching card tracks."""
     if not isinstance(record,dict) or record.get('schema')!='cta-print-job-v2':
         raise ValueError('unsupported print job')
@@ -220,8 +336,20 @@ def render_job_png(record, *, cards=None, card_name=None):
         raise ValueError('invalid saved card name')
     image=_background(cards,card_name) if cards is not None else bytearray(
         b'\xff\xff\xff'*(WIDTH*HEIGHT))
+    # Auto-discovery: verified originals (each independent font bank), then
+    # packed glyph atlas, then the OFL-licensed BIZ UD Gothic fallback.
+    # A source choice intentionally bypasses higher priority resources.
+    if font_source not in FONT_SOURCES:
+        raise ValueError('invalid font_source')
+    flash=load_font(sanwa_flash, preference=font_source, fonts_dir=fonts_dir)
+    resident=load_resident(sanwa_resident, preference=font_source, fonts_dir=fonts_dir)
+    fallback=load_fallback(fonts_dir=fonts_dir)
+    if not isinstance(geometry,PrintGeometry):
+        raise ValueError('invalid printer geometry')
+    base=bytes(image)
+    raster=_Raster(geometry)
     ops=0
-    for entry in passes:
+    for index, entry in enumerate(passes):
         if (not isinstance(entry,dict) or entry.get('mode') not in ('0','1') or
                 entry.get('bufferControl') not in ('0','1') or
                 type(entry.get('offset')) is not int or not 0<=entry['offset']<=255):
@@ -229,8 +357,16 @@ def render_job_png(record, *, cards=None, card_name=None):
         data=_bytes(entry.get('data'),4096)
         fonts=_fonts(entry.get('glyphs',{}))
         offset=entry['offset']
-        x,y=0, (min(offset,20)*LINE*SCALE if offset>1 else 0)
-        sx=sy=SCALE
+        # Legacy offset 0 is treated as line 1. The documented range is 1..20.
+        if offset > 20:
+            raise ValueError('starting line outside standard coordinates')
+        _, _, bold = _conditions(entry.get('printConditionsRaw'))
+        if entry['bufferControl']=='0':
+            raster.clear()
+        x,y=0, (max(1,offset)-1)*geometry.line_pitch
+        sx=sy=1
+        # A line retains the tallest emitted cell even after a size reset.
+        line_height=1
         i=0
         while i<len(data):
             if ops>=MAX_OPS:
@@ -238,13 +374,14 @@ def render_job_png(record, *, cards=None, card_name=None):
             code=data[i]
             i+=1
             if code==0x0d:
-                x,y=0,y+LINE*SCALE
+                x,y=0,y+geometry.line_pitch*line_height
+                line_height=1
                 continue
             if code==0x11:
-                sx,sy=SCALE,SCALE*2  # known manufacturer height-only mode
+                sx,sy=1,2  # known manufacturer height-only mode
                 continue
             if code==0x14:
-                sx=sy=SCALE
+                sx=sy=1
                 continue
             if code==0x1b:
                 if i>=len(data):
@@ -258,7 +395,7 @@ def render_job_png(record, *, cards=None, card_name=None):
                     i+=2
                     if not 1<=xx<=4 or not 1<=yy<=4:
                         raise ValueError('unsupported ESC s scale')
-                    sx,sy=SCALE*xx,SCALE*yy
+                    sx,sy=xx,yy
                     continue
                 if sub!=0x67 or i>=len(data):
                     raise ValueError('unknown printer ESC command')
@@ -266,9 +403,10 @@ def render_job_png(record, *, cards=None, card_name=None):
                 i+=1
                 bitmap=fonts.get(slot)
                 if bitmap is None:
-                    _missing(image,x,y,FULL*sx,FULL*sy)
+                    _missing(raster,x,y,FULL*sx,FULL*sy)
                 else:
-                    _bitmap(image,bitmap,x,y,sx,sy)
+                    _bitmap(raster,bitmap,x,y,sx,sy)
+                line_height=max(line_height,sy)
                 x+=FULL*sx
                 ops+=1
                 continue
@@ -289,7 +427,19 @@ def render_job_png(record, *, cards=None, card_name=None):
                 char=raw.decode('shift_jis','strict')
             except UnicodeDecodeError as exc:
                 raise ValueError('invalid printer Shift-JIS sequence') from exc
-            _text(image,char,x,y,sx,sy,advance)
+            _text(raster,char,x,y,sx,sy,advance,flash,resident,bold,fallback)
+            line_height=max(line_height,sy)
             x+=advance*sx
             ops+=1
+        # Prepared-only requests change the buffer, not the physical card.
+        cycle=entry.get('printCycle')
+        # A captured cycle is a snapshot of the entire queued raster, so
+        # it can contain earlier mode-0 entries when the buffer was retained.
+        # Only its final entry triggers the newly completed physical print.
+        following=passes[index+1] if index+1<len(passes) else None
+        same_cycle=(cycle is not None and isinstance(following,dict) and
+                    following.get('printCycle')==cycle)
+        if entry['mode']=='0' and not same_cycle:
+            color, overprint, _ = _conditions(entry.get('executionConditionsRaw',entry.get('printConditionsRaw')))
+            _composite(image,base,raster,geometry,color,overprint)
     return _png(image)

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from adapters.reader.card_inventory import CardInventory
 from adapters.reader.card_layout import CardLayout
 from adapters.reader.print_jobs import PrintJobSink
-from adapters.reader.print_render import render_job_png, WIDTH, HEIGHT
+from adapters.reader.print_render import render_job_png, WIDTH, HEIGHT, DEFAULT_GEOMETRY
 
 
 def job(data, *, glyphs=None, offset=2):
@@ -55,7 +55,7 @@ class PiNEPrintTests(unittest.TestCase):
     def test_actual_24x24_uploaded_glyph_becomes_bitmap_pixels(self):
         png=render_job_png(job(bytes((0x1b,0x67,5)),
                                glyphs={'5':[255]*72}))
-        self.assertEqual(rgb_at(png,10,100)[0],(0,0,0))
+        self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
         self.assertEqual(rgb_at(png,100,100)[0],(255,255,255))
 
     def test_truncated_or_invalid_original_controls_are_rejected(self):
@@ -156,9 +156,10 @@ class PiNEPrintTests(unittest.TestCase):
                 '<svg xmlns="http://www.w3.org/2000/svg" width="54" height="86">'
                 '<rect width="54" height="86" fill="#2277bb"/></svg>')
             layouts.override('card.bin.1','blue.svg')
-            png=render_job_png(job(b'COBRA'),cards=cards,card_name='card.bin.1')
+            png=render_job_png(job(bytes((0x1b,0x67,5)),glyphs={'5':[255]*72}),
+                               cards=cards,card_name='card.bin.1')
             self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
-            self.assertEqual(rgb_at(png,8,104)[0],(0,0,0))
+            self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
 
     def test_external_svg_reference_never_becomes_network_or_local_fetch(self):
         with tempfile.TemporaryDirectory() as td:
