@@ -53,6 +53,23 @@ Two separate earlier-location calls, `0x00102AA0 -> 0x0026E3E0` (original EE RPC
 **Revised interception candidate: `0x001152CC`**, the original Arcade menu mode dispatch into `runILink`. `0x001856B8` remains a useful **late race-start marker only**. Neither has passed the no-pause installation proof.
 
 
+## PCSX2 PINE Write32 / EE recompiler contract
+
+Inspected upstream stock PCSX2 implementation (source inspected 2026-12-01):
+
+- [PCSX2 PINE.cpp](https://github.com/PCSX2/pcsx2/blob/master/pcsx2/PINE.cpp): PINE `MsgWrite32` dispatches to `vtlb_ramWrite<mem32_t>(a, value)` in `PINEServer::ParseCommand`. This is serviced from the PINE server's separate `ClientLoop` thread.
+- [PCSX2 vtlb.cpp](https://github.com/PCSX2/pcsx2/blob/master/pcsx2/vtlb.cpp): `vtlb_ramWrite` validates the mapped RAM pointer and then writes the bytes via `std::memcpy`. No `Cpu->Clear`, recompiler flush, guest ICache action, CPU-thread dispatch, atomic compare-exchange, or synchronization is visible in this direct path.
+- An IPC `Write32` success and a subsequent PINE readback consequently demonstrate only a memory value, **not a valid guest-executed hook**. The exact checked-in 2.9.129 binary's behavior still requires direct qualification; source inspection alone does not prove every JIT or protection interaction.
+
+This is an additional blocker to a *pure live-PINE patch of executable code*. The proposed operational split is:
+
+1. At a **controlled cold boot / before-JIT** boundary, safely install an exclusive, minimal dispatch trampoline without overwriting a hot/possibly already recompiled instruction. A stock PCSX2 game-patch mechanism is a candidate but its timing, ownership, and policy must be verified; no such bootstrap has been implemented.
+2. Wait until the **game's own `0x001152CC` i.LINK dispatch** runs. Save complete caller-visible state, preserve original `0x001152D0` delay-slot semantics, and allocate an exclusive guest-native 32 KiB adapter arena from a verified allocator-safe context.
+3. Report an owned destination to PINE, let the host fill the **data** bytes, verify checksum, synchronize guest instruction and host recompiler cache, then install the 14 existing integration sites **from guest-controlled execution** only when all original RPC users are quiescent.
+4. Report `READY` only after verifying relocated adapter, hooks, worker readiness, and host acknowledgement. Continue to original `runILink` with original registers and return address. Timeouts, stale process epochs, or JIT ambiguity must remain `FAILED`, never proceed on an unverified partial hook.
+
+This is a testable architecture **not an established working installer**. A cold-boot hook does not magically guarantee dynamic 14-site guest patch/JIT coherence or stop other EE/IOP threads.
+
 ## Next controlled measurements
 
 1. On fresh stock PCSX2, observe `0x001152CC`, `0x00114FC0`, `0x00115090`, and `0x001157D0` during non-link Arcade, first connect, cancel, timeout, disconnect, race, and reentry. Log call counts, VM state, thread, PC/RA/SP, process epoch and original link/PFIM counters.
