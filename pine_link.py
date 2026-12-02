@@ -25,7 +25,7 @@ def select_protocol(a,b,registry):
     if a[0] != b[0]: return None,'Game/revision mismatch; no writes'
     if a[0] not in registry.entries: return None,'No valid matching protocol; no writes'
     if registry.entries[a[0]].capabilities.attachment == 'managed-only':
-        return None,'GT3 experimental: use --gt3-managed; no automatic writes'
+        return None,'GT3 requires configured owned PINE-only session; no automatic writes to unowned guests'
     if a[1]!=0 or b[1]!=0: return None,'Waiting for running VMs'
     return registry.entries[a[0]],'Compatible pair detected'
 
@@ -123,9 +123,23 @@ def main(argv=None):
     # Explicit research mode, never auto-selected from a writable .protocol.
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
-    if argv[:1] == ['--gt3-managed']:
-        from research.gt3.managed_cli import main as gt3_cli
+    # A configured owned GT3 cohort is a normal PiNE.LINK startup mode.
+    # There is no automatic installation into independently running guests:
+    # native 32 KiB guest allocations cannot yet be safely hot-uninstalled.
+    if argv[:1] == ['--gt3']:
+        from hub.gt3_cli import main as gt3_cli
         return gt3_cli(argv[1:])
+    if not argv:
+        from hub.config import DEFAULT_CONFIG
+        from hub.gt3_normal import configured_args
+        try:
+            gt3_args = configured_args(DEFAULT_CONFIG)
+        except (OSError, ValueError) as exc:
+            print('GT3 CONFIG REJECTED:', exc, file=sys.stderr, flush=True)
+            return 2
+        if gt3_args is not None:
+            from hub.gt3_cli import main as gt3_cli
+            return gt3_cli(gt3_args)
     if argv[:1] == ['--cobra-windows-direct-session']:
         from adapters.cobra.windows_session import main as windows_session
         return windows_session(argv[1:])
