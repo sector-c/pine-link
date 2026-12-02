@@ -34,6 +34,7 @@ independently checked against the decoded actual USA 1.10 MIPS instructions.
 | `0x0010FB48` | `select_game_hook -> setModeByName` | JAL `0x0010fb60` |
 | `0x0010FD18` | Arcade button callback record initializer | builds table at `0x002927b8` |
 | `0x0010FDA4`..`0x0010FDB8` | Original `i_link_battle` callback registration | name at `0x0030bd98`, table record `0x002927e0` and callback slot **`0x002927e4`** with value **`0x0010fb40`** |
+| `0x00114178`..`0x00114188` | Arcade object receives callback-table pointer | game loads base `0x002927b8` and stores it at `0x0b18` of a menu-owned object |
 | `0x001151C0` | `ArcadeControl::mainLoop` | original function prologue |
 | **`0x001152CC`** | **mainLoop -> runILink** | original JAL `0x0c0453f0`, destination `0x00114fc0`; exactly one direct caller of runILink |
 | `0x001152D0` | original JAL delay slot | `0x0200202d`, original `move $a0,$s0` (controller object); must be preserved |
@@ -95,7 +96,12 @@ registration sequence:
   `0x0010fb40` in **`0x002927e4`**.
 
 The original *on-disk* image has zero at `0x002927e4`. The game
-initializes it at runtime. This is a real callback-registration slot,
+initializes it at runtime. A second original instruction sequence
+at `0x00114178`–`0x00114188` also stores the table base
+`0x002927b8` into a menu-owned object's `+0x0b18` field. This is
+stronger evidence that the menu framework holds a reference to the
+callback table, but it still does not establish whether the individual
+callback pointer is copied into button objects before a later click. This is a real callback-registration slot,
 but the PageManager could copy it when the Arcade menu is built, so
 mutating the original slot later may have no effect. Moreover, live
 data-slot mutation would still need a safely reserved guest bootstrap
