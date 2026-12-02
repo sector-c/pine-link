@@ -42,3 +42,18 @@ The old full payload digest is an evidence fingerprint, not a way to recover its
 5. Integrate as an explicitly opt-in route first, with fail-closed configuration and startup/teardown regression tests. Never silently replace the already-working pause-gated route. Do not merge or enable the unfinished executable installer just because offline tests pass.
 
 Direct GitHub clone was unavailable in this runtime (DNS failure); the supplied checkout and GitHub connector were used. No live emulator was launched in this reconstruction pass.
+
+## Permanent source preservation completed in this pass
+
+The four original source files are now preserved byte-for-byte as non-imported text snapshots in [reports/evidence/gt3-no-pause-recovery/](evidence/gt3-no-pause-recovery/). Git blob IDs matched the original ZIP contents:
+
+| File | Git blob |
+|---|---|
+| auto_reserved_host.py.txt | 0179bbf6d23370b098188e0f53b4c6d8d7e08973 |
+| test_gt3_auto_reserved_host.py.txt | 80685643c0398276f4ca5fe80da5843395c232df |
+| run_dual_auto_qual_v5.py.txt | 52b5471211c143ebb140e91b6ed6c87fc2791e09 |
+| run_dual_auto_qual_v6.py.txt | 99862a11d89954072817b847a6b93ba218ea675a |
+
+The archive-only suffix is deliberate: importing the original host or runners before the three missing modules are reconstructed would fail. The independently tested offline contract and tests are active research files, with Git blobs `b12ad73145cde34d3152163c27078f9d25b5cc18` and `20ba74e934fca8994d433d2e234d00091fda61d1` matching the locally tested sources.
+
+Run the offline checks with `python -m unittest discover -s tests -p test_gt3_automatic_install_contract.py -v`. The original v6 trace remains in the supplied evidence archive and the separate source-recovery ZIP. No exact permanent gate bytes, installer executable, or generated patch have been recovered in this pass.
