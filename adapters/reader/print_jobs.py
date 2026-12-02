@@ -13,6 +13,7 @@ import threading
 
 from .card_inventory import valid_saved_name
 from .print_render import render_job_png
+from .sanwa_fonts import FONT_SOURCES
 
 MAX_JOB_BYTES=1048576
 
@@ -52,8 +53,13 @@ class PrintJobSink:
 
     supports_card_lock = True
 
-    def __init__(self,cards,*,max_pending=8):
+    def __init__(self,cards,*,max_pending=8,font_source=None):
         self.cards=Path(cards)
+        # Runtime override for cabinet users; default stays auto. The font
+        # choice affects artwork only, never serial ACKs or magnetic tracks.
+        self.font_source = font_source if font_source is not None else os.environ.get('PINE_PRINT_FONT_SOURCE', 'auto').lower()
+        if self.font_source not in FONT_SOURCES:
+            raise ValueError('invalid PINE_PRINT_FONT_SOURCE')
         self.tasks=queue.Queue(maxsize=max_pending)
         self.dropped=0
         self.failures=0
@@ -132,7 +138,8 @@ class PrintJobSink:
                         continue
                 try:
                     card_name='card.bin.'+stem.split('.',1)[1]
-                    png=render_job_png(record,cards=self.cards,card_name=card_name)
+                    png=render_job_png(record,cards=self.cards,card_name=card_name,
+                                       font_source=self.font_source)
                     _atomic_write(image,png,replace=True)
                     self.images_saved+=1
                 except Exception:
