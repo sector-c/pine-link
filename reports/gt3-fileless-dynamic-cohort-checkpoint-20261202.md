@@ -1,3 +1,5 @@
+> **Later successful qualification:** This page documents the *earlier failed attempts*, not the current state. A subsequent fresh four-span ABI-preserving gate run reached **both guest installer statuses 2/2**, both native EE workers ready and **4/4 original PFIM completions with no .pnach or pause**. See [the successful live PFIM checkpoint](gt3-fileless-native-two-console-pfim-20261202.md). Full PFIS/results remain unverified for the fileless dynamic route.
+
 # GT3 late native-allocation fileless cohort integration checkpoint (2026-12-02)
 
 **Status: the importable native allocator/relocator and owner-managed two-console staging path reached live stage + arm. Full fileless 13-site guest execution and PFIM/PFIS transport are NOT yet qualified.** This is research only. Keep the independently live-verified pre-heap-gate no-pause adapter and main's existing pause-gated startup intact.
