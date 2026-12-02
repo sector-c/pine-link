@@ -1,4 +1,4 @@
-"""Read-only USA v1.10 GT3 i.LINK entry/exit code-flow audit.
+"""Read-only GT3 USA v1.10 Arcade i.LINK entry vs race-session flow audit.
 
 Accepts a privately extracted original CORE.GT3 or its decompressed EE image.
 No PCSX2 connection, guest writes, or installer safety authorization.
@@ -24,7 +24,22 @@ ANCHORS = {
     0x00100048: 0x248479f0,   # addiu a0, a0, 0x79f0 (initial EE gp)
     0x00102aa0: 0x0c09b8f8,   # jal original EE link RPC init 0x26e3e0
     0x00102ac8: 0x0c09b94c,   # jal original EE SIF bind 0x26e530
-    0x001853a0: 0x27bdff70,   # start of game-level init (virtual dispatch)
+    0x00102d2c: 0x0c08b4c8,   # startup constructs original native i.LINK driver
+    0x00114afc: 0x0c0455f4,   # secondary debug/attract i.LINK -> connect page
+    0x00114fc0: 0x27bdff90,   # ArcadeControl::runILink entry
+    0x00115090: 0x0c0455f4,   # runILink -> runConnectPage
+    0x001150a4: 0x0c045698,   # runILink -> runWaitOtherPage
+    0x001151c0: 0x27bdffc0,   # ArcadeControl::mainLoop
+    0x001152c8: 0x8f8595d4,   # lw a1, -0x6a2c(gp) -> again
+    0x001152cc: 0x0c0453f0,   # JAL ArcadeControl::runILink
+    0x001152d0: 0x0200202d,   # JAL delay slot: move a0, s0
+    0x001157d0: 0x27bdfdb0,   # ArcadeControl::runConnectPage
+    0x00115880: 0x0c08b4ee,   # connect page accesses native pdi1394 pointer
+    0x00115888: 0x0c08b4d8,   # connect page resets selected link state
+    0x001158fc: 0x0c09bb8e,   # connect page polls native link status
+    0x00115a60: 0x27bdff80,   # ArcadeControl::runWaitOtherPage
+    0x00115e10: 0x27bdff80,   # ArcadeControl::runWaitSyncPage
+    0x001853a0: 0x27bdff70,   # RaceLinkBattle::virtual_8 RACE START, too late!
     0x001856b8: 0x0c08b61c,   # jal native session initialize 0x22d870
     0x00185798: 0x0c08b66a,   # jal native session shutdown 0x22d9a8
     0x0022cc38: 0x24020001,   # addiu v0, zero, 1
@@ -112,6 +127,11 @@ def audit(image):
     pairs = {
         'original_sif_initialize':(0x0026e3e0, [0x00102aa0]),
         'original_sif_bind':(0x0026e530, [0x00102ac8]),
+        'startup_native_link_create':(0x0022d320, [0x00102d2c]),
+        'arcade_ilink_dispatch':(0x00114fc0, [0x001152cc]),
+        'arcade_connect_page':(0x001157d0, [0x00114afc, 0x00115090]),
+        'arcade_wait_other_page':(0x00115a60, [0x001150a4]),
+        'arcade_wait_sync_page':(0x00115e10, [0x00114bb4, 0x0011512c]),
         'native_session_initialize':(0x0022d870, [0x001856b8]),
         'native_session_shutdown':(0x0022d9a8, [0x00185798]),
         'link_enabled_setter':(0x0022cc38, [0x0022d904]),
@@ -132,9 +152,18 @@ def audit(image):
         'startup_gp':f'0x{GP:08x}',
         'original_driver_init_call': '0x00102aa0',
         'original_driver_bind_call': '0x00102ac8',
-        'candidate_game_init_function': '0x001853a0',
-        'candidate_pre_session_entry_jal': '0x001856b8',
-        'candidate_entry_original_word':'0x0c08b61c',
+        'candidate_arcade_dispatch_jal':'0x001152cc',
+        'candidate_arcade_dispatch_original_word':'0x0c0453f0',
+        'candidate_arcade_dispatch_delay_slot':'0x0200202d',
+        'arcade_ilink_flow_entry':'0x00114fc0',
+        'arcade_connect_page_entry':'0x001157d0',
+        'arcade_connect_page_call_from_ilink':'0x00115090',
+        'arcade_wait_other_page_entry':'0x00115a60',
+        'arcade_wait_sync_page_entry':'0x00115e10',
+        'earlier_driver_create_call':'0x00102d2c',
+        'late_race_start_function':'0x001853a0',
+        'late_race_start_session_jal':'0x001856b8',
+        'late_race_start_not_bootstrap_candidate':True,
         'native_session_init': '0x0022d870',
         'native_session_enable_call': '0x0022d904',
         'native_session_alloc_call': '0x0022d914',
