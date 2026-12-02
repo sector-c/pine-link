@@ -20,6 +20,9 @@ import time
 
 from research.gt3.fileless_dynamic_cohort import owner_check
 
+CAR_BOX_GLOBAL = 0x00352178
+COURSE_GLOBAL = 0x0035217C
+BOXES_OFFSET = 0xBBB4
 ACTIVE_GAME_OBJECT = 0x00350B10
 REQUESTED_GAME_OBJECT = 0x00350B14
 COURSE_OFFSET = 0xB7A8
@@ -32,6 +35,7 @@ PLAYER_CONTROL = 0
 AI_WITH_PAD_CONTROL = 1
 GLOBAL_HEAP_START = 0x004B2C10
 GLOBAL_HEAP_LIMIT = 0x01F00000
+EE_MAIN_RAM_LIMIT = 0x02000000
 MAX_RELOCATED_COHORT_SIZE = 8
 
 
@@ -63,7 +67,7 @@ def _read32(peer, addresses):
 
 
 def _arena_ptr(ptr):
-    return type(ptr) is int and GLOBAL_HEAP_START <= ptr < GLOBAL_HEAP_LIMIT and ptr % 4 == 0
+    return type(ptr) is int and GLOBAL_HEAP_START <= ptr < EE_MAIN_RAM_LIMIT and ptr % 4 == 0
 
 
 def inspect_local_player(peer):
@@ -82,8 +86,11 @@ def inspect_local_player(peer):
     org_race, course = _read32(peer, (org+0x3C, dc+COURSE_OFFSET))
     if org_race != race or not _arena_ptr(course):
         raise AITakeoverRejected('race/organization/course back-pointers disagree')
+    boxes, static_course = _read32(peer, (CAR_BOX_GLOBAL, COURSE_GLOBAL))
+    if boxes != dc + BOXES_OFFSET or static_course != course:
+        raise AITakeoverRejected('static race physics pointers do not match active conductor')
     car = dc + CAR_ZERO_OFFSET
-    if car + CAR_STRIDE > GLOBAL_HEAP_LIMIT:
+    if car + CAR_STRIDE > EE_MAIN_RAM_LIMIT:
         raise AITakeoverRejected('player record outside native guest arena')
     car_org, car_dc = _read32(peer, (car,car+4))
     if car_org != org or car_dc != dc:
