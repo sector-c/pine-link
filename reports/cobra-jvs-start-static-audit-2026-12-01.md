@@ -34,3 +34,39 @@ An earlier original EX session explicitly configured `P1_Start = Keyboard/Return
 3. Only when no conflicting action is demonstrated, implement a fresh-press gate scoped to original `0x33` WAITING and its confirmed game generation. Preserve per-card lock, explicit operator insertion, and fail-closed unknown input state. Keep automatic insertion as the fallback until proven.
 
 **Conclusion:** The original ELF analysis meaningfully narrows the candidate, but claiming JVS Start is universally unused would currently overstate the evidence. No PiNE.LINK behavior was changed by this research.
+
+## Follow-up: resolved raw JVS Start mapping and gated implementation
+
+A closer original EX/JP disassembly pass resolves the numeric-bit ambiguity
+above. These are read-only EE locations in the original per-revision executable,
+NOT emulator memory hooks or hardcoded unverified device IDs:
+
+| Original executable | Converter entry | Source P1 switch halfword | Converted P1 halfword |
+| --- | --- | --- | --- |
+| Cobra EX CBR2 | `0x002AAF58` | `0x00CF8532` | `0x00CF8B12` |
+| Cobra JP CBR1 | `0x002AB0D8` | `0x00CF8732` | `0x00CF8D12` |
+
+Both converters load the source halfword, mask it with `0xFFFC`, and
+store it in the game input structure. The original JVS handler packs each
+two-byte button state with **first byte shifted left by 8**; PCSX2x6
+sends raw JVS P1 low byte first. Therefore **JVS P1 Start `0x0080`
+appears in Cobra's internal halfword as `0x8000`**, and the game's
+internal `0x0080` is consistent with raw JVS pedal `0x8000`.
+Confusing those would make the pedal insert cards.
+
+The built-in reader now defaults to **JVS P1 Start gated insertion**,
+observing those EX/JP source and converted words through the existing pinned
+PINE client. It requires identical source/converted values after masking and
+a fresh released-to-pressed edge **after original `0x33` WAITING status was
+actually delivered**. The card action is a separate atomic one-shot marker,
+discarded on any subsequent original reader command. Original `0x80`
+eject/removal is unchanged. `--reader-insert-mode automatic` remains an
+explicit fallback.
+
+**Important qualification:** The conversion addresses and masks are
+supported by recovered original ELF disassembly. The resulting Start-trigger
+path passed focused synthetic tests, but no completed live Windows
+JVS-Start-to-card-load test has been observed for this new code. Actual
+button behavior through stock PCSX2x6 and PINE still requires user/live
+verification. This follow-up supersedes the earlier unresolved **bitmapping**
+question, not the wider proof-of-unused-Start question.
