@@ -1,4 +1,4 @@
-# GT3 original BIOS user-memory clear: verified matching live EE kernel site
+> **Interpretation updated after live CORE allocator testing.** The kernel's bulk-clear routine is real and verified in live EE memory, but its invocation at the GT3 wipe event was never traced. GT3 CORE's own first-use global heap initializer at `0x0026C228` calls `memset` over `[0x004B2C10,0x01F00000)`, encompassing the former bootloader at `0x01000000`. Two live boots show the bootloader present while this heap is uninitialized and absent when it becomes initialized. Consequently, GT3's heap clear is now the *stronger direct explanation* for the observed wipe. See `reports/gt3-core-global-heap-lifecycle-20261201.md`. Do not attribute the wiping event uniquely to the BIOS based on this report.\n\n# GT3 original BIOS user-memory clear: verified matching live EE kernel site
 
 Date: 2026-12-01
 
