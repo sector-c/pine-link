@@ -5,6 +5,7 @@ from hub.gt3_phase import PhaseTracker
 def sample(count=2, generation=0, frames=0, control=0, ready=False, seq=0,
            linked=False, state=0, errors=0):
     peers = [dict(peer=i, pfim_requests=control, pfis_requests=frames,
+                  pfis_completions_published=frames,
                   pfis_failure_replies=errors, pfis_future_replies=0,
                   pfis_cancelled_replies=0) for i in range(count)]
     status = dict(stage='active', traffic=dict(topology_generation=generation, peers=peers),
