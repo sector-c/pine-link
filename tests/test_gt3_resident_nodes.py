@@ -65,26 +65,15 @@ class ResidentTests(unittest.TestCase):
         cohort.dispose();self.assertEqual([n.state for n in (a,b,c)],['disposed']*3)
         self.host.close_after_all_guest_processes_exit.assert_called_once_with(verified_all_exited=True)
 
-    def test_raw_original_key_policy_disables_experimental_rewrites(self):
+    def test_default_cohort_uses_original_unmodified_pfim_keys(self):
         a,b=(self.node(i).prepare().stage() for i in (0,1))
-        cohort=r.FreshResidentCohort((a,b),key_policy='raw')
+        cohort=r.FreshResidentCohort((a,b))
         cohort.attach()
         kwargs=self.factory.call_args.kwargs
         self.assertIs(kwargs['coalesce_observed_key'],False)
         self.assertIsNone(kwargs['key_refresh_seconds'])
         cohort.dispose()
         self.assertTrue(all(p.poll() is not None for p in self.procs[:2]))
-
-    def test_observed_key_policy_explicit_and_invalid_policy_rejected(self):
-        a,b=(self.node(i).prepare().stage() for i in (0,1))
-        with self.assertRaisesRegex(ValueError,'key policy'):
-            r.FreshResidentCohort((a,b),key_policy='unknown')
-        cohort=r.FreshResidentCohort((a,b),key_policy='observed')
-        cohort.attach()
-        kwargs=self.factory.call_args.kwargs
-        self.assertIs(kwargs['coalesce_observed_key'],True)
-        self.assertEqual(kwargs['key_refresh_seconds'],1.0)
-        cohort.dispose()
 
     def test_bad_process_or_unpinned_connection_rejected(self):
         self.peers[0].pinned=False

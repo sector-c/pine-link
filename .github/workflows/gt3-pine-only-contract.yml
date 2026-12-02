@@ -2,7 +2,7 @@ name: GT3 PINE-only DA09 contract checks
 
 on:
   push:
-    branches: [gt3-pine-ee-main-integration]
+    branches: [gt3-normal-pine-only-entrypoint]
   pull_request:
     paths:
       - 'research/gt3/da09_reference.py'
@@ -13,6 +13,11 @@ on:
       - 'research/gt3/resident_nodes.py'
       - 'research/gt3/managed_install.py'
       - 'research/gt3/managed_cli.py'
+      - 'pine_link.py'
+      - 'pine_link.ini'
+      - 'hub/gt3_normal.py'
+      - 'tests/test_gt3_normal_entry.py'
+      - 'tests/test_gt3_managed_protocol.py'
       - 'tests/test_gt3_managed_install.py'
       - 'tests/test_gt3_resident_nodes.py'
       - 'tests/test_gt3_full_resident_host.py'
@@ -50,7 +55,9 @@ jobs:
             tests.test_gt3_late_worker \
             tests.test_gt3_pine_status \
             tests.test_gt3_managed_install \
-            tests.test_gt3_resident_nodes
+            tests.test_gt3_resident_nodes \
+            tests.test_gt3_normal_entry \
+            tests.test_gt3_managed_protocol
       - name: Compile-check the existing EE guest adapter without changing game files
         run: |
           sudo apt-get update -qq
