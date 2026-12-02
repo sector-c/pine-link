@@ -82,11 +82,13 @@ class InstallTests(unittest.TestCase):
         session=m.ManagedGt3Installation(peers,procs,explicitly_disposable=True,
                                          key_policy='raw')
         host=Mock()
-        with patch.object(m,'_preflight',side_effect=tuple(
-                m.Prepared(p,SimpleNamespace(base=0x1801000),b'elf',
-                           b'\\x01\\0\\0\\0',self.hooks) for p in peers)), \\
-             patch.object(m,'FullResidentHost',return_value=host) as factory, \\
-             patch.object(m,'apply_general'):
+        plans=tuple(m.Prepared(p,SimpleNamespace(base=0x1801000),b'elf',
+                               bytes(4),self.hooks) for p in peers)
+        with (
+            patch.object(m,'_preflight',side_effect=plans),
+            patch.object(m,'FullResidentHost',return_value=host) as factory,
+            patch.object(m,'apply_general'),
+        ):
             session.install()
         self.assertIs(factory.call_args.kwargs['coalesce_observed_key'],False)
         self.assertIsNone(factory.call_args.kwargs['key_refresh_seconds'])
