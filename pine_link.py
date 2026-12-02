@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """PiNE.LINK: automatic eight-node discovery with a compatible legacy pair mode."""
+import configparser
 import signal
 import struct
 import sys
@@ -129,12 +130,13 @@ def main(argv=None):
     if argv[:1] == ['--gt3']:
         from hub.gt3_cli import main as gt3_cli
         return gt3_cli(argv[1:])
-    if not argv:
+    if not argv or (len(argv) == 2 and argv[0] == '--config'):
         from hub.config import DEFAULT_CONFIG
         from hub.gt3_normal import configured_args
+        config_file = DEFAULT_CONFIG if not argv else argv[1]
         try:
-            gt3_args = configured_args(DEFAULT_CONFIG)
-        except (OSError, ValueError) as exc:
+            gt3_args = configured_args(config_file)
+        except (OSError, ValueError, configparser.Error) as exc:
             print('GT3 CONFIG REJECTED:', exc, file=sys.stderr, flush=True)
             return 2
         if gt3_args is not None:
