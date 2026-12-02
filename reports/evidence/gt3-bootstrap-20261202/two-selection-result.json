@@ -1,0 +1,14 @@
+{
+  "expected": {
+    "0x3531d0": "0x4bac0c",
+    "0x3531c8": "0x4bac10",
+    "0x3531cc": "0x1a453f0",
+    "0x1152cc": "0xc12cb04",
+    "0x1152d0": "0x200202d",
+    "0x100008": "0x3c020035"
+  },
+  "shim_matches": true,
+  "marker": "0xdeadbeef",
+  "marker_repeat_verified": true,
+  "recompiler_result": "guest marker written on two distinct i.LINK menu selections"
+}
