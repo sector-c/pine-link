@@ -96,7 +96,7 @@ def main():
     parser.add_argument("--port", type=int, default=28011)
     args = parser.parse_args()
     boot, core = args.boot.read_bytes(), args.core.read_bytes()
-    if boot[:4] != b"\\x7fELF":
+    if boot[:4] != b"\x7fELF":
         raise ValueError("boot must be an ELF")
     expected = expected_bytes(boot, core)
     if not all(len(data) == 4 for data in expected.values()):
@@ -119,7 +119,7 @@ def main():
             time.sleep(0.2)
     if args.out.exists():
         raise FileExistsError("refusing to overwrite an existing observation")
-    args.out.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
