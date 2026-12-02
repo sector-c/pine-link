@@ -38,3 +38,26 @@ Local read-only scanner `bios_memclear_audit.py` was run on original BIOS; 3 uni
 
 ## Design consequence
 Do not retain bootstrap state in the pre-ExecPS2 bootloader's executable region or assume that transient high EE address space is safe. Allocate and own persistent code *after* the kernel's user memory clear, while GT3 CORE is active; the previously identified Arcade i.LINK dispatch remains the natural activation boundary.
+
+## Live target disassembly: confirmed bulk 16-byte store loop
+
+A further cold-boot PINE session obtained 0x180 bytes at EE kernel address `0x8000E3A0` and 0xB0 bytes around the kernel caller. The caller's `jal` targets `0x8000E3A0`. The target has the following original running-kernel words (this dump is from **live kernel memory**, not inferred ROM offsets):
+
+```asm
+8000E3A0: 27BDFFE0  addiu sp,sp,-32
+8000E3AC: 0C000310  jal 0x80000C40      # obtains limit
+8000E3B0: 0080802D  move s0,a0           # preserves clear start
+8000E3B4: 0040202D  move a0,v0          # upper limit
+8000E3B8: 0204102B  sltu v0,s0,a0
+8000E3BC: 1040000A  beqz v0,exit
+8000E3C4: 700014A9  PS2 MMI operation (LLVM R5900 decoder unavailable)
+8000E3C8: 7E020000  SQ v0,0(s0)         # 128-bit store
+8000E3CC: 26100010  addiu s0,s0,16
+8000E3D0: 0204102B  sltu v0,s0,a0
+8000E3DC: 1440FFFA  bnez v0,loop
+8000E3E0: 700014A9  MMI operation in delay slot
+```
+
+The 16-byte advancing store loop is direct independent evidence that the callee is a bulk memory-initialization routine, rather than merely a coincidental opcode signature. Some PS2-specific MMI opcodes are not decoded by the generic LLVM MIPS disassembler; the intent of `0x700014A9` needs an R5900-aware decoder before claiming a byte-for-byte value trace. The established call start `0x00082000`, the PS2SDK semantic identification, and the clearing observed live together make the kernel reset path the leading explanation.
+
+**Caution:** A binary disassembly does not show the precise time this routine executed. No runtime kernel modifications were made.
