@@ -40,3 +40,9 @@ This observation is consistent with an EE reset or a broad software clear during
 2. Characterize GT3 CORE's own memory manager and find an allocation with a documented lifetime that can hold executable code.
 3. Prove survival of an allocated, owned region through the initial game and Arcade menu, then validate cache/JIT behavior before any live adapter installation.
 4. Repeat with a complete ISO; do not claim a successful i.LINK connection or racing on the basis of this partial-disc experiment.
+
+## Why the clearing actor is still unresolved
+External EE syscall documentation distinguishes `ExecPS2` (syscall `0x07`: resets kernel state and starts the supplied entry) from `LoadExecPS2` (syscall `0x06`: also loads an ELF). This API description **does not itself establish that `ExecPS2` zeros user RAM**. The observed clearing might be explicit game code, a loader/reset side effect, or later CORE startup. The original bootloader's syscall handoff plus these RAM snapshots do not yet identify its instruction address.
+
+Reference: https://psi-rockin.github.io/ps2tek/index.html (EE Syscalls `06h`/`07h`).
+Reproduction entry point: `research/gt3/execps2_page_survey.py` (start an original unmodified GT3 disc in PCSX2 with PINE; pass the PINE port or Unix socket and an unused JSON output path).
