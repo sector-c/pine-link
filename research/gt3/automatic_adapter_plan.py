@@ -70,7 +70,7 @@ def patch_words(boot, core):
         raise ValueError('bootstrap cave not empty')
     if u32(core, HEAP_START_GLOBAL - 0x00100000) != ORIGINAL_HEAP_START:
         raise ValueError('unexpected initial heap')
-    if (u32(core, DISPATCH-0x00100000),u32(core, DISPATCH-0x00100000+4)) != (ORIGINAL_DISPATCH_JAL,ORIGINAL_DELAY_SLOT):
+    if (u32(core, DISPATCH-0x00100000),u32(core,DISPATCH-0x00100000+4)) != (ORIGINAL_DISPATCH_JAL,ORIGINAL_DELAY_SLOT):
         raise ValueError('original dispatch bytes differ')
     words = [
         0x3C080035, 0x350831D0,   # t0 = &heap_start
