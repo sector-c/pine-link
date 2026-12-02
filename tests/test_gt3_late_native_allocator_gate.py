@@ -3,6 +3,7 @@
 This deliberately does NOT emulate an R5900, cache, JIT, interrupts or PINE.
 """
 import struct
+import os
 import unittest
 from pathlib import Path
 
@@ -112,12 +113,12 @@ class LateNativeGateTests(unittest.TestCase):
         self.assertFalse(self.image['live_execution_verified'])
 
     def test_original_core_preflight(self):
-        core=Path('/tmp/gt3-current-audit/core.decoded')
+        core=Path(os.environ.get('GT3_ORIGINAL_CORE_DECODED','/missing-private-original-core'))
         if not core.is_file():self.skipTest('private original GT3 CORE not present')
         self.assertTrue(original_core_admission(core.read_bytes()))
 
     def test_core_unsupported_or_cave_modified_refused(self):
-        core=Path('/tmp/gt3-current-audit/core.decoded')
+        core=Path(os.environ.get('GT3_ORIGINAL_CORE_DECODED','/missing-private-original-core'))
         if not core.is_file():self.skipTest('private original GT3 CORE not present')
         stock=core.read_bytes()
         with self.assertRaisesRegex(ValueError,'original CORE'):
@@ -168,7 +169,7 @@ class LateNativeGateTests(unittest.TestCase):
                 with self.assertRaises(ValueError): verify_native_allocation(pointer,header)
 
     def test_static_scan_detects_original_branch_into_padding(self):
-        core=Path('/tmp/gt3-current-audit/core.decoded')
+        core=Path(os.environ.get('GT3_ORIGINAL_CORE_DECODED','/missing-private-original-core'))
         if not core.is_file():self.skipTest('private original GT3 CORE not present')
         stock=core.read_bytes()
         # This third apparently empty 24-byte span is reached by a real loop.
