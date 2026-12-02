@@ -32,3 +32,11 @@ Disassembling the original boot ELF with llvm-objdump:
 - Not yet established: the exact routine responsible for clearing it, whether clearing occurs within ExecPS2 or later CORE initialization, whether a different address could be allocated for persistent code, and executable JIT/cache coherency.
 - Next viable architecture must either reserve a **provably owned** guest range that survives transition and remains allocated, or install the adapter at a later game-owned boundary without relying on bootloader memory. A live readback alone is not allocator ownership.
 - Keep PR research-only and relay/main untouched until the replacement region and execution behavior pass runtime testing.
+
+## Independent cold-boot repeat
+A second fresh PCSX2 invocation with identical original images and the same read-only PINE monitor reproduced the result:
+- 1.61 s: original boot instructions present, CORE not yet loaded.
+- 4.21 s: original boot and CORE instructions both present.
+- 7.82 s: both sampled boot addresses zero; both sampled CORE instructions still match originals.
+
+The close timings are wall-clock polling observations under similar emulator conditions, not proof of the exact code responsible for clearing memory. The probe is now in `research/gt3/execps2_lifetime_probe.py` on this branch.
