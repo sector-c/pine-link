@@ -94,6 +94,48 @@ class LauncherTests(unittest.TestCase):
         self.assertIn(':reset_errorlevel\nrem START does not clear', source)
         self.assertTrue(source.rstrip().endswith('exit /b 0'))
 
+    def test_cobra_link_autostarts_two_ex_cabinets_without_readers(self):
+        source = (ROOT / "TEST_COBRA_LINK.cmd").read_text(encoding="utf-8")
+        for term in (
+                r"C:\Games\Emulators\SYS2x6\pcsx2-qt.exe",
+                r"C:\Games\Emulators\SYS2x6-P2\pcsx2-qt.exe",
+                r"D:\Gaming\ROMs\ARCADE\SYS2X6",
+                r"NM00021E.acgame", r"NM00021E-2p.acgame",
+                r"Player2\NM00021E-2p.acgame",
+                r"_ACGAME\NM00021E-2p.acgame",
+                "--cobra-windows-qualification --confirm-disposable --seconds 180 --slots 28011 28012",
+                '-portable -- "%COBRA_P1_ACGAME%"',
+                '-portable -- "%COBRA_P2_ACGAME%"',
+                'tasklist /FI "IMAGENAME eq pcsx2-qt.exe"',
+                'if errorlevel 2 exit /b 0',
+                'choice /C YN',
+        ):
+            with self.subTest(term=term):
+                self.assertIn(term, source)
+        for flag in ('--reader-auto', '--reader-capture-prints', '--reader-trace-cards',
+                     '--cobra-auto', '-datapath'):
+            with self.subTest(disallowed=flag):
+                self.assertNotIn(flag, source)
+        lines = source.splitlines()
+        indices = []
+        for title, failure in (
+                ('PiNE.LINK Cobra EX link-only', 'pine_start_failed'),
+                ('Cobra EX PCB1', 'p1_start_failed'),
+                ('Cobra EX PCB2', 'p2_start_failed'),
+        ):
+            with self.subTest(title=title):
+                line = next(i for i, text in enumerate(lines)
+                            if text.startswith('start "' + title + '"'))
+                self.assertEqual(lines[line - 1].strip(), 'call :reset_errorlevel')
+                self.assertEqual(lines[line + 1].strip(),
+                                 'if errorlevel 1 goto :' + failure)
+                indices.append(line)
+        self.assertEqual(indices, sorted(indices))
+        self.assertEqual(len(indices), 3)
+        self.assertIn('timeout /T 2 /NOBREAK >nul', source)
+        self.assertTrue(source.rstrip().endswith('exit /b 0'))
+        self.assertNotIn('call "%~dp0Start.cmd" --cobra-windows-qualification', source)
+
     def test_reader_test_launcher_combines_capture_and_trace(self):
         launcher=(ROOT / "TEST_COBRA_READER.cmd").read_text(encoding="utf-8")
         self.assertIn("--reader-auto", launcher)

@@ -110,6 +110,16 @@ settings separate; the PCSX2x6 build also recognizes `portable.ini` markers.
 If you want to start the emulators yourself, run the manual `Start.cmd` command
 below instead.
 
+For a **link-only Windows control test**, `TEST_COBRA_LINK.cmd` now uses the same
+two-emulator auto-launch sequence and the same checked EX manifest locations as
+`TEST_COBRA_ALL.cmd`, but passes only `--cobra-windows-qualification --confirm-disposable --seconds 180 --slots 28011 28012` to PiNE.LINK. It
+starts the relay first and then cold-boots PCB1 and PCB2 with their independent
+portable profiles. It deliberately does **not** start card readers, card
+insertion, print capture or card tracing. Stop both emulators fully between
+link-only and combined tests; the one-arm-per-process restriction still applies.
+This comparison isolates the native Windows Cobra link relay from reader
+scheduling, not proof of fully qualified linked gameplay.
+
 Only the original **Cobra EX** revision is admitted on Windows. The Windows
 session requires two independent disposable PCSX2x6 profiles, matching EX
 fingerprints, distinct corroborated Windows process generations, complementary
