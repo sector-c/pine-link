@@ -478,18 +478,24 @@ class HubManager:
 
         Exact reviewed C1231LR+direct-Cobra implementation only. No new
         writer or arbitrary arcade endpoint is admitted by this handoff.
-        Linux local Unix PINE only until Windows joint lease qualification.
+        Windows EX requires a separate explicit dual-reader qualification,
+        verified Windows TCP generations and the original one-time arm store.
         """
         from .cobra_reader_pair import CobraReaderPairDriver
-        from .cobra_direct import DirectCobraDriver, supported
+        from .cobra_direct import DirectCobraDriver, supported, windows_supported
+        from adapters.cobra.windows_session import WindowsStore
         from .reader_lease import HubReaderDriver
         from reader_permissions import authorized_reader
         self._require_open()
+        windows = (self._windows_cobra_qualification and
+                   windows_supported(self._backend) and
+                   type(driver.link.windows_store) is WindowsStore)
+        linux = supported(self._backend) and driver.link.windows_store is None
         selected = self._arbiter.selected if self._arbiter is not None else None
         if (not self._reader_qualification or type(driver) is not CobraReaderPairDriver
                 or type(driver.link) is not DirectCobraDriver
-                or not supported(self._backend)
-                or selected is None or selected.id not in ('cobra.ex', 'cobra.jp')
+                or not (linux or windows)
+                or selected is None or selected.id not in (('cobra.ex',) if windows else ('cobra.ex', 'cobra.jp'))
                 or self._arbiter.blocked or self._session_cleanup_uncertain
                 or self._reset_requested.is_set()):
             raise ValueError('verified dual-reader Cobra admission required')
@@ -517,6 +523,11 @@ class HubManager:
                     or reader_session.adapter_id != spec.adapter
                     or reader_session.lease_driver is not owner
                     or owner.client is not entry.client
+                    or owner.windows is not windows
+                    or (windows and (not entry.address.isdecimal() or entry.target is None
+                                     or entry.target.key != ('tcp', int(entry.address))
+                                     or reader_session.token.process is None
+                                     or reader_session.token.process.boot_id != 'windows-filetime'))
                     or owner.token != entry.token()
                     or not owner.handshake.is_set() or owner.done.is_set()
                     or owner.error is not None or reader_session.reader.poll() is not None
@@ -535,7 +546,16 @@ class HubManager:
         # it does not arm guest writes. Existing reader workers continue
         # using the exact same serialized Pine.call transports.
         driver.link.bind(tuple(names), driver.clients, tuple(tokens), selected)
-        sid = self.transfer_sessions(tuple(sources), driver)
+        try:
+            sid = self.transfer_sessions(tuple(sources), driver)
+        except BaseException:
+            # The reader leases are still active if transfer failed. Release
+            # link-only process watches without stopping their writer workers.
+            try:
+                driver.link.close(driver.clients)
+            except BaseException:
+                self._session_cleanup_uncertain = True
+            raise
         transferred = self._sessions[sid]
         self._sessions[sid] = _Session(
             transferred.endpoints, transferred.driver, transferred.tokens, cobra=True)

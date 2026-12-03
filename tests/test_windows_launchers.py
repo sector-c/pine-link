@@ -36,6 +36,16 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn("--cobra-windows-qualification", source)
         self.assertNotIn("--seconds 600", source)
 
+    def test_windows_cobra_all_is_bounded_two_reader_ex_qualification(self):
+        source=(ROOT / 'TEST_COBRA_ALL.cmd').read_text(encoding='utf-8')
+        for term in ('--cobra-windows-qualification', '--reader-auto',
+                     '--reader-capture-prints', '--reader-trace-cards',
+                     '--confirm-disposable', '--seconds 180',
+                     '--slots 28011 28012', 'choice /C YN'):
+            with self.subTest(term=term):
+                self.assertIn(term,source)
+        self.assertNotIn('--cobra-auto',source)
+
     def test_reader_test_launcher_combines_capture_and_trace(self):
         launcher=(ROOT / "TEST_COBRA_READER.cmd").read_text(encoding="utf-8")
         self.assertIn("--reader-auto", launcher)

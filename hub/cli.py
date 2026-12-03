@@ -99,8 +99,8 @@ def main(argv=None):
             parser.error('--reader-auto requires Linux or Windows')
         if sys.platform == 'win32' and not args.confirm_disposable:
             parser.error('experimental Windows reader requires --confirm-disposable')
-        if args.cobra_windows_qualification:
-            parser.error('--reader-auto cannot combine with Windows Cobra qualification')
+        if args.cobra_windows_qualification and args.reader_exe is not None:
+            parser.error('combined Windows Cobra qualification requires the built-in reader')
         if args.cobra_auto and sys.platform != 'linux':
             parser.error('dual-reader Cobra multiplayer is Linux-only experimental')
         if args.reader_insert_mode in ('ui', 'manual') and args.reader_exe is not None:
@@ -164,9 +164,10 @@ def main(argv=None):
             print('GT3 PRIVATE PROFILE:', home,
                   '(Linux XDG_CONFIG_HOME; original PCSX2 profile unchanged)',flush=True)
             args.gt3_startup_observe = True
-        if args.reader_auto and settings.cobra_auto:
-            if sys.platform != 'linux' or args.reader_exe is not None:
-                parser.error('combined Cobra link and readers require Linux and the built-in reader')
+        if args.reader_auto and (settings.cobra_auto or args.cobra_windows_qualification):
+            if (args.reader_exe is not None or
+                    (settings.cobra_auto and sys.platform != 'linux')):
+                parser.error('combined Cobra link and readers require supported platform and built-in reader')
             if len(settings.endpoints) != 2:
                 parser.error('combined Cobra link and readers require exactly two PINE endpoints')
         if args.cobra_windows_qualification:
@@ -185,7 +186,7 @@ def main(argv=None):
                                            deadline=(time.monotonic() + args.seconds
                                                      if args.seconds is not None else float('inf')))
     admission = None
-    if windows_store is not None or (settings.cobra_auto and not args.reader_auto):
+    if (windows_store is not None and not args.reader_auto) or (settings.cobra_auto and not args.reader_auto):
         from .cobra_direct import DirectCobraAdmission
         admission = DirectCobraAdmission(hub, windows_store=windows_store)
     reader_auto = None
@@ -207,9 +208,9 @@ def main(argv=None):
             hub.close()
             parser.error(str(exc))
     combined = None
-    if settings.cobra_auto and args.reader_auto:
+    if args.reader_auto and (settings.cobra_auto or args.cobra_windows_qualification):
         from .cobra_reader_pair import CobraReaderPairAdmission
-        combined = CobraReaderPairAdmission(hub, reader_auto)
+        combined = CobraReaderPairAdmission(hub, reader_auto, windows_store=windows_store)
     gt3_observer = None
     if args.gt3_direct_observe:
         from adapters.gt3.observer import DirectGt3Observer

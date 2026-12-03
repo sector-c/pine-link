@@ -14,7 +14,8 @@ import subprocess
 
 from arcade_profiles import EX, JP
 from reader_permissions import authorized_reader
-from .cobra_direct import DirectCobraDriver, supported
+from .cobra_direct import DirectCobraDriver, supported, windows_supported
+from adapters.cobra.windows_session import WindowsStore
 from .reader_lease import HubReaderDriver
 
 
@@ -93,12 +94,13 @@ class CobraReaderPairDriver:
 class CobraReaderPairAdmission:
     """Owner-thread promotion from authenticated readers into native link play."""
 
-    def __init__(self, hub, reader_auto, *, retention=None, link_factory=None):
+    def __init__(self, hub, reader_auto, *, retention=None, link_factory=None, windows_store=None):
         from adapters.cobra.auto import EvidenceRetention
         self.hub = hub
         self.reader_auto = reader_auto
         self.retention = retention if retention is not None else EvidenceRetention()
         self.link_factory = link_factory if link_factory is not None else DirectCobraDriver
+        self.windows_store = windows_store
         self.session = None
         self.driver = None
         self.previous = ()
@@ -116,12 +118,17 @@ class CobraReaderPairAdmission:
                    for t in (s.token for s in self.driver.sessions)):
                 return self.session
             self.session = None
-        if (self.hub.closed or not supported(self.hub._backend) or
+        windows = self.windows_store is not None
+        backend_ok = (windows_supported(self.hub._backend) and
+                      type(self.windows_store) is WindowsStore and
+                      self.hub._windows_cobra_qualification is True
+                      if windows else supported(self.hub._backend))
+        if (self.hub.closed or not backend_ok or
                 not self.reader_auto.hub is self.hub or not self._live_permission()):
             return None
         selected = self.hub.protocol_snapshot()
         if (selected is None or selected.blocked or selected.selected is None or
-                selected.selected.id not in (EX.id, JP.id) or
+                selected.selected.id not in ((EX.id,) if windows else (EX.id, JP.id)) or
                 authorized_reader(selected.selected) is None):
             return None
         rows = self.hub.snapshot()
@@ -134,6 +141,9 @@ class CobraReaderPairAdmission:
             return None
         sessions = tuple(self.reader_auto.active.get(row.endpoint) for row in candidates)
         if (any(s is None for s in sessions) or
+                any((s.lease_driver.windows is not windows) for s in sessions if s is not None) or
+                any(getattr(getattr(s.token, 'process', None), 'boot_id', None) != 'windows-filetime'
+                    for s in sessions if windows and s is not None) or
                 any(s.lease_sid is None or type(s.lease_driver) is not HubReaderDriver
                     or not s.authenticated or s.detach_requested
                     or s.reader.poll() is not None
@@ -147,7 +157,8 @@ class CobraReaderPairAdmission:
                 len({s.token.process for s in sessions}) != 2 or
                 any(s.token.process in self.previous for s in sessions)):
             return None
-        link = self.link_factory(self.hub._backend, self.retention)
+        options = {'windows_store': self.windows_store} if windows else {}
+        link = self.link_factory(self.hub._backend, self.retention, **options)
         driver = CobraReaderPairDriver(
             link, sessions, live_permission=self._live_permission)
         try:

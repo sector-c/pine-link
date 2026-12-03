@@ -81,6 +81,38 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
+## Windows experimental Cobra EX link + two independent card readers
+
+For a **bounded Windows research test**, `TEST_COBRA_ALL.cmd` now asks for
+explicit confirmation and starts the common hub with **two** independent
+reader/writer instances, print capture and the Cobra EX original link relay
+on ports **28011** and **28012**. Each reader obtains its own original UART
+handshake before the two existing PINE reader leases are transferred to one
+linked cohort. The same two pinned PINE connections are shared by the reader
+workers and the game relay; do not open competing PINE clients.
+
+Only the original **Cobra EX** revision is admitted on Windows. The Windows
+session requires two independent disposable PCSX2x6 profiles, matching EX
+fingerprints, distinct corroborated Windows process generations, complementary
+native PCB IDs, a verified reader handshake on each unit and a one-time
+process arm. It refuses unknown games, JP, mixed revisions and missing process
+identity. Restart **both** emulators after each qualification; never reset
+or load a savestate during an active session. Captured cards and print images
+remain in each reader's usual per-game library. A different card must be
+selected for each cabinet; the shared-card lock forbids simultaneous use.
+
+The equivalent manual command is:
+
+```cmd
+Start.cmd --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --seconds 180 --slots 28011 28012
+```
+
+**Status:** synthetic Windows lease-transfer, shutdown and authorization
+regressions only. No complete *native* Windows two-cabinet gameplay plus
+concurrent reader/print qualification has passed. This is an explicit
+research test, not normal `Start.cmd` behavior and not a production claim.
+The shoot-to-insert card gate is the default built-in reader behavior.
+
 ## Cobra linked multiplayer with two independent card readers (Linux research)
 
 **New opt-in shared PINE cohort:** On two supported original Cobra EX or JP
