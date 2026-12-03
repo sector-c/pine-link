@@ -60,7 +60,10 @@ echo Fully close BOTH PCSX2x6 processes before attempting another session.
 choice /C YN /N /M "Confirm disposable Cobra EX profiles and fresh cold boot [Y/N]? "
 if errorlevel 2 exit /b 0
 
+rem CHOICE returns ERRORLEVEL 1 for Y; START preserves that status on success.
+rem Reset it before EACH asynchronous launch, or a successful START looks failed.
 rem Start the hub asynchronously: Start.cmd intentionally runs until shutdown.
+call :reset_errorlevel
 start "PiNE.LINK Cobra EX" /D "%~dp0" "%~dp0Start.cmd" --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --seconds 180 --slots 28011 28012
 if errorlevel 1 goto :pine_start_failed
 rem Give the hub time to bind before cold-booting either cabinet.
@@ -68,8 +71,10 @@ timeout /T 2 /NOBREAK >nul
 
 rem -portable overrides any shared default config path. Each installation
 rem then uses its own settings, memory cards and PINE port configuration.
+call :reset_errorlevel
 start "Cobra EX PCB1" /D "%COBRA_P1_DIR%" "%COBRA_P1_EXE%" -portable -- "%COBRA_P1_ACGAME%"
 if errorlevel 1 goto :p1_start_failed
+call :reset_errorlevel
 start "Cobra EX PCB2" /D "%COBRA_P2_DIR%" "%COBRA_P2_EXE%" -portable -- "%COBRA_P2_ACGAME%"
 if errorlevel 1 goto :p2_start_failed
 
@@ -120,3 +125,7 @@ echo ERROR: PCB2 launch failed. Close PiNE.LINK and PCB1 before retrying.
 echo.
 pause
 exit /b 1
+
+:reset_errorlevel
+rem START does not clear a prior nonzero ERRORLEVEL, even when successful.
+exit /b 0
