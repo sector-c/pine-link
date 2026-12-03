@@ -185,11 +185,17 @@ def main(argv=None):
     parser.add_argument('--disposable', action='store_true', required=True)
     parser.add_argument('--auto-start', action='store_true',
                         help='launch owned VMs and automatically stage/connect once all are safely paused')
+    parser.add_argument('--adapter', choices=('legacy-paused', 'native-allocator-test'),
+                        default='legacy-paused', help='select explicit native allocator qualification or deprecated compatibility')
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
         parser.error('explicit executable, ISO and profiles required')
-    print('GT3 COMPATIBILITY: pause-gated adapter is deprecated; native-allocator '
-          'replacement is not yet enabled in normal startup.', file=sys.stderr, flush=True)
+    if args.adapter == 'native-allocator-test':
+        from .gt3_native_test import run
+        return run(parser, args.pcsx2.resolve(), args.iso.resolve(),
+                   tuple(p.resolve() for p in args.profiles), auto_start=args.auto_start)
+    print('GT3 COMPATIBILITY: pause-gated adapter is deprecated; '
+          'use --adapter native-allocator-test for explicit qualification.', file=sys.stderr, flush=True)
     profiles = tuple(p.resolve() for p in args.profiles)
     return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles,
                 auto_start=args.auto_start)

@@ -13,10 +13,10 @@ reverse-engineering comparisons, not application installation.
 ## Migration to native allocation
 
 The fileless native-allocator approach in PR #81 is the intended replacement.
-The host-side transition contract in `hub/gt3_native_startup.py` is offline-tested;
-it does not install hooks or control the emulator. Normal startup still uses
-this pause-gated compatibility implementation until the owned runtime is
-connected and qualified. There is no silent fallback after a native startup
+An explicit native-allocator qualification route is now available; see
+[GT3 native-allocator test](gt3-native-allocator-test.md). The default remains
+this pause-gated compatibility implementation until the new owned launcher
+is live-qualified. There is no silent fallback after a native startup
 failure. Do not interpret this deprecation as removal of the currently working
 compatibility route.
 

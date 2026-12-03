@@ -23,7 +23,7 @@ def configured_args(path):
     if not cfg.has_section('PiNE.GT3'):
         return None
     section = cfg['PiNE.GT3']
-    allowed = {'enabled', 'pcsx2', 'iso', 'disposable', 'auto_start'} | {
+    allowed = {'enabled', 'pcsx2', 'iso', 'disposable', 'auto_start', 'adapter'} | {
         f'profile_{i}' for i in range(1, 9)}
     unknown = set(section) - allowed
     if unknown:
@@ -39,8 +39,15 @@ def configured_args(path):
     if (not pcsx2 or not iso or not 2 <= len(populated) <= 8
             or populated != list(range(len(populated)))):
         raise ValueError('PiNE.GT3 requires pcsx2, iso and contiguous profile_1..profile_N (N=2..8)')
+    adapter = section.get('adapter', '').strip().lower()
+    if adapter not in ('', 'legacy-paused', 'native-allocator-test'):
+        raise ValueError('unknown PiNE.GT3 adapter: ' + adapter)
+    auto_start = section.getboolean('auto_start', fallback=True)
+    if adapter == 'native-allocator-test' and (not auto_start or len(populated) != 2):
+        raise ValueError('native-allocator-test requires auto_start=true and exactly two profiles')
     root = path.resolve().parent
     return ['--pcsx2', str(_resolve(root, pcsx2)),
             '--iso', str(_resolve(root, iso)),
             '--profiles', *(str(_resolve(root, profiles[i])) for i in populated),
-            '--disposable', *(['--auto-start'] if section.getboolean('auto_start', fallback=True) else [])]
+            '--disposable', *(['--auto-start'] if auto_start else []),
+            *(['--adapter', adapter] if adapter else [])]
