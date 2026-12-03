@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-02",
+  "game": "GT3 USA v1.10",
+  "emulator": "PCSX2 stock 2.9.129",
+  "fileless_guest": true,
+  "external_pnach_count": 0,
+  "modified_or_copied_iso": false,
+  "paused_emulator": false,
+  "both_guest_installer_statuses": [
+    2,
+    2
+  ],
+  "native_workers_ready": [
+    true,
+    true
+  ],
+  "ai_control": {
+    "address_by_guest": [
+      "0x01fd8925",
+      "0x01fd8925"
+    ],
+    "before": [
+      0,
+      0
+    ],
+    "after": [
+      1,
+      1
+    ],
+    "write_opcode": "PINE Write8",
+    "writes_per_guest": 1,
+    "persisted_across_lap": true,
+    "inputs_after_switch": 0
+  },
+  "race": {
+    "track": "Super Speedway",
+    "car": "Altezza RS200 (J)",
+    "class": "C",
+    "lap_count": 2,
+    "lead_place": 1,
+    "lap1_ms": 64336,
+    "lap2_ms": 48942,
+    "total_ms": 113278,
+    "lead_results_screen_verified": true,
+    "independent_second_guest_results_verified": false
+  },
+  "host": {
+    "native_rpc_requests": 20533,
+    "native_rpc_completions": 20533,
+    "pfim_by_guest": [
+      1288,
+      1254
+    ],
+    "pfis_by_guest": [
+      8996,
+      8995
+    ],
+    "pfis_completions_by_guest": [
+      8996,
+      8995
+    ],
+    "pfis_error_future_cancelled_by_guest": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ],
+    "host_faults": 0
+  },
+  "shutdown": {
+    "owned_process_exitcodes": [
+      -9,
+      -9
+    ],
+    "graceful": false
+  },
+  "evidence": {
+    "zip_name": "gt3-fileless-original-ai-two-lap-results-20261202.zip",
+    "zip_sha256": "9324eb57cec0166c919fb93239519603d11d9195708fba56a48fe7bd4b40c95d",
+    "full_trace_sha256": "5720a79fcd505b5de4d7c4caf5485bc28f44cf89d4f1fcb7be1e09a837715640",
+    "runner_sha256": "2953ff0013ea429b069558b7b0ddaf6468559b66d7dcca8a31d9ec1787599da6"
+  },
+  "scope": "positive original fileless 2-lap finish and networking evidence, not production launcher or two verified independent HUDs",
+  "production_qualified": false
+}

@@ -1,0 +1,72 @@
+{
+  "evidence_type": "original_gt3_live_PINE_native_fileless_dynamic_race",
+  "date": "2026-12-02",
+  "revision": "GT3 USA v1.10",
+  "pcsx2": "2.9.129 stock",
+  "guest_iso_modified": false,
+  "boot_pnach_files": 0,
+  "emulator_paused": false,
+  "native_allocated_guest_bytes_each": 32768,
+  "native_allocation_pointer_each": "0x01D205C0",
+  "native_guest_installer_statuses": [
+    2,
+    2
+  ],
+  "native_workers_ready": [
+    true,
+    true
+  ],
+  "console_ids": [
+    2,
+    1
+  ],
+  "track": "Super Speedway",
+  "selected_class": "C",
+  "selected_car": "Altezza RS200",
+  "transmission": "Automatic",
+  "driving_setup": "Racing",
+  "first_lap_hud_verified": true,
+  "observed_lead_speed_mph": 18,
+  "second_console_independent_hud_verified": false,
+  "original_rpc_requests": 5717,
+  "original_rpc_completions": 5717,
+  "original_pfim_requests_by_peer": [
+    1007,
+    1520
+  ],
+  "original_pfis_requests_by_peer": [
+    1595,
+    1595
+  ],
+  "original_pfis_completions_by_peer": [
+    1595,
+    1595
+  ],
+  "original_pfis_error_future_cancelled_by_peer": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0
+    ]
+  ],
+  "host_fault_events": 0,
+  "completed_lap_verified": false,
+  "results_verified": false,
+  "collision_verified": false,
+  "graceful_emulator_exit_verified": false,
+  "owned_emulator_exit_codes": [
+    -9,
+    -9
+  ],
+  "exact_runner_sha256": "903b32337f25d721bebbaa182768e537a716a0b829fa61f2d46e848c65fcedf9",
+  "full_trace_sha256": "29e97f4eff5cbc4dd288ca03157ffd4549190e885d057b87054b4786752d0a76",
+  "lead_driving_screenshot_sha256": "dab8241b54047a39b3a3939a9dc4dcbfc8f2d54d59885f28621f5d0bfdd293ee",
+  "evidence_bundle_sha256": "461208222882cb4c6f8e9315c45526385fa02d23ed3763a503efeca0eafea5e3",
+  "research_only": true,
+  "production_qualified": false
+}

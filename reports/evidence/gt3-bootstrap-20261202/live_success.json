@@ -1,0 +1,14 @@
+{
+  "heap_start": "0x4bac0c",
+  "heap_base": "0x4bac10",
+  "heap_size": "0x1a453f0",
+  "block_count": 59,
+  "end": "0x1f00000",
+  "reservation": [
+    "0x4b2c10",
+    "0x4bac10"
+  ],
+  "marker_first": "0x0",
+  "errors": [],
+  "passed": true
+}

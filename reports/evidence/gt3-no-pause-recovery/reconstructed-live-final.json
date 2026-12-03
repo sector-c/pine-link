@@ -1,0 +1,99 @@
+{
+  "scope": "Reconstructed candidate; genuine stock PCSX2 live PFIM qualification, not PFIS qualification",
+  "archive_sha256": "0ab15ddc268bffa554ac7fb454ddb14869445ba20d1dadd97c1050172f90c899",
+  "trace_sha256": "76afe2823e8fa682419a0ba937f2387d5a72dc2f2dbe1b98b072499e2deb5969",
+  "runner_blob": "9b1497925cb65c1e885fe1a494874a8172aa8233",
+  "payload": {
+    "bytes": 2468,
+    "sha256": "d8b4d43029b11f30d64aa49b0f309344aa0c988ad45fb9ab503aced00e79baee",
+    "hooks": 13
+  },
+  "attached": {
+    "t": 143.601,
+    "result": {
+      "state": "active",
+      "preinstalled_peers": 0,
+      "cohort_size": 2
+    }
+  },
+  "complete": {
+    "t": 174.979,
+    "event": "complete",
+    "states": [
+      2,
+      2
+    ],
+    "polls": 570,
+    "rpc_requests": 281,
+    "rpc_completions": 281,
+    "callbacks": 284,
+    "workers_ready": [
+      true,
+      true
+    ],
+    "traffic": {
+      "topology_generation": 2,
+      "peers": [
+        {
+          "pfim_requests": 140,
+          "pfis_requests": 0,
+          "pfim_completions_published": 140,
+          "pfis_completions_published": 0,
+          "pfis_frames_submitted": 0,
+          "pfis_failure_replies": 0,
+          "pfis_future_replies": 0,
+          "pfis_cancelled_replies": 0,
+          "peer": 0,
+          "callbacks_acknowledged": 142,
+          "pfwe_pending": 0,
+          "pfwe_inflight": true,
+          "pfwe_inflight_generation": 2,
+          "pfwe_ack_age_ms": 0.844,
+          "callbacks_published_by_selector": {
+            "0xffffffff": 2,
+            "0xfffffffc": 140,
+            "0xfffffffe": 1
+          }
+        },
+        {
+          "pfim_requests": 141,
+          "pfis_requests": 0,
+          "pfim_completions_published": 141,
+          "pfis_completions_published": 0,
+          "pfis_frames_submitted": 0,
+          "pfis_failure_replies": 0,
+          "pfis_future_replies": 0,
+          "pfis_cancelled_replies": 0,
+          "peer": 1,
+          "callbacks_acknowledged": 140,
+          "pfwe_pending": 0,
+          "pfwe_inflight": true,
+          "pfwe_inflight_generation": 2,
+          "pfwe_ack_age_ms": 0.005,
+          "callbacks_published_by_selector": {
+            "0xffffffff": 2,
+            "0xfffffffc": 139
+          }
+        }
+      ]
+    }
+  },
+  "disposed": {
+    "t": 185.171,
+    "event": "disposed",
+    "exitcodes": [
+      -9,
+      -9
+    ]
+  },
+  "final_gui": {
+    "console_ids": [
+      2,
+      1
+    ],
+    "page": "i.LINK Battle Settings"
+  },
+  "race_verified": false,
+  "graceful_exit_verified": false,
+  "production_qualified": false
+}
