@@ -228,7 +228,10 @@ class RpcBus:
                         off = p.slots.index(j) * FRAME
                         r.reply[off:off + FRAME] = frame
                         if n > seq - 1:
-                            q.append((n, frame)); r.future = True
+                            # Keep queue order: a future frame goes back to the
+                            # FRONT so a later, older-seq request still sees
+                            # frames in arrival order.
+                            q.appendleft((n, frame)); r.future = True
                         r.next_member += 1
                     if r.next_member != len(r.members): continue
                     if r.future:

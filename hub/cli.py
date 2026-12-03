@@ -19,6 +19,22 @@ from platforms import get_backend
 
 _windows_keys = WindowsKeys()
 
+
+def _gt3_startup_module(parser):
+    """Import the legacy GT3 HostFS startup adapter or stop with a clear error.
+
+    adapters.gt3.startup still imports names (GAME_CRC, GAME_SERIAL, PATCH_TEXT,
+    check_original_irx, LoaderRejected) that research.gt3.data_only_iop_loader
+    no longer exports, so this route crashed with ImportError at startup.
+    """
+    try:
+        import adapters.gt3.startup as startup
+    except ImportError as exc:
+        parser.error('GT3 HostFS startup route is unavailable (adapters.gt3.startup is out of '
+                     'sync with research.gt3.data_only_iop_loader: ' + str(exc) + '). '
+                     'Use: pine_link.py --gt3 --adapter native-allocator-test')
+    return startup
+
 def reset_key():
     if sys.platform == 'win32':
         return 'r' in _windows_keys.poll()
@@ -140,7 +156,7 @@ def main(argv=None):
             print(settings)
             return 0
         if args.gt3_prepare_iso is not None:
-            from adapters.gt3.startup import prepare_slot
+            prepare_slot = _gt3_startup_module(parser).prepare_slot
             try:
                 prepared_gt3 = prepare_slot(args.gt3_prepare_iso, args.gt3_game_workspace,
                                             args.gt3_prepare_slot, confirm_disposable=True)
@@ -152,7 +168,9 @@ def main(argv=None):
             print('GT3 PATCH:', prepared_gt3.patch, flush=True)
             args.gt3_startup_observe = True
         if args.gt3_profile_source is not None:
-            from adapters.gt3.startup import inspect_slot, prepare_private_pcsx2_profile
+            _startup = _gt3_startup_module(parser)
+            inspect_slot = _startup.inspect_slot
+            prepare_private_pcsx2_profile = _startup.prepare_private_pcsx2_profile
             try:
                 target = inspect_slot(args.gt3_game_workspace, args.gt3_prepare_slot)
                 index = settings.slot_ids.index(args.gt3_prepare_slot)
@@ -217,7 +235,7 @@ def main(argv=None):
         gt3_observer = DirectGt3Observer(hub)
     gt3_startup = None
     if args.gt3_startup_observe:
-        from adapters.gt3.startup import Gt3StartupSupervisor
+        Gt3StartupSupervisor = _gt3_startup_module(parser).Gt3StartupSupervisor
         gt3_startup = Gt3StartupSupervisor(hub, args.gt3_game_workspace, settings.slot_ids)
     shutdown = threading.Event()
     try:

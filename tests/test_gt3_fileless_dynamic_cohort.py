@@ -53,8 +53,9 @@ class FilelessCohortTests(unittest.TestCase):
         procs=[Proc(i+100) for i in range(2)]
         return peers,procs
     @staticmethod
-    def own(peer,proc):
+    def own(peer,proc,*,allow_paused=False):
         if proc.poll() is not None:raise FilelessRejected('guest exited')
+        return 0
 
     def prepare(self):
         peers,procs=self.new()

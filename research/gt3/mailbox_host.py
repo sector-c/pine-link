@@ -68,6 +68,7 @@ class MailboxHost:
         self.completed=0; self.submitted=0; self.callbacks=0
         self.coalesce_keys=coalesce_keys; self.coalesced=0
         self.faulted=False
+        self.sample_retries=0
         self.control_guard=control_guard
         self.callback_generation=self.bus.generation
         self.stale_callbacks_discarded=0
@@ -86,7 +87,8 @@ class MailboxHost:
         """Detached JSON-compatible per-peer counters for bounded live trials."""
         keys=('pfim_requests','pfis_requests','pfim_completions_published',
               'pfis_completions_published','pfis_frames_submitted',
-              'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies')
+              'pfis_failure_replies','pfis_future_replies','pfis_cancelled_replies',
+              'sample_retries')
         now=self.bus.clock()
         return {'topology_generation':self.bus.generation,
                 'peers':[dict({k:row[k] for k in keys}, peer=i,
@@ -175,7 +177,14 @@ class MailboxHost:
                 valid=request_shape_valid(lane,sel,n,reply_n)
                 if not valid: raise RuntimeError('invalid request lengths')
                 data=p.block(addr+32,n) if n else b''
-                if words(p.block(addr,28))!=header: raise RuntimeError('torn request')
+                if words(p.block(addr,28))!=header:
+                    # PINE batches are not atomic against the running EE.
+                    # Nothing was submitted for this request yet, so a torn
+                    # sample is a recoverable race: skip it and resample on
+                    # the next poll. Corruption checks above stay fatal.
+                    self.sample_retries += 1
+                    self._traffic[i]['sample_retries'] += 1
+                    continue
                 candidates.append((i,lane,p,addr,rid,sel,data,header))
         # Evaluate any optional echo-storm gate for ALL candidate PFIM
         # requests before submitting work for either peer to RpcBus.
@@ -189,7 +198,10 @@ class MailboxHost:
             # The guest can run concurrently with the host. This last check
             # narrows, but does NOT eliminate, the no-CAS PINE sampling race.
             if words(p.block(addr,28))!=header:
-                raise RuntimeError('guest request changed during preflight')
+                # Not yet submitted for this request: resample next poll.
+                self.sample_retries += 1
+                self._traffic[i]['sample_retries'] += 1
+                continue
             self.bus.submit(i,(rid<<1)|lane,(PFIM,PFIS)[lane],sel,data)
             key=(i,lane)
             self.active[key]=rid;self.last[key]=rid;self.submitted+=1

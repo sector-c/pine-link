@@ -72,14 +72,14 @@ class _LateWorkerHost(MailboxHost):
 
     def verify(self, p, layout):
         # Before binding the normal game's helper has not started our worker.
-        magic = p.read(layout.proof)
+        # One batched PINE exchange (magic, ready, heartbeat) instead of three.
+        magic, ready, heartbeat = struct.unpack('<III', p.block(layout.proof, 12))
         key = id(p)
         if magic == 0 and not self.seen_magic[key]:
             return
         if magic != MAGIC:
             raise FullHostFault('disappeared, corrupted, or replaced GT3 native worker')
         self.seen_magic[key] = True
-        ready, heartbeat = p.read(layout.proof + 4), p.read(layout.proof + 8)
         if ready not in (0, 1, 2):
             raise FullHostFault('native worker poisoned readiness')
         if self.ready[key] and ready != 1:

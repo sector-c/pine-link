@@ -20,6 +20,8 @@ import socket
 import struct
 import time
 
+from engines.ee_rpc_relay import RpcBus
+
 from research.gt3.fileless_dynamic_guest import build_dynamic_guest
 from research.gt3.fileless_late_gate_stack_abi import compile_gate, POINTER, READY_POINTER
 from research.gt3.late_allocator_relocation import HEAP_END,HEAP_START,SIZE
@@ -33,7 +35,12 @@ class FilelessRejected(RuntimeError):
     pass
 
 
-def owner_check(peer, process):
+def owner_check(peer, process, *, allow_paused=False):
+    """Process/socket ownership plus identity. Returns the PINE VM status.
+
+    allow_paused accepts a user-paused VM (status 1) for the live poll loop;
+    staging, upload and arm still require a running VM (status 0).
+    """
     if (process.poll() is not None or not hasattr(process,'pid') or
             type(process.pid) is not int or not hasattr(socket,'SO_PEERCRED')):
         raise FilelessRejected('requires running owned Linux PCSX2 process')
@@ -43,8 +50,10 @@ def owner_check(peer, process):
     pid,uid,gid=struct.unpack('3i',sock.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
     if pid!=process.pid:
         raise FilelessRejected('PINE socket is not owned by launched process')
-    if peer.info() != (IDENTITY,0):
+    identity, status = peer.info()
+    if identity != IDENTITY or status not in ((0, 1) if allow_paused else (0,)):
         raise FilelessRejected('wrong original running GT3 USA v1.10 guest')
+    return status
 
 
 def words(peer, addresses):
@@ -204,6 +213,29 @@ def upload_native_payloads(peers,processes,*,explicitly_disposable=False,
     return tuple(packages)
 
 
+class PausableClock:
+    """Monotonic clock that stops while any owned guest is user-paused.
+
+    RpcBus PFIS deadlines and the PFWE acknowledgement timer read this clock,
+    so a pause no longer turns into FAILURE replies or a callback timeout.
+    """
+    def __init__(self, base=time.monotonic):
+        self.base = base
+        self.paused_at = None
+        self.offset = 0.0
+
+    def __call__(self):
+        t = self.paused_at if self.paused_at is not None else self.base()
+        return t - self.offset
+
+    def set_paused(self, paused):
+        if paused and self.paused_at is None:
+            self.paused_at = self.base()
+        elif not paused and self.paused_at is not None:
+            self.offset += self.base() - self.paused_at
+            self.paused_at = None
+
+
 @dataclass(frozen=True)
 class Guest:
     pine: object
@@ -215,7 +247,8 @@ class Guest:
 class FilelessDynamicHost:
     """Owned dynamic-mailbox PFIM/PFIS/PFWE bridge, one-shot no hot-uninstall."""
     def __init__(self,peers,processes,packages,*,explicitly_disposable=False,
-                 owner=owner_check,max_install_seconds=3,clock=time.monotonic):
+                 owner=owner_check,max_install_seconds=3,clock=time.monotonic,
+                 full_verify_seconds=1.0):
         if explicitly_disposable is not True:
             raise FilelessRejected('explicit disposable VM authorization required')
         self.peers,self.procs=assert_owners(peers,processes,owner)
@@ -224,20 +257,29 @@ class FilelessDynamicHost:
             raise FilelessRejected('missing per-guest native payloads')
         if not 0<max_install_seconds<=10:
             raise FilelessRejected('invalid bound on guest hook transaction')
+        if type(full_verify_seconds) not in (int,float) or not 0<=full_verify_seconds<=5:
+            raise FilelessRejected('invalid full verification interval')
+        self.full_verify_seconds=full_verify_seconds
+        self.last_full=[None]*len(self.peers)
+        self.bus_clock=PausableClock(clock)
+        self.paused_polls=0;self.cheap_verifies=0;self.full_verifies=0
         self.owner=owner;self.clock=clock;self.max_install_seconds=max_install_seconds
         self.gate=compile_gate()
         self.guests=tuple(Guest(p,MemoryPeer(p),pr,pkg)
                           for p,pr,pkg in zip(self.peers,self.procs,packages))
-        self.mailbox=_LateWorkerHost(tuple(g.io for g in self.guests),
+        bus=RpcBus(tuple(f'PINE{i+1:04d}'.encode() for i in range(len(self.guests))),
+                   clock=self.bus_clock)
+        self.mailbox=_LateWorkerHost(tuple(g.io for g in self.guests),bus=bus,
                           layouts=tuple(MailboxLayout(g.package['mailbox']) for g in self.guests))
         self.supervisor=DisposableGt3Supervisor(self,self.procs)
         self.stage='new';self.installed_seen=[False]*len(self.guests)
         self.installing_at=[None]*len(self.guests)
         self.polls=0;self.faulted=False
 
-    def _verify(self,index,ready):
+    def _verify(self,index,ready,*,allow_paused=False):
         g=self.guests[index];p=g.pine;pkg=g.package
-        self.owner(p,g.process)
+        self._vm_status=(self.owner(p,g.process,allow_paused=True) if allow_paused
+                         else self.owner(p,g.process))
         _verify_gate(p,self.gate,pkg['native_pointer'],ready)
         _verify_native_pointer(p,pkg['native_pointer'])
         if words(p,(pkg['ready_address'],))!=(pkg['installer'],):
@@ -320,17 +362,57 @@ class FilelessDynamicHost:
         except BaseException:
             self.faulted=True;self.stage='faulted';self.mailbox.retire();raise
 
+    def _installed_words(self,index):
+        g=self.guests[index];pkg=g.package
+        fixed={POINTER:pkg['native_pointer'],READY_POINTER:pkg['installer'],
+               0x001152CC:self.gate['dispatch_jal'],0x001152D0:0x0200202D,
+               pkg['ready_address']:pkg['installer'],pkg['status_address']:2}
+        fixed.update({h[0]:h[2] for h in pkg['hooks']})
+        return fixed
+
+    def _cheap_verify(self,index):
+        """Between full checks: ownership, identity/VM status, and ONE batched
+        read of the installed hook/gate/status words. Any mismatch falls back
+        to the full _verify, which keeps every original fail-closed rule."""
+        g=self.guests[index]
+        status=self.owner(g.pine,g.process,allow_paused=True)
+        fixed=self._installed_words(index)
+        if words(g.pine,fixed)!=tuple(fixed.values()):
+            return None, status
+        self.cheap_verifies+=1
+        return 2, status
+
     def poll(self):
         if self.stage!='active':raise FilelessRejected('not an armed fileless cohort')
         try:
             self.supervisor.check()
-            states=tuple(self._verify(i,g.package['installer'])
-                         for i,g in enumerate(self.guests))
-            if 1 not in states:self.mailbox.step()
+            now=self.clock();states=[];vm=[]
+            for i,g in enumerate(self.guests):
+                state=None
+                if (self.installed_seen[i] and self.last_full[i] is not None
+                        and now-self.last_full[i]<self.full_verify_seconds):
+                    state,status=self._cheap_verify(i)
+                if state is None:
+                    state=self._verify(i,g.package['installer'],allow_paused=True)
+                    status=self._vm_status
+                    self.full_verifies+=1
+                    if state==2:self.last_full[i]=now
+                states.append(state);vm.append(status)
+            states=tuple(states)
+            paused=any(v==1 for v in vm)
+            self.bus_clock.set_paused(paused)
+            if paused:
+                # A user pause is not corruption: hold all transport state,
+                # publish nothing and let no host timer advance.
+                self.paused_polls+=1
+            elif 1 not in states:
+                self.mailbox.step()
             self.polls+=1
             return {'states':states,'polls':self.polls,'rpc_requests':self.mailbox.submitted,
                     'rpc_completions':self.mailbox.completed,'callbacks':self.mailbox.callbacks,
                     'workers_ready':tuple(self.mailbox.ready.values()),
+                    'paused':paused,'paused_polls':self.paused_polls,
+                    'sample_retries':self.mailbox.sample_retries,
                     'traffic':self.mailbox.traffic_snapshot()}
         except BaseException:
             self.stage='faulted';self.faulted=True;self.mailbox.retire();raise

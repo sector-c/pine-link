@@ -35,24 +35,37 @@ def validate_profiles(profiles):
         raise ValueError('native allocator test requires two separate disposable profiles')
     slots = []
     for profile in profiles:
-        ini = profile / 'inis' / 'PCSX2.ini'
-        cfg = configparser.ConfigParser(interpolation=None)
-        with ini.open(encoding='utf-8-sig') as stream:
-            cfg.read_file(stream)
-        def setting(name):
-            values = [cfg[s][name] for s in cfg.sections() if name in cfg[s]]
-            if not values or len(set(values)) != 1:
-                raise ValueError(f'{ini}: missing or ambiguous {name}')
-            return values[0].strip()
-        if setting('EnablePINE').lower() != 'true':
-            raise ValueError(f'{ini}: enable PINE')
-        for name in ('EnablePatches', 'EnableCheats', 'EnableWideScreenPatches'):
-            if setting(name).lower() != 'false':
-                raise ValueError(f'{ini}: disable {name} for the native test')
-        if any(p.is_file() and p.suffix.lower() == '.pnach'
-               for folder in ('patches', 'cheats') for p in (profile/folder).rglob('*')):
-            raise ValueError(f'{profile}: remove external pnach files from the disposable profile')
-        slot = int(setting('PINESlot'))
+        # Stock PCSX2 2.9.129 started with `-datapath <profile>` reads and
+        # writes <profile>/PCSX2/inis, patches and cheats (observed live in
+        # the sandbox), not <profile>/inis. Check every settings root that
+        # exists so a pnach or enabled patches cannot hide in the other one.
+        roots = [r for r in (profile, profile / 'PCSX2') if (r / 'inis' / 'PCSX2.ini').is_file()]
+        if not roots:
+            raise ValueError(f'{profile}: missing inis/PCSX2.ini (or PCSX2/inis/PCSX2.ini)')
+        profile_slots = set()
+        for root in roots:
+            ini = root / 'inis' / 'PCSX2.ini'
+            cfg = configparser.ConfigParser(interpolation=None)
+            with ini.open(encoding='utf-8-sig') as stream:
+                cfg.read_file(stream)
+            def setting(name):
+                values = [cfg[s][name] for s in cfg.sections() if name in cfg[s]]
+                if not values or len(set(values)) != 1:
+                    raise ValueError(f'{ini}: missing or ambiguous {name}')
+                return values[0].strip()
+            if setting('EnablePINE').lower() != 'true':
+                raise ValueError(f'{ini}: enable PINE')
+            for name in ('EnablePatches', 'EnableCheats', 'EnableWideScreenPatches'):
+                if setting(name).lower() != 'false':
+                    raise ValueError(f'{ini}: disable {name} for the native test')
+            profile_slots.add(int(setting('PINESlot')))
+        for root in (profile, profile / 'PCSX2'):
+            if any(p.is_file() and p.suffix.lower() == '.pnach'
+                   for folder in ('patches', 'cheats') for p in (root/folder).rglob('*')):
+                raise ValueError(f'{root}: remove external pnach files from the disposable profile')
+        if len(profile_slots) != 1:
+            raise ValueError(f'{profile}: PINESlot differs between settings roots')
+        slot = profile_slots.pop()
         if not 1 <= slot <= 65535:
             raise ValueError('invalid PINE slot')
         slots.append(slot)
