@@ -72,6 +72,28 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn('-datapath', source)
         self.assertNotIn('--cobra-auto', source)
 
+    def test_cobra_all_clears_choice_errorlevel_before_each_start(self):
+        # CHOICE /C YN returns 1 for Y. Windows START preserves the prior
+        # ERRORLEVEL on success; without this reset, the first start is
+        # misreported as a failure and PCB1/PCB2 never boot.
+        source = (ROOT / "TEST_COBRA_ALL.cmd").read_text(encoding="utf-8")
+        lines = source.splitlines()
+        self.assertIn('choice /C YN', source)
+        self.assertIn('if errorlevel 2 exit /b 0', source)
+        for title, failure in (
+                ('PiNE.LINK Cobra EX', 'pine_start_failed'),
+                ('Cobra EX PCB1', 'p1_start_failed'),
+                ('Cobra EX PCB2', 'p2_start_failed'),
+        ):
+            with self.subTest(title=title):
+                line = next(i for i, item in enumerate(lines)
+                            if item.startswith('start "' + title + '"'))
+                self.assertEqual(lines[line - 1].strip(), 'call :reset_errorlevel')
+                self.assertEqual(lines[line + 1].strip(),
+                                 'if errorlevel 1 goto :' + failure)
+        self.assertIn(':reset_errorlevel\nrem START does not clear', source)
+        self.assertTrue(source.rstrip().endswith('exit /b 0'))
+
     def test_reader_test_launcher_combines_capture_and_trace(self):
         launcher=(ROOT / "TEST_COBRA_READER.cmd").read_text(encoding="utf-8")
         self.assertIn("--reader-auto", launcher)
