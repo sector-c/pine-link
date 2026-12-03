@@ -1,0 +1,19 @@
+name: Temporary PR81 source handoff
+on:
+  push:
+    branches: ['research/gt3-ilink-entry-20261201']
+permissions:
+  contents: read
+jobs:
+  checkout-artifact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle tracked source
+        run: |
+          git archive --format=tar HEAD | gzip -9 > /tmp/pine-link-pr81-source.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pine-link-pr81-source
+          path: /tmp/pine-link-pr81-source.tar.gz
+          retention-days: 1
