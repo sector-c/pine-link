@@ -5,8 +5,8 @@ be bounded, returning False to end a session. Close must confirm cleanup or
 raise; a failed cleanup quarantines those endpoints. No automatic admission
 or game writes are provided here. All methods run on the hub owner thread.
 """
-from collections from passive_timing import subsystem as timing_subsystem
-import deque
+from collections import deque
+from passive_timing import subsystem as timing_subsystem
 from dataclasses import dataclass
 import math
 import struct
