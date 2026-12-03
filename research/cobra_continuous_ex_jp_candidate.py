@@ -26,6 +26,19 @@ def phase89_release_sequence_allowed(expected, sequence, mismatches):
  return (0 <= mismatches < 8 and
          (sequence == expected or (mismatches <= 6 and sequence == (expected-1)&255)))
 
+def cold_ex_sequence_budget(expected, sequence, seqword, *, profile, cold, mode):
+ # In original EX mode-2 receive code, every preceding sequence increments
+ # the mismatch counter (seqword low byte), even if the source counter/hash
+ # changes. At eight mismatches, the game sets state bit 0x8 and aborts the
+ # handshake. Keep two counts of margin for concurrent guest execution.
+ # An exact sequence remains eligible to reset the native mismatch count.
+ if profile is not EX or not cold or mode != 2 or sequence == expected:
+  return True
+ if sequence != (expected-1)&255:
+  return False
+ return (seqword & 255) < 6
+
+
 def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,bounded_trace=False):
  if seconds is None and not (bounded_trace and cold and ((profile is EX and phase89_policy == 'budgeted') or (profile is JP and phase89_policy is None))):
   raise ValueError('unbounded relay requires bounded diagnostics and a supported cold revision policy')
@@ -51,6 +64,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
  bases=[0x200 if cold else 0x600,(0x200 if cold else 0x600)+(0x100 if mirrors[1] else 0)]
  def base(s,i):return bases[i] | (s['state']&0x400 if cold else 0)
  linked=[False,False]
+ cold_budget_hold=[None,None]
  pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=deque(maxlen=256) if bounded_trace else [];reasons={};last_sample=start
  with (BoundedTrace(root/'relay.jsonl') if bounded_trace else (root/'relay.jsonl').open('w')) as f:
   def emit(kind,**kw):
@@ -91,6 +105,8 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
      if not valid(s,i):
       if mirrors[i] and s['mode'] in (2,3) and (s['state'] & ~3)==(bases[i]&~0x100) and published[i]==0:continue
       raise RuntimeError(f'PCB{i+1} lost combat readiness: {s}')
+     if cold_budget_hold[i] is not None and time.monotonic()-cold_budget_hold[i]>3.0:
+      raise RuntimeError(f'PCB{i+1} port={getattr(p,"endpoint","unknown")} cold handshake stalled waiting for native sequence; no unsafe replay')
      if s['mode']==3 and s['good']==32:linked[i]=True
      if all(linked) and s['mode']!=3:raise RuntimeError(f'PCB{i+1} link fell back to mode {s["mode"]}')
      if pending[i] is None:continue
@@ -164,6 +180,13 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
      peer,src=cached[1-i];src_key=(peer['counter'],hashlib.sha256(src).hexdigest())
      strict = phase89_strict and phase89_started is not None and not phase89_released
      if not phase89_sequence_allowed(s['expected'],src[6],strict=strict):reject(i,'phase89_hold_sequence' if strict else 'sequence');continue
+     if not cold_ex_sequence_budget(s['expected'],src[6],s['seqword'],profile=profile,cold=cold,mode=s['mode']):
+      reject(i,'cold_ex_sequence_budget')
+      if cold_budget_hold[i] is None:
+       cold_budget_hold[i]=time.monotonic()
+       emit('cold_ex_sequence_hold',pcb=i+1,port=getattr(p,'endpoint',None),expected=s['expected'],seq=src[6],native_mismatches=s['seqword']&255)
+       print(f'COBRA LINK HOLD port={getattr(p,"endpoint","unknown")} pcb={i+1} expected={s["expected"]} seq={src[6]} mismatches={s["seqword"]&255}; waiting for native exact sequence',flush=True)
+      continue
      repeated=src_key==last_src[i]
      if repeated and (last_confirmed[i]!=src_key or repeats[i]>=2):reject(i,'repeat_limit');continue
      live_peer=state(clients[1-i]);skew=((s['counter']-peer['counter']+32768)&65535)-32768
@@ -175,6 +198,9 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
      if state(p)!=s:continue
      repeats[i]=repeats[i]+1 if repeated else 0;last_confirmed[i]=None;pending[i]=(dict(s,published_at=time.monotonic()),src);last_src[i]=src_key;last_dest[i]=s['counter'];published[i]+=1
      p.call(commands(RX+4,data[4:])+commands(RX,data[:4]))
+     if cold_budget_hold[i] is not None:
+      emit('cold_ex_sequence_resumed',pcb=i+1,port=getattr(p,'endpoint',None),seconds=time.monotonic()-cold_budget_hold[i],expected=s['expected'],seq=src[6])
+      cold_budget_hold[i]=None
      emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
     if phase89_barrier and time.monotonic()-last_native>.5:
      native_diagnostic();last_native=time.monotonic()
