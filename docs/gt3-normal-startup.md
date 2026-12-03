@@ -1,6 +1,6 @@
 # GT3 multiplayer in normal PiNE.LINK
 
-**Supported route:** opt-in, owner-managed, **PINE-only native EE adapter**,
+**Deprecated compatibility route:** opt-in, owner-managed, pause-gated **PINE-only native EE adapter**,
 Linux stock PCSX2, GT3 USA v1.10 (PBPX-95503, CRC 8AA991B0).
 **No replacement IRX, HostFS module or modified ISO.**
 
@@ -9,6 +9,16 @@ selection. The former standalone `--gt3-managed` entry point and the
 experimental observed-session-key/refresh setting have been removed from
 the active GT3 route. The DA09 IRX evidence remains in `research/` for
 reverse-engineering comparisons, not application installation.
+
+## Migration to native allocation
+
+The fileless native-allocator approach in PR #81 is the intended replacement.
+The host-side transition contract in `hub/gt3_native_startup.py` is offline-tested;
+it does not install hooks or control the emulator. Normal startup still uses
+this pause-gated compatibility implementation until the owned runtime is
+connected and qualified. There is no silent fallback after a native startup
+failure. Do not interpret this deprecation as removal of the currently working
+compatibility route.
 
 ## Initial configuration (one time)
 
