@@ -92,7 +92,7 @@ def timer_resolution():
         return {"error": type(exc).__name__}
 
 
-def write_evidence(root):
+def write_evidence(root, *, since_ns=0):
     """Snapshot recent events after relay exit; no synchronous hot-path I/O."""
     if not ENABLED:
         return
@@ -100,12 +100,13 @@ def write_evidence(root):
         with _registry_lock:
             buffers = list(_buffers)
         # CPython deque.copy snapshots while other threads may still append.
-        snapshots = [(name, list(buffer.copy())) for name, buffer in buffers]
+        snapshots = [(name, [event for event in buffer.copy() if event['t_ns'] >= since_ns],
+                      len(buffer) == LIMIT) for name, buffer in buffers]
         report = {"schema": 1, "python": sys.version, "platform": platform.platform(),
                   "clock": "perf_counter_ns", "timer_resolution": timer_resolution(),
                   "max_events_per_thread": LIMIT,
-                  "threads": [{"name": name, "at_capacity": len(events) == LIMIT,
-                               "events": events} for name, events in snapshots]}
+                  "threads": [{"name": name, "at_capacity": at_capacity,
+                               "events": events} for name, events, at_capacity in snapshots]}
         with (root / "passive-timing.json").open("x", encoding="utf-8") as out:
             json.dump(report, out, separators=(",", ":"))
     except Exception as exc:
