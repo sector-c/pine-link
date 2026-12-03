@@ -36,6 +36,11 @@ EE_QUEUE_LAYOUTS = {
     # the EE reset guard and backpressure never engaged on JP.
     "cobra.jp": (tuple(address+0x210 for address in EE_QUEUE), EE_QUEUE_BUFFER+0x200),
 }
+# Native link context mode/state and transport flags (EE, raw addresses).
+# A real guest reset zeroes these; a Service Mode exit UART reinit does not.
+LINK_RESET_WORDS = {
+    "cobra.ex": (0x0075B970, 0x0075B974, 0x00C741BC),
+}
 EE_CAP=1000
 READBACK_FRAME_MAX=256
 MAX_HOST_REPLY_BUFFER=2048
@@ -44,10 +49,15 @@ MAX_HOST_RESPONSES=128
 
 class ReplyStream:
     """Preserve one reader response per transmitted request, with framing."""
-    def __init__(self):
-        self.buf=bytearray()
+    def __init__(self, orphaned=0, partial=b''):
+        self.buf=bytearray(partial)
         self.frames=collections.deque()
         self.requests=collections.deque()
+        # Replies still owed by the reader for requests forwarded in a
+        # previous (invalidated) guest UART session. They are drained and
+        # dropped, never published into the new session.
+        self.orphaned=orphaned
+        self.orphans_dropped=0
 
     def request(self, raw):
         if len(self.requests)>=MAX_HOST_RESPONSES:
@@ -78,6 +88,11 @@ class ReplyStream:
                     raise b.BridgeRejected('reader reply checksum invalid')
             else:
                 raise b.BridgeRejected(f'reader reply framing violation: {start:02x}')
+            if self.orphaned:
+                self.orphaned-=1
+                self.orphans_dropped+=1
+                del self.buf[:n]
+                continue
             if not self.requests:
                 raise b.BridgeRejected('reader reply without corresponding request')
             req=self.requests.popleft()
@@ -122,6 +137,15 @@ class OwnerBridge(b.StockUartBridge):
         self.delivered=collections.Counter()
         self.initial_handshake_logged=False
         self.reset_guard_checks=0
+        self.uart_reinits=0
+        self.partial_reinit_samples=0
+        self.reinit_pending=False
+        if profile_id=='cobra.jp':
+            from arcade_profiles import JP
+            delta=JP.data_delta
+            self.link_reset_words=tuple(a+delta for a in LINK_RESET_WORDS['cobra.ex'])
+        else:
+            self.link_reset_words=LINK_RESET_WORDS['cobra.ex']
         self.status_waits=0
         self.coalesce_status=coalesce_status
         self.last_status_frame=None
@@ -144,7 +168,15 @@ class OwnerBridge(b.StockUartBridge):
                        replies=len(self.reply_stream.frames),
                        partial_reply_bytes=len(self.reply_stream.buf),
                        outbound_bytes=len(self.pending_tx))
-        self.reply_stream=ReplyStream()
+        # The reader still owes one reply per request already forwarded; drain
+        # those (including a partially received one) instead of treating them
+        # as unsolicited replies in the new session (JP Service Mode run jp1:
+        # 'reader reply without corresponding request' after a reinit).
+        if reason=='uart_reinitialized':
+            self.reply_stream=ReplyStream(orphaned=len(self.reply_stream.requests),
+                                          partial=bytes(self.reply_stream.buf))
+        else:
+            self.reply_stream=ReplyStream()
         if self.card_ui is not None:
             self.card_ui.reset()
         self.pending_tx.clear()
@@ -248,13 +280,62 @@ class OwnerBridge(b.StockUartBridge):
             old=self.ee_previous
             if self.ee_initialized and cur[:2]==(0,0) and old[0]>32 and old[1]>32:
                 raise b.BridgeRejected('suspected same-process guest reset: EE queue reset')
-            if (self.prev_rx is not None and
-                    m['rx_prod']==0 and m['rx_cons']==0 and
-                    self.prev_rx['rx_prod']>16 and self.prev_rx['rx_cons']>16):
-                raise b.BridgeRejected('suspected same-process guest reset: UART RX cursors reset')
+            if self.prev_rx is not None and self._uart_cursors_reset(m):
+                # Cursors at 0 alone are not a reset. Service Mode exit re-runs
+                # the boot reader check, whose InitUART RPC (acUartSetAttr)
+                # zeroes all four cursors while the acuart state word (checked
+                # by _check_globals above), the EE reader queue and the native
+                # link state are preserved. A real guest reset zeroes the EE
+                # queue, link mode/state and flags, and drops the state word.
+                if not all(m[k]==0 for k in ('tx_prod','tx_cons','rx_prod','rx_cons')):
+                    if m['tx_cons']<=m['tx_prod']<=32:
+                        # acUartSetAttr zeroes all four cursors with interrupts
+                        # suspended, so small TX indices here are the game's
+                        # fresh post-reinit traffic (its next 0x10 init), not a
+                        # torn reset. Classify now: resampling let the TX
+                        # sampler read across the epoch boundary from the old
+                        # cursor and forward that request to the reader.
+                        self._classify_uart_reinit(old,cur)
+                        self.partial_reinit_samples=0
+                        self.ee_previous=cur
+                        self.prev_rx=m
+                        return cur
+                    # Cursor zeroing is in progress or ambiguous; resample.
+                    self.reinit_pending=True
+                    self.partial_reinit_samples+=1
+                    if self.partial_reinit_samples>3:
+                        raise b.BridgeRejected('suspected same-process guest reset: UART RX cursors reset')
+                    return cur
+                self._classify_uart_reinit(old,cur)
+        self.partial_reinit_samples=0
+        self.reinit_pending=False
         self.ee_previous=cur
         self.prev_rx=m
         return cur
+
+    def _uart_cursors_reset(self, m):
+        prev=self.prev_rx
+        # The bridge itself is the only RX producer, so rx_prod returning to
+        # 0 without our own write (or a large step back) is a reinit/reset.
+        return (m['rx_prod']==0 and m['rx_cons']==0 and
+                (prev['rx_prod']>16 and prev['rx_cons']>16 or
+                 (prev['rx_prod'],prev['tx_prod'])!=(0,0) and m['tx_prod']==0 and m['tx_cons']==0))
+
+    def _classify_uart_reinit(self, old_ee, cur_ee):
+        if self.ee_initialized and cur_ee[:2]==(0,0) and old_ee[:2]!=(0,0):
+            raise b.BridgeRejected('suspected same-process guest reset: EE queue reset')
+        mode,state,flags=self.peer.words(self.link_reset_words)
+        if mode==0 or flags==0:
+            raise b.BridgeRejected('suspected same-process guest reset: link state cleared')
+        # Legitimate peripheral reinitialization. Discard host traffic that
+        # belonged to the old UART session; never replay it. The game sends a
+        # fresh reader init next, and the reader model answers it.
+        self.uart_reinits+=1
+        self.tx_cursor=0
+        self._invalidate_host_session('uart_reinitialized')
+        print('OWNER_UART_REINIT',json.dumps({'count':self.uart_reinits,
+              'ee':list(cur_ee),'link_mode':mode,'link_flags':flags,
+              'ts_unix':time.time()},sort_keys=True),flush=True)
 
     def _validated_outbound(self):
         while self.pending_tx:
@@ -430,6 +511,9 @@ class OwnerBridge(b.StockUartBridge):
         self.step_phase='sample-printer-font'
         self.font_sampler.sample(self.peer)
         self.step_phase='sample-tx'
+        if self.reinit_pending:
+            # Never read the TX ring while the UART epoch is unresolved.
+            return True
         distance=(m['tx_prod']-self.tx_cursor)%b.TX_CAP
         if distance>224:
             raise b.BridgeRejected('IOP TX ring overrun/ambiguous cursor epoch')
@@ -464,6 +548,7 @@ class OwnerBridge(b.StockUartBridge):
                 'host_backpressure_waits':self.status_waits,
                 'coalesced_identical_statuses':self.coalesced_replies,
                 'guest_guard_checks':self.reset_guard_checks,
+                'uart_reinits':self.uart_reinits,
                 'pine_iop_tx_budget_installed':bool(
                     self.tx_budget is not None and self.tx_budget.installed),
                 'vm_shutdown_observed':self.vm_shutdown_observed,

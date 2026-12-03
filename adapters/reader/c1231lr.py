@@ -89,6 +89,7 @@ class C1231LR:
         self.print_cycles = 0
         self.printer_active = False
         self.printer_error_pending = False
+        self.eject_empty = False
         self.print_queue = []
         self.print_conditions = None
         self.pending_print = None
@@ -345,6 +346,7 @@ class C1231LR:
         self.printer_active = False
         self.printer_error_pending = False
         self.pending_print = None
+        self.eject_empty = False
         if cmd == 0x10:  # initialize
             self.print_conditions = None
             if self.dirty:
@@ -405,6 +407,11 @@ class C1231LR:
             # Preserve RUNNING and WAITING_FOR_CARD before automatic insertion.
             self.state = 0x33
         elif cmd == 0x80:  # eject; status advances on following ENQs
+            # With no card in the transport there is nothing to move: the
+            # eject completes on the first ENQ. Reporting RUNNING with
+            # R=30 (no card) made Cobra resend 0x80 at name entry and then
+            # wait forever without polling (Experiment 4, runs L1 and u1).
+            self.eject_empty = self.position == 0x30
             self.state = 0x33
         elif cmd == 0x7A:  # register font, even before a card is dispensed
             # The reference reader accepts registration without card motion.
@@ -692,7 +699,14 @@ class C1231LR:
                 self.error = 0x38
             if self.polls >= 4:
                 self.state = 0x30
-        if self.current == 0x80:
+        if self.current == 0x80 and self.eject_empty and self.position == 0x30:
+            if self.polls == 1:
+                self._card_event('REMOVED', self.selected_card)
+                self._issued_new_stock = False
+                self._release_card_lock()
+                self._dispensed_design = None
+            self.state = 0x30
+        elif self.current == 0x80:
             if self.polls == 3 and self.position == 0x31:
                 self._commit_card()
                 self.position = 0x34  # eject position

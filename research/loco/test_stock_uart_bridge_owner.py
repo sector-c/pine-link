@@ -60,6 +60,7 @@ class FakeGuest:
                                tx_cons=0,tx_prod=0,rx_ptr=b.RX_BUF,rx_cap=b.RX_CAP,
                                rx_cons=0,rx_prod=0)
         self.writes=[]
+        self.link=[3,0x200,0x61]  # native link mode, state, flags
         self.pinned=True
         self.vm_state=0
         self.vm_error=None
@@ -70,7 +71,7 @@ class FakeGuest:
     def connection_is_pinned(self,epoch):return self.pinned
     def connection_snapshot(self):return (1,123)
     def words(self,addrs):
-        d=dict(zip(o.EE_QUEUE,self.ee));d.update({b.IOP+a:v for a,v in b.CODE_WORDS.items()});d.update({b.IOP+b.GLOBAL+k:self.global_state[v] for k,v in zip((0,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c),('state','tx_ptr','tx_cap','tx_cons','tx_prod','rx_ptr','rx_cap','rx_prod','rx_cons'))})
+        d=dict(zip(o.EE_QUEUE,self.ee));d.update(zip(o.LINK_RESET_WORDS['cobra.ex'],self.link));d.update({b.IOP+a:v for a,v in b.CODE_WORDS.items()});d.update({b.IOP+b.GLOBAL+k:self.global_state[v] for k,v in zip((0,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c),('state','tx_ptr','tx_cap','tx_cons','tx_prod','rx_ptr','rx_cap','rx_prod','rx_cons'))})
         return [d.get(a,0) for a in addrs]
     def call(self,payload):
         self.writes.append(payload)
@@ -264,12 +265,80 @@ class LifecycleTests(unittest.TestCase):
         p.ee[:2]=[0,0]
         with self.assertRaisesRegex(b.BridgeRejected,'guest reset'):
             obj._verify_guest(p.global_state)
-    def test_same_process_uart_cursor_reset_rejected(self):
+    def test_partial_uart_cursor_reset_rejected_after_resampling(self):
         obj,p,_=self.make_bridge()
         obj.prev_rx.update(rx_prod=44,rx_cons=44)
-        p.global_state.update(rx_prod=0,rx_cons=0)
+        p.global_state.update(rx_prod=0,rx_cons=0,tx_prod=100,tx_cons=100)
+        for _ in range(3):
+            obj._verify_guest(dict(p.global_state))
+            self.assertTrue(obj.reinit_pending)
         with self.assertRaisesRegex(b.BridgeRejected,'UART RX cursors'):
-            obj._verify_guest(p.global_state)
+            obj._verify_guest(dict(p.global_state))
+    def test_reinit_with_fresh_post_reinit_tx_is_classified_at_once(self):
+        # JP run jp1: the game had already written its 9-byte 0x10 init from
+        # offset 0 when the bridge first saw the zeroed RX cursors.
+        obj,p,r=self.make_bridge()
+        obj.prev_rx.update(rx_prod=44,rx_cons=44,tx_prod=30,tx_cons=30)
+        obj.tx_cursor=30
+        p.global_state.update(rx_prod=0,rx_cons=0,tx_prod=9,tx_cons=9)
+        with patch('builtins.print'):
+            obj._verify_guest(dict(p.global_state))
+        self.assertEqual(obj.uart_reinits,1)
+        self.assertEqual(obj.tx_cursor,0)
+        self.assertFalse(obj.reinit_pending)
+    def test_unresolved_reinit_never_samples_the_tx_ring(self):
+        obj,p,r=self.make_bridge()
+        obj.prev_rx.update(rx_prod=44,rx_cons=44,tx_prod=30,tx_cons=30)
+        obj.tx_cursor=30
+        obj.last_vm_state=0;obj.last_vm_status_check=1e20
+        p.global_state.update(rx_prod=0,rx_cons=0,tx_prod=100,tx_cons=100)
+        with patch.object(obj.font_sampler,'sample'):
+            obj.step()
+        self.assertEqual(obj.tx_cursor,30)
+        self.assertFalse(obj.pending_tx)
+        r.sendall.assert_not_called()
+    def test_replies_owed_for_invalidated_requests_are_drained(self):
+        obj,p,r=self.make_bridge()
+        obj.reply_stream.request(packet())      # command forwarded pre-reinit
+        obj.reply_stream.request(b'\x05')       # and its ENQ
+        with patch('builtins.print'):
+            obj._invalidate_host_session('uart_reinitialized')
+        # The reader's late ACK and status arrive after the new epoch began.
+        obj.reply_stream.receive(b'\x06'+packet(0x10,b'\x30\x30\x30'))
+        self.assertFalse(obj.reply_stream.frames)
+        self.assertEqual(obj.reply_stream.orphans_dropped,2)
+        # A new-epoch request/reply pairs normally afterwards.
+        obj.reply_stream.request(packet())
+        obj.reply_stream.receive(b'\x06')
+        self.assertEqual(list(obj.reply_stream.frames),[b'\x06'])
+    def test_service_exit_uart_reinit_is_not_a_reset(self):
+        # Service Mode exit: InitUART zeroes all four cursors; acuart state,
+        # EE reader queue and native link state are preserved (Experiment 4).
+        obj,p,_=self.make_bridge()
+        obj.prev_rx.update(rx_prod=44,rx_cons=44,tx_prod=30,tx_cons=30)
+        obj.tx_cursor=30
+        obj.reply_stream.request(packet())
+        with patch('builtins.print') as log:
+            obj._verify_guest(dict(p.global_state))
+        self.assertEqual(obj.uart_reinits,1)
+        self.assertEqual(obj.tx_cursor,0)
+        self.assertEqual(len(obj.reply_stream.requests),0)
+        self.assertTrue(any(c.args and c.args[0]=='OWNER_UART_REINIT' for c in log.call_args_list))
+        # The next ordinary sample is not counted again.
+        p.global_state.update(tx_prod=9,tx_cons=9)
+        obj._verify_guest(dict(p.global_state))
+        self.assertEqual(obj.uart_reinits,1)
+    def test_real_reset_signals_still_rejected(self):
+        for field in ('mode','flags','ee','state_word'):
+            with self.subTest(field=field):
+                obj,p,_=self.make_bridge()
+                obj.prev_rx.update(rx_prod=44,rx_cons=44,tx_prod=30,tx_cons=30)
+                if field=='mode':p.link[0]=0
+                elif field=='flags':p.link[2]=0
+                elif field=='ee':p.ee[:2]=[0,0]
+                else:p.global_state['state']=0
+                with self.assertRaisesRegex(b.BridgeRejected,'guest reset|unverified Cobra UART'):
+                    obj._verify_guest(dict(p.global_state))
     def test_process_lost_rejected(self):
         obj,p,_=self.make_bridge();p.pinned=False
         with self.assertRaisesRegex(b.BridgeRejected,'generation'):
