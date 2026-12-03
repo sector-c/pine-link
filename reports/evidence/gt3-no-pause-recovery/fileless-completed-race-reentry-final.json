@@ -7,7 +7,7 @@
   "user_pnach_files": 0,
   "emulator_manual_pause": false,
   "native_gate_and_adapter_install_invocations_per_cohort": 1,
-  "owned_pcxs2_pids": [
+  "owned_pcsx2_pids": [
     63311,
     63341
   ],
@@ -41,7 +41,7 @@
     "same_emulator_processes": true,
     "same_native_cohort": true,
     "lap_1_hud_verified": true,
-    "original_racing_pfIS_verified": true,
+    "original_racing_pfis_verified": true,
     "local_player_ai_control_rearmed_both": true,
     "observed_ai_driven_mph": 93,
     "finished_second_race": false
