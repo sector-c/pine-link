@@ -263,10 +263,14 @@ python pine_link.py --reader-auto --reader-capture-prints --slots /absolute/pcsx
 
 A subsequent managed player rewrite replaces the same `card.N.png`
 atomically. Magnetic-only saves redraw the previous print capture using
-the current `card_layout.json` selection. Plain-background PNG output
-works with the Python standard library; optional colored SVG composition
-requires installed Pillow and CairoSVG (`pip install -r requirements-optional.txt`;
-PiNE.LINK prints a one-time notice when a design is skipped). Uploaded printer bitmaps render
+the current `card_layout.json` selection. Card art works with the Python
+standard library alone once the matching pre-rendered `.png` is placed next
+to each bundled `.svg`, and the print uses it. If Pillow and CairoSVG are installed
+(`pip install -r requirements-optional.txt`), the SVG itself is rendered
+instead, so edited or new SVGs show up without a PNG. A design you add needs
+either CairoSVG or a 640x1016 PNG of the same name; otherwise the print uses a
+white background and PiNE.LINK prints a one-time notice. If you start the hub
+with `--reader-state-dir`, copy the `designs/` folders there too. Uploaded printer bitmaps render
 directly; text font metrics and physical printer alignment are
 **uncalibrated**, with unsupported characters marked visibly.
 

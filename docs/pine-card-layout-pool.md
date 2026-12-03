@@ -12,9 +12,9 @@ The original Cobra UART and printer acknowledgements remain unchanged.
 ```text
 reader/games/cobra.jp/
 ├── designs/
-│   ├── CR80_cobra_red.svg
-│   ├── CR80_crystalboy_gold.svg
-│   └── CR80_lady_blue.svg
+│   ├── CR80_cobra_red.svg / CR80_cobra_red.png
+│   ├── CR80_crystalboy_gold.svg / CR80_crystalboy_gold.png
+│   └── CR80_lady_blue.svg / CR80_lady_blue.png
 └── cards/
     ├── card.bin            # zero-byte blank marker
     ├── card.bin.1          # player magnetic track
@@ -25,7 +25,7 @@ reader/games/cobra.jp/
 
 Each Cobra EX/JP game revision has its own SVG pool and shared player library;
 all cabinets of that revision use the same designs. Selection and insertion
-markers remain per-cabinet under `slots/slot-N/`. The three user-supplied CR80 designs (Cobra red, Crystal Boy gold, and Lady blue) are bundled in both revision pools. Additional local SVG designs remain optional.
+markers remain per-cabinet under `slots/slot-N/`. The three user-supplied CR80 designs (Cobra red, Crystal Boy gold, and Lady blue) are bundled in both revision pools. Place a paired 640×1016 PNG next to each bundled SVG to let the standard-library print renderer use it when CairoSVG/Pillow or native Cairo is unavailable. Additional local SVG designs remain optional. To render custom designs on plain Python, also put a pre-rendered RGB/RGBA PNG with the same basename beside the SVG.
 
 ## The requested metadata filename: card_layout.json
 
@@ -60,10 +60,13 @@ magnetic data or private print payloads.
   A player override therefore changes the artwork used for the next
   reprint or magnetic-only card save. Manual overrides by themselves
   do not instantly rewrite the PNG.
-- When no SVG is selected, present, or successfully usable, the renderer
-  draws the printer's captured data onto a plain white background.
-  Python alone is sufficient for that mode. Full-color SVG compositing
-  additionally requires optional Pillow and CairoSVG at runtime.
+- With no optional image libraries, the renderer uses the paired PNG
+  (RGB or RGBA, 640×1016, non-interlaced) for full-color backgrounds and
+  draws the printer's captured data over it. Edited/new SVG artwork is
+  rasterized directly only with optional Pillow and CairoSVG available.
+- When no SVG is selected, or neither SVG rendering nor a valid paired PNG
+  is available, the captured data is drawn over plain white. The reader's
+  UART response timing and magnetic-card writes are unaffected.
 
 ## Safety
 

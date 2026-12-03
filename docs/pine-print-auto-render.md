@@ -59,9 +59,9 @@ The filename mapping is stable: `card.bin.1` → `card.1.png`,
    rewrite has no fresh completed print job, PiNE.Print **refreshes**
    the prior print-source image with the current `card_layout.json`
    design, or creates a blank/design-only image if no source exists.
-5. When the assigned SVG does not exist, there are no designs, or an SVG
-   is unsafe/unrenderable, the renderer falls back to a **white**
-   background and still draws the printer data.
+5. When the assigned SVG does not exist, there are no designs, or the SVG
+   cannot be rendered and has no pre-rendered PNG, the renderer falls back
+   to a **white** background and still draws the printer data.
 
 ## SVG rendering and dependencies
 
@@ -70,10 +70,16 @@ a bounded raster, original 24×24 MSB-first `0x7A` uploaded bitmaps,
 a built-in small ASCII font, a Shift-JIS print-data decoder and zlib PNG
 encoding.
 
-Full-color rendering over the user's SVG is optional. If both **Pillow**
-and **CairoSVG** are installed and an assigned SVG is present in the
-game revision's `designs/` folder, PiNE.Print composites the SVG onto a white
-640×1016 portrait canvas, then paints the dynamic captured data.
+Card art also needs only the standard library. Each design in the game
+revision's `designs/` folder may have a pre-rendered PNG of the same name
+(`CR80_cobra_red.svg` → `CR80_cobra_red.png`, 640×1016, 8-bit RGB or RGBA,
+not interlaced). For the bundled designs, place the matching PNG files next to the SVGs. PiNE.Print decodes it
+with zlib and paints the captured data over it.
+
+If both **Pillow** and **CairoSVG** are installed (CairoSVG also needs the
+native Cairo library, which a plain Windows Python usually lacks), the SVG is
+rendered directly onto a white 640×1016 canvas instead, and the PNG is not
+used. Any CairoSVG failure falls back to the PNG.
 
 The SVG path validates local per-game design filenames and rejects external references,
 scripts, external CSS, embedded images, foreign objects and DTD/entity

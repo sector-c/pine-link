@@ -10,13 +10,50 @@ from unittest.mock import patch
 from adapters.reader.card_inventory import CardInventory
 from adapters.reader.card_layout import CardLayout
 from adapters.reader.print_jobs import PrintJobSink
-from adapters.reader.print_render import render_job_png, WIDTH, HEIGHT, DEFAULT_GEOMETRY
+from adapters.reader.print_render import render_job_png, WIDTH, HEIGHT, DEFAULT_GEOMETRY, _decode_png
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def job(data, *, glyphs=None, offset=2):
     return {'schema':'cta-print-job-v2','passes':[{
         'mode':'0','bufferControl':'0','offset':offset,
         'data':list(data),'glyphs':glyphs or {}}]}
+
+
+def filtered_png(width, height, pixel, rgba=False):
+    """Stdlib PNG writer that cycles through all five row filters."""
+    bpp = 4 if rgba else 3
+    row = bytes(pixel) * width
+    prior = bytes(len(row))
+    raw = bytearray()
+    for y in range(height):
+        kind = y % 5
+        out = bytearray()
+        for i, v in enumerate(row):
+            left = row[i - bpp] if i >= bpp else 0
+            up = prior[i]
+            upleft = prior[i - bpp] if i >= bpp else 0
+            if kind == 0:
+                pred = 0
+            elif kind == 1:
+                pred = left
+            elif kind == 2:
+                pred = up
+            elif kind == 3:
+                pred = (left + up) >> 1
+            else:
+                p = left + up - upleft
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - upleft)
+                pred = left if pa <= pb and pa <= pc else (up if pb <= pc else upleft)
+            out.append((v - pred) & 255)
+        raw += bytes((kind,)) + out
+        prior = row
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    return (bytes.fromhex('89504e470d0a1a0a') +
+            chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6 if rgba else 2, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(bytes(raw))) + chunk(b'IEND', b''))
 
 
 def rgb_at(png, x, y):
@@ -160,6 +197,97 @@ class PiNEPrintTests(unittest.TestCase):
                                cards=cards,card_name='card.bin.1')
             self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
             self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
+
+    def _card_with_design(self, td, png_bytes=None):
+        cards=Path(td)/'cards'
+        CardInventory(cards)
+        layouts=CardLayout(cards)
+        layouts.designs.mkdir(exist_ok=True)
+        (cards/'card.bin.1').write_bytes(b'A'*69)
+        (layouts.designs/'blue.svg').write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="54" height="86">'
+            '<rect width="54" height="86" fill="#2277bb"/></svg>')
+        if png_bytes is not None:
+            (layouts.designs/'blue.png').write_bytes(png_bytes)
+        layouts.override('card.bin.1','blue.svg')
+        return cards
+
+    def test_prerendered_png_used_without_cairosvg_or_pillow(self):
+        for rgba in (False, True):
+            with tempfile.TemporaryDirectory() as td:
+                pixel=(34,119,187,255) if rgba else (34,119,187)
+                cards=self._card_with_design(td, filtered_png(WIDTH,HEIGHT,pixel,rgba))
+                with patch.dict('sys.modules',{'cairosvg':None,'PIL':None}):
+                    png=render_job_png(job(bytes((0x1b,0x67,5)),glyphs={'5':[255]*72}),
+                                       cards=cards,card_name='card.bin.1')
+                self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
+                self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
+
+    def test_wrong_size_prerendered_png_falls_back_to_white(self):
+        with tempfile.TemporaryDirectory() as td:
+            cards=self._card_with_design(td, filtered_png(10,10,(1,2,3)))
+            with patch.dict('sys.modules',{'cairosvg':None}):
+                png=render_job_png({'schema':'cta-print-job-v2','passes':[]},
+                                   cards=cards,card_name='card.bin.1')
+            self.assertEqual(rgb_at(png,500,900)[0],(255,255,255))
+
+    def test_translucent_prerendered_png_composites_over_white(self):
+        # RGBA artwork is flattened over white before captured printer dots.
+        rgba = filtered_png(WIDTH, HEIGHT, (0, 100, 200, 128), rgba=True)
+        rgb = _decode_png(rgba)
+        self.assertEqual(tuple(rgb[:3]), (127, 177, 227))
+
+    def test_corrupt_png_chunks_are_rejected_and_print_stays_available(self):
+        valid = filtered_png(WIDTH, HEIGHT, (34,119,187))
+        corrupt = bytearray(valid)
+        corrupt[45] ^= 1                 # CRC mismatch in first IDAT chunk
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            _decode_png(bytes(corrupt))
+        with self.assertRaises(ValueError):
+            _decode_png(valid[:-6])      # Truncated end marker
+        with tempfile.TemporaryDirectory() as td:
+            cards = self._card_with_design(td, bytes(corrupt))
+            with patch.dict('sys.modules', {'cairosvg': None, 'PIL': None}):
+                png = render_job_png({'schema': 'cta-print-job-v2', 'passes': []},
+                                     cards=cards, card_name='card.bin.1')
+            self.assertEqual(rgb_at(png, 500, 900)[0], (255,255,255))
+
+    def test_every_bundled_design_has_a_prerendered_png(self):
+        svgs=sorted((ROOT/'reader/games').glob('*/designs/*.svg'))
+        self.assertTrue(svgs)
+        if not any(svg.with_suffix('.png').exists() for svg in svgs):
+            self.skipTest('bundled PNG artwork awaiting manual upload')
+        for svg in svgs:
+            art=_decode_png(svg.with_suffix('.png').read_bytes())
+            self.assertEqual(len(art),WIDTH*HEIGHT*3,svg.name)
+
+    def test_bundled_design_fallback_matches_artwork_without_optional_libraries(self):
+        # Exercise real EX/JP card artwork, not only a flat-color PNG fixture.
+        # Both variants share three template designs and must be usable on a
+        # fresh plain-Python Windows installation.
+        from adapters.reader.print_render import _background
+        if not any((ROOT/'reader/games').glob('*/designs/*.png')):
+            self.skipTest('bundled PNG artwork awaiting manual upload')
+        for game in ('cobra.ex', 'cobra.jp'):
+            folder = ROOT / 'reader' / 'games' / game / 'designs'
+            for svg in sorted(folder.glob('CR80_*.svg')):
+                with self.subTest(game=game, design=svg.name):
+                    with tempfile.TemporaryDirectory() as td:
+                        cards = Path(td) / 'cards'
+                        CardInventory(cards)
+                        layouts = CardLayout(cards)
+                        layouts.designs.mkdir(exist_ok=True)
+                        (cards / 'card.bin.1').write_bytes(b'A' * 69)
+                        from shutil import copy2
+                        copy2(svg, layouts.designs / svg.name)
+                        copy2(svg.with_suffix('.png'),
+                              layouts.designs / svg.with_suffix('.png').name)
+                        layouts.override('card.bin.1', svg.name)
+                        with patch.dict('sys.modules', {'cairosvg': None, 'PIL': None}):
+                            actual = _background(cards, 'card.bin.1')
+                        expected = _decode_png(svg.with_suffix('.png').read_bytes())
+                        self.assertEqual(actual, expected)
+                        self.assertNotEqual(actual, bytearray(b'\xff\xff\xff' * (WIDTH * HEIGHT)))
 
     def test_external_svg_reference_never_becomes_network_or_local_fetch(self):
         with tempfile.TemporaryDirectory() as td:

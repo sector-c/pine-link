@@ -3,8 +3,11 @@
 Only completed cta-print-job-v2 captures are drawn. The preview's 640x1016
 CR80 aspect ratio, print origin and logical glyph pitch are NOT calibrated
 printer measurements. No third-party library is required for white fallback.
-An SVG card background is optional (CairoSVG + Pillow); unsafe references
-are rejected instead of fetching external resources.
+The card background comes from the assigned SVG design. CairoSVG + Pillow
+render the SVG itself; without them, a pre-rendered PNG of the same name next
+to the SVG is used (decoded with the standard library, so it also works on a
+plain Windows Python). Unsafe SVG references are rejected instead of fetching
+external resources.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 import io
@@ -148,6 +151,7 @@ def _safe_svg(source):
 
 
 _SVG_WARNED=False
+MAX_PNG_BYTES = 8388608
 
 
 def _warn_missing_svg_libraries():
@@ -155,13 +159,109 @@ def _warn_missing_svg_libraries():
     global _SVG_WARNED
     if not _SVG_WARNED:
         _SVG_WARNED=True
-        print('PINE.PRINT card art skipped: install the optional packages with '
-              '"pip install -r requirements-optional.txt" (Pillow and CairoSVG) '
-              'to draw the card design behind printed text', flush=True)
+        print('PINE.PRINT card art skipped: the design has no pre-rendered PNG next to it, '
+              'and CairoSVG is not installed ("pip install -r requirements-optional.txt")',
+              flush=True)
+
+
+def _paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    return b if pb <= pc else c
+
+
+def _decode_png(data):
+    """Standard-library decoder for the bundled card art: exactly WIDTHxHEIGHT,
+    8-bit RGB or RGBA, not interlaced. RGBA is composited over white.
+    Anything else raises ValueError."""
+    if len(data) > MAX_PNG_BYTES or data[:8] != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('not a bounded PNG')
+    pos, header, idat, ended = 8, None, [], False
+    while pos + 12 <= len(data):
+        length, kind = struct.unpack_from('>I4s', data, pos)
+        end = pos + 12 + length
+        if length > MAX_PNG_BYTES or end > len(data):
+            raise ValueError('truncated or oversized PNG chunk')
+        body = data[pos + 8:pos + 8 + length]
+        crc, = struct.unpack_from('>I', data, pos + 8 + length)
+        if zlib.crc32(kind + body) & 0xffffffff != crc:
+            raise ValueError('corrupt PNG chunk checksum')
+        pos = end
+        if kind == b'IHDR':
+            if header is not None or pos != 33 or len(body) != 13:
+                raise ValueError('invalid PNG header')
+            header = struct.unpack('>IIBBBBB', body)
+        elif kind == b'IDAT':
+            if header is None:
+                raise ValueError('PNG data precedes header')
+            idat.append(body)
+        elif kind == b'IEND':
+            if body or header is None or not idat:
+                raise ValueError('invalid PNG end marker')
+            ended = True
+            break
+        elif kind[:1].isupper():
+            raise ValueError('unsupported required PNG chunk')
+    if not ended or pos != len(data):
+        raise ValueError('truncated PNG or trailing content')
+    if header is None:
+        raise ValueError('PNG without header')
+    width, height, depth, colour, _compression, _filter, interlace = header
+    if (width, height) != (WIDTH, HEIGHT) or depth != 8 or colour not in (2, 6) or interlace:
+        raise ValueError('unsupported card art PNG')
+    bpp = 3 if colour == 2 else 4
+    stride = WIDTH * bpp
+    expected = (stride + 1) * HEIGHT
+    inflater = zlib.decompressobj()
+    raw = inflater.decompress(b''.join(idat), expected)
+    if len(raw) != expected or not inflater.eof or inflater.unused_data:
+        raise ValueError('PNG image data has the wrong size or is truncated')
+    out = bytearray(stride * HEIGHT)
+    prior = bytearray(stride)
+    for y in range(HEIGHT):
+        kind = raw[y * (stride + 1)]
+        line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        if kind == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 255
+        elif kind == 2:
+            line = bytearray((a + b) & 255 for a, b in zip(line, prior))
+        elif kind == 3:
+            for i in range(stride):
+                left = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + ((left + prior[i]) >> 1)) & 255
+        elif kind == 4:
+            for i in range(stride):
+                left = line[i - bpp] if i >= bpp else 0
+                upleft = prior[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + _paeth(left, prior[i], upleft)) & 255
+        elif kind != 0:
+            raise ValueError('bad PNG filter')
+        out[y * stride:(y + 1) * stride] = line
+        prior = line
+    if bpp == 3:
+        return out
+    rgb = bytearray(WIDTH * HEIGHT * 3)
+    for i in range(WIDTH * HEIGHT):
+        r, g, b, a = out[4 * i:4 * i + 4]
+        if a != 255:
+            r, g, b = ((v * a + 255 * (255 - a)) // 255 for v in (r, g, b))
+        rgb[3 * i:3 * i + 3] = bytes((r, g, b))
+    return rgb
+
+
+def _prerendered(svg_path):
+    """The bundled PNG rendering of an SVG design, or None."""
+    path = svg_path.with_suffix('.png')
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_PNG_BYTES:
+        return None
+    return bytearray(_decode_png(path.read_bytes()))
 
 
 def _background(cards,card_name):
-    """Missing templates and optional libraries always yield plain white."""
+    """CairoSVG renders the SVG; otherwise its pre-rendered PNG; otherwise white."""
     empty=bytearray(b'\xff\xff\xff'*(WIDTH*HEIGHT))
     try:
         layouts=CardLayout(cards)
@@ -171,24 +271,30 @@ def _background(cards,card_name):
         path=layouts.designs/entry['design']
         if path.is_symlink():
             return empty
-        source=path.read_bytes()
-        try:
-            import cairosvg
-            from PIL import Image
-        except ImportError:
-            _warn_missing_svg_libraries()
-            return empty
-        encoded=cairosvg.svg2png(bytestring=_safe_svg(source),
+    except Exception:
+        return empty
+    try:
+        import cairosvg
+        from PIL import Image
+        encoded=cairosvg.svg2png(bytestring=_safe_svg(path.read_bytes()),
                                 output_width=WIDTH,output_height=HEIGHT,unsafe=False)
         foreground=Image.open(io.BytesIO(encoded)).convert('RGBA')
         back=Image.new('RGBA',(WIDTH,HEIGHT),'white')
         back.alpha_composite(foreground)
         return bytearray(back.convert('RGB').tobytes())
     except Exception:
-        # Optional SVG libraries raise different parse and native-Cairo
-        # exceptions. None may turn an otherwise complete print into a
-        # missing PNG; fail over to standard-library white background.
+        # CairoSVG missing (ImportError, or OSError when the native Cairo
+        # library is absent, which is usual on Windows), or the SVG failed:
+        # use the pre-rendered PNG of the same design.
+        pass
+    try:
+        art=_prerendered(path)
+    except Exception:
+        art=None
+    if art is None:
+        _warn_missing_svg_libraries()
         return empty
+    return art
 
 
 def _bytes(value, maximum):
