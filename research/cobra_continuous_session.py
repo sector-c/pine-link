@@ -46,6 +46,13 @@ class Startup:
         self.last_reason = 'not yet observed'
         self.short_idle_since = [None, None]
         self.short_idle_advisories = {}
+        # Admission keys on native link state (mode 2 / state 0x201 / flags 1,
+        # pristine RX, stable framed TX) via LiveMap.cold_plan, not on one
+        # packet mix. 13-byte boot/idle frames are legitimate: 2 IN 1 cabinets
+        # need mode 3 during their boot check while still sending 13 bytes,
+        # and a reader-on cabinet sends 13 bytes until its reader answers.
+        # PINE_COBRA_REQUIRE_55=1 restores the old 55-byte gate as a control.
+        self.required_length = 55 if os.environ.get('PINE_COBRA_REQUIRE_55') == '1' else None
 
     def readiness_evidence(self):
         return {'revision': getattr(self.detected_profile, 'id', None),
@@ -54,7 +61,7 @@ class Startup:
                 'observations': dict(self.readiness_counts),
                 'lengths_by_pcb': [dict(c) for c in self.length_counts],
                 'last_rows': self.last_rows,
-                'required_length': 55,
+                'required_length': self.required_length,
                 'startup_advisories': list(self.short_idle_advisories.values())}
 
     def _not_ready(self, reason):
@@ -71,7 +78,7 @@ class Startup:
         for i in range(2):
             row = self.last_rows[i] if len(self.last_rows) == 2 else {}
             short_idle = (self.detected_profile is EX and
-                          self.last_reason == 'length_not_55' and
+                          self.last_reason != 'ready' and
                           row.get('length') == 13 and row.get('mode') == 2 and
                           row.get('state') == 0x201 and row.get('flags') == 1)
             if not short_idle:
@@ -86,7 +93,7 @@ class Startup:
                        'for CARD R/W LINK ERROR. In link-only testing, use native reader-off '
                        'settings in disposable profiles or acknowledge the error if offered. '
                        'With readers enabled, check the native reader handshake. '
-                       'Packet length alone does not prove a reader fault; admission remains blocked.')
+                       'Packet length alone does not prove a reader fault.')
             self.short_idle_advisories[i] = {
                 'pcb': i + 1, 'endpoint': self.clients[i].endpoint,
                 'observed_seconds': round(duration, 3),
@@ -138,7 +145,7 @@ class Startup:
             counts[str(length) if 0 <= length <= 2048 else 'out_of_range'] += 1
         if not all(r['counter'] >= 250 for r in rows):
             return self._not_ready('counter_below_250')
-        if not all(r['length'] == 55 for r in rows):
+        if self.required_length is not None and not all(r['length'] == self.required_length for r in rows):
             return self._not_ready('length_not_55')
         skew = ((rows[0]['counter'] - rows[1]['counter'] + 32768) & 65535) - 32768
         if abs(skew) > 120:

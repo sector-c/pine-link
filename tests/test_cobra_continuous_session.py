@@ -38,9 +38,10 @@ class Client:
 
 
 class StartupTests(unittest.TestCase):
-    def session(self, profile=JP):
+    def session(self, profile=JP, require55=False):
         clients = [Client('28011', 0, profile), Client('28012', 1, profile)]
-        s = Startup(clients, profile)
+        with patch.dict('os.environ', {'PINE_COBRA_REQUIRE_55': '1' if require55 else '0'}):
+            s = Startup(clients, profile)
         m = Mock(flags=0x1000, mirror=0x2000, profile=profile)
         m.guard.side_effect = lambda p, i: ('nm00021', 'test', '1') if p.role == i else (_ for _ in ()).throw(RuntimeError('wrong role'))
         m.state.side_effect = lambda p: dict(counter=300+p.role, length=55, flags=p.flags)
@@ -62,13 +63,31 @@ class StartupTests(unittest.TestCase):
     def test_reject_duplicate_endpoint_alias(self):
         with self.assertRaises(ValueError): Startup([Client('028011',0),Client('28011',1)],JP)
     def test_skew_and_unready_timeout_without_write(self):
-        for row in (dict(counter=100,length=55),dict(counter=300,length=13),dict(counter=600,length=55)):
+        for row in (dict(counter=100,length=55),dict(counter=600,length=55)):
             s,c=self.session();t=Clock()
             s.map.state.side_effect=lambda p: row if p.role==1 else dict(counter=300,length=55)
             with self.assertRaisesRegex(RuntimeError,'no initialization attempted'):s.initialize(1,clock=t,sleep=t.sleep)
             self.assertFalse(any(x.writes for x in c))
-    def test_short_ex_packet_timeout_has_explicit_readiness_evidence(self):
+    def test_short_frames_admitted_on_native_link_state(self):
+        # 2 IN 1 boot checks and reader-on boots both send 13-byte frames.
+        for profile in (EX, JP):
+            s, c = self.session(profile); t = Clock()
+            s.map.state.side_effect = lambda p: dict(counter=300 + p.role, length=13, flags=p.flags)
+            result = s.initialize(1, clock=t, sleep=t.sleep)
+            self.assertTrue(s.attempted)
+            self.assertEqual([r['length'] for r in result['before']], [13, 13])
+            self.assertIsNone(s.readiness_evidence()['required_length'])
+
+    def test_short_frames_still_need_pristine_link_state(self):
         s, c = self.session(EX); t = Clock()
+        s.map.state.side_effect = lambda p: dict(counter=300, length=13)
+        s.map.cold_plan.side_effect = RuntimeError('not pristine inactive cold startup')
+        with self.assertRaisesRegex(RuntimeError, 'no initialization attempted'):
+            s.initialize(1, clock=t, sleep=t.sleep)
+        self.assertFalse(any(p.writes for p in c))
+
+    def test_short_ex_packet_timeout_has_explicit_readiness_evidence(self):
+        s, c = self.session(EX, require55=True); t = Clock()
         s.map.state.side_effect = lambda p: dict(counter=300, length=13 if p.role == 1 else 55)
         with self.assertRaisesRegex(RuntimeError, 'length_not_55'):
             s.initialize(1, clock=t, sleep=t.sleep)
@@ -79,7 +98,7 @@ class StartupTests(unittest.TestCase):
         self.assertFalse(any(p.writes for p in c))
 
     def test_persistent_short_idle_advisory_is_not_admission(self):
-        s, c = self.session(EX); t = Clock()
+        s, c = self.session(EX, require55=True); t = Clock()
         s.map.state.side_effect = lambda p: dict(counter=300, length=13 if p.role == 1 else 55,
                                                 mode=2, state=0x201, flags=1)
         with patch('builtins.print') as log:
@@ -95,7 +114,7 @@ class StartupTests(unittest.TestCase):
         self.assertFalse(any(p.writes for p in c))
 
     def test_short_idle_then_native_readiness_can_initialize(self):
-        s, c = self.session(EX); t = Clock()
+        s, c = self.session(EX, require55=True); t = Clock()
         s.map.state.side_effect = lambda p: dict(counter=300,
             length=13 if p.role == 1 and t.now < 2.5 else 55,
             mode=2, state=0x201, flags=p.flags)
@@ -109,7 +128,7 @@ class StartupTests(unittest.TestCase):
 
     def test_short_idle_advisory_does_not_assert_reader_fault_for_other_states(self):
         for profile, state in ((JP, 0x201), (EX, 0x200)):
-            s, c = self.session(profile); t = Clock()
+            s, c = self.session(profile, require55=True); t = Clock()
             s.map.state.side_effect = lambda p: dict(counter=300, length=13,
                                                     mode=2, state=state, flags=1)
             with patch('builtins.print') as log:

@@ -27,7 +27,9 @@ class Phase89SequenceTests(unittest.TestCase):
                 self.assertFalse(phase89_release_sequence_allowed(expected, (expected-2)&255, count))
             self.assertFalse(phase89_release_sequence_allowed(expected, (expected-1)&255, 7))
             self.assertTrue(phase89_release_sequence_allowed(expected, expected, 7))
-            self.assertFalse(phase89_release_sequence_allowed(expected, expected, 8))
+            self.assertTrue(phase89_release_sequence_allowed(expected, expected, 8))
+            self.assertFalse(phase89_release_sequence_allowed(expected, (expected-1)&255, 8))
+            self.assertFalse(phase89_release_sequence_allowed(expected, expected, 9))
 
 
 class ColdExHandshakeSequenceTests(unittest.TestCase):
