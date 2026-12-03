@@ -83,13 +83,32 @@ For experimental Silent Scope 2 (USA), use two independent emulator profiles wit
 
 ## Windows experimental Cobra EX link + two independent card readers
 
-For a **bounded Windows research test**, `TEST_COBRA_ALL.cmd` now asks for
-explicit confirmation and starts the common hub with **two** independent
-reader/writer instances, print capture and the Cobra EX original link relay
-on ports **28011** and **28012**. Each reader obtains its own original UART
-handshake before the two existing PINE reader leases are transferred to one
-linked cohort. The same two pinned PINE connections are shared by the reader
-workers and the game relay; do not open competing PINE clients.
+For a **bounded Windows research test**, `TEST_COBRA_ALL.cmd` first verifies
+that both emulator executables and both EX `.acgame` manifests exist, and
+refuses to reuse a currently running PCSX2x6 process. After explicit confirmation,
+it launches `Start.cmd` in a separate PiNE.LINK console, then cold-boots **two
+separately installed portable PCSX2x6 instances**, in that order. The hub
+runs with **two** independent reader/writer instances, print capture and the
+Cobra EX original link relay on ports **28011** and **28012**. Each reader
+obtains its own original UART handshake before the two existing PINE reader
+leases are transferred to one linked cohort. The same two pinned PINE
+connections are shared by the reader workers and the game relay; do not open
+competing PINE clients.
+
+The launcher defaults to this workstation's layout:
+`C:\Games\Emulators\SYS2x6\pcsx2-qt.exe` (PCB1),
+`C:\Games\Emulators\SYS2x6-P2\pcsx2-qt.exe` (PCB2), and EX manifests
+under `D:\Gaming\ROMs\ARCADE\SYS2X6` (main `_ACGAME`, Player2 or `_ACGAME`
+for the second manifest, with checked fallbacks). All four locations can be
+overridden by setting `COBRA_P1_EXE`, `COBRA_P2_EXE`, `COBRA_P1_ACGAME` and
+`COBRA_P2_ACGAME` in the launching environment; `COBRA_GAMES_ROOT` changes
+the default manifest search root. This convenience launcher does not rewrite
+SRAM, dongles, `.acgame` paths, game data or PINE port settings. Both emulator
+installations must already be configured for distinct PINE ports and original
+PCB1/Cobra versus PCB2/Lady identities. `-portable` keeps each installation's
+settings separate; the PCSX2x6 build also recognizes `portable.ini` markers.
+If you want to start the emulators yourself, run the manual `Start.cmd` command
+below instead.
 
 Only the original **Cobra EX** revision is admitted on Windows. The Windows
 session requires two independent disposable PCSX2x6 profiles, matching EX
