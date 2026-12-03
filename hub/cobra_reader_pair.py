@@ -140,12 +140,17 @@ class CobraReaderPairAdmission:
         if len(candidates) != 2:
             return None
         sessions = tuple(self.reader_auto.active.get(row.endpoint) for row in candidates)
-        if (any(s is None for s in sessions) or
-                any((s.lease_driver.windows is not windows) for s in sessions if s is not None) or
+        # ReaderAuto publishes a session before its reader model is ready and
+        # before the hub PINE lease/driver exists. The second cabinet can be
+        # discovered in this window, so simply wait for both leases. Never
+        # inspect driver capabilities until their exact types are verified.
+        if any(s is None or s.lease_sid is None or
+               type(s.lease_driver) is not HubReaderDriver for s in sessions):
+            return None
+        if (any(s.lease_driver.windows is not windows for s in sessions) or
                 any(getattr(getattr(s.token, 'process', None), 'boot_id', None) != 'windows-filetime'
-                    for s in sessions if windows and s is not None) or
-                any(s.lease_sid is None or type(s.lease_driver) is not HubReaderDriver
-                    or not s.authenticated or s.detach_requested
+                    for s in sessions if windows) or
+                any(not s.authenticated or s.detach_requested
                     or s.reader.poll() is not None
                     or s.lease_driver.error is not None
                     or s.lease_driver.done.is_set()
