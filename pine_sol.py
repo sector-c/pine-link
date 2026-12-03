@@ -1,5 +1,6 @@
 """PiNE.SOL (Socket Object Localizer): local PINE IPC and identity client."""
 import struct, threading
+from passive_timing import timed_lock
 from platforms import get_backend
 P=lambda a:struct.pack('<BI',2,a)
 W=lambda a,v:struct.pack('<BII',6,a,v)
@@ -34,14 +35,14 @@ class Pine:
             self._close_locked()
     def connection_snapshot(self):
         """Return current transport epoch and verified peer PID, if available."""
-        with self._lock:
+        with timed_lock(self._lock, self.endpoint, 'connection_snapshot'):
             s=self._socket
             if s is None:return None
             pid=self._backend.peer_pid(s)
             return self._epoch,pid
     def connection_process_snapshot(self):
         """Full generation evidence for explicitly opted-in transport backends."""
-        with self._lock:
+        with timed_lock(self._lock, self.endpoint, 'connection_process_snapshot'):
             if self._socket is None:
                 return None
             if getattr(self._backend, 'full_process_evidence', False) is not True:
@@ -49,7 +50,7 @@ class Pine:
             identity, owned = self._backend.peer_process_evidence(self._socket)
             return self._epoch, identity, owned
     def connection_is_pinned(self,epoch):
-        with self._lock:
+        with timed_lock(self._lock, self.endpoint, 'connection_is_pinned'):
             return self._socket is not None and self._epoch==epoch and self._pinned_epoch==epoch
     def pin_connection(self,epoch):
         with self._lock:
@@ -62,7 +63,7 @@ class Pine:
             self._pinned_epoch=None
     def call(self,c):
         # PINE has no request IDs; one complete exchange at a time per endpoint.
-        with self._lock:
+        with timed_lock(self._lock, self.endpoint, 'call'):
             try:
                 s=self._socket if self._socket is not None else self._connect()
                 s.sendall(struct.pack('<I',len(c)+4)+c)
