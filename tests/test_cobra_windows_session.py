@@ -89,6 +89,20 @@ class WindowsSessionTests(unittest.TestCase):
         self.assertTrue((evidence/'peer-timing.json').is_file())
         self.assert_closed()
 
+    def test_startup_failure_writes_readiness_report_without_arm(self):
+        def factory(peers, profile):
+            return SimpleNamespace(
+                initialize=Mock(side_effect=RuntimeError('length_not_55')),
+                readiness_evidence=lambda: {'last_reason':'length_not_55', 'attempted':False})
+        with self.assertRaisesRegex(RuntimeError, 'length_not_55'):
+            self.session(startup_factory=factory)
+        evidence, = self.store.root.glob('session-*')
+        import json
+        self.assertEqual(json.loads((evidence/'readiness.json').read_text())['last_reason'], 'length_not_55')
+        self.assertTrue((evidence/'peer-timing.json').is_file())
+        self.assertFalse(list(self.store.root.glob('arm-*')))
+        self.assertFalse(any(c.calls for c in self.clients))
+
     def test_persistent_interlock_requires_two_fresh_generations(self):
         self.assertEqual(self.session(),0)
         self.store=self.new_store()

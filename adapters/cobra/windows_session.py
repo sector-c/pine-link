@@ -12,6 +12,8 @@ from pathlib import Path
 import struct
 import sys
 import threading
+import time
+import passive_timing as timing
 import uuid
 
 from arcade_profiles import EX
@@ -28,7 +30,86 @@ from research.cobra_continuous_ex_jp_candidate import run
 
 
 class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
-    """Qualification-only EX peer; retains the full Windows continuity checks."""
+    """Qualification-only EX peer with optional, bounded read-side experiment.
+
+    Full ownership checks remain mandatory for admission, metadata, writes,
+    pair health and explicit check() calls. Only active relay data reads may
+    use the recent corroboration plus the retained process handle and pin.
+    """
+    READ_VERIFY_INTERVAL_NS = 8_000_000
+
+    def __init__(self, *args, **kwargs):
+        self.fast_reads = os.environ.get('PINE_COBRA_WINDOWS_FAST_READS') == '1'
+        self._last_full_check_ns = None
+        self.fast_checks = 0
+        self.fast_check_seconds = 0.0
+        self.max_fast_check_seconds = 0.0
+        super().__init__(*args, **kwargs)
+
+    def check(self):
+        # Invalidate before checking: a failure cannot leave reusable evidence.
+        self._last_full_check_ns = None
+        start = time.monotonic_ns() if self.fast_reads else None
+        super().check()
+        self._last_full_check_ns = start
+
+    def _check_read(self):
+        self.cancel()
+        last = self._last_full_check_ns
+        now = time.monotonic_ns()
+        if last is None or not 0 <= now - last < self.READ_VERIFY_INTERVAL_NS:
+            return self.check()
+        started_ns = timing.now()
+        start = time.perf_counter()
+        try:
+            if (self.watch is None or self.watch.current() != self.identity or
+                    not self.client.connection_is_pinned(self.epoch) or
+                    self.watch.current() != self.identity):
+                raise RuntimeError('Windows TCP peer or process generation changed')
+        except BaseException:
+            self._last_full_check_ns = None
+            raise
+        finally:
+            elapsed = time.perf_counter() - start
+            self.fast_checks += 1
+            self.fast_check_seconds += elapsed
+            self.max_fast_check_seconds = max(self.max_fast_check_seconds, elapsed)
+            if timing.ENABLED:
+                timing.record('peer_fast_check', endpoint=self.endpoint,
+                              start_ns=started_ns, duration_ns=timing.now()-started_ns)
+        # The lock wait or process query may itself have consumed the interval.
+        # Measure a fallback full check separately, without nesting timing spans.
+        if not 0 <= time.monotonic_ns() - last < self.READ_VERIFY_INTERVAL_NS:
+            return self.check()
+
+    def _read(self, operation, *args):
+        if not self.fast_reads or not self.relay_enabled or operation == self.client.info:
+            return super()._read(operation, *args)
+        started_ns = timing.now()
+        success = False
+        try:
+            self._check_read()
+            result = operation(*args)
+            self._check_read()
+            success = True
+            return result
+        except BaseException:
+            self._last_full_check_ns = None
+            raise
+        finally:
+            if timing.ENABLED:
+                timing.record('peer_operation', endpoint=self.endpoint,
+                              operation='read', start_ns=started_ns,
+                              duration_ns=timing.now()-started_ns, success=success)
+
+    def timing(self):
+        report = super().timing()
+        report.update(read_verification_policy=('bounded-8ms' if self.fast_reads else 'full'),
+                      fast_checks=self.fast_checks,
+                      fast_mean_ms=1000*self.fast_check_seconds/max(1, self.fast_checks),
+                      fast_max_ms=1000*self.max_fast_check_seconds)
+        return report
+
     def arm(self, role, pair_health, *, profile=EX):
         if profile is not EX:
             raise ValueError('Windows qualification is EX only')

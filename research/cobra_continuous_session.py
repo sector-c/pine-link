@@ -6,6 +6,7 @@ This is experimental: PINE reads/writes are not atomic. On failure or stop,
 close/restart both VMs; never attach a second relay to the same VMs.
 """
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,60 @@ class Startup:
         self.detected_profile = None
         self.map = None
         self.attempted = False
+        self.readiness_counts = Counter()
+        self.length_counts = [Counter(), Counter()]
+        self.last_rows = []
+        self.last_reason = 'not yet observed'
+        self.short_idle_since = [None, None]
+        self.short_idle_advisories = {}
+
+    def readiness_evidence(self):
+        return {'revision': getattr(self.detected_profile, 'id', None),
+                'attempted': self.attempted, 'last_reason': self.last_reason,
+                'cabinet_endpoints': [p.endpoint for p in self.clients],
+                'observations': dict(self.readiness_counts),
+                'lengths_by_pcb': [dict(c) for c in self.length_counts],
+                'last_rows': self.last_rows,
+                'required_length': 55,
+                'startup_advisories': list(self.short_idle_advisories.values())}
+
+    def _not_ready(self, reason):
+        self.last_reason = reason
+        self.readiness_counts[reason] += 1
+        return None
+
+    def _advise_short_idle(self, now):
+        """Operator guidance only; never infer UART state from packet length.
+
+        Require repeated observations of the original EX cold idle state.
+        No extra PINE operations, config changes or readiness exceptions.
+        """
+        for i in range(2):
+            row = self.last_rows[i] if len(self.last_rows) == 2 else {}
+            short_idle = (self.detected_profile is EX and
+                          self.last_reason == 'length_not_55' and
+                          row.get('length') == 13 and row.get('mode') == 2 and
+                          row.get('state') == 0x201 and row.get('flags') == 1)
+            if not short_idle:
+                self.short_idle_since[i] = None
+                continue
+            if self.short_idle_since[i] is None:
+                self.short_idle_since[i] = now
+            duration = now - self.short_idle_since[i]
+            if duration < 2 or i in self.short_idle_advisories:
+                continue
+            message = ('Persistent 13-byte EX cold-idle packets; check the cabinet screen '
+                       'for CARD R/W LINK ERROR. In link-only testing, use native reader-off '
+                       'settings in disposable profiles or acknowledge the error if offered. '
+                       'With readers enabled, check the native reader handshake. '
+                       'Packet length alone does not prove a reader fault; admission remains blocked.')
+            self.short_idle_advisories[i] = {
+                'pcb': i + 1, 'endpoint': self.clients[i].endpoint,
+                'observed_seconds': round(duration, 3),
+                'classification': 'possible_reader_startup_block',
+                'message': message,
+            }
+            print(f'COBRA STARTUP PCB{i+1} port={self.clients[i].endpoint}: {message}', flush=True)
 
     def detect(self):
         profiles = [identify(p) for p in self.input_clients]
@@ -76,14 +131,23 @@ class Startup:
             raise RuntimeError('pair identity mismatch')
         rows = [m.state(p) for p in self.clients]
         mirrors = [p.read(A(m.mirror)) for p in self.clients]
-        if not all(r['counter'] >= 250 and r['length'] == 55 for r in rows):
-            return None
+        self.last_rows = [{k:r[k] for k in ('counter','length','mode','state','flags','good',
+                                              'rx_cursor','tx_cursor','expected') if k in r} for r in rows]
+        for counts, row in zip(self.length_counts, rows):
+            length = row['length']
+            counts[str(length) if 0 <= length <= 2048 else 'out_of_range'] += 1
+        if not all(r['counter'] >= 250 for r in rows):
+            return self._not_ready('counter_below_250')
+        if not all(r['length'] == 55 for r in rows):
+            return self._not_ready('length_not_55')
         skew = ((rows[0]['counter'] - rows[1]['counter'] + 32768) & 65535) - 32768
         if abs(skew) > 120:
-            return None
+            return self._not_ready('counter_skew')
         plans = [m.cold_plan(r, i, mirrors[i]) for i, r in enumerate(rows)]
         if any(m.state(p) != r for p, r in zip(self.clients, rows)):
-            return None
+            return self._not_ready('snapshot_changed')
+        self.last_reason = 'ready'
+        self.readiness_counts['ready'] += 1
         return identities, rows, mirrors, plans
 
     def initialize(self, timeout=130, *, check_only=False, clock=time.monotonic, sleep=time.sleep,
@@ -102,8 +166,12 @@ class Startup:
                 raise
             except (OSError, EOFError, RuntimeError, ValueError) as exc:
                 reason = str(exc)
+                self.last_reason = reason
+                self.readiness_counts['observation_error'] += 1
                 observation = None
             if observation is None:
+                reason = self.last_reason
+                self._advise_short_idle(clock())
                 sleep(.02)
                 continue
             identities, before, mirrors, plans = observation

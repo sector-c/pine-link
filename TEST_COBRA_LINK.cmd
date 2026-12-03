@@ -57,6 +57,9 @@ echo.
 echo Only use independent disposable EX cabinet SRAM, dongles and portable settings.
 echo Close any other PiNE.LINK/PINE client. Do not reset or load savestates.
 echo Fully close BOTH PCSX2x6 processes before attempting another session.
+echo LINK-ONLY: Use native reader-off settings in disposable profiles.
+echo If either cabinet shows CARD R/W LINK ERROR, acknowledge it natively if offered.
+echo A persistent 13-byte packet is a startup clue, not permission to arm.
 choice /C YN /N /M "Confirm link-only EX profiles and fresh cold boot [Y/N]? "
 if errorlevel 2 exit /b 0
 

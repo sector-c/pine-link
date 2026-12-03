@@ -1,6 +1,6 @@
 """PiNE.SOL (Socket Object Localizer): local PINE IPC and identity client."""
 import struct, threading
-from passive_timing import timed_lock
+import passive_timing as timing
 from platforms import get_backend
 P=lambda a:struct.pack('<BI',2,a)
 W=lambda a,v:struct.pack('<BII',6,a,v)
@@ -35,14 +35,14 @@ class Pine:
             self._close_locked()
     def connection_snapshot(self):
         """Return current transport epoch and verified peer PID, if available."""
-        with timed_lock(self._lock, self.endpoint, 'connection_snapshot'):
+        with timing.timed_lock(self._lock, self.endpoint, 'connection_snapshot'):
             s=self._socket
             if s is None:return None
             pid=self._backend.peer_pid(s)
             return self._epoch,pid
     def connection_process_snapshot(self):
         """Full generation evidence for explicitly opted-in transport backends."""
-        with timed_lock(self._lock, self.endpoint, 'connection_process_snapshot'):
+        with timing.timed_lock(self._lock, self.endpoint, 'connection_process_snapshot'):
             if self._socket is None:
                 return None
             if getattr(self._backend, 'full_process_evidence', False) is not True:
@@ -50,7 +50,7 @@ class Pine:
             identity, owned = self._backend.peer_process_evidence(self._socket)
             return self._epoch, identity, owned
     def connection_is_pinned(self,epoch):
-        with timed_lock(self._lock, self.endpoint, 'connection_is_pinned'):
+        with timing.timed_lock(self._lock, self.endpoint, 'connection_is_pinned'):
             return self._socket is not None and self._epoch==epoch and self._pinned_epoch==epoch
     def pin_connection(self,epoch):
         with self._lock:
@@ -63,20 +63,32 @@ class Pine:
             self._pinned_epoch=None
     def call(self,c):
         # PINE has no request IDs; one complete exchange at a time per endpoint.
-        with timed_lock(self._lock, self.endpoint, 'call'):
-            try:
-                s=self._socket if self._socket is not None else self._connect()
-                s.sendall(struct.pack('<I',len(c)+4)+c)
-                n=struct.unpack('<I',receive(s,4))[0]
-                if not 5<=n<=65536:raise RuntimeError('Bad PINE reply length')
-                r=receive(s,n-4)
-                if r[0]:raise RuntimeError('PINE rejected command')
-                return r[1:]
-            except BaseException:
-                # A failed write may already have reached the guest. Never replay it.
-                # The next explicit call may reconnect (e.g. verified restoration).
-                self._close_locked()
-                raise
+        exchange_start=exchange_end=None
+        success=False
+        try:
+            with timing.timed_lock(self._lock, self.endpoint, 'call'):
+                try:
+                    s=self._socket if self._socket is not None else self._connect()
+                    exchange_start=timing.now()
+                    s.sendall(struct.pack('<I',len(c)+4)+c)
+                    n=struct.unpack('<I',receive(s,4))[0]
+                    if not 5<=n<=65536:raise RuntimeError('Bad PINE reply length')
+                    r=receive(s,n-4)
+                    if r[0]:raise RuntimeError('PINE rejected command')
+                    exchange_end=timing.now()
+                    success=True
+                    return r[1:]
+                except BaseException:
+                    if exchange_start is not None:exchange_end=timing.now()
+                    # A failed write may already have reached the guest. Never replay it.
+                    # The next explicit call may reconnect (e.g. verified restoration).
+                    self._close_locked()
+                    raise
+        finally:
+            if timing.ENABLED and exchange_start is not None and exchange_end is not None:
+                timing.record('pine_exchange', endpoint=self.endpoint,
+                              start_ns=exchange_start, end_ns=exchange_end,
+                              duration_ns=exchange_end-exchange_start, success=success)
     def read(self,a):
         raw=self.call(P(a))
         if len(raw)!=4:raise RuntimeError('Unexpected word length')

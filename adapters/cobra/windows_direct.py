@@ -3,7 +3,7 @@
 A successful result is observation, not write authorization. No ownership,
 launch, termination, profile edits or automatic writable routing.
 """
-import passive_timing
+import passive_timing as timing
 import math
 import time
 from contextlib import ExitStack, contextmanager
@@ -63,7 +63,7 @@ class WindowsReadOnlyPeer(ReadOnlyPeer):
         self.check()
 
     def check(self):
-        started_ns = passive_timing.now()
+        started_ns = timing.now()
         start = time.perf_counter()
         try:
             if (self.watch is None or self.watch.current() != self.identity or
@@ -76,9 +76,9 @@ class WindowsReadOnlyPeer(ReadOnlyPeer):
             self.checks += 1
             self.check_seconds += elapsed
             self.max_check_seconds = max(self.max_check_seconds, elapsed)
-            if passive_timing.ENABLED:
-                passive_timing.record('peer_check', endpoint=self.endpoint,
-                                      duration_ns=passive_timing.now()-started_ns)
+            if timing.ENABLED:
+                timing.record('peer_check', endpoint=self.endpoint, start_ns=started_ns,
+                              duration_ns=timing.now()-started_ns)
 
     def close_watch(self):
         if self.watch is not None:

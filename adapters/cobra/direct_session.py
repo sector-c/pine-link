@@ -1,6 +1,7 @@
 """Explicit experimental Cobra relay for independently launched Linux test cabinets.
 No process launch/disposal or emulator-file edits. Cold restart after any arm.
 """
+import passive_timing as timing
 import argparse
 import hashlib
 import json
@@ -106,27 +107,36 @@ class DirectWriteContract:
     def call(self, command):
         if not isinstance(command, bytes) or not command or command[0] != 6:
             return super().call(command)
-        self.pair_health()
-        self.check()
-        if not self.relay_enabled:
-            if self.initial_plan is None or self.initial_sent or command != self.initial_plan:
-                raise RuntimeError('unapproved direct initialization batch')
-            # Latch before sending; an uncertain response is never replayed.
-            self.initial_sent = True
-        else:
-            # Existing engine publishes contiguous RX body words, header last.
-            if len(command) % 9 or not 18 <= len(command) <= 512 * 9:
-                raise RuntimeError('invalid Cobra RX batch length')
-            records = tuple(struct.iter_unpack('<BII', command))
-            base = A(self.write_map.rx)
-            expected = tuple(range(base + 4, base + 4 * len(records), 4)) + (base,)
-            if any(op != 6 for op, _, _ in records) or tuple(a for _, a, _ in records) != expected:
-                raise RuntimeError('invalid Cobra RX write contract')
-        result = self.client.call(command)
-        self.check()
-        if result:
-            raise RuntimeError('unexpected direct write reply')
-        return result
+        started_ns = timing.now()
+        success = False
+        try:
+            self.pair_health()
+            self.check()
+            if not self.relay_enabled:
+                if self.initial_plan is None or self.initial_sent or command != self.initial_plan:
+                    raise RuntimeError('unapproved direct initialization batch')
+                # Latch before sending; an uncertain response is never replayed.
+                self.initial_sent = True
+            else:
+                # Existing engine publishes contiguous RX body words, header last.
+                if len(command) % 9 or not 18 <= len(command) <= 512 * 9:
+                    raise RuntimeError('invalid Cobra RX batch length')
+                records = tuple(struct.iter_unpack('<BII', command))
+                base = A(self.write_map.rx)
+                expected = tuple(range(base + 4, base + 4 * len(records), 4)) + (base,)
+                if any(op != 6 for op, _, _ in records) or tuple(a for _, a, _ in records) != expected:
+                    raise RuntimeError('invalid Cobra RX write contract')
+            result = self.client.call(command)
+            self.check()
+            if result:
+                raise RuntimeError('unexpected direct write reply')
+            success = True
+            return result
+        finally:
+            if timing.ENABLED:
+                timing.record('peer_operation', endpoint=self.endpoint,
+                              operation='write', start_ns=started_ns,
+                              duration_ns=timing.now()-started_ns, success=success)
 
 
 class DirectPeer(DirectWriteContract, ReadOnlyPeer):
@@ -170,7 +180,17 @@ def run_pinned(peers, readiness_health, remaining, seconds, evidence, *, stop,
             peer.arm(i, health, profile=profile)
         health()
 
-    result = startup.initialize(remaining(), health=readiness_health, before_write=arm)
+    try:
+        result = startup.initialize(remaining(), health=readiness_health, before_write=arm)
+    finally:
+        # Record admission evidence even when the relay never starts. Do not
+        # let diagnostic persistence mask the original session outcome.
+        try:
+            report = getattr(startup, 'readiness_evidence', None)
+            if callable(report):
+                (evidence / 'readiness.json').write_text(json.dumps(report(), indent=2), encoding='utf-8')
+        except Exception as exc:
+            print('COBRA readiness evidence unavailable:', type(exc).__name__, file=sys.stderr)
     if not attempted or not startup.attempted or result.get('revision') != profile.id:
         raise RuntimeError('unexpected direct initialization result')
     health()

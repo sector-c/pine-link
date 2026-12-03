@@ -5,6 +5,7 @@ leased by HubManager; discovery never polls that endpoint during the lease.
 No second PINE socket or writer process is created.  The worker must finish
 before HubManager can unpin/close the client.
 """
+import passive_timing as timing
 import socket
 import threading
 import time
@@ -63,6 +64,7 @@ class HubReaderDriver:
             sock.close()
             raise
 
+    @timing.subsystem('reader')
     def _run(self):
         reader = None
         bridge = None
@@ -107,7 +109,14 @@ class HubReaderDriver:
             )
             phase = 'bridge-step'
             while not self.stop_requested.is_set():
-                bridge.step()
+                started_ns = timing.now()
+                try:
+                    bridge.step()
+                finally:
+                    if timing.ENABLED:
+                        timing.record('reader_step', endpoint=getattr(self.client, 'endpoint', None),
+                                      slot=self.session.slot, start_ns=started_ns,
+                                      duration_ns=timing.now()-started_ns)
                 if bridge.initial_handshake_logged:
                     self.handshake.set()
                 self.stop_requested.wait(self.poll_seconds)

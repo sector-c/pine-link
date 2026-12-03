@@ -57,6 +57,9 @@ echo.
 echo Only use independent disposable EX cabinet SRAM, dongles and portable settings.
 echo Close any other PiNE.LINK/PINE client. Do not reset or load savestates.
 echo Fully close BOTH PCSX2x6 processes before attempting another session.
+echo COMBINED: Keep native reader settings enabled and wait for both reader handshakes.
+echo If CARD R/W LINK ERROR persists, capture the screen and evidence; do not skip it.
+echo A persistent 13-byte packet is a startup clue, not permission to arm.
 choice /C YN /N /M "Confirm disposable Cobra EX profiles and fresh cold boot [Y/N]? "
 if errorlevel 2 exit /b 0
 

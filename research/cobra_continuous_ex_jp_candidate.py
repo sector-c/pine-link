@@ -41,6 +41,7 @@ def cold_ex_sequence_budget(expected, sequence, seqword, *, profile, cold, mode)
 
 
 @timing.subsystem('relay')
+@timing.relay_capture
 def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,bounded_trace=False):
  if seconds is None and not (bounded_trace and cold and ((profile is EX and phase89_policy == 'budgeted') or (profile is JP and phase89_policy is None))):
   raise ValueError('unbounded relay requires bounded diagnostics and a supported cold revision policy')
@@ -66,21 +67,33 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
  bases=[0x200 if cold else 0x600,(0x200 if cold else 0x600)+(0x100 if mirrors[1] else 0)]
  def base(s,i):return bases[i] | (s['state']&0x400 if cold else 0)
  linked=[False,False]
- timing_start=timing.now();sample_start=[0,0];sample_end=[0,0];source_recheck=[0,0]
- def timing_publication(i,s,peer,src,write_start,write_end):
+ sample_start=[0,0];sample_end=[0,0];source_recheck=[0,0];dest_recheck=[0,0]
+ def observed_destination(p,i,s):
+  result=state(p)==s
+  dest_recheck[i]=timing.now()
+  return result
+ def timing_publication(i,s,peer,src,write_start,write_end,success):
   if timing.ENABLED:
    timing.record('publication',pcb=i+1,endpoint=getattr(clients[i],'endpoint',None),
                  source_counter=peer['counter'],destination_counter=s['counter'],expected=s['expected'],
                  sequence=src[6],native_mismatches=s['seqword']&255,mode=s['mode'],state=s['state'],
                  source_sample_start_ns=sample_start[1-i],source_sample_end_ns=sample_end[1-i],
-                 source_recheck_end_ns=source_recheck[1-i],write_start_ns=write_start,write_end_ns=write_end,
+                 source_recheck_end_ns=source_recheck[1-i],destination_recheck_end_ns=dest_recheck[i],
+                 write_start_ns=write_start,write_end_ns=write_end,success=success,
                  source_age_at_write_ns=write_start-sample_end[1-i])
+ def publish(i,p,s,peer,src,data):
+  write_start=timing.now();success=False
+  try:
+   p.call(commands(RX+4,data[4:])+commands(RX,data[:4]));success=True
+  finally:
+   timing_publication(i,s,peer,src,write_start,timing.now(),success)
  cold_budget_hold=[None,None]
  pending=[None,None];last_src=[None,None];last_dest=[None,None];accepted=[0,0];published=[0,0];expired=[0,0];states=[{},{}];cached=[None,None];last_confirmed=[None,None];repeats=[0,0];start=time.monotonic();last_check=start;max_gap=0;last_tick=start;gaps=deque(maxlen=256) if bounded_trace else [];reasons={};last_sample=start
  with (BoundedTrace(root/'relay.jsonl') if bounded_trace else (root/'relay.jsonl').open('w')) as f:
   def emit(kind,**kw):
    if bounded_trace:kw.pop('source_payload',None)
    f.write(json.dumps(dict(t=time.monotonic()-start,event=kind,**kw))+'\n')
+  if timing.ENABLED:timing.record('relay_start',trace_monotonic_origin=start)
   def reject(i,reason):
    k=f'{i+1}:{reason}';reasons[k]=reasons.get(k,0)+1
   last_native=start
@@ -111,6 +124,11 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
      now=time.monotonic();gap=now-last_tick;max_gap=max(max_gap,gap);last_tick=now
      if gap>.02:gaps.append(gap)
      obs=[state(p) for p in clients]
+     if timing.ENABLED:
+      timing.record('relay_observation',counters=[s['counter'] for s in obs],
+                    expected=[s['expected'] for s in obs],modes=[s['mode'] for s in obs],
+                    states=[s['state'] for s in obs],good=[s['good'] for s in obs],
+                    native_mismatches=[s['seqword']&255 for s in obs])
      for i,p in enumerate(clients):
       s=obs[i]
       if not stable(s,i):continue
@@ -168,7 +186,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
         data=decode(encode(src,profile.packet_header),profile.packet_header);n=(len(data)+3)&~3
         tail=p.block(A(RX+n-4),4);data+=tail[len(data)-(n-4):]
         staged.append((i,p,s,src,peer,src_key,repeated,skew,data))
-       if len(staged)==2 and all(state(p)==s for i,p,s,*_ in staged):
+       if len(staged)==2 and all(observed_destination(p,i,s) for i,p,s,*_ in staged):
         # Both original phase89 frames were independently produced and
         # simultaneously revalidated BEFORE either recipient is written.
         for i,p,s,src,peer,src_key,repeated,skew,data in staged:
@@ -177,8 +195,7 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
          pending[i]=(dict(s,published_at=time.monotonic()),src)
          last_src[i]=src_key;last_dest[i]=s['counter'];published[i]+=1
         for i,p,s,src,peer,src_key,repeated,skew,data in staged:
-         write_start=timing.now();p.call(commands(RX+4,data[4:])+commands(RX,data[:4]));write_end=timing.now()
-         timing_publication(i,s,peer,src,write_start,write_end)
+         publish(i,p,s,peer,src,data)
          emit('publish',pcb=i+1,counter=s['counter'],source_counter=peer['counter'],source_bytes=len(src),source_hash=src_key[1],source_payload=src.hex(),repeated_confirmed_source=repeated,expected=s['expected'],seq=src[6],mode=s['mode'],state=s['state'],skew=skew)
         emit('phase89_gate_released',source_counters=[x[4]['counter'] for x in staged],
              expected=[x[2]['expected'] for x in staged], sequences=[x[3][6] for x in staged],
@@ -210,10 +227,9 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
       if abs(skew)>limit:reject(i,'skew');continue
       data=decode(encode(src,profile.packet_header),profile.packet_header);n=(len(data)+3)&~3
       tail=p.block(A(RX+n-4),4);data+=tail[len(data)-(n-4):]
-      if state(p)!=s:continue
+      if not observed_destination(p,i,s):continue
       repeats[i]=repeats[i]+1 if repeated else 0;last_confirmed[i]=None;pending[i]=(dict(s,published_at=time.monotonic()),src);last_src[i]=src_key;last_dest[i]=s['counter'];published[i]+=1
-      write_start=timing.now();p.call(commands(RX+4,data[4:])+commands(RX,data[:4]));write_end=timing.now()
-      timing_publication(i,s,peer,src,write_start,write_end)
+      publish(i,p,s,peer,src,data)
       if cold_budget_hold[i] is not None:
        emit('cold_ex_sequence_resumed',pcb=i+1,port=getattr(p,'endpoint',None),seconds=time.monotonic()-cold_budget_hold[i],expected=s['expected'],seq=src[6])
        cold_budget_hold[i]=None
@@ -226,12 +242,10 @@ def run(clients,root,seconds=12,*,profile=JP,cold=False,phase89_policy=None,boun
       if [guard(p,i) for i,p in enumerate(clients)]!=initial:raise RuntimeError('identity changed')
       last_check=time.monotonic();f.flush()
      sleep_start=timing.now();time.sleep(.0005)
-     if timing.ENABLED:timing.record('sleep',requested_ns=500000,actual_ns=timing.now()-sleep_start)
+     if timing.ENABLED:timing.record('sleep',requested_ns=500000,start_ns=sleep_start,actual_ns=timing.now()-sleep_start)
     finally:
      if timing.ENABLED:timing.record('relay_pass',start_ns=pass_start,duration_ns=timing.now()-pass_start)
    emit('summary',accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=list(gaps))
   except BaseException as e:
    emit('stop',error=str(e),accepted=accepted,published=published,expired=expired,states=states,max_gap=max_gap,gaps=list(gaps));raise
-  finally:
-   timing.write_evidence(root, since_ns=timing_start)
-   print('continuous result',accepted,published,expired,states,'max_gap',max_gap,flush=True)
+  finally:print('continuous result',accepted,published,expired,states,'max_gap',max_gap,flush=True)

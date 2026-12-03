@@ -28,6 +28,12 @@ class FakePeer:
 
 class ColdExRelayGuardTests(unittest.TestCase):
     def test_budget_hold_then_exact_sequence_resumes_existing_relay(self):
+        self._run_guard(False)
+
+    def test_passive_timing_preserves_guard(self):
+        self._run_guard(True)
+
+    def _run_guard(self, enabled):
         peers = [FakePeer('28011'), FakePeer('28012')]
         native = [
             dict(counter=500, mode=2, state=0x202, seqword=0, expected=29,
@@ -56,6 +62,7 @@ class ColdExRelayGuardTests(unittest.TestCase):
         )
         clock = iter(i / 1000 for i in range(3000))
         with tempfile.TemporaryDirectory() as work, \
+             patch('passive_timing.ENABLED', enabled), \
              patch('research.cobra_continuous_ex_jp_candidate.make_runner', return_value=runner), \
              patch('research.cobra_continuous_ex_jp_candidate.encode', side_effect=lambda src, hdr: src), \
              patch('research.cobra_continuous_ex_jp_candidate.decode', side_effect=lambda src, hdr: src), \
@@ -63,6 +70,14 @@ class ColdExRelayGuardTests(unittest.TestCase):
              patch('research.cobra_continuous_ex_jp_candidate.time.sleep'):
             run(peers, Path(work), 0.16, profile=EX, cold=True,
                 phase89_policy='budgeted', bounded_trace=True)
+            if enabled:
+                timing = json.loads((Path(work) / 'passive-timing.json').read_text())
+                samples = [e for t in timing['threads'] for e in t['events']]
+                pubs = [e for e in samples if e['event'] == 'publication']
+                self.assertEqual([(e['pcb'],e['sequence'],e['expected']) for e in pubs], [(2,30,30)])
+                self.assertTrue(all(e['success'] for e in pubs))
+                self.assertTrue(any(e['event']=='sleep' and e['requested_ns']==500000 for e in samples))
+                self.assertTrue(any(e['event']=='relay_pass' for e in samples))
             events = [json.loads(row) for row in (Path(work) / 'relay.jsonl').read_text().splitlines()]
 
         holds = [e for e in events if e['event'] == 'cold_ex_sequence_hold']

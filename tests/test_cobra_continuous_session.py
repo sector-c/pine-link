@@ -67,6 +67,58 @@ class StartupTests(unittest.TestCase):
             s.map.state.side_effect=lambda p: row if p.role==1 else dict(counter=300,length=55)
             with self.assertRaisesRegex(RuntimeError,'no initialization attempted'):s.initialize(1,clock=t,sleep=t.sleep)
             self.assertFalse(any(x.writes for x in c))
+    def test_short_ex_packet_timeout_has_explicit_readiness_evidence(self):
+        s, c = self.session(EX); t = Clock()
+        s.map.state.side_effect = lambda p: dict(counter=300, length=13 if p.role == 1 else 55)
+        with self.assertRaisesRegex(RuntimeError, 'length_not_55'):
+            s.initialize(1, clock=t, sleep=t.sleep)
+        report = s.readiness_evidence()
+        self.assertGreater(report['lengths_by_pcb'][1]['13'], 0)
+        self.assertEqual(report['last_reason'], 'length_not_55')
+        self.assertFalse(report['attempted'])
+        self.assertFalse(any(p.writes for p in c))
+
+    def test_persistent_short_idle_advisory_is_not_admission(self):
+        s, c = self.session(EX); t = Clock()
+        s.map.state.side_effect = lambda p: dict(counter=300, length=13 if p.role == 1 else 55,
+                                                mode=2, state=0x201, flags=1)
+        with patch('builtins.print') as log:
+            with self.assertRaisesRegex(RuntimeError, 'length_not_55'):
+                s.initialize(3, clock=t, sleep=t.sleep)
+        report = s.readiness_evidence()
+        self.assertEqual(len(report['startup_advisories']), 1)
+        self.assertEqual(report['startup_advisories'][0]['pcb'], 2)
+        self.assertEqual(report['startup_advisories'][0]['classification'], 'possible_reader_startup_block')
+        self.assertIn('CARD R/W LINK ERROR', report['startup_advisories'][0]['message'])
+        log.assert_called_once()
+        self.assertFalse(report['attempted'])
+        self.assertFalse(any(p.writes for p in c))
+
+    def test_short_idle_then_native_readiness_can_initialize(self):
+        s, c = self.session(EX); t = Clock()
+        s.map.state.side_effect = lambda p: dict(counter=300,
+            length=13 if p.role == 1 and t.now < 2.5 else 55,
+            mode=2, state=0x201, flags=p.flags)
+        with patch('builtins.print') as log:
+            result = s.initialize(5, clock=t, sleep=t.sleep)
+        self.assertTrue(s.attempted)
+        self.assertEqual([p.writes for p in c], [[b'\0'], [b'\1']])
+        self.assertEqual([r['length'] for r in result['before']], [55, 55])
+        self.assertEqual(len(s.readiness_evidence()['startup_advisories']), 1)
+        log.assert_called_once()
+
+    def test_short_idle_advisory_does_not_assert_reader_fault_for_other_states(self):
+        for profile, state in ((JP, 0x201), (EX, 0x200)):
+            s, c = self.session(profile); t = Clock()
+            s.map.state.side_effect = lambda p: dict(counter=300, length=13,
+                                                    mode=2, state=state, flags=1)
+            with patch('builtins.print') as log:
+                with self.assertRaisesRegex(RuntimeError, 'length_not_55'):
+                    s.initialize(3, clock=t, sleep=t.sleep)
+            self.assertEqual(s.readiness_evidence()['startup_advisories'], [])
+            log.assert_not_called()
+            self.assertFalse(any(p.writes for p in c))
+
     def test_wrong_identity_and_role(self):
         for wrong in ('identity','role'):
             s,c=self.session();t=Clock()

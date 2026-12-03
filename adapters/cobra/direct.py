@@ -4,7 +4,7 @@ Linux Unix sockets or native Windows numeric loopback ports. Never launches,
 terminates, initializes or writes to a VM. A successful check is an observation,
 not authorization for later writes.
 """
-import passive_timing
+import passive_timing as timing
 import argparse
 import os
 from pathlib import Path
@@ -58,7 +58,7 @@ class ReadOnlyPeer:
         self.check()
 
     def check(self):
-        started_ns = passive_timing.now()
+        started_ns = timing.now()
         try:
             if (self.backend.socket_key(self.endpoint) != self.key or
                     self.client.connection_snapshot() != (self.epoch, self.identity.pid) or
@@ -66,15 +66,24 @@ class ReadOnlyPeer:
                     self.backend.process_identity(self.identity.pid) != self.identity):
                 raise RuntimeError('direct attachment peer or connection changed')
         finally:
-            if passive_timing.ENABLED:
-                passive_timing.record('peer_check', endpoint=self.endpoint,
-                                      duration_ns=passive_timing.now()-started_ns)
+            if timing.ENABLED:
+                timing.record('peer_check', endpoint=self.endpoint, start_ns=started_ns,
+                              duration_ns=timing.now()-started_ns)
 
     def _read(self, operation, *args):
-        self.check()
-        result = operation(*args)
-        self.check()
-        return result
+        started_ns = timing.now()
+        success = False
+        try:
+            self.check()
+            result = operation(*args)
+            self.check()
+            success = True
+            return result
+        finally:
+            if timing.ENABLED:
+                timing.record('peer_operation', endpoint=self.endpoint,
+                              operation='read', start_ns=started_ns,
+                              duration_ns=timing.now()-started_ns, success=success)
 
     def info(self):
         return self._read(self.client.info)

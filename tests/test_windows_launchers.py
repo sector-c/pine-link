@@ -136,6 +136,16 @@ class LauncherTests(unittest.TestCase):
         self.assertTrue(source.rstrip().endswith('exit /b 0'))
         self.assertNotIn('call "%~dp0Start.cmd" --cobra-windows-qualification', source)
 
+    def test_cobra_launchers_distinguish_reader_startup_guidance(self):
+        link = (ROOT / "TEST_COBRA_LINK.cmd").read_text(encoding="utf-8")
+        combined = (ROOT / "TEST_COBRA_ALL.cmd").read_text(encoding="utf-8")
+        self.assertIn('native reader-off settings', link)
+        self.assertIn('acknowledge it natively if offered', link)
+        self.assertIn('Keep native reader settings enabled', combined)
+        self.assertIn('do not skip it', combined)
+        self.assertIn('CARD R/W LINK ERROR', link)
+        self.assertIn('CARD R/W LINK ERROR', combined)
+
     def test_reader_test_launcher_combines_capture_and_trace(self):
         launcher=(ROOT / "TEST_COBRA_READER.cmd").read_text(encoding="utf-8")
         self.assertIn("--reader-auto", launcher)
