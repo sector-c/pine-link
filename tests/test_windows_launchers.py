@@ -46,6 +46,32 @@ class LauncherTests(unittest.TestCase):
                 self.assertIn(term,source)
         self.assertNotIn('--cobra-auto',source)
 
+    def test_cobra_all_autostarts_two_portable_instances_after_hub(self):
+        source = (ROOT / "TEST_COBRA_ALL.cmd").read_text(encoding="utf-8")
+        for term in (
+                r"C:\Games\Emulators\SYS2x6\pcsx2-qt.exe",
+                r"C:\Games\Emulators\SYS2x6-P2\pcsx2-qt.exe",
+                r"D:\Gaming\ROMs\ARCADE\SYS2X6",
+                r"NM00021E.acgame", r"NM00021E-2p.acgame",
+                r"Player2\NM00021E-2p.acgame",
+                r"_ACGAME\NM00021E-2p.acgame",
+                r"--slots 28011 28012", r"--seconds 180",
+                '-portable -- "%COBRA_P1_ACGAME%"',
+                '-portable -- "%COBRA_P2_ACGAME%"',
+                'tasklist /FI "IMAGENAME eq pcsx2-qt.exe"',
+                'choice /C YN',
+        ):
+            with self.subTest(term=term):
+                self.assertIn(term, source)
+        hub = source.index('start "PiNE.LINK Cobra EX"')
+        p1 = source.index('start "Cobra EX PCB1"')
+        p2 = source.index('start "Cobra EX PCB2"')
+        self.assertLess(hub, p1)
+        self.assertLess(p1, p2)
+        self.assertLess(source.index(':already_running'), len(source))
+        self.assertNotIn('-datapath', source)
+        self.assertNotIn('--cobra-auto', source)
+
     def test_reader_test_launcher_combines_capture_and_trace(self):
         launcher=(ROOT / "TEST_COBRA_READER.cmd").read_text(encoding="utf-8")
         self.assertIn("--reader-auto", launcher)
