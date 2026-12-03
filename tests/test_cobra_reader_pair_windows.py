@@ -89,7 +89,7 @@ class CombinedWindowsTests(unittest.TestCase):
 
     def runner(self,peers,health,remaining,seconds,evidence,*,stop,relay,on_arm,expected_order,claim,profile):
         self.assertIs(profile,EX)
-        self.assertEqual(seconds,1800)
+        self.assertIsNone(seconds)
         self.assertEqual(claim,self.store.claim)
         health();self.runner_entered.set()
         while not stop.wait(.01):health()

@@ -24,17 +24,22 @@ Combined Cobra multiplayer+reader sessions are **Linux-only experimental**.
 A completed original print job and subsequent magnetic card save produces:
 
 ```text
-reader/games/cobra.jp/
-├── designs/
-│   ├── blue.svg              # optional user-supplied
-│   └── gold.svg
-└── cards/
-    ├── card.bin              # zero-byte blank-card marker
-    ├── card.bin.1            # original-game magnetic track
-    ├── card.bin.1.bak        # previous magnetic track on managed rewrite
-    ├── card.1.print.json     # completed original 0x7C queue snapshot
-    ├── card.1.png            # PiNE.Print output; auto-created / replaced
-    └── card_layout.json      # design association (optional)
+reader/games/
+├── cobra/designs/            # common EX + JP source artwork
+│   ├── CR80_cobra_red.svg
+│   ├── CR80_cobra_red.png     # user-supplied pre-render, no Cairo needed
+│   └── ...                   # Crystal Boy and Lady designs (SVG + PNG)
+└── cobra.jp/
+    ├── designs/              # optional JP-specific design overrides
+    └── cards/
+        ├── card.bin          # zero-byte blank-card marker
+        ├── card.bin.1        # original-game magnetic track
+        ├── card.bin.1.bak    # previous track on managed rewrite
+        ├── card.1.print.json # completed original 0x7C queue snapshot
+        ├── card.1.png        # PiNE.Print output; auto-created / replaced
+        └── card_layout.json  # design association (optional)
+
+# EX uses cobra.ex/cards/ for its distinct player data and layout metadata.
 ```
 
 The printer data is saved **beside** the player's card, not under AppData.
@@ -71,9 +76,12 @@ a built-in small ASCII font, a Shift-JIS print-data decoder and zlib PNG
 encoding.
 
 Card art also needs only the standard library. Each design in the game
-revision's `designs/` folder may have a pre-rendered PNG of the same name
-(`CR80_cobra_red.svg` → `CR80_cobra_red.png`, 640×1016, 8-bit RGB or RGBA,
-not interlaced). For the bundled designs, place the matching PNG files next to the SVGs. PiNE.Print decodes it
+shared Cobra `games/cobra/designs/` folder may have a pre-rendered PNG of the
+same name (`CR80_cobra_red.svg` → `CR80_cobra_red.png`, 640×1016, 8-bit RGB
+or RGBA, not interlaced). A revision-specific SVG in `games/cobra.ex/designs/`
+or `games/cobra.jp/designs/` overrides a same-named shared design; in that
+case, put its matching PNG beside the local SVG. For the bundled designs,
+put just three PNG files next to the three shared SVGs. PiNE.Print decodes it
 with zlib and paints the captured data over it.
 
 If both **Pillow** and **CairoSVG** are installed (CairoSVG also needs the
@@ -81,7 +89,7 @@ native Cairo library, which a plain Windows Python usually lacks), the SVG is
 rendered directly onto a white 640×1016 canvas instead, and the PNG is not
 used. Any CairoSVG failure falls back to the PNG.
 
-The SVG path validates local per-game design filenames and rejects external references,
+The SVG path validates shared and revision-specific design filenames and rejects external references,
 scripts, external CSS, embedded images, foreign objects and DTD/entity
 declarations before rendering. This is still experimental and should be used
 only with local, user-provided artwork. The optional rasterizer does not

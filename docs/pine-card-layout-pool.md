@@ -7,25 +7,40 @@ writes render a blank/design-only card image or refresh previous print data.
 The image has provisional, not hardware-calibrated, print metrics.
 The original Cobra UART and printer acknowledgements remain unchanged.
 
-## Shared per-revision directory layout
+## Shared Cobra design pool with revision-specific card storage
 
 ```text
-reader/games/cobra.jp/
-├── designs/
-│   ├── CR80_cobra_red.svg / CR80_cobra_red.png
-│   ├── CR80_crystalboy_gold.svg / CR80_crystalboy_gold.png
-│   └── CR80_lady_blue.svg / CR80_lady_blue.png
-└── cards/
-    ├── card.bin            # zero-byte blank marker
-    ├── card.bin.1          # player magnetic track
-    ├── card.bin.1.bak      # optional previous magnetic track
-    ├── card.1.print.json   # optional original print capture
-    └── card_layout.json    # persistent design selection
+reader/games/
+├── cobra/
+│   └── designs/              # one pool of original Cobra EX/JP card art
+│       ├── CR80_cobra_red.svg / CR80_cobra_red.png
+│       ├── CR80_crystalboy_gold.svg / CR80_crystalboy_gold.png
+│       └── CR80_lady_blue.svg / CR80_lady_blue.png
+├── cobra.ex/
+│   ├── designs/              # optional EX-specific overrides (may be absent)
+│   ├── cards/                # EX tracks, prints, card_layout.json
+│   └── slots/slot-N/         # per-cabinet selections and insertion state
+└── cobra.jp/
+    ├── designs/              # optional JP-specific overrides (may be absent)
+    ├── cards/                # JP tracks, prints, card_layout.json
+    └── slots/slot-N/         # per-cabinet selections and insertion state
 ```
 
-Each Cobra EX/JP game revision has its own SVG pool and shared player library;
-all cabinets of that revision use the same designs. Selection and insertion
-markers remain per-cabinet under `slots/slot-N/`. The three user-supplied CR80 designs (Cobra red, Crystal Boy gold, and Lady blue) are bundled in both revision pools. Place a paired 640×1016 PNG next to each bundled SVG to let the standard-library print renderer use it when CairoSVG/Pillow or native Cairo is unavailable. Additional local SVG designs remain optional. To render custom designs on plain Python, also put a pre-rendered RGB/RGBA PNG with the same basename beside the SVG.
+The three bundled CR80 designs (Cobra red, Crystal Boy gold, Lady blue) now
+exist **once** under `reader/games/cobra/designs/`. Both EX and JP discover
+that shared SVG pool for card dispensing, UI overrides, and print rendering.
+Install just **three** matching 640×1016 RGB/RGBA, non-interlaced `.png`
+files beside these SVGs to enable full-color printing on Python without
+CairoSVG/Pillow.
+
+EX/JP magnetic cards, saved layout metadata (`card_layout.json`), and reader
+state stay isolated by revision. A custom SVG in `cobra.ex/designs/` or
+`cobra.jp/designs/` overrides an identically named shared SVG **for that
+revision only**. To use the PNG fallback with a local override, place its
+matching PNG beside that local SVG. Custom filenames are also selectable in
+addition to shared names; each path is validated and symlinks are rejected.
+With `--reader-state-dir`, create the same `games/cobra/designs/` folder under
+the custom state directory and copy the shared artwork there.
 
 ## The requested metadata filename: card_layout.json
 
@@ -45,7 +60,9 @@ magnetic data or private print payloads.
 ## Original-game lifecycle
 
 - When Cobra issues original `0xB0` to dispense a new card, the built-in reader
-  chooses one SVG filename at random from that revision's validated pool.
+  chooses one SVG filename from the shared Cobra stock pool plus valid
+  revision-specific custom additions. Files with the same name in the local
+  revision folder override the shared design.
 - The design assignment is persisted only when the original game successfully
   writes and saves a new numbered card. Cancelled dispenses do not produce
   phantom layout metadata or fabricated magnetic tracks.
@@ -70,8 +87,9 @@ magnetic data or private print payloads.
 
 ## Safety
 
-Only local regular nonempty SVG filenames under 4 MiB appear in a game's
-pool; symlinked design assets and unsafe names are excluded. The reader never
+Only regular local SVG files under 4 MiB in either the revision override pool
+or the shared Cobra pool are offered; symlinked assets/directories and unsafe
+filenames are excluded. The reader never
 parses or executes SVG content. PiNE.Print validates the SVG tree, rejects
 external file and network references and runs the optional rasterizer only
 in the asynchronous print worker. Metadata writes are atomic, synchronized

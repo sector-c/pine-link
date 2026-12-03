@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from adapters.reader.c1231lr import C1231LR, ACK, ENQ
+from adapters.reader.card_inventory import CardInventory
 from adapters.reader.card_layout import CardLayout, LAYOUT_NAME, SCHEMA, valid_design_name
 from hub.card_picker import CardPicker
 from hub.reader_paths import reader_slot_dir
@@ -59,6 +60,65 @@ class CardLayoutTests(unittest.TestCase):
             self.assertEqual(reader.selected_card, 'card.bin.1')
             self.assertEqual((picker.cards_directory / 'card.bin.1').read_bytes(), b'A'*69)
             self.assertFalse((picker.cards_directory / 'card.1.png').exists())
+
+    def test_ex_and_jp_share_stock_art_but_not_cards_or_layouts(self):
+        with tempfile.TemporaryDirectory() as td:
+            shared=Path(td)/'games/cobra/designs'
+            svg(shared,'stock.svg')
+            ex=CardPicker(td,'cobra.ex',1)
+            jp=CardPicker(td,'cobra.jp',1)
+            self.assertEqual(ex.design_pool(),('stock.svg',))
+            self.assertEqual(jp.design_pool(),('stock.svg',))
+            self.assertEqual(ex.layouts.design_path('stock.svg'),shared/'stock.svg')
+            self.assertEqual(jp.layouts.design_path('stock.svg'),shared/'stock.svg')
+            self.assertNotEqual(ex.layouts.path,jp.layouts.path)
+            self.assertNotEqual(ex.cards_directory,jp.cards_directory)
+            (ex.cards_directory/'card.bin.1').write_bytes(b'X'*69)
+            ex.set_card_design('card.bin.1','stock.svg')
+            self.assertIsNone(jp.layouts.assignment('card.bin.1'))
+
+    def test_revision_specific_override_shadows_shared_artwork(self):
+        with tempfile.TemporaryDirectory() as td:
+            shared=Path(td)/'games/cobra/designs'
+            svg(shared,'same.svg')
+            svg(shared,'shared.svg')
+            ex=CardPicker(td,'cobra.ex',1)
+            jp=CardPicker(td,'cobra.jp',1)
+            svg(ex.layouts.designs,'same.svg')
+            svg(ex.layouts.designs,'ex-only.svg')
+            self.assertEqual(ex.design_pool(),('ex-only.svg','same.svg','shared.svg'))
+            self.assertEqual(jp.design_pool(),('same.svg','shared.svg'))
+            self.assertEqual(ex.layouts.design_path('same.svg'),ex.layouts.designs/'same.svg')
+            self.assertEqual(jp.layouts.design_path('same.svg'),shared/'same.svg')
+            self.assertIsNone(jp.layouts.design_path('ex-only.svg'))
+
+    def test_shared_design_symlinks_and_invalid_files_are_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=CardPicker(td,'cobra.jp',1)
+            shared=Path(td)/'games/cobra/designs'
+            shared.mkdir(parents=True)
+            svg(shared,'safe.svg')
+            self.assertEqual(p.design_pool(),('safe.svg',))
+            link=shared/'linked.svg'
+            try:
+                link.symlink_to(shared/'safe.svg')
+            except (OSError,NotImplementedError):
+                self.skipTest('symlink unsupported')
+            self.assertNotIn('linked.svg',p.design_pool())
+            self.assertIsNone(p.layouts.design_path('linked.svg'))
+            (shared/'safe.svg').unlink()
+            (shared/'bad.png').write_bytes(b'not an SVG')
+            self.assertEqual(p.design_pool(),())
+
+    def test_non_cobra_layout_does_not_inherit_shared_cobra_art(self):
+        with tempfile.TemporaryDirectory() as td:
+            shared=Path(td)/'games/cobra/designs'
+            svg(shared,'only-cobra.svg')
+            cards=Path(td)/'games/other.title/cards'
+            CardInventory(cards)
+            layout=CardLayout(cards)
+            self.assertEqual(layout.pool(),())
+            self.assertIsNone(layout.design_path('only-cobra.svg'))
 
     def test_two_cabinets_share_design_pool_but_have_distinct_player_cards(self):
         with tempfile.TemporaryDirectory() as td:

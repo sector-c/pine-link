@@ -15,7 +15,7 @@ OBSOLETE = (
 RESEARCH_FLAGS = (
     "--reader-auto --confirm-disposable --seconds 600 --slots 28011",
     "--reader-auto --confirm-disposable --seconds 600 --slots 28012",
-    "--cobra-windows-qualification --confirm-disposable --seconds 180 --slots 28011 28012",
+    "--cobra-windows-qualification --confirm-disposable --slots 28011 28012",
 )
 
 
@@ -36,14 +36,15 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn("--cobra-windows-qualification", source)
         self.assertNotIn("--seconds 600", source)
 
-    def test_windows_cobra_all_is_bounded_two_reader_ex_qualification(self):
+    def test_windows_cobra_all_is_unbounded_two_reader_ex_qualification(self):
         source=(ROOT / 'TEST_COBRA_ALL.cmd').read_text(encoding='utf-8')
         for term in ('--cobra-windows-qualification', '--reader-auto',
                      '--reader-capture-prints', '--reader-trace-cards',
-                     '--confirm-disposable', '--seconds 180',
+                     '--confirm-disposable',
                      '--slots 28011 28012', 'choice /C YN'):
             with self.subTest(term=term):
                 self.assertIn(term,source)
+        self.assertNotIn('--seconds',source)
         self.assertNotIn('--cobra-auto',source)
 
     def test_cobra_all_autostarts_two_portable_instances_after_hub(self):
@@ -55,7 +56,7 @@ class LauncherTests(unittest.TestCase):
                 r"NM00021E.acgame", r"NM00021E-2p.acgame",
                 r"Player2\NM00021E-2p.acgame",
                 r"_ACGAME\NM00021E-2p.acgame",
-                r"--slots 28011 28012", r"--seconds 180",
+                r"--slots 28011 28012",
                 '-portable -- "%COBRA_P1_ACGAME%"',
                 '-portable -- "%COBRA_P2_ACGAME%"',
                 'tasklist /FI "IMAGENAME eq pcsx2-qt.exe"',
@@ -103,7 +104,7 @@ class LauncherTests(unittest.TestCase):
                 r"NM00021E.acgame", r"NM00021E-2p.acgame",
                 r"Player2\NM00021E-2p.acgame",
                 r"_ACGAME\NM00021E-2p.acgame",
-                "--cobra-windows-qualification --confirm-disposable --seconds 180 --slots 28011 28012",
+                "--cobra-windows-qualification --confirm-disposable --slots 28011 28012",
                 '-portable -- "%COBRA_P1_ACGAME%"',
                 '-portable -- "%COBRA_P2_ACGAME%"',
                 'tasklist /FI "IMAGENAME eq pcsx2-qt.exe"',
@@ -134,7 +135,24 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(len(indices), 3)
         self.assertIn('timeout /T 2 /NOBREAK >nul', source)
         self.assertTrue(source.rstrip().endswith('exit /b 0'))
+        self.assertNotIn('--seconds',source)
         self.assertNotIn('call "%~dp0Start.cmd" --cobra-windows-qualification', source)
+
+    def test_windows_qualification_accepts_unbounded_default_and_explicit_bounds(self):
+        from hub import cli
+        with patch.object(cli.sys, 'platform', 'win32'):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.main([
+                    '--cobra-windows-qualification', '--confirm-disposable',
+                    '--slots', '28011', '28012', '--check-config']), 0)
+                self.assertEqual(cli.main([
+                    '--cobra-windows-qualification', '--confirm-disposable',
+                    '--seconds', '120', '--slots', '28011', '28012',
+                    '--check-config']), 0)
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    cli.main(['--cobra-windows-qualification', '--confirm-disposable',
+                              '--seconds', '1801', '--check-config'])
 
     def test_cobra_launchers_distinguish_reader_startup_guidance(self):
         link = (ROOT / "TEST_COBRA_LINK.cmd").read_text(encoding="utf-8")

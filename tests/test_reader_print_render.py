@@ -253,7 +253,7 @@ class PiNEPrintTests(unittest.TestCase):
             self.assertEqual(rgb_at(png, 500, 900)[0], (255,255,255))
 
     def test_every_bundled_design_has_a_prerendered_png(self):
-        svgs=sorted((ROOT/'reader/games').glob('*/designs/*.svg'))
+        svgs=sorted((ROOT/'reader/games/cobra/designs').glob('*.svg'))
         self.assertTrue(svgs)
         if not any(svg.with_suffix('.png').exists() for svg in svgs):
             self.skipTest('bundled PNG artwork awaiting manual upload')
@@ -266,22 +266,23 @@ class PiNEPrintTests(unittest.TestCase):
         # Both variants share three template designs and must be usable on a
         # fresh plain-Python Windows installation.
         from adapters.reader.print_render import _background
-        if not any((ROOT/'reader/games').glob('*/designs/*.png')):
+        if not any((ROOT/'reader/games/cobra/designs').glob('*.png')):
             self.skipTest('bundled PNG artwork awaiting manual upload')
+        folder = ROOT / 'reader' / 'games' / 'cobra' / 'designs'
         for game in ('cobra.ex', 'cobra.jp'):
-            folder = ROOT / 'reader' / 'games' / game / 'designs'
             for svg in sorted(folder.glob('CR80_*.svg')):
                 with self.subTest(game=game, design=svg.name):
                     with tempfile.TemporaryDirectory() as td:
-                        cards = Path(td) / 'cards'
+                        games = Path(td) / 'games'
+                        target = games / 'cobra' / 'designs'
+                        target.mkdir(parents=True)
+                        from shutil import copy2
+                        copy2(svg, target / svg.name)
+                        copy2(svg.with_suffix('.png'), target / svg.with_suffix('.png').name)
+                        cards = games / game / 'cards'
                         CardInventory(cards)
                         layouts = CardLayout(cards)
-                        layouts.designs.mkdir(exist_ok=True)
                         (cards / 'card.bin.1').write_bytes(b'A' * 69)
-                        from shutil import copy2
-                        copy2(svg, layouts.designs / svg.name)
-                        copy2(svg.with_suffix('.png'),
-                              layouts.designs / svg.with_suffix('.png').name)
                         layouts.override('card.bin.1', svg.name)
                         with patch.dict('sys.modules', {'cairosvg': None, 'PIL': None}):
                             actual = _background(cards, 'card.bin.1')

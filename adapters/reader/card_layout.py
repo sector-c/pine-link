@@ -1,13 +1,10 @@
-"""Portable shared per-revision SVG layout assignments, never magnetic card contents.
+"""Cobra shared card designs and per-revision overrides, never magnetic data.
 
-One directory per game and cabinet:
-  slot-N/designs/*.svg             user supplied, optional
-  slot-N/cards/card_layout.json    per-player persistent design choice
-
-An actual 0xB0 dispense chooses a design; only a committed magnetic card
-gets a persistent assignment. The reader's UART replies never depend on SVGs.
-No rendering is performed by this module. A future renderer reads the same
-card_layout.json on each render to see an override, without a guest write.
+Both cobra.ex and cobra.jp draw from games/cobra/designs/, with optional
+revision-specific designs taking precedence by filename. Cards, layouts and
+cabinet selection state remain in their original per-revision directories.
+The reader selects art on a genuine 0xB0 dispense; SVG/PNG rendering never
+runs in the UART callback.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -42,36 +39,67 @@ class CardLayout:
         # unrelated sibling in /tmp in that case.
         self.designs = (self.cards.parent / 'designs' if self.cards.name == 'cards'
                         else self.cards / 'designs')
+        # EX and JP are revisions of Cobra, not distinct card-art families.
+        # Preserve local designs for custom per-revision overrides, but share
+        # the bundled stock art (and its matching PNG raster) in games/cobra/.
+        self.shared_designs = (self.cards.parent.parent / 'cobra' / 'designs'
+                               if self.cards.name == 'cards' and
+                               self.cards.parent.name in ('cobra.ex', 'cobra.jp') and
+                               self.cards.parent.parent.name == 'games' else None)
         self.path = self.cards / LAYOUT_NAME
         self.lock_path = self.cards / (LAYOUT_NAME + '.lock')
         if self.cards.is_symlink() or not self.cards.is_dir():
             raise ValueError('layout requires an existing non-symlink cards directory')
-        # Offer an empty, obvious place for user-supplied SVGs in normal
-        # per-game/per-slot storage, without inventing stock designs.
+        # Offer a per-revision override folder without inventing any stock
+        # art there; bundled Cobra designs live in the shared sibling folder.
         if self.cards.name == 'cards' and not self.designs.is_symlink():
             try:
                 self.designs.mkdir(mode=0o700, exist_ok=True)
             except OSError:
                 pass  # Optional artwork must never block the card reader.
 
+    def _folders(self):
+        """A revision-specific file shadows an identically named shared file."""
+        return ((self.designs, self.shared_designs) if self.shared_designs is not None
+                else (self.designs,))
+
+    @staticmethod
+    def _checked_folder(folder):
+        if folder.is_symlink() or folder.parent.is_symlink():
+            raise ValueError('refusing linked card design directory')
+        if not folder.exists():
+            return False
+        if not folder.is_dir():
+            raise ValueError('card design pool is not a directory')
+        return True
+
+    @staticmethod
+    def _valid_file(path):
+        if not valid_design_name(path.name) or path.is_symlink():
+            return False
+        try:
+            return path.is_file() and 0 < path.stat().st_size <= MAX_SVG_BYTES
+        except OSError:
+            return False
+
     def pool(self):
-        """Return only local, regular, reasonably bounded SVG filename choices."""
-        if self.designs.is_symlink():
-            raise ValueError('refusing linked cabinet design directory')
-        if not self.designs.exists():
-            return ()
-        if not self.designs.is_dir():
-            raise ValueError('cabinet design pool is not a directory')
-        names = []
-        for path in self.designs.iterdir():
-            if not valid_design_name(path.name) or path.is_symlink():
-                continue
-            try:
-                if path.is_file() and 0 < path.stat().st_size <= MAX_SVG_BYTES:
-                    names.append(path.name)
-            except OSError:
-                continue
+        """Union of revision custom SVGs and shared Cobra stock designs."""
+        names = set()
+        for folder in self._folders():
+            if self._checked_folder(folder):
+                names.update(p.name for p in folder.iterdir() if self._valid_file(p))
         return tuple(sorted(names))
+
+    def design_path(self, name):
+        """Resolve the winning SVG safely; PNG fallback uses that same folder."""
+        if not valid_design_name(name):
+            return None
+        for folder in self._folders():
+            if self._checked_folder(folder):
+                path = folder / name
+                if self._valid_file(path):
+                    return path
+        return None
 
     def draw(self):
         """Select at original dispenser request time; None means no art pool."""
@@ -187,7 +215,7 @@ class CardLayout:
         self._acquire()
         try:
             if design not in self.pool():
-                raise ValueError('design not found in this cabinet SVG pool')
+                raise ValueError('design not found in the revision or shared Cobra SVG pool')
             entries = self._load()
             entries[name] = {'design': design, 'source': 'override'}
             self._write(entries)

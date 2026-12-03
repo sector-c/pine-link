@@ -68,7 +68,7 @@ class WindowsHubTests(unittest.TestCase):
         self.assertFalse(self.watches or self.runs)
 
     def test_explicit_hub_reuses_pinned_connections_and_releases_watches(self):
-        sid=self.start();self.assertEqual(self.runs[0][1:3],((1,0),1800))
+        sid=self.start();self.assertEqual(self.runs[0][1:3],((1,0),None))
         self.assertEqual([r.session for r in self.hub.snapshot()],[sid,sid,0])
         self.assertTrue(self.hub.stop_session(sid));self.assertFalse(self.admission.driver.unquiesced)
         self.assertTrue((self.runs[0][3]/'peer-timing.json').is_file())

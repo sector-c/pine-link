@@ -149,7 +149,7 @@ class CardPicker:
         self._physical_request('remove_card.request', b'')
 
     def design_pool(self):
-        """Available SVG filenames in this one cabinet's local designs/."""
+        """Available per-revision custom and shared Cobra SVG filenames."""
         return self.layouts.pool()
 
     def design_for(self, name):

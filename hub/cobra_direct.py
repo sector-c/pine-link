@@ -107,7 +107,7 @@ class DirectCobraDriver:
 
             options = {} if self.windows_store is None else {'claim': self.windows_store.claim}
             try:
-                self.runner(self.peers, health, lambda: 130, None if self.windows_store is None else 1800,
+                self.runner(self.peers, health, lambda: 130, None,
                             evidence, stop=self.stop, relay=relay, on_arm=arm,
                             expected_order=self.order, profile=self.profile, **options)
             finally:

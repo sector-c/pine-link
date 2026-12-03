@@ -268,8 +268,8 @@ def _background(cards,card_name):
         entry=layouts.assignment(card_name)
         if entry is None or entry['design'] not in layouts.pool():
             return empty
-        path=layouts.designs/entry['design']
-        if path.is_symlink():
+        path=layouts.design_path(entry['design'])
+        if path is None:
             return empty
     except Exception:
         return empty

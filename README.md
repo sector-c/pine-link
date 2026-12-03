@@ -168,14 +168,19 @@ remains disabled; Windows link-only and reader-only admission are unchanged.
 
 See [the unified Cobra reader/link design, safety and live test gates](docs/pine-cobra-dual-reader-link.md).
 
-## Shared Cobra card artwork pool and design overrides (framework)
+## Shared Cobra card artwork and per-revision design overrides
 
-PiNE.READER supports a **per-game SVG design pool** and the
-persistent metadata filename **`card_layout.json`**. Add your own `.svg`
-artwork to `reader/games/cobra.jp/designs/` (or `cobra.ex`). When the original game issues a blank-card `0xB0` dispense, the
-reader randomly selects a local SVG; when the card's genuine magnetic
-track is committed as `card.bin.N`, that assignment is saved in
-`reader/games/<game>/cards/card_layout.json`.
+PiNE.READER uses one **shared Cobra artwork pool** at
+`reader/games/cobra/designs/` for both EX and JP. The bundled Cobra red,
+Crystal Boy gold, and Lady blue SVGs are stored there only once. Place the
+matching `.png` files in that same folder for automatic full-color printing
+without optional libraries. Optional custom `.svg` designs under
+`reader/games/cobra.ex/designs/` or `reader/games/cobra.jp/designs/`
+override same-named shared designs for that revision, or add new choices.
+On an original blank-card `0xB0` dispense, the reader selects from the
+validated shared + local pool; when the genuine track is committed, that
+assignment is saved in `reader/games/<game>/cards/card_layout.json`.
+The EX/JP magnetic-card libraries and layout metadata remain separate.
 
 The existing desktop card selector (`--reader-cards-ui`) can show and
 override each saved player's design. Overrides do not touch their magnetic
@@ -270,7 +275,9 @@ to each bundled `.svg`, and the print uses it. If Pillow and CairoSVG are instal
 instead, so edited or new SVGs show up without a PNG. A design you add needs
 either CairoSVG or a 640x1016 PNG of the same name; otherwise the print uses a
 white background and PiNE.LINK prints a one-time notice. If you start the hub
-with `--reader-state-dir`, copy the `designs/` folders there too. Uploaded printer bitmaps render
+with `--reader-state-dir`, copy the shared `games/cobra/designs/` folder
+under that state directory too; optional per-revision design overrides may be
+copied as well. Uploaded printer bitmaps render
 directly; text font metrics and physical printer alignment are
 **uncalibrated**, with unsupported characters marked visibly.
 

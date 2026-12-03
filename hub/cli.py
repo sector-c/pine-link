@@ -136,8 +136,10 @@ def main(argv=None):
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
             parser.error('Cobra Windows qualification requires native Windows')
-        if not args.confirm_disposable or args.seconds is None or not 1 <= args.seconds <= 1800:
-            parser.error('Windows qualification requires --confirm-disposable and --seconds 1..1800')
+        if not args.confirm_disposable:
+            parser.error('Windows qualification requires --confirm-disposable')
+        if args.seconds is not None and not 1 <= args.seconds <= 1800:
+            parser.error('bounded Windows qualification requires --seconds 1..1800')
     elif args.confirm_disposable and not (args.reader_auto and sys.platform == 'win32'):
         parser.error('--confirm-disposable is only for Windows Cobra or reader qualification')
     if args.endpoints and (args.slot is not None or args.slots is not None):

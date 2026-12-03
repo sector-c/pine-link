@@ -211,24 +211,40 @@ class FontSourcePriorityTests(unittest.TestCase):
                 proc.wait(timeout=5)
             proc.stderr.close()
 
-    def test_outlined_svgs_replace_both_sets_and_render(self):
+    def test_outlined_svgs_are_shared_across_ex_and_jp(self):
+        source=ROOT/'reader/games/cobra/designs'
         for name in ART:
-            source=ROOT/'reader/games/cobra.jp/designs'/name
+            data=(source/name).read_bytes()
+            self.assertNotIn(b'<text',data)
+            _safe_svg(data)
             for game in ('cobra.ex','cobra.jp'):
-                path=ROOT/'reader/games'/game/'designs'/name
-                self.assertEqual(path.read_bytes(),source.read_bytes())
-                self.assertNotIn(b'<text',path.read_bytes())
-                _safe_svg(path.read_bytes())
-        cards=self.d/'slot-1/cards'
-        CardInventory(cards)
-        layouts=CardLayout(cards)
-        shutil.copy2(ROOT/'reader/games/cobra.jp/designs'/ART[0],layouts.designs/ART[0])
-        (cards/'card.bin.1').write_bytes(b'A'*69)
-        layouts.override('card.bin.1',ART[0])
-        preview=render_job_png({'schema':'cta-print-job-v2','passes':[]},
-                               cards=cards,card_name='card.bin.1')
-        blank=render_job_png({'schema':'cta-print-job-v2','passes':[]})
-        self.assertNotEqual(preview,blank)
+                self.assertFalse((ROOT/'reader/games'/game/'designs'/name).exists())
+        # The renderer can resolve one shared file for both revisions; only
+        # card inventory and saved layout metadata stay separate.
+        for game in ('cobra.ex','cobra.jp'):
+            with tempfile.TemporaryDirectory() as d:
+                local=Path(d)/'games'
+                designs=local/'cobra/designs'
+                designs.mkdir(parents=True)
+                shutil.copy2(source/ART[0],designs/ART[0])
+                src_png=(source/ART[0]).with_suffix('.png')
+                if src_png.is_file():
+                    shutil.copy2(src_png,designs/src_png.name)
+                cards=local/game/'cards'
+                CardInventory(cards)
+                layouts=CardLayout(cards)
+                (cards/'card.bin.1').write_bytes(b'A'*69)
+                layouts.override('card.bin.1',ART[0])
+                preview=render_job_png({'schema':'cta-print-job-v2','passes':[]},
+                                       cards=cards,card_name='card.bin.1')
+                blank=render_job_png({'schema':'cta-print-job-v2','passes':[]})
+                if not src_png.is_file():
+                    try:
+                        import cairosvg
+                        from PIL import Image
+                    except ImportError:
+                        self.skipTest('no optional SVG renderer and bundled PNG pending upload')
+                self.assertNotEqual(preview,blank)
 
 
 if __name__=='__main__':

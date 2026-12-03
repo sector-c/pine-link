@@ -67,7 +67,7 @@ rem CHOICE returns ERRORLEVEL 1 for Y; START preserves that status on success.
 rem Reset it before EACH asynchronous launch, or a successful START looks failed.
 rem Start the hub asynchronously: Start.cmd intentionally runs until shutdown.
 call :reset_errorlevel
-start "PiNE.LINK Cobra EX" /D "%~dp0" "%~dp0Start.cmd" --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --seconds 180 --slots 28011 28012
+start "PiNE.LINK Cobra EX" /D "%~dp0" "%~dp0Start.cmd" --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --slots 28011 28012
 if errorlevel 1 goto :pine_start_failed
 rem Give the hub time to bind before cold-booting either cabinet.
 timeout /T 2 /NOBREAK >nul
@@ -84,7 +84,7 @@ if errorlevel 1 goto :p2_start_failed
 echo.
 echo Started PiNE.LINK, then Cobra EX PCB1 and PCB2.
 echo Watch the PiNE.LINK window for native LINK progress or fail-closed diagnostics.
-echo This is an experimental 180-second test, not verified Windows gameplay.
+echo Experimental Windows qualification. Session has no fixed time limit; close PiNE.LINK to stop.
 exit /b 0
 
 :missing_pine
