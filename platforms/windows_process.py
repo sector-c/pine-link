@@ -33,6 +33,18 @@ class WindowsProcessWatch:
     def closed(self):
         return self._handle is None
 
+    def alive(self):
+        """Cheap per-operation liveness: the retained handle's process has not exited.
+
+        One WaitForSingleObject(handle, 0) call. The retained handle refers to
+        exactly one process object, so a recycled PID cannot satisfy this.
+        It does not re-read the creation time; current() does that.
+        """
+        if self._handle is None:
+            return False
+        _, _, k = self._api
+        return k.WaitForSingleObject(self._handle, 0) == 0x102
+
     def current(self):
         """Identity only while the original process handle is alive and unchanged."""
         if self._handle is None:

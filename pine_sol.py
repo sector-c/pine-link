@@ -41,14 +41,30 @@ class Pine:
             pid=self._backend.peer_pid(s)
             return self._epoch,pid
     def connection_process_snapshot(self):
-        """Full generation evidence for explicitly opted-in transport backends."""
+        """Full generation evidence for explicitly opted-in transport backends.
+
+        The process evidence query (on Windows a TCP table walk, about 0.5 ms
+        median and up to about 17 ms) runs OUTSIDE the PINE lock, so it never
+        stalls another thread's PINE exchange on this connection. The socket
+        and epoch are captured under the lock and confirmed unchanged after the
+        query; any change returns None, which every caller treats as a failed
+        identity check (fail closed).
+        """
         with timing.timed_lock(self._lock, self.endpoint, 'connection_process_snapshot'):
-            if self._socket is None:
+            s, epoch = self._socket, self._epoch
+            if s is None:
                 return None
             if getattr(self._backend, 'full_process_evidence', False) is not True:
                 raise RuntimeError('full process evidence unavailable')
-            identity, owned = self._backend.peer_process_evidence(self._socket)
-            return self._epoch, identity, owned
+        try:
+            identity, owned = self._backend.peer_process_evidence(s)
+        except OSError:
+            # The socket may have been closed by a concurrent failed exchange.
+            return None
+        with self._lock:
+            if self._socket is not s or self._epoch != epoch:
+                return None
+        return epoch, identity, owned
     def connection_is_pinned(self,epoch):
         with timing.timed_lock(self._lock, self.endpoint, 'connection_is_pinned'):
             return self._socket is not None and self._epoch==epoch and self._pinned_epoch==epoch

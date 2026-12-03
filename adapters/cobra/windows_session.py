@@ -29,42 +29,88 @@ from research.cobra_continuous_session import Startup
 from research.cobra_continuous_ex_jp_candidate import run
 
 
-class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
-    """Qualification-only EX peer with optional, bounded read-side experiment.
+FULL_CHECK_INTERVAL_MS = 1000
 
-    Full ownership checks remain mandatory for admission, metadata, writes,
-    pair health and explicit check() calls. Only active relay data reads may
-    use the recent corroboration plus the retained process handle and pin.
+
+def _full_check_interval_ns():
+    """Interval between full Windows ownership checks during the relay.
+
+    Default 1000 ms. Linux tests with a simulated 17 ms Windows check stall
+    linked quickly at 1 s and slowly at 250 ms; per-operation checks failed
+    above about 0.03-0.05 ms each. PINE_COBRA_WINDOWS_FULL_CHECK_MS accepts
+    50-1000 for diagnostics. PINE_COBRA_WINDOWS_FULL_CHECKS=1 restores the
+    old full check on every operation as an A/B control.
     """
-    READ_VERIFY_INTERVAL_NS = 8_000_000
+    if os.environ.get('PINE_COBRA_WINDOWS_FULL_CHECKS') == '1':
+        return 0
+    raw = os.environ.get('PINE_COBRA_WINDOWS_FULL_CHECK_MS', '')
+    try:
+        value = int(raw) if raw.strip() else FULL_CHECK_INTERVAL_MS
+    except ValueError:
+        value = FULL_CHECK_INTERVAL_MS
+    return max(50, min(FULL_CHECK_INTERVAL_MS, value)) * 1_000_000
+
+
+class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
+    """Windows EX peer: strict boundaries, timed ownership checks while relaying.
+
+    Strict (full TCP-table corroboration plus process handle and pin) on every
+    check before the relay is enabled: attach, pin, hub lease adoption, game
+    detection, initialization, arm and the one-time initial write. Also strict
+    for every metadata read (info), so a game or identity change is always
+    caught by a full check, and whenever the cheap checks fail or the timer
+    expires.
+
+    While relaying, every read and every write (including the pair health
+    check before a write) runs a cheap check: cancellation, the retained
+    process handle has not exited, and the pinned connection epoch is
+    unchanged. The full check runs at most once per interval per peer, inline
+    in the relay thread and outside the PINE lock (see
+    Pine.connection_process_snapshot). The two peers' timers are offset by
+    half an interval so both full checks never land in the same relay pass.
+    Native packet guards, the mismatch budget, the RX write contract and the
+    process-generation markers are unchanged.
+    """
 
     def __init__(self, *args, **kwargs):
-        self.fast_reads = os.environ.get('PINE_COBRA_WINDOWS_FAST_READS') == '1'
+        self.full_check_interval_ns = _full_check_interval_ns()
         self._last_full_check_ns = None
+        self._role = 0
         self.fast_checks = 0
         self.fast_check_seconds = 0.0
         self.max_fast_check_seconds = 0.0
         super().__init__(*args, **kwargs)
 
-    def check(self):
-        # Invalidate before checking: a failure cannot leave reusable evidence.
+    # Compatibility for older diagnostics and tests.
+    @property
+    def fast_reads(self):
+        return self.full_check_interval_ns > 0
+
+    def full_check(self):
+        """Strict identity check; never cached across a failure."""
         self._last_full_check_ns = None
-        start = time.monotonic_ns() if self.fast_reads else None
+        start = time.monotonic_ns()
         super().check()
         self._last_full_check_ns = start
 
-    def _check_read(self):
+    def check(self):
+        if not self.relay_enabled or not self.full_check_interval_ns:
+            return self.full_check()
+        return self._relay_check()
+
+    def _relay_check(self):
         self.cancel()
         last = self._last_full_check_ns
         now = time.monotonic_ns()
-        if last is None or not 0 <= now - last < self.READ_VERIFY_INTERVAL_NS:
-            return self.check()
+        if last is None or not 0 <= now - last < self.full_check_interval_ns:
+            return self.full_check()
         started_ns = timing.now()
         start = time.perf_counter()
         try:
-            if (self.watch is None or self.watch.current() != self.identity or
-                    not self.client.connection_is_pinned(self.epoch) or
-                    self.watch.current() != self.identity):
+            watch = self.watch
+            alive = getattr(watch, 'alive', None) if watch is not None else None
+            if (watch is None or not (alive() if callable(alive) else watch.current() == self.identity) or
+                    not self.client.connection_is_pinned(self.epoch)):
                 raise RuntimeError('Windows TCP peer or process generation changed')
         except BaseException:
             self._last_full_check_ns = None
@@ -77,20 +123,15 @@ class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
             if timing.ENABLED:
                 timing.record('peer_fast_check', endpoint=self.endpoint,
                               start_ns=started_ns, duration_ns=timing.now()-started_ns)
-        # The lock wait or process query may itself have consumed the interval.
-        # Measure a fallback full check separately, without nesting timing spans.
-        if not 0 <= time.monotonic_ns() - last < self.READ_VERIFY_INTERVAL_NS:
-            return self.check()
 
-    def _read(self, operation, *args):
-        if not self.fast_reads or not self.relay_enabled or operation == self.client.info:
-            return super()._read(operation, *args)
+    def info(self):
+        # Game and status metadata is an identity boundary: always strict.
         started_ns = timing.now()
         success = False
         try:
-            self._check_read()
-            result = operation(*args)
-            self._check_read()
+            self.full_check()
+            result = self.client.info()
+            self.full_check()
             success = True
             return result
         except BaseException:
@@ -102,18 +143,42 @@ class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
                               operation='read', start_ns=started_ns,
                               duration_ns=timing.now()-started_ns, success=success)
 
-    def timing(self):
-        report = super().timing()
-        report.update(read_verification_policy=('bounded-8ms' if self.fast_reads else 'full'),
-                      fast_checks=self.fast_checks,
-                      fast_mean_ms=1000*self.fast_check_seconds/max(1, self.fast_checks),
-                      fast_max_ms=1000*self.max_fast_check_seconds)
-        return report
+    def _read(self, operation, *args):
+        try:
+            return super()._read(operation, *args)
+        except BaseException:
+            self._last_full_check_ns = None
+            raise
+
+    def call(self, command):
+        try:
+            return super().call(command)
+        except BaseException:
+            self._last_full_check_ns = None
+            raise
 
     def arm(self, role, pair_health, *, profile=EX):
         if profile is not EX:
             raise ValueError('Windows qualification is EX only')
-        return super().arm(role, pair_health, profile=profile)
+        result = super().arm(role, pair_health, profile=profile)
+        self._role = role
+        return result
+
+    def enable_relay(self):
+        super().enable_relay()
+        # Stagger the two cabinets' full checks by half an interval.
+        if self._last_full_check_ns is not None and self._role == 1:
+            self._last_full_check_ns -= self.full_check_interval_ns // 2
+
+    def timing(self):
+        report = super().timing()
+        report.update(read_verification_policy=(
+                          f'timed-{self.full_check_interval_ns // 1_000_000}ms'
+                          if self.full_check_interval_ns else 'full'),
+                      fast_checks=self.fast_checks,
+                      fast_mean_ms=1000*self.fast_check_seconds/max(1, self.fast_checks),
+                      fast_max_ms=1000*self.max_fast_check_seconds)
+        return report
 
 
 class WindowsStore:
