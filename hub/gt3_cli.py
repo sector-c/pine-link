@@ -1,4 +1,4 @@
-"""Explicit persistent Linux GT3 launcher; fresh cohorts only."""
+"""Deprecated pause-gated Linux GT3 compatibility launcher; fresh cohorts only."""
 import argparse
 import os
 from pathlib import Path
@@ -188,6 +188,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if any(value is None for value in (args.pcsx2, args.iso, args.profiles)):
         parser.error('explicit executable, ISO and profiles required')
+    print('GT3 COMPATIBILITY: pause-gated adapter is deprecated; native-allocator '
+          'replacement is not yet enabled in normal startup.', file=sys.stderr, flush=True)
     profiles = tuple(p.resolve() for p in args.profiles)
     return _run(parser, args.pcsx2.resolve(), (args.iso.resolve(),)*len(profiles), profiles,
                 auto_start=args.auto_start)
