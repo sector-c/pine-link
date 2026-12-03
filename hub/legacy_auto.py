@@ -60,7 +60,11 @@ class RetailPairDriver:
             self.worker.join(timeout=8)
             if self.worker.is_alive():
                 raise RuntimeError('retail relay cleanup timed out; emulator restart required')
-        if self.error is not None and self.may_have_written:
+        if (self.error is not None and self.may_have_written and
+                getattr(self.engine, 'restoration', None) != 'confirmed'):
+            # Quarantine only when restoration is really unconfirmed. A session
+            # that ended on a pause or a game change after "Restored node
+            # getter" leaves both emulators reusable for automatic relink.
             raise RuntimeError('retail relay cleanup unconfirmed; emulator restart required') from self.error
 
 
