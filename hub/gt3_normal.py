@@ -7,6 +7,12 @@ import configparser
 from pathlib import Path
 
 
+# Keys of the optional [PiNE.GT3] INI section. pine_config accepts the same set
+# so the shipped pine_link.ini works with the ports launcher too.
+GT3_KEYS = frozenset({'enabled', 'pcsx2', 'iso', 'disposable', 'auto_start', 'adapter'} |
+                     {f'profile_{i}' for i in range(1, 9)})
+
+
 def _resolve(folder, value):
     result = Path(value).expanduser()
     return result.resolve() if result.is_absolute() else (folder / result).resolve()
@@ -23,9 +29,7 @@ def configured_args(path):
     if not cfg.has_section('PiNE.GT3'):
         return None
     section = cfg['PiNE.GT3']
-    allowed = {'enabled', 'pcsx2', 'iso', 'disposable', 'auto_start', 'adapter'} | {
-        f'profile_{i}' for i in range(1, 9)}
-    unknown = set(section) - allowed
+    unknown = set(section) - GT3_KEYS
     if unknown:
         raise ValueError('unknown PiNE.GT3 settings: ' + ', '.join(sorted(unknown)))
     enabled = section.getboolean('enabled', fallback=False)

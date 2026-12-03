@@ -411,6 +411,22 @@ class HubManager:
         """Explicitly lease detected retail endpoints to an idle, trusted driver."""
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens)
 
+    def start_retail_session(self, endpoints, driver, *, expected_tokens):
+        """Hub-owned automatic pair for the two established retail ring engines.
+
+        This is the same memory-write contract the ports launcher already
+        uses on Windows (pine_link.py 28011 28012), but on hub-pinned
+        connections with captured node tokens. It is admitted on the Windows
+        observation-only backend only for these engines and only through
+        RetailPairDriver; generic start_session stays refused there.
+        """
+        from .legacy_auto import RetailPairDriver, RETAIL_ENGINES
+        if type(driver) is not RetailPairDriver or expected_tokens is None:
+            raise ValueError('explicit retail pair driver and tokens required')
+        if getattr(driver.profile, 'engine', None) not in RETAIL_ENGINES:
+            raise ValueError('established retail ring engine required')
+        return self._start_session(endpoints, driver, expected_tokens=expected_tokens, retail=True)
+
     def start_cobra_session(self, endpoints, driver, *, expected_tokens):
         """Narrow opt-in owned Cobra admission; never a generic arcade bypass."""
         from .cobra_admission import _CobraDriver
@@ -640,7 +656,7 @@ class HubManager:
         return sid
 
     def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False,
-                       reader_mode=False, native_monitor=False):
+                       reader_mode=False, native_monitor=False, retail=False):
         from adapters.gt3.native_session import NativeLifecycleDriver
         if (type(driver) is NativeLifecycleDriver) != (native_monitor is True):
             raise ValueError('native GT3 driver requires explicit observation-only admission')
@@ -667,8 +683,14 @@ class HubManager:
                 raise ValueError('endpoint does not match selected protocol')
             if sum(len(s.endpoints) for s in self._sessions.values()) + len(names) > selected.nodes:
                 raise ValueError('selected protocol capacity exceeded')
-        if getattr(self._backend, 'observation_only', False) is True and not (direct_windows or reader_mode):
+        if getattr(self._backend, 'observation_only', False) is True and not (direct_windows or reader_mode or retail):
             raise RuntimeError('qualification backend is observation-only')
+        if retail and (cobra or reader_mode or direct_windows or native_monitor or len(names) != 2):
+            raise ValueError('retail admission is an exact two-node pair only')
+        if (retail and getattr(self._backend, 'observation_only', False) is True and
+                any(self._endpoints[n].token().connection_epoch is None or
+                    self._endpoints[n].token().process is None for n in names)):
+            raise RuntimeError('retail pair requires pinned, corroborated peer processes')
         if getattr(self._backend, 'cobra_qualification_only', False) is True and not cobra:
             raise RuntimeError('Cobra qualification backend refuses generic admission')
         tokens = tuple(self._endpoints[name].token() for name in names)

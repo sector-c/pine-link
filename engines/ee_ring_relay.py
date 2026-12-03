@@ -7,6 +7,35 @@ from pine_sol import W
 from engines.node_binding import NodeSession
 
 
+class SharedVerifier:
+    """One periodic full verify per session, shared by both relay directions.
+
+    Previously each direction verified both clients every interval, doubling
+    the work and making the two threads contend for each client's PINE lock.
+    The direction that finds the check due runs it; the other keeps relaying
+    (its per-group identity/status check still runs) instead of waiting.
+    """
+    def __init__(self, verify, interval, clock=time.monotonic):
+        self.verify, self.interval, self.clock = verify, interval, clock
+        self.lock = threading.Lock()
+        self.last = None
+        self.count = 0
+
+    def due(self):
+        return self.last is None or self.clock() - self.last > self.interval
+
+    def maybe_verify(self):
+        if not self.due() or not self.lock.acquire(blocking=False):
+            return
+        try:
+            if self.due():
+                self.verify()
+                self.count += 1
+                self.last = self.clock()
+        finally:
+            self.lock.release()
+
+
 class RingRelay:
     def __init__(self, protocol):
         self.protocol = protocol
@@ -48,14 +77,15 @@ class RingRelay:
         second = [p.block(tx,self.size*self.groups) for p in (a,b)]
         return all(self.valid(x) and self.valid(y) and x != y for x,y in zip(first,second))
 
-    def relay(self, src, dst, end, label, stop, session=None):
+    def relay(self, src, dst, end, label, stop, session=None, verifier=None):
         m = self.memory; t = self.timing
-        n = 0; states = set(); digests = set(); last = 0; prev = None
+        n = 0; states = set(); digests = set(); prev = None
+        if verifier is None:
+            verifier = SharedVerifier(session.verify if session is not None
+                                      else (lambda: (self.check(src), self.check(dst))),
+                                      t['signature_check_seconds'])
         while time.monotonic() < end and not stop.is_set():
-            if time.monotonic()-last > t['signature_check_seconds']:
-                if session is not None: session.verify()
-                else: self.check(src); self.check(dst)
-                last = time.monotonic()
+            verifier.maybe_verify()
             if dst.read(m['queued_count']):
                 stop.wait(t['idle_poll_seconds']); continue
             idx = dst.read(m['consumer_index'])
@@ -83,8 +113,10 @@ class RingRelay:
             if not session.activate(shutdown, deadline): return
             print(f'ACTIVE: {self.protocol.title}; virtual nodes',
                   ', '.join(f'{n.endpoint}=0x{n.bus_address:04X}' for n in session.bus.nodes), flush=True)
+            verifier = SharedVerifier(session.verify, self.timing['signature_check_seconds'])
             with ThreadPoolExecutor(2) as ex:
-                fs=[ex.submit(self.relay,a,b,deadline,'A->B',stop,session),ex.submit(self.relay,b,a,deadline,'B->A',stop,session)]
+                fs=[ex.submit(self.relay,a,b,deadline,'A->B',stop,session,verifier),
+                    ex.submit(self.relay,b,a,deadline,'B->A',stop,session,verifier)]
                 try:
                     while not shutdown.is_set() and time.monotonic()<deadline:
                         done,_=wait(fs,timeout=.2,return_when=FIRST_COMPLETED)

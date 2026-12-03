@@ -71,6 +71,7 @@ class RetailPairAdmission:
         self.registry_provider = registry_provider
         self.deadline = deadline
         self.engines = RETAIL_ENGINES if engines is None else engines
+        self.detail = ''
 
     def advance(self):
         if self.hub.closed or self.hub.cleanup_failed or time.monotonic() >= self.deadline:
@@ -97,8 +98,15 @@ class RetailPairAdmission:
         pair = eligible[:2]
         driver = RetailPairDriver(profile, self.engines[selected.engine](profile), deadline=self.deadline)
         try:
-            return self.hub.start_session(tuple(row.endpoint for row in pair), driver,
-                                          expected_tokens=tuple(row.token for row in pair))
-        except (ValueError, RuntimeError):
-            # The hub owns lease authorization and may invalidate a peer during admission.
+            sid = self.hub.start_retail_session(tuple(row.endpoint for row in pair), driver,
+                                                expected_tokens=tuple(row.token for row in pair))
+        except (ValueError, RuntimeError) as exc:
+            # The hub owns lease authorization and may invalidate a peer during
+            # admission. Say why, once per distinct reason, instead of silently
+            # never linking (Start.cmd on Windows looked idle forever).
+            if str(exc) != self.detail:
+                self.detail = str(exc)
+                print('RETAIL PAIR admission pending:', self.detail, flush=True)
             return None
+        self.detail = ''
+        return sid

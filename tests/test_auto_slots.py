@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from hub import cli as hub_cli
 from hub.config import read_settings, sequential_slots
@@ -149,9 +149,23 @@ class AutoSlotsTests(unittest.TestCase):
         self.assertFalse(any(row.session for row in hub.snapshot()))
 
     def test_windows_observation_only_does_not_get_unsafe_generic_writes(self):
+        from platforms.process import ProcessIdentity
+
         class WindowsLike(SyntheticHubBackend):
             observation_only = True
-        clients = {str(i): Client(str(i)) for i in range(7651, 7653)}
+            full_process_evidence = True
+
+        class WinClient(Client):
+            def __init__(self, endpoint):
+                super().__init__(endpoint)
+                self.pinned = None
+            def connection_process_snapshot(self):
+                return 1, ProcessIdentity(int(self.endpoint), 7, 'windows-filetime'), False
+            def pin_connection(self, epoch): self.pinned = epoch
+            def unpin_connection(self, epoch): self.pinned = None
+            def connection_is_pinned(self, epoch): return self.pinned == epoch
+
+        clients = {str(i): WinClient(str(i)) for i in range(7651, 7653)}
         for client in clients.values():
             client.observed = TC3
         hub = HubManager(tuple(clients), client_factory=clients.__getitem__,
@@ -159,10 +173,44 @@ class AutoSlotsTests(unittest.TestCase):
                          registry_provider=lambda: scan(ROOT/'protocols'))
         self.addCleanup(hub.close)
         hub.tick()
+        # Generic writable admission stays refused on observation-only backends.
+        with self.assertRaisesRegex(RuntimeError, 'observation-only'):
+            hub.start_session(('7651', '7652'), Mock())
+        # The established TC ring engine is admitted through the explicit
+        # retail path (the same contract as the working ports launcher).
+        FakeRelay.starts = FakeRelay.stops = 0
         auto = RetailPairAdmission(hub, lambda: scan(ROOT/'protocols'),
                                    engines={'ee-ring-relay-v1': FakeRelay})
-        self.assertIsNone(auto.advance())
-        self.assertFalse(any(s.session for s in hub.snapshot()))
+        sid = auto.advance()
+        self.assertIsNotNone(sid)
+        self.assertEqual(sorted(s.endpoint for s in hub.snapshot() if s.session == sid), ['7651', '7652'])
+        self.assertTrue(hub.stop_session(sid))
+
+    def test_retail_refusal_is_reported_once(self):
+        clients = {str(i): Client(str(i)) for i in range(7651, 7653)}
+        for client in clients.values():
+            client.observed = TC3
+        hub = HubManager(tuple(clients), client_factory=clients.__getitem__,
+                         probe=Client.probe, backend=SyntheticHubBackend(),
+                         registry_provider=lambda: scan(ROOT/'protocols'))
+        self.addCleanup(hub.close)
+        hub.tick()
+        auto = RetailPairAdmission(hub, lambda: scan(ROOT/'protocols'),
+                                   engines={'ee-ring-relay-v1': FakeRelay})
+        with patch.object(hub, 'start_retail_session', side_effect=RuntimeError('nope')), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertIsNone(auto.advance())
+            self.assertIsNone(auto.advance())
+        self.assertEqual(output.getvalue().count('RETAIL PAIR admission pending: nope'), 1)
+
+    def test_retail_path_refuses_other_drivers(self):
+        clients = {str(i): Client(str(i)) for i in range(7651, 7653)}
+        hub = HubManager(tuple(clients), client_factory=clients.__getitem__,
+                         probe=Client.probe, backend=SyntheticHubBackend(),
+                         registry_provider=lambda: scan(ROOT/'protocols'))
+        self.addCleanup(hub.close)
+        with self.assertRaisesRegex(ValueError, 'retail pair driver'):
+            hub.start_retail_session(('7651', '7652'), Mock(), expected_tokens=())
 
 
 if __name__ == '__main__':
