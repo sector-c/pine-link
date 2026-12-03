@@ -5,7 +5,8 @@ be bounded, returning False to end a session. Close must confirm cleanup or
 raise; a failed cleanup quarantines those endpoints. No automatic admission
 or game writes are provided here. All methods run on the hub owner thread.
 """
-from collections import deque
+from collections from passive_timing import subsystem as timing_subsystem
+import deque
 from dataclasses import dataclass
 import math
 import struct
@@ -845,6 +846,7 @@ class HubManager:
         self._emit('cohort_membership_transferred', session=sid, detail=','.join(names))
         return tokens
 
+    @timing_subsystem('hub')
     def lease_current(self, sid, token):
         session = self._sessions.get(sid)
         if session is None or token not in session.tokens:
