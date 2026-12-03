@@ -116,6 +116,42 @@ class CombinedWindowsTests(unittest.TestCase):
         self.assertEqual(len(self.hub._sessions),2)
         self.assertFalse(self.watches)
 
+    def test_second_reader_still_starting_is_pending_not_a_fatal_error(self):
+        # ReaderAuto.active gains a session before the model connects and its
+        # HubReaderDriver is installed. A freshly discovered second cabinet
+        # must not crash Cobra admission or disturb the first reader lease.
+        second=self.sessions[1]
+        driver,sid=second.lease_driver,second.lease_sid
+        second.lease_driver=None
+        second.lease_sid=None
+        try:
+            self.assertIsNone(self.admission.advance())
+            self.assertEqual(len(self.hub._sessions),2)
+            self.assertEqual(len(self.auto.active),2)
+            self.assertFalse(self.watches)
+            self.assertEqual([c.pinned for c in self.clients.values()],[1,1])
+        finally:
+            second.lease_driver,second.lease_sid=driver,sid
+        # Once the reader finishes, the same hub connections may be promoted.
+        cohort=self.admission.advance()
+        self.assertIsNotNone(cohort)
+        self.assertEqual([c.pinned for c in self.clients.values()],[1,1])
+        self.assertTrue(self.hub.stop_session(cohort))
+
+    def test_missing_or_unqualified_reader_cannot_be_admitted(self):
+        second=self.sessions[1]
+        self.auto.active.pop(second.endpoint)
+        self.assertIsNone(self.admission.advance())
+        self.auto.active[second.endpoint]=second
+        original=second.lease_driver
+        second.lease_driver=object()
+        try:
+            self.assertIsNone(self.admission.advance())
+            self.assertEqual(len(self.hub._sessions),2)
+            self.assertFalse(self.watches)
+        finally:
+            second.lease_driver=original
+
     def test_unverified_reader_handshake_blocks_handoff(self):
         self.sessions[0].lease_driver.handshake.clear()
         self.assertIsNone(self.admission.advance())
