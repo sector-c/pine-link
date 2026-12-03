@@ -4,6 +4,7 @@ Linux Unix sockets or native Windows numeric loopback ports. Never launches,
 terminates, initializes or writes to a VM. A successful check is an observation,
 not authorization for later writes.
 """
+import passive_timing
 import argparse
 import os
 from pathlib import Path
@@ -57,11 +58,17 @@ class ReadOnlyPeer:
         self.check()
 
     def check(self):
-        if (self.backend.socket_key(self.endpoint) != self.key or
-                self.client.connection_snapshot() != (self.epoch, self.identity.pid) or
-                not self.client.connection_is_pinned(self.epoch) or
-                self.backend.process_identity(self.identity.pid) != self.identity):
-            raise RuntimeError('direct attachment peer or connection changed')
+        started_ns = passive_timing.now()
+        try:
+            if (self.backend.socket_key(self.endpoint) != self.key or
+                    self.client.connection_snapshot() != (self.epoch, self.identity.pid) or
+                    not self.client.connection_is_pinned(self.epoch) or
+                    self.backend.process_identity(self.identity.pid) != self.identity):
+                raise RuntimeError('direct attachment peer or connection changed')
+        finally:
+            if passive_timing.ENABLED:
+                passive_timing.record('peer_check', endpoint=self.endpoint,
+                                      duration_ns=passive_timing.now()-started_ns)
 
     def _read(self, operation, *args):
         self.check()
