@@ -30,7 +30,11 @@ EE_QUEUE=(0x0059B28C, 0x0059B290, 0x0059B294)
 EE_QUEUE_BUFFER=0x00CEDA80  # original EX observed layout
 EE_QUEUE_LAYOUTS = {
     "cobra.ex": (EE_QUEUE, EE_QUEUE_BUFFER),
-    "cobra.jp": (tuple(address+0x200 for address in EE_QUEUE), EE_QUEUE_BUFFER+0x200),
+    # JP's gp-relative reader globals sit 0x210 above EX (live: prod/cons at
+    # 0x59B49C/0x59B4A0, backing pointer 0x00CEDC80 at 0x59B4A4); only the
+    # queue buffer itself moves by 0x200. +0x200 read three zero words, so
+    # the EE reset guard and backpressure never engaged on JP.
+    "cobra.jp": (tuple(address+0x210 for address in EE_QUEUE), EE_QUEUE_BUFFER+0x200),
 }
 EE_CAP=1000
 READBACK_FRAME_MAX=256
@@ -348,10 +352,10 @@ class OwnerBridge(b.StockUartBridge):
         if (self.coalesce_status and current==self.last_status_frame and
                 len(current)==8 and current[0]==2 and
                 current[2] in (0x53,0x80) and current[5] in (0x30,0x33)):
-            self.reply_stream.frames.popleft()
+            # Count the repeat for diagnostics only. Every reply answers one
+            # guest ENQ: dropping it left that ENQ unanswered, and Cobra then
+            # waited ~1 s and re-polled (EX game-end eject, run ex2 wire.txt).
             self.coalesced_replies+=1
-            self.reader_reply_wait_since=None
-            return
         now=time.monotonic()
         if self.reader_reply_wait_since is None:
             self.reader_reply_wait_since=now

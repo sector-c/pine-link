@@ -46,7 +46,8 @@ class ReaderJPQualificationTests(unittest.TestCase):
             self.assertIsNotNone(spec)
             self.assertIn(key,spec.identities)
         self.assertEqual(set(EE_QUEUE_LAYOUTS),{'cobra.ex','cobra.jp'})
-        self.assertEqual(EE_QUEUE_LAYOUTS['cobra.jp'][0],tuple(v+0x200 for v in EE_QUEUE_LAYOUTS['cobra.ex'][0]))
+        self.assertEqual(EE_QUEUE_LAYOUTS['cobra.jp'][0],(0x59B49C,0x59B4A0,0x59B4A4))
+        self.assertEqual(EE_QUEUE_LAYOUTS['cobra.jp'][1],0x00CEDC80)
 
     def test_forged_revision_cannot_register_reader(self):
         jp=json.loads((ROOT/'protocols/cobra.jp.reader.protocol').read_text())

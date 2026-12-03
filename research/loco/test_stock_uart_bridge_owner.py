@@ -95,7 +95,9 @@ class LifecycleTests(unittest.TestCase):
         obj._commit_reply(p.global_state,(120,100,20))
         self.assertEqual(p.writes,[])
         self.assertEqual(len(obj.reply_stream.frames),1)
-    def test_identical_eject_status_can_coalesce_without_guest_write(self):
+    def test_identical_eject_status_is_still_delivered_to_the_guest(self):
+        # Each status frame answers one guest ENQ. Coalescing is diagnostic
+        # only: an identical repeat is counted and still written.
         obj,p,_=self.make_bridge()
         old=packet(0x80,b'\x30\x30\x30')
         obj.last_status_frame=old
@@ -103,7 +105,8 @@ class LifecycleTests(unittest.TestCase):
         obj.reply_stream.frames.append(old)
         obj._commit_reply(p.global_state,(100,100,0))
         self.assertEqual(obj.coalesced_replies,1)
-        self.assertEqual(p.writes,[])
+        self.assertEqual(len(p.writes),2)
+        self.assertFalse(obj.reply_stream.frames)
     def test_new_command_must_clear_duplicate_status_eligibility(self):
         obj,p,r=self.make_bridge()
         previous=packet(0x53,b'\x31\x30\x30')
