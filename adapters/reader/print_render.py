@@ -147,6 +147,19 @@ def _safe_svg(source):
     return source
 
 
+_SVG_WARNED=False
+
+
+def _warn_missing_svg_libraries():
+    """Say once why a card with an assigned design printed on plain white."""
+    global _SVG_WARNED
+    if not _SVG_WARNED:
+        _SVG_WARNED=True
+        print('PINE.PRINT card art skipped: install the optional packages with '
+              '"pip install -r requirements-optional.txt" (Pillow and CairoSVG) '
+              'to draw the card design behind printed text', flush=True)
+
+
 def _background(cards,card_name):
     """Missing templates and optional libraries always yield plain white."""
     empty=bytearray(b'\xff\xff\xff'*(WIDTH*HEIGHT))
@@ -159,8 +172,12 @@ def _background(cards,card_name):
         if path.is_symlink():
             return empty
         source=path.read_bytes()
-        import cairosvg
-        from PIL import Image
+        try:
+            import cairosvg
+            from PIL import Image
+        except ImportError:
+            _warn_missing_svg_libraries()
+            return empty
         encoded=cairosvg.svg2png(bytestring=_safe_svg(source),
                                 output_width=WIDTH,output_height=HEIGHT,unsafe=False)
         foreground=Image.open(io.BytesIO(encoded)).convert('RGBA')

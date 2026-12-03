@@ -265,7 +265,8 @@ A subsequent managed player rewrite replaces the same `card.N.png`
 atomically. Magnetic-only saves redraw the previous print capture using
 the current `card_layout.json` selection. Plain-background PNG output
 works with the Python standard library; optional colored SVG composition
-requires installed Pillow and CairoSVG. Uploaded printer bitmaps render
+requires installed Pillow and CairoSVG (`pip install -r requirements-optional.txt`;
+PiNE.LINK prints a one-time notice when a design is skipped). Uploaded printer bitmaps render
 directly; text font metrics and physical printer alignment are
 **uncalibrated**, with unsupported characters marked visibly.
 

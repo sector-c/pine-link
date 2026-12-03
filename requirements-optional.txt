@@ -1,0 +1,5 @@
+# Optional extras. PiNE.LINK runs on the Python standard library alone.
+# Card art behind captured Cobra prints (card.N.png); without these the
+# print renders on a plain white card.
+Pillow
+CairoSVG
