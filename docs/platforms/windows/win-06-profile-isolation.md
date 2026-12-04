@@ -7,7 +7,7 @@ writable relay admission. GitHub Actions are not enabled by this change.
 
 ## Everyday-use candidate: persistent cabinet groups
 
-Persistent groups are an optional legacy Windows managed-profile model; the former Cobra-only `cabinet_prepare.py` and `cabinet_launch.py` utilities have been removed. The normal PiNE.LINK discovery hub and protocol adapters require no managed cabinet group. See [portability audit](portable-first-project-audit.md).
+Persistent groups are an optional legacy Windows managed-profile model; the former Cobra-only `cabinet_prepare.py` and `cabinet_launch.py` utilities have been removed. The normal PiNE.LINK discovery hub and protocol adapters require no managed cabinet group. See [portability audit](../../project/portable-first-project-audit.md).
 
 ### Preferred: register existing independent cabinet profiles (zero copy)
 

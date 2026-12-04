@@ -50,7 +50,7 @@ The complete PiNE.LINK regression suite **was not executed**: the sandbox's shel
 
 - `research/gt3/readonly_dual_boot_preflight.py`: read-only Linux-owned PINE and original-CORE admission; complete regression-tested implementation, Git blob `ecbbf2330d9379ffe9dca64328e1219d418d6081`.
 - `tests/test_gt3_readonly_dual_boot_preflight.py`: nine synthetic fail-closed tests, Git blob `0b93c42573869f012ba0610329d1e41178fef1f0`.
-- `docs/gt3-stock-dual-boot-pine.md`: independently reproducible environment and command instructions.
+- `docs/games/gran-turismo-3/research/gt3-stock-dual-boot-pine.md`: independently reproducible environment and command instructions.
 
 This is a **small positive verification contribution** to PR #81, not production activation. The new helper does not install or modify original hooks, engage the native relay or alter normal PiNE.LINK startup. The temporary experiment-only workflow used to investigate a possible artifact transport path was deleted from the PR branch and does not belong in the final diff.
 

@@ -114,4 +114,4 @@ Before allowing PiNE.READER to advertise READY or automatically attach by defaul
 - Qualify Windows named-pipe behavior, fault containment and at least two real simultaneous Cobra game cabinets.
 - Keep PR39 draft until live game-side bidirectional communication and the service-menu result are verified.
 
-Related: [service-menu stock negative control](cobra-service-reader-qualification.md), [LoCo transport audit](loco-transport-audit.md), [reader architecture](pine-reader.md).
+Related: [service-menu stock negative control](../../games/cobra/cobra-service-reader-qualification.md), [LoCo transport audit](../loco/loco-transport-audit.md), [reader architecture](pine-reader.md).

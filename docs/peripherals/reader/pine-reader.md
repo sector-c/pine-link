@@ -100,7 +100,7 @@ as expected when the stock emulator provides **no NM00021 reader RX**.
 The stock UART log contains 5 valid initialize packets, 6 eject packets
 and 0 RX bytes. This is a reproducible negative control, not a card PASS.
 
-See [Cobra service-reader qualification](cobra-service-reader-qualification.md)
+See [Cobra service-reader qualification](../../games/cobra/cobra-service-reader-qualification.md)
 and the read-only `python -m tools.cobra_service_trace` checker for the
 precise procedure and next acceptance criteria. Five focused parser tests pass.
 
@@ -129,4 +129,4 @@ by this stage; the existing LINK relay and PiNE.SOL transport remain unchanged.
 
 Related: [PR39](https://github.com/sector-c/pine-link/pull/39),
 [upstream YACardEmu](https://github.com/GXTX/YACardEmu),
-[PiNE.LoCo transport audit](loco-transport-audit.md).
+[PiNE.LoCo transport audit](../loco/loco-transport-audit.md).

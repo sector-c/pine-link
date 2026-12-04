@@ -110,7 +110,7 @@
   },
   "notes": {
     "scope": "Game-layer EE memory relay for two local PCSX2x6 VMs running the RRV3 Ver. A START ELF from the NM00001 dongle. Not IEEE 1394 or ILSOCK emulation. No instruction patches.",
-    "source": "START sha256 edeca30b...1971 (EE VA = file offset + 0x1FF000). Transport recovered from the disassembly of 0x226500-0x228FF0 and checked live over PINE on two PCSX2x6 v0.2.22 Linux VMs, 2026-12-04. See docs/rrv-ilink-relay.md.",
+    "source": "START sha256 edeca30b...1971 (EE VA = file offset + 0x1FF000). Transport recovered from the disassembly of 0x226500-0x228FF0 and checked live over PINE on two PCSX2x6 v0.2.22 Linux VMs, 2026-12-04. See docs/games/ridge-racer-v/rrv-ilink-relay.md.",
     "commands": [
       "Set GAME OPTIONS > PCB ID to 1 (LEFT) on one cabinet and 2 (RIGHT) on the other; the setting is kept in each SRAM.",
       "Verify both identities, the twelve instruction signatures and complementary active PCB IDs before any write.",

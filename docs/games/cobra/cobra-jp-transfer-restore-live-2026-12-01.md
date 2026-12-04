@@ -35,4 +35,4 @@ The [payload-free original-command trace](cobra-jp-transfer-restore-live-2026-12
 - **Other limits:** insertion remains an explicit operator event, not automatic guessing; guest IOP patch retirement on disconnect/reset remains unqualified; no physical printing, printer calibration, or PNG/JPEG reproduction was tested here.
 - The persistent red **CARD R/W CARD EMPTY** text on some captures arose from a prior deliberate empty-card/dispenser fault injection in the reusable test profile. It did not prevent the later logged successful reader commands or normal `RPS 30 30 30` returns.
 
-See [the original eight-function service-menu sweep](pine-reader-cobra-jp-card-menu-qualification.md) for the seven other function results and existing UART/readback/cleaning fixes.
+See [the original eight-function service-menu sweep](../../peripherals/reader/pine-reader-cobra-jp-card-menu-qualification.md) for the seven other function results and existing UART/readback/cleaning fixes.

@@ -45,4 +45,4 @@ Both original screens showed separate active Story 1 casino views and HUDs. Nati
 - [PR #22](https://github.com/sector-c/pine-link/pull/22) and [PR #27](https://github.com/sector-c/pine-link/pull/27) still require their native managed Windows gates; JP and broader fault paths are not qualified here. Preserve the EX-only experimental opt-in.
 - Raw original game payloads, dongles, SRAM, binaries, screenshots and private paths are not included in this report. The sanitized scalar findings are sufficient to document the observed result.
 
-Prior longer gameplay evidence remains in [Area 1 to Area 2 qualification](cobra-ex-area1-to-area2-qualification-2026-11-29.md). See also [phase-89 handoff research](../docs/cobra-phase89-handoff-research.md).
+Prior longer gameplay evidence remains in [Area 1 to Area 2 qualification](cobra-ex-area1-to-area2-qualification-2026-11-29.md). See also [phase-89 handoff research](../docs/games/cobra/cobra-phase89-handoff-research.md).

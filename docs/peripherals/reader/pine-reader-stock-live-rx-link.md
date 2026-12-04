@@ -61,7 +61,7 @@ The new **14 synthetic bridge regression tests** cover PINE data-only TX/RX tran
 4. Remove fixed offsets by dynamic versioned, relocation-aware symbol/IOP code evidence before general plug-and-play activation; ensure production-safe quiescence and non-atomic PINE race handling.
 5. Retain PR #39 **draft** and leave default auto-attachment disabled.
 
-Related: [Cobra service-menu negative control](cobra-service-reader-qualification.md), [stock IOP research](pine-reader-stock-iop-interception.md), [native reader model](pine-reader-native-model-roundtrip.md).
+Related: [Cobra service-menu negative control](../../games/cobra/cobra-service-reader-qualification.md), [stock IOP research](pine-reader-stock-iop-interception.md), [native reader model](pine-reader-native-model-roundtrip.md).
 
 ## 2026-11-30 live B0 follow-up
 

@@ -42,7 +42,7 @@ The earlier statement that no bitmap font asset ships in this patch applies to
 its original revision. A later local integration provides the compressed,
 non-executable `adapters/reader/fonts/crp-1231br-fonts.bin`, with original ROM sources preferred when available, and BIZ UD Gothic
 as the open-source fallback. See
-`docs/sanwa-fontpack-integration.md` for provenance, format, verification and
+`docs/peripherals/printing/sanwa-fontpack-integration.md` for provenance, format, verification and
 limits. The original ROM dumps are **not** included.
 
 ## Current font hierarchy (2026-12-02)

@@ -69,7 +69,7 @@ Schema 3 is independently validated by `engines/ee_ss2_ring_relay.py` and restri
 
 ## Experimental schema 7: GT3 USA 1.10 PINE relay
 
-Schema 7 is a strictly pinned profile for the `gt3-pine-relay-v1` engine. It accepts only `polyphony.gt3.usa.1.10`, revision PBPX-95503 / 8AA991B0 / 1.10, exactly two nodes, and the engine's own memory map, packet sizes and the four original PFIS call-site words (`0x240A03E0`) as signatures. Every value must equal the engine's built-in constants, so the file cannot redirect writes; it only grants permission and sets timing (`idle_poll_seconds`, `signature_check_seconds`, `stats_seconds`, `end_grace_seconds`). The profile is an ordinary two-node auto-pair, admitted by the hub like TC2/TC3. See [GT3 PINE relay](docs/gt3-pine-relay.md). The retired schema 4 (`gt3-managed-v1`) is no longer accepted. Schemas 1–3 retain their existing behavior.
+Schema 7 is a strictly pinned profile for the `gt3-pine-relay-v1` engine. It accepts only `polyphony.gt3.usa.1.10`, revision PBPX-95503 / 8AA991B0 / 1.10, exactly two nodes, and the engine's own memory map, packet sizes and the four original PFIS call-site words (`0x240A03E0`) as signatures. Every value must equal the engine's built-in constants, so the file cannot redirect writes; it only grants permission and sets timing (`idle_poll_seconds`, `signature_check_seconds`, `stats_seconds`, `end_grace_seconds`). The profile is an ordinary two-node auto-pair, admitted by the hub like TC2/TC3. See [GT3 PINE relay](docs/games/gran-turismo-3/gt3-pine-relay.md). The retired schema 4 (`gt3-managed-v1`) is no longer accepted. Schemas 1–3 retain their existing behavior.
 
 
 ## Experimental reader writer permissions (schema v5)

@@ -80,4 +80,4 @@ Use each unmodified PCSX2 instance's GUI **System > Exit** and confirm its shutd
 
 Only Linux stock PCSX2 2.9.129 with the original game has been exercised by this new baseline. Windows, PCSX2X6 and production PiNE.LINK startup were not tested here. Keep private game and BIOS assets outside Git and outside evidence ZIPs.
 
-Related validation: [fresh stock dual-boot/PINE report](../reports/gt3-fresh-stock-dual-boot-pine-20261202.md); compare [older linked first-race/re-entry report](../reports/gt3-fileless-completed-race-return-and-second-race-20261202.md) without combining their counters.
+Related validation: [fresh stock dual-boot/PINE report](../../../../reports/gt3-fresh-stock-dual-boot-pine-20261202.md); compare [older linked first-race/re-entry report](../../../../reports/gt3-fileless-completed-race-return-and-second-race-20261202.md) without combining their counters.

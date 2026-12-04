@@ -60,7 +60,7 @@
   "notes": {
     "scope": "Two stock PCSX2 instances, original GT3 USA 1.10 disc, i.LINK Battle. PINE reads and writes only; no compiled helper.",
     "source": "gt3-decomp pdi1394_rpc.c, T541_pdi1394.cpp, T473_link_session.cpp; addresses checked against live memory.",
-    "evidence": "Linux sandbox, 2026-12-04: lobby to a live two-car race with about 320 menu messages each way (docs/gt3-pine-relay.md).",
+    "evidence": "Linux sandbox, 2026-12-04: lobby to a live two-car race with about 320 menu messages each way (docs/games/gran-turismo-3/gt3-pine-relay.md).",
     "limitations": "Experimental. Full races to the results screen, quitting from either side, Windows and more than two consoles are not yet qualified."
   }
 }

@@ -4,7 +4,7 @@
 
 ## Trusted data-only capability model
 
-The shared [`engines/contract.py`](../engines/contract.py) catalogue exposes immutable `EngineCapabilities` and the `SessionDriver.poll()/close()` owner-thread protocol. The protocol registry derives capabilities from **trusted engine IDs and validated session capacity**, never from unauthenticated game-supplied declarations. Optional profile `capabilities` metadata must exactly match the trusted engine policy and cannot grant extra players, wider membership, automatic attachment or executable imports.
+The shared [`engines/contract.py`](../../engines/contract.py) catalogue exposes immutable `EngineCapabilities` and the `SessionDriver.poll()/close()` owner-thread protocol. The protocol registry derives capabilities from **trusted engine IDs and validated session capacity**, never from unauthenticated game-supplied declarations. Optional profile `capabilities` metadata must exactly match the trusted engine policy and cannot grant extra players, wider membership, automatic attachment or executable imports.
 
 | Engine | Eligible active nodes | Attachment policy | Membership | Independent staging |
 | --- | --- | --- | --- | --- |

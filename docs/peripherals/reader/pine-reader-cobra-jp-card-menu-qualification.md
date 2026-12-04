@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-01. **Target:** original Cobra The Arcade JP (CBR1 Ver. B), supplied stock unmodified PCSX2x6 v0.2.22 Linux, isolated disposable card directory. **Mechanism:** one PINE client with the independently checked three-word IOP transmit-budget patch and an isolated virtual C1231LR reader. No modified emulator executable, `.pnach`, fake guest-side commands, or guest UART TX cursor writes.
 
-This is **live research-path qualification**, not a complete Windows packaged hub test or real-hardware qualification. The first service-menu sweep used synthetic disposable cards. A follow-up live JP run on 2026-12-01 used a genuine gameplay-created card to complete the transfer/restore sequence and verify the restored 69-byte track. See [the transfer/restore evidence report](cobra-jp-transfer-restore-live-2026-12-01.md) and its payload-free UART trace.
+This is **live research-path qualification**, not a complete Windows packaged hub test or real-hardware qualification. The first service-menu sweep used synthetic disposable cards. A follow-up live JP run on 2026-12-01 used a genuine gameplay-created card to complete the transfer/restore sequence and verify the restored 69-byte track. See [the transfer/restore evidence report](../../games/cobra/cobra-jp-transfer-restore-live-2026-12-01.md) and its payload-free UART trace.
 
 ## All eight service-menu functions
 

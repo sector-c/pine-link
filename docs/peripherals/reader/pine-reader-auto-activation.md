@@ -171,7 +171,7 @@ separate optional Tkinter window, not yet the integrated hub status GUI.
 Card/print content decoding to infer player names is not implemented;
 nicknames are user-assigned. Linux supports a **separate experimental combination** of `--reader-auto`
 and `--cobra-auto` after both independent readers authenticate. See the
-[dual-reader shared-PINE cohort design](pine-cobra-dual-reader-link.md).
+[dual-reader shared-PINE cohort design](../../games/cobra/pine-cobra-dual-reader-link.md).
 Live simultaneous native pair play, two completed gameplay card updates and
 Windows joint admission are not yet qualified.
 

@@ -9,7 +9,7 @@ so supplying one original allows the packed other bank to remain usable.
   extracted Sanwa glyph **pixels** and project-authored mappings, packaging,
   validation and decoding. **Not executable firmware.** The bitmap artwork
   was not clean-room redrawn and has no independently verified redistribution
-  license. See `docs/sanwa-fontpack-integration.md` for full provenance.
+  license. See `docs/peripherals/printing/sanwa-fontpack-integration.md` for full provenance.
 - `BIZUDGothic-SJIS.raster`: pre-rendered Shift-JIS glyph cache derived
   from BIZ UDGothic Regular. Licensed under the **SIL Open Font License 1.1**;
   the copyright notice and full license are retained in `OFL-BIZUDGothic.txt`.

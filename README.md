@@ -13,6 +13,8 @@ PiNE.LINK relays game-layer i.LINK communication between independent stock PCSX2
 
 Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
+[Documentation index](docs/README.md)
+
 ## Supported Games
 
 | Name | ID |
@@ -84,13 +86,13 @@ python pine_link.py /path/to/pcb1.sock /path/to/pcb2.sock
 For diagnostics, `--seconds N` limits runtime and `--scan-interval N` adjusts
 hub discovery. `--protocol-dir PATH` selects trusted game protocol definitions.
 `--check-config` never opens a PINE connection. Never expose PINE ports to
-untrusted networks. See [automatic slot discovery](docs/automatic-slot-discovery.md).
+untrusted networks. See [automatic slot discovery](docs/hub/automatic-slot-discovery.md).
 
 For the included NTSC-U and experimental NTSC-J Time Crisis 3 profiles, navigate both games to Arcade mode and wait for LINK to become available. Select LINK on both, then select Story Mode on the first console. No lightgun or controller configuration is performed by PiNE.LINK.
 
 For experimental Time Crisis II (USA), start both games, enter Arcade, wait for the bridge to establish nodes 0 and 1 (readiness 3), select LINK on both, and select Story Mode on the first. The LINK menu should identify left (Keith) and right (Robert).
 
-For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
+For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/games/silent-scope-2/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
 ## Windows Cobra EX/JP link + two independent card readers
 
@@ -187,7 +189,7 @@ cleanup must finish before the cohort releases either PINE pin; uncertain
 cleanup quarantines the affected combined session. Windows combination
 remains disabled; Windows link-only and reader-only admission are unchanged.
 
-See [the unified Cobra reader/link design, safety and live test gates](docs/pine-cobra-dual-reader-link.md).
+See [the unified Cobra reader/link design, safety and live test gates](docs/games/cobra/pine-cobra-dual-reader-link.md).
 
 ## Shared Cobra card artwork and per-revision design overrides
 
@@ -217,9 +219,9 @@ PiNE.Print now automatically creates or refreshes the associated
 `card.N.png` in the card folder. Missing templates render on white;
 physical print coordinates remain provisional.
 
-See [the card layout metadata and SVG pool specification](docs/pine-card-layout-pool.md).
+See [the card layout metadata and SVG pool specification](docs/peripherals/printing/pine-card-layout-pool.md).
 **Returning-player card insertion.** The reader stays empty until Cobra requests a card. At the original ownership prompt, aim at **YES / PLEASE INSERT GAME CARD** and shoot to insert the selected saved card. NO, offscreen shots, and other menus do not insert cards. Ejection/removal remains automatic. Service tests and manual insertion use `Start.cmd --card-insert SLOT --revision ex` (or `jp`). Explicit fallbacks: `--reader-insert-mode manual` or `--reader-insert-mode automatic`.
-See [physical reader lifecycle](docs/pine-reader-auto-activation.md).
+See [physical reader lifecycle](docs/peripherals/reader/pine-reader-auto-activation.md).
 
 **Reader and printer testing:** The root `TEST_COBRA_READER.cmd` launcher
 runs one virtual reader and enables both `--reader-trace-cards` and
@@ -239,7 +241,7 @@ contains the original 24×24 bitmap records for digits, uppercase and lowercase
 Latin characters, including a deep-centered `M` unlike the shared BR/LR EPROM
 font. The bank is a strong visual candidate for the narrow text on original
 arcade save cards, but the firmware's precise glyph-selection path remains
-unconfirmed. The [research note](docs/pine-sanwa-supplementary-flash-latin-font.md)
+unconfirmed. The [research note](docs/peripherals/printing/pine-sanwa-supplementary-flash-latin-font.md)
 records byte offsets, input hashes, historical sources and a standard-library
 [offline extractor](tools/recover_sanwa_flash_latin.py). No copyrighted ROMs
 or font data are included. PiNE.Print's default renderer is unchanged.
@@ -251,7 +253,7 @@ persistent hub selects a **verified Cobra EX or JP** protocol. Reader support is
 **disabled by default**, and is separate from `--cobra-auto` multiplayer.
 The standard-library Python reader is included in PiNE.LINK. **No YACardEmu checkout,
 C++ compiler, or separate reader executable is required.** Start PiNE.LINK before
-booting Cobra (see [reader auto-activation](docs/pine-reader-auto-activation.md)):
+booting Cobra (see [reader auto-activation](docs/peripherals/reader/pine-reader-auto-activation.md)):
 
 **Cobra EX and JP PRINT TEST:** The original IOP UART expects TX-empty hardware
 interrupts that stock PCSX2x6 v0.2.22 does not raise. Live PINE verification
@@ -264,8 +266,8 @@ isolated research reader. This is an **experimental guest IOP code change**,
 not an emulator binary patch. The code change remains in guest RAM until its
 module reload or VM restart. PiNE.LINK refuses unexpected/previously modified
 IOP code and requires a new emulator process to rearm a reader lease. See
-[the EX print-test investigation](docs/pine-reader-cobra-print-test-ex-jp-control-flow.md)
-and [the JP card-menu test results](docs/pine-reader-cobra-jp-card-menu-qualification.md).
+[the EX print-test investigation](docs/peripherals/printing/pine-reader-cobra-print-test-ex-jp-control-flow.md)
+and [the JP card-menu test results](docs/peripherals/reader/pine-reader-cobra-jp-card-menu-qualification.md).
 
 **Cobra JP card-data backup/restore (Linux research):** All eight JP service-menu
 functions have now been exercised. In a live follow-up, transfer of a genuine
@@ -274,7 +276,7 @@ gameplay-created card exposed an in-game backup; restore then generated a new
 read that restored track successfully. This validates original JP service-menu
 command transport and same-session data integrity, **not** reloading the restored
 card in a separate gameplay session or the packaged Windows hub path. See the
-[transfer/restore evidence and UART trace](docs/cobra-jp-transfer-restore-live-2026-12-01.md).
+[transfer/restore evidence and UART trace](docs/games/cobra/cobra-jp-transfer-restore-live-2026-12-01.md).
 
 
 
@@ -305,7 +307,7 @@ copied as well. Uploaded printer bitmaps render
 directly; text font metrics and physical printer alignment are
 **uncalibrated**, with unsupported characters marked visibly.
 
-See [automatic PiNE.Print renderer behavior and limitations](docs/pine-print-auto-render.md).
+See [automatic PiNE.Print renderer behavior and limitations](docs/peripherals/printing/pine-print-auto-render.md).
 
 By default virtual cards are kept **beside PiNE.LINK**, not under AppData:
 `reader/games/cobra.ex/cards/` for EX and `reader/games/cobra.jp/cards/`
@@ -335,7 +337,7 @@ Omitting `2:` targets cabinet 1. The swap queues a request without starting
 another hub, and the original game `0x33` is required for insertion. A single
 physical card can be selected on either cabinet, but an OS-held lock prevents
 both readers from inserting/writing it simultaneously. See
-[reader operation and shared cards](docs/pine-reader-auto-activation.md).
+[reader operation and shared cards](docs/peripherals/reader/pine-reader-auto-activation.md).
 The joint Linux reader-first cohort remains an experimental opt-in via
 `--reader-auto --cobra-auto`. On Windows, normal `Start.cmd` enables the
 existing EX combined path with the same reader-first handoff.
@@ -412,7 +414,7 @@ python pine_link.py --hub --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
 
 The same opt-in can be set with `cobra_auto = true` in the relevant `[PiNE.LINK]` or `[PiNE.HUB]` section of the INI. The shipped default remains read-only. Native EX and JP handshakes and persistent hub restart behavior have been live-tested on Linux; extended rendered gameplay on the current direct implementation remains unqualified. Mixed revisions are rejected. Stop other PINE clients before attaching, do not reset or load savestates during a session, and fully restart both emulator processes before a new writable session. PiNE.LINK does not launch or terminate them or prepare their persistent role data.
 
-The normal Windows launcher enables combined link and reader mode for matching EX or JP cabinets. The plain Python hub remains read-only for Cobra unless opted in. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
+The normal Windows launcher enables combined link and reader mode for matching EX or JP cabinets. The plain Python hub remains read-only for Cobra unless opted in. See the [direct attachment qualification report](docs/games/cobra/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
 
 ## Game profiles and portability
 
@@ -493,7 +495,7 @@ The original US Time Crisis II revision (SLUS-20219 / D5D560FF / 1.00) uses the 
 
 The exact original retail revision SLUS-20243 / 6689682D / 1.00 uses the dedicated schema-3 SS2 engine, relaying native 744-byte messages as two 492-byte records. No executable patches or IOP modifications are used. Stock Linux PCSX2 2.9.129 tests demonstrated repeatable cold-boot detection, linked Story and Forest Duel entry, matching timeout/continue progression, an independent 200-point enemy elimination, a native remote PARTNER'S SHOT notification and removal of corresponding target indicators. Direct remote enemy death verification, repeatable damage synchronization, complete matches, mission transitions and live Windows are not yet qualified. Full repository regression passed on Linux (159 tests) before integration. The bridge is experimental, not hardware-accurate or frame-locked.
 
-Set complementary native Link IDs and matching modes. Optional read-only preflight: `python tools/ss2_preflight.py 28011 28012 --samples 20` (use actual Unix socket paths on Linux). Stop other PINE clients before preflight. Stop PiNE.LINK before either VM resets or loads a save state; restart both after an interrupted match or uncertain publication. See [tester guide](docs/ss2-experimental-testing.md), [release qualification](docs/ss2-release-candidate.md) and [research report](reports/ss2-us-ilink.md).
+Set complementary native Link IDs and matching modes. Optional read-only preflight: `python tools/ss2_preflight.py 28011 28012 --samples 20` (use actual Unix socket paths on Linux). Stop other PINE clients before preflight. Stop PiNE.LINK before either VM resets or loads a save state; restart both after an interrupted match or uncertain publication. See [tester guide](docs/games/silent-scope-2/ss2-experimental-testing.md), [release qualification](docs/games/silent-scope-2/ss2-release-candidate.md) and [research report](reports/ss2-us-ilink.md).
 
 ## Gran Turismo 3: A-Spec (USA 1.10, experimental)
 
@@ -501,7 +503,7 @@ GT3 US A-spec v1.10 (PBPX-95503 / CRC 8AA991B0) links through the normal hub, li
 
 The `gt3-pine-relay-v1` engine writes what a real i.LINK bus would have produced into EE memory: the bus status block (Console IDs 1 and 2), each console's lobby and menu messages into the other console's message queue, and each console's race frame into the other's receive slot. Its only code write is one immediate at four PFIS call sites (reply size 0x3E0 to 0x7C) while a race runs. It is verified before writing, read back, and restored when the race ends or PiNE.LINK stops. If it cannot be confirmed restored, the hub stops pairing and asks for an emulator restart.
 
-Status: experimental. On Linux, two stock PCSX2 instances went from the lobby (about 320 menu messages each way) into a live two-car race. Full races to the results screen, quitting from either side, long races, Windows and more than two consoles are not yet qualified. The earlier managed installer route (32 KiB compiled EE adapter, `[PiNE.GT3]`, `--gt3`, `--gt3-hub`) has been removed; an old `[PiNE.GT3]` INI section is ignored. See [GT3 PINE relay](docs/gt3-pine-relay.md). Historical evidence for the old route stays under `reports/`.
+Status: experimental. On Linux, two stock PCSX2 instances went from the lobby (about 320 menu messages each way) into a live two-car race. Full races to the results screen, quitting from either side, long races, Windows and more than two consoles are not yet qualified. The earlier managed installer route (32 KiB compiled EE adapter, `[PiNE.GT3]`, `--gt3`, `--gt3-hub`) has been removed; an old `[PiNE.GT3]` INI section is ignored. See [GT3 PINE relay](docs/games/gran-turismo-3/gt3-pine-relay.md). Historical evidence for the old route stays under `reports/`.
 
 ## Safety and limitations
 
@@ -577,16 +579,16 @@ All trademarks and game titles belong to their respective owners.
 
 ## Persistent hub alpha
 
-The persistent hub is now the standard entry point (`python pine_link.py`), using `7651–7658` by default. Its `--hub` alias is retained for older scripts. It remains available even with no connected emulators, matches exact game identities against the trusted registry and backs off disconnected slots independently. The established two-node retail relays are admitted only for recognized compatible running pairs. Cobra remains explicitly opt-in for direct linking, and Windows' generic write restrictions remain unchanged. Historical `--legacy-pair` stays available during qualification. See [automatic slot discovery](docs/automatic-slot-discovery.md) and [PH-02 setup](docs/persistent-hub-ph02.md).
+The persistent hub is now the standard entry point (`python pine_link.py`), using `7651–7658` by default. Its `--hub` alias is retained for older scripts. It remains available even with no connected emulators, matches exact game identities against the trusted registry and backs off disconnected slots independently. The established two-node retail relays are admitted only for recognized compatible running pairs. Cobra remains explicitly opt-in for direct linking, and Windows' generic write restrictions remain unchanged. Historical `--legacy-pair` stays available during qualification. See [automatic slot discovery](docs/hub/automatic-slot-discovery.md) and [PH-02 setup](docs/hub/persistent-hub-ph02.md).
 
-PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission was disabled at that milestone. See [PH-03 lifecycle verification](docs/persistent-hub-ph03.md).
+PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission was disabled at that milestone. See [PH-03 lifecycle verification](docs/hub/persistent-hub-ph03.md).
 
-PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission was enabled at that milestone. See [PH-04A arbitration](docs/persistent-hub-ph04a.md).
+PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission was enabled at that milestone. See [PH-04A arbitration](docs/hub/persistent-hub-ph04a.md).
 
-PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection remains observation-only by default; the later direct Cobra integration adds an explicitly opted-in session lease and automatic relay. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/persistent-hub-ph04b.md).
+PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection remains observation-only by default; the later direct Cobra integration adds an explicitly opted-in session lease and automatic relay. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/hub/persistent-hub-ph04b.md).
 
 ## License
 
 PiNE.LINK is licensed under the **GNU General Public License, version 3.0 only** (`GPL-3.0-only`). See [LICENSE](LICENSE) for the complete license text. Copyright belongs to the respective contributors.
 
-Optional emulators and peripheral backends are separate projects and retain **their own licenses**. In particular, YACardEmu and its iDOLM@STER fork are licensed under GNU GPL version 2 or later; they are not automatically relicensed by PiNE.LINK. See [third-party distribution guidance](docs/licensing.md) before bundling external tools or binaries.
+Optional emulators and peripheral backends are separate projects and retain **their own licenses**. In particular, YACardEmu and its iDOLM@STER fork are licensed under GNU GPL version 2 or later; they are not automatically relicensed by PiNE.LINK. See [third-party distribution guidance](docs/project/licensing.md) before bundling external tools or binaries.

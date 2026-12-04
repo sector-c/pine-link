@@ -22,7 +22,7 @@ real bus would have produced, straight into EE memory:
 Nothing is compiled, allocated or injected; the only code write is that one
 immediate. Addresses come from the gt3-decomp sources (pdi1394_rpc.c,
 T541_pdi1394.cpp, T473_link_session.cpp) and were checked against live memory
-on two stock PCSX2 2.x instances (see docs/gt3-pine-relay.md).
+on two stock PCSX2 2.x instances (see docs/games/gran-turismo-3/gt3-pine-relay.md).
 """
 # SPDX-License-Identifier: GPL-3.0-only
 import struct
