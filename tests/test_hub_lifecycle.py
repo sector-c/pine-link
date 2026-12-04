@@ -71,7 +71,7 @@ class LifecycleTests(unittest.TestCase):
     def test_pause_game_change_and_observable_reset(self):
         hub, clients, _ = self.make_hub()
         hub.tick(); initial = hub.snapshot()[0]
-        self.assertEqual((initial.slot, initial.lifecycle, initial.vm_state), (1, 'pending-admission', 'running'))
+        self.assertEqual((initial.slot, initial.lifecycle, initial.vm_state), (1, 'identified', 'running'))
         c = clients['28011']; c.info = (GT3[0], 1)
         hub.tick(); paused = hub.snapshot()[0]
         self.assertEqual(paused.token, initial.token)
@@ -93,7 +93,7 @@ class LifecycleTests(unittest.TestCase):
         hub.tick(); self.assertEqual(hub.snapshot()[1].discovery_issue, 'duplicate local process')
         self.assertEqual(hub.snapshot()[1].lifecycle, 'faulted')
         clients['28012'].pid = 28012; hub.tick()
-        self.assertEqual(hub.snapshot()[1].lifecycle, 'pending-admission')
+        self.assertEqual(hub.snapshot()[1].lifecycle, 'identified')
 
     def test_stale_token_rejected_and_process_exit_stops_lease(self):
         hub, clients, identities = self.make_hub()
@@ -112,7 +112,7 @@ class LifecycleTests(unittest.TestCase):
         driver.poll.assert_not_called(); driver.close.assert_called_once()
         self.assertFalse(hub.lease_current(sid, token))
         self.assertFalse(hub.closed)
-        self.assertEqual(hub.snapshot()[1].lifecycle, 'pending-admission')
+        self.assertEqual(hub.snapshot()[1].lifecycle, 'identified')
 
 
 class TransportTests(unittest.TestCase):

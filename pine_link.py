@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """PiNE.LINK: automatic eight-node discovery with a compatible legacy pair mode."""
-import configparser
 import signal
 import struct
 import sys
@@ -13,11 +12,13 @@ from arcade_discovery import select_arcade_pair, observe_pair
 from engines.ee_ring_relay import RingRelay
 from engines.ee_ss2_ring_relay import SS2RingRelay, SS2SessionUncertain, ENGINE as SS2_ENGINE
 from engines.system2x6_observe import ArcadeObserver, ENGINE as ARCADE_ENGINE, cli as arcade_cli
+from engines.gt3_pine_relay import GT3PineRelay, GT3SessionUncertain, ENGINE as GT3_ENGINE
 
 from pine_config import parse_args, describe, DEFAULT_PROTOCOLS
 from pine_lan import require_transport
 # Engine types, not game IDs. No arbitrary Python import from a profile or guest.
-ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver, SS2_ENGINE: SS2RingRelay}
+ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver, SS2_ENGINE: SS2RingRelay,
+           GT3_ENGINE: GT3PineRelay}
 
 
 def select_protocol(a,b,registry):
@@ -25,8 +26,6 @@ def select_protocol(a,b,registry):
     if is_arcade(a) or is_arcade(b): return None,'Arcade requires fingerprint discovery; no retail writes'
     if a[0] != b[0]: return None,'Game/revision mismatch; no writes'
     if a[0] not in registry.entries: return None,'No valid matching protocol; no writes'
-    if registry.entries[a[0]].capabilities.attachment == 'managed-only':
-        return None,'GT3 requires configured owned PINE-only session; no automatic writes to unowned guests'
     if a[1]!=0 or b[1]!=0: return None,'Waiting for running VMs'
     return registry.entries[a[0]],'Compatible pair detected'
 
@@ -106,6 +105,9 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
                     engine.run(a,b,shutdown,deadline);last=None;waiting=False
             except SS2SessionUncertain as e:
                 print('SS2 SESSION UNCONFIRMED:',e,flush=True);exit_status=1;shutdown.set()
+            except GT3SessionUncertain as e:
+                print('GT3 SESSION UNCONFIRMED:',e,'Restart the affected VM before linking again.',flush=True)
+                exit_status=1;shutdown.set()
             except (OSError,EOFError,RuntimeError,ValueError) as e:
                 print('SESSION ENDED:',e,flush=True);last=None;waiting=False
         shutdown.wait(interval)
@@ -127,28 +129,10 @@ def main(argv=None):
         return tc3_probe(argv[1:], Pine)
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
-    # A configured owned GT3 cohort is a normal PiNE.LINK startup mode.
-    # There is no automatic installation into independently running guests:
-    # native 32 KiB guest allocations cannot yet be safely hot-uninstalled.
     # Ridge Racer V (NM00001) arcade link: explicit two-endpoint mode only.
     if argv[:1] == ['--rrv-link']:
         from engines.system246_ilsock_relay import cli as rrv_cli
         return rrv_cli(argv[1:], Pine)
-    if argv[:1] == ['--gt3']:
-        from hub.gt3_cli import main as gt3_cli
-        return gt3_cli(argv[1:])
-    if not argv or (len(argv) == 2 and argv[0] == '--config'):
-        from hub.config import DEFAULT_CONFIG
-        from hub.gt3_normal import configured_args
-        config_file = DEFAULT_CONFIG if not argv else argv[1]
-        try:
-            gt3_args = configured_args(config_file)
-        except (OSError, ValueError, configparser.Error) as exc:
-            print('GT3 CONFIG REJECTED:', exc, file=sys.stderr, flush=True)
-            return 2
-        if gt3_args is not None:
-            from hub.gt3_cli import main as gt3_cli
-            return gt3_cli(gt3_args)
     if argv[:1] == ['--cobra-windows-direct-session']:
         from adapters.cobra.windows_session import main as windows_session
         return windows_session(argv[1:])
@@ -164,9 +148,6 @@ def main(argv=None):
     if argv[:1] == ['--cobra-continuous']:
         from research.cobra_continuous_session import main as cobra_cli
         return cobra_cli(argv[1:])
-    if argv[:1] == ['--gt3-hub']:
-        from hub.gt3_cli import main as gt3_hub_cli
-        return gt3_hub_cli(argv[1:])
     if argv[:1] == ['--hub']:
         from hub.cli import main as hub_cli
         return hub_cli(argv[1:])

@@ -90,7 +90,7 @@ class DiscoveryTests(unittest.TestCase):
         self.addCleanup(hub.close)
         hub.tick()
         self.assertEqual(len(hub.snapshot()), 8)
-        self.assertTrue(all(n.match == 'managed-only' and n.generation == 1
+        self.assertTrue(all(n.match == 'recognized' and n.generation == 1
                             and not n.discovery_issue for n in hub.snapshot()))
 
     def test_backoff_is_per_slot_capped_and_resets(self):
@@ -128,7 +128,7 @@ class DiscoveryTests(unittest.TestCase):
         self.addCleanup(hub.close)
         client.info = GT3
         hub.tick()
-        self.assertEqual(hub.snapshot()[0].match, 'managed-only')
+        self.assertEqual(hub.snapshot()[0].match, 'recognized')
         self.assertEqual(hub.snapshot()[0].protocol_id, 'polyphony.gt3.usa.1.10')
         client.info = (('pbpx-95503', '00000000', '1.10'), 0)
         hub.tick()
@@ -208,7 +208,7 @@ class DiscoveryTests(unittest.TestCase):
                         hub.tick()
                         state = hub.snapshot()[0]
                         self.assertEqual((state.info, state.generation, state.address, state.match),
-                                         (GT3, generation, str(path), 'managed-only'))
+                                         (GT3, generation, str(path), 'recognized'))
                         worker.join(4)
                         self.assertFalse(worker.is_alive())
                         self.assertFalse(errors)

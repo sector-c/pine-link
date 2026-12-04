@@ -1,9 +1,66 @@
 {
-  "schema_version": 4,
+  "schema_version": 7,
   "id": "polyphony.gt3.usa.1.10",
   "title": "Gran Turismo 3: A-Spec (USA v1.10, experimental)",
-  "revision": {"serial": "PBPX-95503", "crc": "8AA991B0", "version": "1.10"},
-  "engine": "gt3-managed-v1",
-  "nodes": 8,
-  "activation": "explicit-managed-only"
+  "revision": {
+    "serial": "PBPX-95503",
+    "crc": "8AA991B0",
+    "version": "1.10"
+  },
+  "engine": "gt3-pine-relay-v1",
+  "nodes": 2,
+  "signatures": [
+    {
+      "address": "0x0026E9FC",
+      "word": "0x240A03E0"
+    },
+    {
+      "address": "0x0026EA64",
+      "word": "0x240A03E0"
+    },
+    {
+      "address": "0x0026EABC",
+      "word": "0x240A03E0"
+    },
+    {
+      "address": "0x0026EB00",
+      "word": "0x240A03E0"
+    }
+  ],
+  "memory": {
+    "pdi_context": "0x004AB140",
+    "bus_status": "0x004AB1F8",
+    "wait_thread": "0x004AB254",
+    "message_queues": "0x004AB268",
+    "message_pool": "0x004AB2D0",
+    "spare_pool": "0x004AAF40",
+    "vblank_timeout": "0x003532E4",
+    "link_go": "0x00352C98",
+    "reset_nodes": "0x00352CBC",
+    "link_sequence": "0x00352CC0",
+    "race_enabled": "0x00352CD8",
+    "frame_buffer": "0x0049ED40"
+  },
+  "packet": {
+    "frame_bytes": 124,
+    "command_offset": 123,
+    "message_bytes": 8,
+    "channel": 1,
+    "pool_nodes": 32,
+    "spare_nodes": 16,
+    "status_bytes": 76,
+    "queue_limit": 8
+  },
+  "timing": {
+    "idle_poll_seconds": 0.002,
+    "signature_check_seconds": 1,
+    "stats_seconds": 10,
+    "end_grace_seconds": 4
+  },
+  "notes": {
+    "scope": "Two stock PCSX2 instances, original GT3 USA 1.10 disc, i.LINK Battle. PINE reads and writes only; no compiled helper.",
+    "source": "gt3-decomp pdi1394_rpc.c, T541_pdi1394.cpp, T473_link_session.cpp; addresses checked against live memory.",
+    "evidence": "Linux sandbox, 2026-12-04: lobby to a live two-car race with about 320 menu messages each way (docs/gt3-pine-relay.md).",
+    "limitations": "Experimental. Full races to the results screen, quitting from either side, Windows and more than two consoles are not yet qualified."
+  }
 }

@@ -33,8 +33,7 @@ class EngineCapabilities:
 ENGINES = MappingProxyType({
     'ee-ring-relay-v1': EngineCapabilities(2, 2, 'legacy-auto-pair', 'fixed-pair', 'fixed'),
     'ee-ss2-ring-relay-v1': EngineCapabilities(2, 2, 'legacy-auto-pair', 'fixed-pair', 'fixed'),
-    'gt3-managed-v1': EngineCapabilities(2, 8, 'managed-only', 'managed-resident',
-                                        'pre-frame-confirmed', True),
+    'gt3-pine-relay-v1': EngineCapabilities(2, 2, 'legacy-auto-pair', 'fixed-pair', 'fixed'),
     'system246-ilsock-relay-v1': EngineCapabilities(2, 2, 'explicit-pair', 'fixed-pair', 'fixed'),
     'system2x6-observe-v1': EngineCapabilities(2, 2, 'observation-only', 'managed-observation', 'fixed'),
 })

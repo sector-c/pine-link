@@ -136,7 +136,7 @@ class AutoSlotsTests(unittest.TestCase):
         self.assertEqual(FakeRelay.stops, 1)
         self.assertFalse(hub.cleanup_failed)
 
-    def test_gt3_does_not_auto_admit(self):
+    def test_gt3_pairs_automatically_through_pine_relay(self):
         clients = {str(i): Client(str(i)) for i in range(7651, 7653)}
         for client in clients.values():
             client.observed = GT3
@@ -145,8 +145,13 @@ class AutoSlotsTests(unittest.TestCase):
                          registry_provider=lambda: scan(ROOT/'protocols'))
         self.addCleanup(hub.close)
         hub.tick()
-        self.assertIsNone(RetailPairAdmission(hub, lambda: scan(ROOT/'protocols')).advance())
-        self.assertFalse(any(row.session for row in hub.snapshot()))
+        self.assertEqual([row.match for row in hub.snapshot()], ['recognized', 'recognized'])
+        FakeRelay.starts = FakeRelay.stops = 0
+        sid = RetailPairAdmission(hub, lambda: scan(ROOT/'protocols'),
+                                  engines={'gt3-pine-relay-v1': FakeRelay}).advance()
+        self.assertIsNotNone(sid)
+        self.assertTrue(hub.stop_session(sid))
+        self.assertFalse(hub.cleanup_failed)
 
     def test_windows_observation_only_does_not_get_unsafe_generic_writes(self):
         from platforms.process import ProcessIdentity
