@@ -28,7 +28,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
 | Name | Notes |
 | :--- | :--- |
-| Cobra The Arcade | Both cabinets have same game and coin settings. Cabinets must be a Cobra & Lady pair to link. |
+| Cobra The Arcade | Both cabinets need identical game and coin settings. Cabinets must be a Cobra & Lady pair to link. |
 
 ## Quick start (automatic hub)
 
