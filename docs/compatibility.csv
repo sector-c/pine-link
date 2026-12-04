@@ -1,0 +1,126 @@
+Platform,Region,Serial,Title,Revision,Status,Notes
+
+PlayStation 2,US,SCUS-97102,Gran Turismo 3 A-Spec,1.00,N/A,
+PlayStation 2,US,PBPX-95503,Gran Turismo 3 A-Spec,1.10,In-Progress,CRC 8AA991B0
+PlayStation 2,US,SCUS-97512,Gran Turismo 3 A-Spec (Greatest Hits),1.00,N/A,
+PlayStation 2,EU,SCES-50294,Gran Turismo 3 A-Spec,1.00,N/A,
+PlayStation 2,EU,SCES-50294,Gran Turismo 3 A-Spec (Platinum),2.00,N/A,Redump also lists SCES-50294-P and SCES-50294-ANZ/P for this dump
+PlayStation 2,JP,SCPS-15009,Gran Turismo 3 A-Spec,,N/A,
+PlayStation 2,JP,PBPX-95502,Gran Turismo 3 A-Spec (PS2 bundle),,N/A,
+PlayStation 2,JP,SCPS-55007,Gran Turismo 3 A-Spec,,N/A,"Redump region: Japan, Asia"
+PlayStation 2,JP,SCPS-72001,Gran Turismo 3 A-Spec (Mega Hits!),,N/A,
+PlayStation 2,JP,SCPS-15010,Gran Turismo Concept 2001 Tokyo,,N/A,
+PlayStation 2,JP,SCPS-55005,Gran Turismo Concept 2001 Tokyo,,N/A,"Redump region: Japan, Asia"
+PlayStation 2,JP,SCPS-19208,Gran Turismo Concept 2001 Tokyo (PlayStation 2 The Best),,N/A,
+PlayStation 2,JP,PCPX-96624,Gran Turismo Concept 2001 Tokyo,,N/A,Promotional serial (PCPX)
+PlayStation 2,Asia,SCPS-55902,Gran Turismo Concept 2002 Tokyo-Geneva,,N/A,"i.LINK support unconfirmed; Redump region: Asia (En,Zh)"
+PlayStation 2,Asia,SCPS-55903,Gran Turismo Concept 2002 Tokyo-Geneva,,N/A,"i.LINK support unconfirmed; Redump region: Asia (En,Zh)"
+PlayStation 2,EU,SCES-50858,Gran Turismo Concept 2002 Tokyo-Geneva,,N/A,i.LINK support unconfirmed; Platinum (SCES-50858/P) is the same dump
+PlayStation 2,KR,SCPS-56005,Gran Turismo Concept 2002 Tokyo-Seoul,1.02,N/A,i.LINK support unconfirmed
+PlayStation 2,KR,SCPS-56005,Gran Turismo Concept 2002 Tokyo-Seoul,2.00,N/A,i.LINK support unconfirmed
+PlayStation 2,KR,SCKA-20029,Gran Turismo Concept 2002 Tokyo-Seoul (Big Hit Series),2.00,N/A,i.LINK support unconfirmed
+
+PlayStation 2,US,SLUS-20243,Silent Scope 2: Dark Silhouette,1.00,Working,CRC 6689682D
+PlayStation 2,EU,SLES-50284,Silent Scope 2: Fatal Judgement,,N/A,
+PlayStation 2,JP,SLPM-62085,Silent Scope 2: Innocent Sweeper,,N/A,
+PlayStation 2,JP,SLPM-62282,Silent Scope 2: Innocent Sweeper (Konami The Best),,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20219,Time Crisis II,1.00,In-Progress,CRC D5D560FF
+PlayStation 2,EU,SCES-50300,Time Crisis II,,N/A,
+PlayStation 2,JP,SLPS-20122,Time Crisis II,,N/A,
+PlayStation 2,JP,SLPS-20113,Time Crisis II (GunCon 2 bundle),,N/A,
+PlayStation 2,JP,SLPS-73006,Time Crisis II (PlayStation 2 The Best),,N/A,
+PlayStation 2,KR,SCKA-20002,Time Crisis II,,N/A,
+PlayStation 2,Asia,SCAJ-10004,Time Crisis II (PlayStation 2 The Best),,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20645,Time Crisis 3,1.00,Working,CRC 7290669C
+PlayStation 2,EU,SCES-51844,Time Crisis 3,,N/A,Redump also lists SCES-51844-ANZ for this dump
+PlayStation 2,JP,SLPS-25290,Time Crisis 3,1.00,In-Progress,CRC 7281FD94
+PlayStation 2,JP,SLPS-25289,Time Crisis 3 (GunCon 2 bundle),,N/A,Expected identical to SLPS-25290; CRC not verified
+PlayStation 2,KR,SCKA-20015,Time Crisis 3,,N/A,
+PlayStation 2,KR,SCKA-20034,Time Crisis 3 (Big Hit Series),,N/A,Serial from PCSX2 GameIndex; not in Redump
+PlayStation 2,Asia,SCAJ-20060,Time Crisis 3,,N/A,
+PlayStation 2,Asia,SCAJ-20047,Time Crisis 3,,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20014,Armored Core 2,,N/A,
+PlayStation 2,EU,SLES-50079,Armored Core 2,,N/A,
+PlayStation 2,JP,SLPS-25007,Armored Core 2,,N/A,
+PlayStation 2,JP,SLPS-25731,Armored Core 2 (Machine Side Box),,N/A,
+PlayStation 2,JP,SLPS-73403,Armored Core 2 (PlayStation 2 The Best),,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20249,Armored Core 2: Another Age,,N/A,JP 56k modem battle not emulated
+PlayStation 2,EU,SLES-50905,Armored Core 2: Another Age,,N/A,JP 56k modem battle not emulated
+PlayStation 2,JP,SLPS-25040,Armored Core 2: Another Age,,N/A,JP 56k modem battle not emulated
+PlayStation 2,JP,SLPS-73411,Armored Core 2: Another Age (PlayStation 2 The Best),,N/A,JP 56k modem battle not emulated
+PlayStation 2,Asia,SCPS-55024,Armored Core 2: Another Age,,N/A,JP 56k modem battle not emulated
+PlayStation 2,CN,SCCS-40011,Armored Core 2: Another Age,,N/A,JP 56k modem battle not emulated
+
+PlayStation 2,US,SLUS-20435,Armored Core 3,,N/A,
+PlayStation 2,EU,SLES-51399,Armored Core 3,,N/A,
+PlayStation 2,JP,SLPS-25112,Armored Core 3,,N/A,
+PlayStation 2,JP,SLPS-25732,Armored Core 3 (Machine Side Box),,N/A,
+PlayStation 2,JP,SLPS-73417,Armored Core 3 (PlayStation 2 The Best),,N/A,
+PlayStation 2,KR,SLPM-67524,Armored Core 3,,N/A,
+PlayStation 2,Asia,SCPS-55014,Armored Core 3,,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20644,Silent Line: Armored Core,,N/A,
+PlayStation 2,EU,SLES-52203,Silent Line: Armored Core,,N/A,
+PlayStation 2,JP,SLPS-25169,Armored Core 3: Silent Line,,N/A,
+PlayStation 2,JP,SLPS-73420,Armored Core 3: Silent Line (PlayStation 2 The Best),,N/A,
+PlayStation 2,KR,SLKA-25041,Armored Core 3: Silent Line,,N/A,
+PlayStation 2,KR,SLKA-29011,Armored Core 3: Silent Line (BANG),,N/A,Serial from PCSX2 GameIndex; not in Redump
+PlayStation 2,Asia,SCAJ-20011,Silent Line: Armored Core,,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20986,Armored Core: Nexus (Disc 1 Evolution),,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,US,SLUS-21079,Armored Core: Nexus (Disc 2 Revolution),,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,EU,SLES-82036,Armored Core: Nexus (Disc 1 Evolution),,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,EU,SLES-82037,Armored Core: Nexus (Disc 2 Revolution),,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPS-25338,Armored Core: Nexus (Disc 1 Evolution),,N/A,"Redump region: Japan, Asia; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported"
+PlayStation 2,JP,SLPS-25339,Armored Core: Nexus (Disc 2 Revolution),,N/A,"Redump region: Japan, Asia; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported"
+PlayStation 2,JP,SLPS-73202,Armored Core: Nexus (Disc 1 Evolution) (PlayStation 2 The Best),,N/A,Serial from PCSX2 GameIndex; not in Redump; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPS-73203,Armored Core: Nexus (Disc 2 Revolution) (PlayStation 2 The Best),,N/A,Serial from PCSX2 GameIndex; not in Redump; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,Asia,SCAJ-20076,Armored Core: Nexus (Disc 1 Evolution),,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,Asia,SCAJ-20077,Armored Core: Nexus (Disc 2 Revolution),,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,KR,SLKA-25178,Armored Core: Nexus (Evolution),,N/A,Redump serial; PCSX2 GameIndex lists KR discs as SLKA-25201/SLKA-25202 instead; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+
+PlayStation 2,US,SLUS-21200,Armored Core: Nine Breaker,,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,EU,SLES-53819,Armored Core: Nine Breaker,,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPS-25408,Armored Core: Nine Breaker,,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,KR,SCKA-20047,Armored Core: Nine Breaker,,N/A,LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,Asia,SCAJ-20105,Armored Core: Nine Breaker,,N/A,Serial from PCSX2 GameIndex; not in Redump; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+
+PlayStation 2,US,SLUS-21338,Armored Core: Last Raven,,N/A,i.LINK listed by MobyGames only; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,EU,SLES-53820,Armored Core: Last Raven,,N/A,i.LINK listed by MobyGames only; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPS-25462,Armored Core: Last Raven,,N/A,i.LINK listed by MobyGames only; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPS-25730,Armored Core: Last Raven (Machine Side Box),,N/A,i.LINK listed by MobyGames only; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPS-73247,Armored Core: Last Raven (PlayStation 2 The Best),,N/A,i.LINK listed by MobyGames only; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,JP,SLPM-68520,Armored Core: Last Raven (Champion Special Edition),,N/A,i.LINK listed by MobyGames only; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+PlayStation 2,Asia,SCAJ-20143,Armored Core: Last Raven,,N/A,i.LINK listed by MobyGames only; Serial from PCSX2 GameIndex; not in Redump; LAN mode (network adapter) works in PCSX2 via DEV9 + VPN/XLink Kai; i.LINK still unsupported
+
+PlayStation 2,US,SLUS-20735,Lethal Skies II,,N/A,
+PlayStation 2,EU,SLES-51886,Lethal Skies II,,N/A,
+PlayStation 2,JP,SLPS-25271,Sidewinder V,,N/A,
+PlayStation 2,JP,SLPS-25255,Sidewinder V (Flight Box),,N/A,
+PlayStation 2,Asia,SCAJ-20039,Sidewinder V,,N/A,Serial from PCSX2 GameIndex; not in Redump
+
+PlayStation 2,US,SLUS-20034,Unreal Tournament,,N/A,
+PlayStation 2,EU,SLES-50074,Unreal Tournament,,N/A,
+
+PlayStation 2,JP,SLPS-20185,Wangan Midnight,,N/A,i.LINK Battle mode per MobyGames (listed there as Wangan Midnight R)
+PlayStation 2,EU,SLES-50954,Tokyo Road Race,,N/A,PAL release of Wangan Midnight; i.LINK per MobyGames
+
+System 256,JP,NM00021,Cobra The Arcade,Ver. B,Working,Shoot to insert card supported; Windows untested; No other emulator links it; PCSX2x6 never initializes the link natively
+System 256,EX,NM00021,Cobra The Arcade,Ver. B,Working,No other emulator links it; PCSX2x6 never initializes the link natively
+
+System 246,JP,NM00001,Ridge Racer V Arcade Battle,Ver. A; Ver. B,Working,Uses i.LINK connection; CD-ROM media; Ver. B not yet live-tested; PCSX2x6 runs single cab; i.LINK socket never completes natively
+System 246,EX,NM00001,Ridge Racer V Arcade Battle,Ver. B,Working,Not yet live-tested; PCSX2x6 runs single cab; i.LINK socket never completes natively
+System 246,US,NM00001,Ridge Racer V Arcade Battle,Ver. A,Working,PCSX2x6 runs single cab; i.LINK socket never completes natively
+
+System 256,JP,NM00026,Tekken 5: Dark Resurrection,Ver. A13,In-Progress,Requires IC card support; TEKKEN-NET server implementation; No arcade link/TEKKEN-NET elsewhere; PS3 version has online via RPCS3 (RPCN) and a native PC recompilation (T5DR Online)
+
+System 246,JP,NM00012,Time Crisis 3,Ver. A10,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
+System 246,EX,NM00012,Time Crisis 3,Ver. A9,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
+System 246,US,NM00012,Time Crisis 3,Ver. A9,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
+
+System Super 256,JP,NM00032,Time Crisis 4,,In-Progress,Ethernet/UDP link; in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
+System Super 256,EX,NM00032,Time Crisis 4,,In-Progress,Ethernet/UDP link; in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
