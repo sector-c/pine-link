@@ -122,6 +122,9 @@ def main(argv=None):
         from hub.card_gui import main as card_gui
         return card_gui(argv[1:])
     # Explicit research mode, never auto-selected from a writable .protocol.
+    if argv[:1] == ['--tc3-arcade-probe']:
+        from engines.system2x6_tc3 import cli as tc3_probe
+        return tc3_probe(argv[1:], Pine)
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
     # A configured owned GT3 cohort is a normal PiNE.LINK startup mode.
