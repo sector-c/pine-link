@@ -102,12 +102,20 @@ FONT = {
 }
 
 
-def _png(rgb):
+def _png(rgb, alpha=None):
     """Encode a complete RGB image losslessly using only the stdlib."""
     expected = WIDTH * HEIGHT * 3
     if len(rgb) != expected:
         raise ValueError('wrong preview raster size')
     stride = WIDTH * 3
+    if alpha is not None:
+        rgba = bytearray(WIDTH * HEIGHT * 4)
+        for channel in range(3):
+            rgba[channel::4] = rgb[channel::3]
+        rgba[3::4] = alpha
+        rgb = rgba
+        stride = WIDTH * 4
+        expected = len(rgb)
     payload = zlib.compress(b''.join(
         b'\x00' + rgb[offset:offset+stride]
         for offset in range(0, expected, stride)), level=6)
@@ -117,7 +125,7 @@ def _png(rgb):
                 struct.pack('>I',zlib.crc32(kind+data)&0xffffffff))
 
     return (b'\x89PNG\r\n\x1a\n' +
-            chunk(b'IHDR', struct.pack('>IIBBBBB',WIDTH,HEIGHT,8,2,0,0,0)) +
+            chunk(b'IHDR', struct.pack('>IIBBBBB',WIDTH,HEIGHT,8,6 if alpha is not None else 2,0,0,0)) +
             chunk(b'IDAT',payload) + chunk(b'IEND',b''))
 
 
@@ -144,7 +152,7 @@ def _paeth(a, b, c):
 
 def _decode_png(data):
     """Standard-library decoder for the bundled card art: exactly WIDTHxHEIGHT,
-    8-bit RGB or RGBA, not interlaced. RGBA is composited over white.
+    8-bit RGB or RGBA, not interlaced. RGBA retains the artwork opacity.
     Anything else raises ValueError."""
     if len(data) > MAX_PNG_BYTES or data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('not a bounded PNG')
@@ -211,15 +219,7 @@ def _decode_png(data):
             raise ValueError('bad PNG filter')
         out[y * stride:(y + 1) * stride] = line
         prior = line
-    if bpp == 3:
-        return out
-    rgb = bytearray(WIDTH * HEIGHT * 3)
-    for i in range(WIDTH * HEIGHT):
-        r, g, b, a = out[4 * i:4 * i + 4]
-        if a != 255:
-            r, g, b = ((v * a + 255 * (255 - a)) // 255 for v in (r, g, b))
-        rgb[3 * i:3 * i + 3] = bytes((r, g, b))
-    return rgb
+    return out
 
 
 def _prerendered(svg_path):
@@ -415,6 +415,13 @@ def render_job_png(record, *, cards=None, card_name=None, sanwa_flash=None, sanw
         raise ValueError('invalid saved card name')
     image=_background(cards,card_name) if cards is not None else bytearray(
         b'\xff\xff\xff'*(WIDTH*HEIGHT))
+    alpha = None
+    if len(image) == WIDTH * HEIGHT * 4:
+        alpha = image[3::4]
+        rgb = bytearray(WIDTH * HEIGHT * 3)
+        for channel in range(3):
+            rgb[channel::3] = image[channel::4]
+        image = rgb
     # Auto-discovery: verified originals (each independent font bank), then
     # packed glyph atlas, then the OFL-licensed BIZ UD Gothic fallback.
     # A source choice intentionally bypasses higher priority resources.
@@ -521,4 +528,4 @@ def render_job_png(record, *, cards=None, card_name=None, sanwa_flash=None, sanw
         if entry['mode']=='0' and not same_cycle:
             color, overprint, _ = _conditions(entry.get('executionConditionsRaw',entry.get('printConditionsRaw')))
             _composite(image,base,raster,geometry,color,overprint)
-    return _png(image)
+    return _png(image, alpha)

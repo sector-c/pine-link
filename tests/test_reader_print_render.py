@@ -73,9 +73,10 @@ def rgb_at(png, x, y):
         if tag==b'IEND':
             break
     raw=zlib.decompress(data)
-    stride=1+width*3
+    channels=4 if png[25]==6 else 3
+    stride=1+width*channels
     assert raw[y*stride]==0
-    start=y*stride+1+x*3
+    start=y*stride+1+x*channels
     return tuple(raw[start:start+3]),(width,height)
 
 
@@ -249,11 +250,12 @@ class PiNEPrintTests(unittest.TestCase):
                                    cards=cards,card_name='card.bin.1')
             self.assertEqual(rgb_at(png,500,900)[0],(255,255,255))
 
-    def test_translucent_prerendered_png_composites_over_white(self):
-        # RGBA artwork is flattened over white before captured printer dots.
+    def test_translucent_prerendered_png_preserves_opacity(self):
         rgba = filtered_png(WIDTH, HEIGHT, (0, 100, 200, 128), rgba=True)
-        rgb = _decode_png(rgba)
-        self.assertEqual(tuple(rgb[:3]), (127, 177, 227))
+        with tempfile.TemporaryDirectory() as td:
+            cards = self._card_with_design(td, rgba)
+            png = render_job_png(job(b"A"), cards=cards, card_name="card.bin.1")
+            self.assertEqual(tuple(_decode_png(png)[:4]), (0, 100, 200, 128))
 
     def test_corrupt_png_chunks_are_rejected_and_print_stays_available(self):
         valid = filtered_png(WIDTH, HEIGHT, (34,119,187))
@@ -277,7 +279,11 @@ class PiNEPrintTests(unittest.TestCase):
             self.skipTest('bundled PNG artwork awaiting manual upload')
         for svg in svgs:
             art=_decode_png(svg.with_suffix('.png').read_bytes())
-            self.assertEqual(len(art),WIDTH*HEIGHT*3,svg.name)
+            self.assertEqual(len(art),WIDTH*HEIGHT*4,svg.name)
+            alpha = art[3::4]
+            for i in (0, WIDTH-1, -WIDTH, -1):
+                self.assertEqual(alpha[i], 0, svg.name)
+            self.assertEqual(alpha[len(alpha)//2+WIDTH//2], 255, svg.name)
 
     def test_bundled_design_fallback_matches_artwork_without_optional_libraries(self):
         # Exercise real EX/JP card artwork, not only a flat-color PNG fixture.
