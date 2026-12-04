@@ -24,7 +24,7 @@ class SupervisorTests(unittest.TestCase):
 
     def test_retail_profiles_unchanged(self):
         r=scan(PROTOCOLS)
-        self.assertEqual(len(r.entries),7);self.assertFalse(r.issues)
+        self.assertEqual(len(r.entries),8);self.assertFalse(r.issues)
         for identity,p in r.entries.items():
             selected,_=select_protocol((identity,0),(identity,0),r)
             if p.engine == 'gt3-managed-v1':
@@ -32,6 +32,9 @@ class SupervisorTests(unittest.TestCase):
                 continue
             if p.engine == 'system2x6-observe-v1':
                 self.assertIs(selected,p)
+                continue
+            if p.engine == 'system246-ilsock-relay-v1':
+                self.assertIsNone(selected)  # explicit --rrv-link only
                 continue
             self.assertIs(selected,p)
             self.assertEqual(p.engine,'ee-ss2-ring-relay-v1' if p.id=='ss2.u' else 'ee-ring-relay-v1')
@@ -76,7 +79,7 @@ class SupervisorTests(unittest.TestCase):
         with patch('pine_link.Pine') as pine, contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(main(['--list-protocols','--protocol-dir',str(PROTOCOLS)]),0)
             pine.assert_not_called()
-        self.assertIn('7 valid protocol(s)',out.getvalue())
+        self.assertIn('8 valid protocol(s)',out.getvalue())
         self.assertIn('gt3.u.110.protocol',out.getvalue())
         self.assertIn('ss2.u.protocol',out.getvalue())
         self.assertIn('ARCADE (read-only): cobra.ex',out.getvalue())

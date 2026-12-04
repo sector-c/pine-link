@@ -113,6 +113,10 @@ def load(path):
         profile = load_profile(path,d)
         return replace(profile, reader=parse_reader_permission(peripheral_declaration,
                        identity=profile.identity, engine=profile.engine))
+    if isinstance(d, dict) and d.get('schema_version') == 6:
+        require(peripheral_declaration is None, 'RRV link profile has no peripherals')
+        from engines.system246_ilsock_relay import load_profile as load_rrv
+        return load_rrv(path, d)
     if isinstance(d, dict) and d.get('schema_version') == 4:
         keys(d, 'schema_version id title revision engine nodes activation', 'managed protocol')
         require(type(d['schema_version']) is int and d['engine'] == 'gt3-managed-v1'

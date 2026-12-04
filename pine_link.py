@@ -130,6 +130,10 @@ def main(argv=None):
     # A configured owned GT3 cohort is a normal PiNE.LINK startup mode.
     # There is no automatic installation into independently running guests:
     # native 32 KiB guest allocations cannot yet be safely hot-uninstalled.
+    # Ridge Racer V (NM00001) arcade link: explicit two-endpoint mode only.
+    if argv[:1] == ['--rrv-link']:
+        from engines.system246_ilsock_relay import cli as rrv_cli
+        return rrv_cli(argv[1:], Pine)
     if argv[:1] == ['--gt3']:
         from hub.gt3_cli import main as gt3_cli
         return gt3_cli(argv[1:])

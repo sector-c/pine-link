@@ -1,0 +1,125 @@
+{
+  "schema_version": 6,
+  "id": "namco.rrv.nm00001.a",
+  "title": "Ridge Racer V Arcade Battle (RRV3 Ver. A, System 246)",
+  "revision": {
+    "serial": "NM00001",
+    "crc": "00000000",
+    "version": "",
+    "elf": "START",
+    "elf_sha256": "edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971"
+  },
+  "engine": "system246-ilsock-relay-v1",
+  "nodes": 2,
+  "signatures": [
+    {
+      "address": "0x0022728C",
+      "word": "0x8C629980"
+    },
+    {
+      "address": "0x00227294",
+      "word": "0x3042003F"
+    },
+    {
+      "address": "0x00227620",
+      "word": "0x0C089BB4"
+    },
+    {
+      "address": "0x00227704",
+      "word": "0x0C089BFA"
+    },
+    {
+      "address": "0x002277F0",
+      "word": "0xAE0220B0"
+    },
+    {
+      "address": "0x00227868",
+      "word": "0x8C622010"
+    },
+    {
+      "address": "0x002279C0",
+      "word": "0x0C089B40"
+    },
+    {
+      "address": "0x00227A4C",
+      "word": "0x2843012C"
+    },
+    {
+      "address": "0x00227CC4",
+      "word": "0xACA823C8"
+    },
+    {
+      "address": "0x00228078",
+      "word": "0x0C089EA4"
+    },
+    {
+      "address": "0x00228094",
+      "word": "0x0C089E2E"
+    },
+    {
+      "address": "0x002280AC",
+      "word": "0x0C089E44"
+    }
+  ],
+  "memory": {
+    "transport_state": "0x01F2FF70",
+    "rx_count": "0x01F2FF74",
+    "peer_heard": "0x01F2FF80",
+    "loss_counter": "0x01F2FF84",
+    "local_guid": "0x01F2FF94",
+    "socket_ids": "0x01F2FF9C",
+    "peer_address": "0x01F2FFBC",
+    "node_cache": "0x01F32010",
+    "transmit_message": "0x01F32018",
+    "receive_ring": "0x01F32204",
+    "producer_index": "0x01F7A324",
+    "consumer_index": "0x01F7A328",
+    "last_peer_word1": "0x01F7A330",
+    "last_peer_word4": "0x01F7A338",
+    "last_peer_word15": "0x01F7A33C",
+    "node_rpc_buffer": "0x00419980",
+    "active_side": "0x01F0C9FC",
+    "saved_side": "0x01F28BB8"
+  },
+  "packet": {
+    "message_bytes": 288,
+    "header_bytes": 20,
+    "payload_bytes": 268,
+    "ring_entries": 600,
+    "ring_stride": 492,
+    "frame_word": 1,
+    "payload_frame_word": 12,
+    "payload_command_halfword": 20
+  },
+  "node_assignment": {
+    "type": "ee-data-word-v1",
+    "side_word": "active_side",
+    "node_words": [
+      "node_rpc_buffer",
+      "node_cache"
+    ],
+    "ids_by_side": [
+      0,
+      1
+    ]
+  },
+  "timing": {
+    "idle_poll_seconds": 0.002,
+    "signature_check_seconds": 1,
+    "stats_seconds": 10
+  },
+  "notes": {
+    "scope": "Game-layer EE memory relay for two local PCSX2x6 VMs running the RRV3 Ver. A START ELF from the NM00001 dongle. Not IEEE 1394 or ILSOCK emulation. No instruction patches.",
+    "source": "START sha256 edeca30b...1971 (EE VA = file offset + 0x1FF000). Transport recovered from the disassembly of 0x226500-0x228FF0 and checked live over PINE on two PCSX2x6 v0.2.22 Linux VMs, 2026-12-04. See docs/rrv-ilink-relay.md.",
+    "commands": [
+      "Set GAME OPTIONS > PCB ID to 1 (LEFT) on one cabinet and 2 (RIGHT) on the other; the setting is kept in each SRAM.",
+      "Verify both identities, the twelve instruction signatures and complementary active PCB IDs before any write.",
+      "On the PCB ID 2 console, write node 1 into 0x00419980 and 0x01F32010 only if both read 0; verify readback.",
+      "For each new, stable datagram staged at 0x01F32018 on one console, write it into the other console's next ring entry, then rx count and bookkeeping, then the producer index last, in one PINE batch.",
+      "If the receiver is in SINGLE, also store the sender address and set CONNECT, as the native receive thread does.",
+      "On exit restore the node words to 0 only if they still hold the written value; fail closed otherwise."
+    ],
+    "evidence": "2026-12-04: two linked games on PCSX2x6 v0.2.22 (Linux). Discovery to SYNC in under a second; car select, course select, race start (j_arc_race_start_job), linked race with the peer car shown as 1P/2P, time-up, j_arc_race_end_job on both, linked results, return to attract still in SYNC. No ring overflow.",
+    "limitations": "The receiver-side GS reset of a GSRESET (command 6) message is not reproduced. Captures are polled, so a datagram can be missed or duplicated (the game tolerates it: loss timeout is 300 updates). Only RRV3 Ver. A START is qualified. Linux only; Windows not tested."
+  }
+}

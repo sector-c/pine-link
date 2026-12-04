@@ -17,7 +17,7 @@ class EngineContractTests(unittest.TestCase):
     def test_all_profiles_have_trusted_capabilities(self):
         registry = scan(ROOT)
         self.assertFalse(registry.issues)
-        self.assertEqual(len(registry.entries), 7)
+        self.assertEqual(len(registry.entries), 8)
         for p in registry.entries.values():
             with self.subTest(profile=p.id):
                 cap = p.capabilities
@@ -30,6 +30,10 @@ class EngineContractTests(unittest.TestCase):
                     self.assertEqual((cap.max_nodes, cap.attachment, cap.membership),
                                      (8, 'managed-only', 'pre-frame-confirmed'))
                     self.assertTrue(cap.independent_staging)
+                elif p.engine == 'system246-ilsock-relay-v1':
+                    self.assertEqual((cap.max_nodes, cap.attachment, cap.membership),
+                                     (2, 'explicit-pair', 'fixed'))
+                    self.assertFalse(cap.independent_staging)
                 elif p.engine == 'system2x6-observe-v1':
                     self.assertEqual((cap.max_nodes, cap.attachment, cap.membership),
                                      (2, 'observation-only', 'fixed'))
