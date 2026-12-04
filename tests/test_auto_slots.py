@@ -76,7 +76,7 @@ class AutoSlotsTests(unittest.TestCase):
 
     def test_config_check_works_without_pine_or_emulators(self):
         for argv, fragments in (
-            ([], ("'7651'", "'7658'")),
+            ([], ("'28011'", "'28018'")),
             (['--slot', '28011'], ("'28011'", "'28018'")),
             (['--slots', '7651', '7654', '7658'], ("'7651'", "'7654'", "'7658'")),
         ):

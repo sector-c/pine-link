@@ -40,7 +40,9 @@ python pine_link.py --check-config
 python pine_link.py --list-protocols
 ```
 
-On Windows, double-click **`Start.cmd`** to run the normal hub with Cobra
+On Windows, double-click **`Start.cmd`** for the automatic detection beta. The hub pairs compatible retail TC2, TC3 and SS2 guests and fingerprinted RRV3 Ver. A cabinets using separate PINE slots. For RRV, set the two PCB IDs to LEFT and RIGHT before linking. GT3 is recognized as managed-only; its existing owned startup is Linux-only. Arcade TC3 gets a read-only probe and arcade TC4 has a detection notice. Windows RRV pairing still needs live beta testing.
+
+The launcher also starts Cobra
 card readers, card writing, PNG print capture, and EX cabinet linking enabled.
 It uses the configured slots (shipped INI: 28011–28018), and shares each
 cabinet's existing PINE connection between its reader and the game relay.
@@ -65,9 +67,7 @@ On Linux, supported retail TC2/TC3/SS2 two-console relays are admitted by the
 hub when two compatible running VMs are present. The existing signature,
 readiness, identity and rollback checks remain mandatory. GT3 stays
 managed-only and Cobra stays discovery-only unless `--cobra-auto` is explicitly
-selected for verified eligible local cabinets. On Windows, the hub remains
-observation-only for generic game-memory writes until its TCP process ownership
-qualification is complete. The historical two-client supervisor is still
+selected for verified eligible local cabinets. On Windows, automatic pair relays require corroborated endpoint processes. The historical two-client supervisor is still
 accessible via `--legacy-pair` or two positional endpoints:
 
 ```text

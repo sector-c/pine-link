@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 title PiNE.LINK
 pushd "%~dp0" || goto :folder_error
 
-rem Plain launch enables the tested Windows Cobra link/reader/print hub.
+rem Plain launch scans configured slots for supported beta games.
 rem Explicit arguments retain their original CLI behavior.
 set "PINE_DEFAULT_ARGS="
 if "%~1"=="" set "PINE_DEFAULT_ARGS=--windows-normal"

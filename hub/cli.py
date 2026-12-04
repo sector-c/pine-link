@@ -213,7 +213,7 @@ def main(argv=None):
                          registry_provider=lambda: scan(settings.protocol_dir),
                          slot_ids=settings.slot_ids, protocol_grace=settings.protocol_grace,
                          windows_cobra_qualification=args.cobra_windows_qualification,
-                          reader_qualification=args.reader_auto)
+                          reader_qualification=args.reader_auto, beta=args.windows_normal)
     except (ValueError, OSError, KeyError, configparser.Error) as exc:
         parser.error(str(exc))
     from .legacy_auto import RetailPairAdmission
@@ -259,6 +259,8 @@ def main(argv=None):
         with ShutdownController(shutdown):
             try:
                 if args.windows_normal:
+                    print('Windows automatic detection beta: TC2/TC3/SS2, Cobra, RRV. '
+                          'GT3 requires owned managed startup; arcade TC3/TC4 are diagnostic only.', flush=True)
                     print('COBRA: use independent disposable cabinet profiles; cold-boot after starting PiNE.LINK. '
                           'Do not reset/load savestates or run competing PINE clients. '
                           'Fully close both emulators before another linked session.', flush=True)

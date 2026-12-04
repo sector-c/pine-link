@@ -20,8 +20,7 @@ Labels: **[S]** static (disassembly of `START`), **[L]** live over PINE,
    (any order; it can be started before the games boot). The game screens
    show "Link" under HARDWARE CONDITION when linked.
 
-The tool never selects itself in the automatic hub: Namco `NMxxxxx` serials
-stay reserved, and this mode is explicit, like Cobra's opt-in.
+The Windows Start.cmd beta can select this exact build automatically. It checks the executable signatures and pins both PINE connections to distinct cabinet processes. Explicit two-endpoint mode remains available.
 
 ## How the game links [S]
 

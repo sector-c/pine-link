@@ -227,6 +227,7 @@ class RRVLinkRelay:
         while self.bound:
             p, node = self.bound.pop()
             try:
+                self.guard(p)
                 cur = self.node_words(p)
                 if cur == (node, node):
                     p.write_words([(self.m[k], 0) for k in NODE_WORDS])

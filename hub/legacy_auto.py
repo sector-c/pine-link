@@ -10,6 +10,30 @@ import time
 from engines.ee_ring_relay import RingRelay
 from engines.ee_ss2_ring_relay import SS2RingRelay
 
+from engines.system246_ilsock_relay import ENGINE as RRV_ENGINE, RRVLinkRelay, RRVSessionUncertain
+
+
+class BetaRRVRelay:
+    def __init__(self, profile):
+        self.relay = RRVLinkRelay(profile)
+        self.restoration = None
+
+    def ready(self, a, b):
+        return self.relay.ready(self.relay.order(a, b))
+
+    def run(self, a, b, shutdown, deadline):
+        try:
+            self.relay.run(a, b, shutdown, deadline)
+        except RRVSessionUncertain:
+            raise
+        except (RuntimeError, ValueError, OSError, EOFError):
+            # RRVLinkRelay.run restores its binding in finally; an uncertain
+            # restore raises the dedicated exception handled above.
+            self.restoration = 'confirmed'
+            raise
+        self.restoration = 'confirmed'
+
+
 RETAIL_ENGINES = {
     'ee-ring-relay-v1': RingRelay,
     'ee-ss2-ring-relay-v1': SS2RingRelay,
@@ -84,7 +108,8 @@ class RetailPairAdmission:
         if selection is None or selection.blocked or selection.selected is None:
             return None
         selected = selection.selected
-        if (selected.engine not in self.engines or selected.capabilities.attachment != 'legacy-auto-pair'
+        rrv = getattr(self.hub, 'beta', False) is True and selected.engine == RRV_ENGINE
+        if not rrv and (selected.engine not in self.engines or selected.capabilities.attachment != 'legacy-auto-pair'
                 or selected.nodes != 2):
             return None
         rows = self.hub.snapshot()
@@ -100,7 +125,8 @@ class RetailPairAdmission:
                 or profile.nodes != 2):
             return None
         pair = eligible[:2]
-        driver = RetailPairDriver(profile, self.engines[selected.engine](profile), deadline=self.deadline)
+        factory = BetaRRVRelay if rrv else self.engines[selected.engine]
+        driver = RetailPairDriver(profile, factory(profile), deadline=self.deadline)
         try:
             sid = self.hub.start_retail_session(tuple(row.endpoint for row in pair), driver,
                                                 expected_tokens=tuple(row.token for row in pair))

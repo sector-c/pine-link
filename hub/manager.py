@@ -121,7 +121,7 @@ class HubManager:
                  interval=.5, event_limit=256, retry_initial=0.0, retry_max=8.0,
                  clock=time.monotonic, resolver=None, registry_provider=None,
                  slot_ids=None, identity_provider=None, protocol_grace=5.0, backend=None,
-                 windows_cobra_qualification=False, reader_qualification=False):
+                 windows_cobra_qualification=False, reader_qualification=False, beta=False):
         backend = get_backend() if backend is None else backend
         if client_factory is None:
             client_factory = lambda endpoint: Pine(endpoint, backend=backend)
@@ -144,6 +144,7 @@ class HubManager:
                 or any(type(s) is not int or not 1 <= s <= 8 for s in slots)):
             raise ValueError('invalid logical slot IDs')
         self._backend = backend
+        self.beta = beta is True
         self._windows_cobra_qualification = windows_cobra_qualification is True
         self._reader_qualification = reader_qualification is True
         self._reader_attempted_processes = set()
@@ -354,7 +355,7 @@ class HubManager:
                         info = self._probe(entry.client)
                         if info is not None:
                             result = identify_protocol(entry.client, info, registry,
-                                                       enabled=self._arbiter is not None)
+                                                       enabled=self._arbiter is not None, beta=self.beta)
                             epoch, process, owned = self._transport_identity(entry)
                             if (getattr(self._backend, 'requires_owned_evidence', False) is True
                                     and (epoch is None or process is None or not owned)):
@@ -382,7 +383,7 @@ class HubManager:
                 entry.retry_delay = entry.retry_at = 0.0
             if info is None:
                 result = identify_protocol(entry.client, None, registry,
-                                           enabled=self._arbiter is not None)
+                                           enabled=self._arbiter is not None, beta=self.beta)
             old_identity = entry.observed_identity
             self._issue(name, entry, issue)
             old_info = entry.info
@@ -423,6 +424,12 @@ class HubManager:
         from .legacy_auto import RetailPairDriver, RETAIL_ENGINES
         if type(driver) is not RetailPairDriver or expected_tokens is None:
             raise ValueError('explicit retail pair driver and tokens required')
+        from .legacy_auto import BetaRRVRelay
+        from engines.system246_ilsock_relay import ENGINE, IDENTITY
+        if (self.beta and type(driver.engine) is BetaRRVRelay and
+                driver.profile.engine == ENGINE and driver.profile.identity == IDENTITY):
+            return self._start_session(endpoints, driver, expected_tokens=expected_tokens, retail=True,
+                                       rrv=True)
         if getattr(driver.profile, 'engine', None) not in RETAIL_ENGINES:
             raise ValueError('established retail ring engine required')
         return self._start_session(endpoints, driver, expected_tokens=expected_tokens, retail=True)
@@ -656,7 +663,7 @@ class HubManager:
         return sid
 
     def _start_session(self, endpoints, driver, *, expected_tokens=None, cobra=False, direct_windows=False,
-                       reader_mode=False, native_monitor=False, retail=False):
+                       reader_mode=False, native_monitor=False, retail=False, rrv=False):
         from adapters.gt3.native_session import NativeLifecycleDriver
         if (type(driver) is NativeLifecycleDriver) != (native_monitor is True):
             raise ValueError('native GT3 driver requires explicit observation-only admission')
@@ -709,6 +716,10 @@ class HubManager:
                     not self._arbiter.selected.observation_only or len(names) != 2 or not all(arcade)
                     or any(t.connection_epoch is None or t.process is None for t in tokens)):
                 raise ValueError('selected owned Cobra pair required')
+        elif rrv:
+            if (self._arbiter is None or not all(arcade) or selected.identity != driver.profile.identity
+                    or any(t.connection_epoch is None or t.process is None for t in tokens)):
+                raise ValueError('RRV requires matching pinned cabinet processes')
         elif any(arcade) and not reader_mode:
             raise ValueError('arcade observation-only; use explicit arcade admission')
         pinned = []

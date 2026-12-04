@@ -93,6 +93,44 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(reg.issues, ())
         self.assertEqual(p.capabilities.attachment, 'explicit-pair')
 
+    def test_beta_detection_and_pinned_pair(self):
+        from hub.legacy_auto import RetailPairAdmission
+        from hub.manager import HubManager
+        from platforms.process import ProcessIdentity
+        from tests.hub_synthetic_backend import SyntheticHubBackend
+
+        class Backend(SyntheticHubBackend):
+            observation_only = full_process_evidence = True
+
+        class Cabinet(VM):
+            def connection_process_snapshot(self):
+                return 1, ProcessIdentity(int(self.endpoint), 7, 'windows-filetime'), False
+
+            def pin_connection(self, epoch):
+                self.pinned = epoch
+
+            def unpin_connection(self, epoch):
+                self.pinned = None
+
+        cabinets = {str(28011 + side): Cabinet(str(28011 + side), side) for side in (0, 1)}
+        registry = scan(ROOT / 'protocols')
+        hub = HubManager(tuple(cabinets), client_factory=cabinets.__getitem__, probe=VM.info,
+                         registry_provider=lambda: registry, backend=Backend(), beta=True)
+        self.addCleanup(hub.close)
+        second = cabinets['28012']
+        address, word = SIGNATURES[0]
+        second.mem[address] = 0
+        hub.tick()
+        pairs = RetailPairAdmission(hub, lambda: registry)
+        self.assertIsNone(pairs.advance())
+        second.mem[address] = word
+        hub.tick()
+        session = pairs.advance()
+        self.assertIsNotNone(session)
+        self.assertTrue(all(c.pinned == 1 for c in cabinets.values()))
+        self.assertTrue(hub.stop_session(session))
+        self.assertTrue(all(c.pinned is None for c in cabinets.values()))
+
     def mutated(self, field, value):
         d = json.loads(PROFILE.read_text())
         if isinstance(field, tuple):

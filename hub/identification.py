@@ -13,7 +13,7 @@ class Identification:
     issue: str = ''
 
 
-def identify_protocol(client, info, registry, *, enabled=True):
+def identify_protocol(client, info, registry, *, enabled=True, beta=False):
     """Return an observed identity independently of session admission.
 
     Retail keys retain their original three-field API. Arcade keys are
@@ -27,6 +27,25 @@ def identify_protocol(client, info, registry, *, enabled=True):
             return Identification(None, None, 'not-checked')
         if info[1] not in (0, 1):
             return Identification(None, None, 'fingerprint-pending')
+        if beta:
+            from engines.system246_ilsock_relay import ENGINE, IDENTITY, RRVLinkRelay
+            if info[0] == IDENTITY and registry is not None:
+                profile = registry.entries.get(IDENTITY)
+                if profile and profile.engine == ENGINE:
+                    try:
+                        RRVLinkRelay(profile).guard(client)
+                    except RuntimeError as exc:
+                        return Identification(None, None, 'fingerprint-pending', str(exc))
+                    return Identification(IDENTITY, ProtocolChoice.from_profile(profile), 'recognized')
+            if info[0][0] == 'nm00012':
+                from engines.system2x6_tc3 import inspect
+                try:
+                    build, _, _ = inspect(client)
+                except RuntimeError as exc:
+                    return Identification(None, None, 'probe-pending', str(exc))
+                return Identification(info[0], None, f'TC3 arcade {build.region}: probe ready')
+            if info[0][0] == 'nm00032':
+                return Identification(info[0], None, 'TC4 arcade: diagnostic foundation only')
         try:
             profile = arcade_profiles.identify(client, info)
         except RuntimeError as exc:
