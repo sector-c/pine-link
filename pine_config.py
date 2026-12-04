@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from pine_lan import LanSettings
 from hub.config import HUB_KEYS
-from hub.gt3_normal import GT3_KEYS
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = ROOT / 'pine_link.ini'
@@ -49,12 +48,13 @@ def parse_args(argv=None, default_config=DEFAULT_CONFIG):
             'PiNE.LINK': {'mode', 'pine_slot', 'second_pine_slot', 'protocol_dir', 'scan_interval', 'seconds', 'cobra_auto'},
             'PiNE.LAN': {'role', 'bind', 'peer', 'port', 'auto_connect'},
             'PiNE.HUB': HUB_KEYS,
-            # Validated and used by hub.gt3_normal; accepted here so the shipped
-            # INI does not crash the ports launcher.
-            'PiNE.GT3': GT3_KEYS,
+            # Retired managed GT3 launcher settings. GT3 now pairs automatically;
+            # an older INI that still has this section is accepted and ignored.
+            'PiNE.GT3': None,
         }
         for section in cfg.sections():
-            if section not in sections or set(cfg[section]) - sections[section]:
+            if section not in sections or (sections[section] is not None and
+                                           set(cfg[section]) - sections[section]):
                 raise ValueError('Unknown INI section or option: ' + section)
         def get(section, key, default):
             return cfg.get(section, key, fallback=default)

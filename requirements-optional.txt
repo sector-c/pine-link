@@ -1,6 +1,0 @@
-# Optional extras. PiNE.LINK runs on the Python standard library alone.
-# Prints use the pre-rendered PNG next to each card design (all bundled
-# designs have one). These are only needed to print a custom SVG design that
-# has no PNG yet. CairoSVG also needs the native Cairo library.
-Pillow
-CairoSVG

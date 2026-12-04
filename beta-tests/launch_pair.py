@@ -17,7 +17,7 @@ GAMES = {
     "TC3_US": ("SLUS-20645", "retail", "Two-console link"),
     "TC3_JP": ("SLPS-25290", "retail", "Experimental two-console link"),
     "SS2_US": ("SLUS-20243", "retail", "Experimental two-console link"),
-    "GT3_US_110": ("PBPX-95503", "retail", "v1.10 only; Windows detection and dual boot, managed relay is Linux-only"),
+    "GT3_US_110": ("PBPX-95503", "retail", "v1.10 only; experimental two-console PINE relay"),
     "COBRA_JP": ("NM00021", "arcade", "CBR1 link, readers and printing; Windows beta"),
     "COBRA_EX": ("NM00021E", "arcade", "CBR2 link, readers and printing"),
     "RRV3A": ("NM00001", "arcade", "RRV3 Ver. A; set PCB IDs LEFT and RIGHT"),

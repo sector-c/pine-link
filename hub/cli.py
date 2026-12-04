@@ -20,21 +20,6 @@ from platforms import get_backend
 _windows_keys = WindowsKeys()
 
 
-def _gt3_startup_module(parser):
-    """Import the legacy GT3 HostFS startup adapter or stop with a clear error.
-
-    adapters.gt3.startup still imports names (GAME_CRC, GAME_SERIAL, PATCH_TEXT,
-    check_original_irx, LoaderRejected) that research.gt3.data_only_iop_loader
-    no longer exports, so this route crashed with ImportError at startup.
-    """
-    try:
-        import adapters.gt3.startup as startup
-    except ImportError as exc:
-        parser.error('GT3 HostFS startup route is unavailable (adapters.gt3.startup is out of '
-                     'sync with research.gt3.data_only_iop_loader: ' + str(exc) + '). '
-                     'Use: pine_link.py --gt3 --adapter native-allocator-test')
-    return startup
-
 def reset_key():
     if sys.platform == 'win32':
         return 'r' in _windows_keys.poll()
@@ -62,8 +47,6 @@ def main(argv=None):
                        help='explicit experimental Windows EX direct hub session')
     parser.add_argument('--confirm-disposable', action='store_true',
                         help='explicit consent for disposable Windows Cobra or reader qualification')
-    parser.add_argument('--gt3-direct-observe', action='store_true',
-                        help='read-only monitoring of independently running original GT3 (Linux)')
     parser.add_argument('--reader-auto', action='store_true',
                         help='opt in to protocol-permitted Cobra EX/JP C1231LR readers (Linux or Windows)')
     parser.add_argument('--reader-exe', type=Path,
@@ -82,18 +65,6 @@ def main(argv=None):
                         help='seconds after detach before trying a new guest generation (default: 3)')
     parser.add_argument('--reader-card', action='append', default=[], metavar='SLOT:CARD',
                         help='select blank or a numbered player card for one cabinet; repeat per slot')
-    parser.add_argument('--gt3-game-workspace', type=Path,
-                        help='per-slot GT3 game data directory for experimental boot staging')
-    parser.add_argument('--gt3-prepare-iso', type=Path,
-                        help='one-time original GT3 ISO staging before game boot (research-only)')
-    parser.add_argument('--gt3-profile-source', type=Path,
-                        help='existing PCSX2 settings/BIOS source; copy into private per-game profile')
-    parser.add_argument('--gt3-prepare-slot', type=int, default=1,
-                        help='GT3 workspace logical slot A1..A8 (default A1)')
-    parser.add_argument('--gt3-prepare-experimental', action='store_true',
-                        help='explicit consent to original-module HostFS staging, NOT multiplayer')
-    parser.add_argument('--gt3-startup-observe', action='store_true',
-                        help='monitor both GT3 startup orders; never enables guest writes')
     parser.add_argument('--seconds', type=float, help='optional bounded run')
     parser.add_argument('--check-config', action='store_true', help='show resolved hub configuration without IPC')
     args = parser.parse_args(argv)
@@ -108,21 +79,8 @@ def main(argv=None):
         args.reader_auto = True
         args.reader_capture_prints = True
         args.reader_trace_cards = True
-    if args.gt3_prepare_iso is not None or args.gt3_startup_observe or args.gt3_profile_source is not None:
-        if args.gt3_game_workspace is None:
-            parser.error('GT3 boot staging/observation requires --gt3-game-workspace')
-        if sys.platform != 'linux':
-            parser.error('experimental GT3 HostFS startup integration is Linux-only')
-    if args.gt3_prepare_iso is not None and not args.gt3_prepare_experimental:
-        parser.error('GT3 original-loader staging requires --gt3-prepare-experimental')
-    if args.gt3_prepare_experimental and args.gt3_prepare_iso is None:
-        parser.error('--gt3-prepare-experimental requires --gt3-prepare-iso')
-    if args.gt3_prepare_slot not in range(1,9):
-        parser.error('--gt3-prepare-slot must be in 1..8')
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
-    if args.gt3_direct_observe and sys.platform != 'linux':
-        parser.error('--gt3-direct-observe requires Linux Unix PINE transport')
     if args.reader_auto:
         if sys.platform not in ('linux','win32'):
             parser.error('--reader-auto requires Linux or Windows')
@@ -170,33 +128,6 @@ def main(argv=None):
         if args.check_config:
             print(settings)
             return 0
-        if args.gt3_prepare_iso is not None:
-            prepare_slot = _gt3_startup_module(parser).prepare_slot
-            try:
-                prepared_gt3 = prepare_slot(args.gt3_prepare_iso, args.gt3_game_workspace,
-                                            args.gt3_prepare_slot, confirm_disposable=True)
-            except (OSError, ValueError) as exc:
-                parser.error(str(exc))
-            print('GT3 PREPARED:', prepared_gt3.directory,
-                  'original IOP module only; multiplayer adapter not installed', flush=True)
-            print('GT3 PRIVATE ISO:', prepared_gt3.iso, flush=True)
-            print('GT3 PATCH:', prepared_gt3.patch, flush=True)
-            args.gt3_startup_observe = True
-        if args.gt3_profile_source is not None:
-            _startup = _gt3_startup_module(parser)
-            inspect_slot = _startup.inspect_slot
-            prepare_private_pcsx2_profile = _startup.prepare_private_pcsx2_profile
-            try:
-                target = inspect_slot(args.gt3_game_workspace, args.gt3_prepare_slot)
-                index = settings.slot_ids.index(args.gt3_prepare_slot)
-                port = int(settings.endpoints[index])
-                home = prepare_private_pcsx2_profile(target, args.gt3_profile_source,
-                                                       pine_port=port)
-            except (OSError, ValueError, IndexError, TypeError) as exc:
-                parser.error('cannot create isolated GT3 PCSX2 profile: ' + str(exc))
-            print('GT3 PRIVATE PROFILE:', home,
-                  '(Linux XDG_CONFIG_HOME; original PCSX2 profile unchanged)',flush=True)
-            args.gt3_startup_observe = True
         if args.reader_auto and (settings.cobra_auto or args.cobra_windows_qualification):
             if (args.reader_exe is not None or
                     (settings.cobra_auto and sys.platform != 'linux')):
@@ -246,21 +177,13 @@ def main(argv=None):
     if args.reader_auto and (settings.cobra_auto or args.cobra_windows_qualification):
         from .cobra_reader_pair import CobraReaderPairAdmission
         combined = CobraReaderPairAdmission(hub, reader_auto, windows_store=windows_store)
-    gt3_observer = None
-    if args.gt3_direct_observe:
-        from adapters.gt3.observer import DirectGt3Observer
-        gt3_observer = DirectGt3Observer(hub)
-    gt3_startup = None
-    if args.gt3_startup_observe:
-        Gt3StartupSupervisor = _gt3_startup_module(parser).Gt3StartupSupervisor
-        gt3_startup = Gt3StartupSupervisor(hub, args.gt3_game_workspace, settings.slot_ids)
     shutdown = threading.Event()
     try:
         with ShutdownController(shutdown):
             try:
                 if args.windows_normal:
-                    print('Windows automatic detection beta: TC2/TC3/SS2, Cobra, RRV. '
-                          'GT3 requires owned managed startup; arcade TC3/TC4 are diagnostic only.', flush=True)
+                    print('Windows automatic detection beta: TC2/TC3/SS2/GT3, Cobra, RRV. '
+                          'Arcade TC3/TC4 are diagnostic only.', flush=True)
                     print('COBRA: use independent disposable cabinet profiles; cold-boot after starting PiNE.LINK. '
                           'Do not reset/load savestates or run competing PINE clients. '
                           'Fully close both emulators before another linked session.', flush=True)
@@ -285,19 +208,9 @@ def main(argv=None):
                             combined.advance()
                         if admission:
                             admission.advance()
-                        if gt3_observer:
-                            for row in gt3_observer.advance():
-                                print('GT3 DIRECT', row.slot, row.endpoint, row.state, row.detail,
-                                      '(read-only; installation disabled)', flush=True)
-                        if gt3_startup:
-                            for row in gt3_startup.advance():
-                                print('GT3 STARTUP', row.slot, row.state,
-                                      row.detail, '(no automatic guest writes)', flush=True)
                 deadline = time.monotonic() + args.seconds if args.seconds is not None else float('inf')
                 return hub.run(shutdown, deadline, report)
             finally:
-                if gt3_startup:
-                    gt3_startup.close()
                 try:
                     if reader_auto:
                         reader_auto.close()

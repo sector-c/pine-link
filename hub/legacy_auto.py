@@ -9,6 +9,7 @@ import time
 
 from engines.ee_ring_relay import RingRelay
 from engines.ee_ss2_ring_relay import SS2RingRelay
+from engines.gt3_pine_relay import GT3PineRelay, ENGINE as GT3_ENGINE
 
 from engines.system246_ilsock_relay import ENGINE as RRV_ENGINE, RRVLinkRelay, RRVSessionUncertain
 
@@ -37,6 +38,7 @@ class BetaRRVRelay:
 RETAIL_ENGINES = {
     'ee-ring-relay-v1': RingRelay,
     'ee-ss2-ring-relay-v1': SS2RingRelay,
+    GT3_ENGINE: GT3PineRelay,
 }
 
 

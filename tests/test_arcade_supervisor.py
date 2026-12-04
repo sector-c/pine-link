@@ -27,8 +27,8 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(len(r.entries),8);self.assertFalse(r.issues)
         for identity,p in r.entries.items():
             selected,_=select_protocol((identity,0),(identity,0),r)
-            if p.engine == 'gt3-managed-v1':
-                self.assertIsNone(selected)
+            if p.engine == 'gt3-pine-relay-v1':
+                self.assertIs(selected,p)
                 continue
             if p.engine == 'system2x6-observe-v1':
                 self.assertIs(selected,p)

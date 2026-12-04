@@ -28,7 +28,7 @@ class SS2SupervisorTests(unittest.TestCase):
 
     def test_full_registry(self):
         self.assertEqual(len(self.registry.entries), 8)
-        self.assertEqual(sum(p.engine == 'gt3-managed-v1' for p in self.registry.entries.values()), 1)
+        self.assertEqual(sum(p.engine == 'gt3-pine-relay-v1' for p in self.registry.entries.values()), 1)
         self.assertEqual(self.profile.engine, ENGINE)
         self.assertEqual(sum(p.engine == 'ee-ring-relay-v1' for p in self.registry.entries.values()), 3)
         self.assertIs(select_protocol((IDENTITY, 0), (IDENTITY, 0), self.registry)[0], self.profile)

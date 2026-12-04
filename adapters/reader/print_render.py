@@ -5,17 +5,13 @@ CR80 aspect ratio, print origin and logical glyph pitch are NOT calibrated
 printer measurements. No third-party library is required for white fallback.
 The card background is the pre-rendered PNG of the assigned design (same
 name as its SVG, 640x1016), decoded with the standard library so it works on
-a plain Windows Python. The SVG is the editable source. It is rendered only
-when a design has no PNG, which needs the optional CairoSVG + Pillow. Unsafe
-SVG references are rejected instead of fetching external resources.
+a plain Python install. The SVG is only the editable source and is never
+parsed or rendered here: a design without a usable PNG prints on white.
 """
 # SPDX-License-Identifier: GPL-3.0-only
-import io
 from dataclasses import dataclass
-import re
 import struct
 import zlib
-from xml.etree import ElementTree
 
 from .card_layout import CardLayout
 from .card_inventory import valid_saved_name
@@ -106,12 +102,20 @@ FONT = {
 }
 
 
-def _png(rgb):
+def _png(rgb, alpha=None):
     """Encode a complete RGB image losslessly using only the stdlib."""
     expected = WIDTH * HEIGHT * 3
     if len(rgb) != expected:
         raise ValueError('wrong preview raster size')
     stride = WIDTH * 3
+    if alpha is not None:
+        rgba = bytearray(WIDTH * HEIGHT * 4)
+        for channel in range(3):
+            rgba[channel::4] = rgb[channel::3]
+        rgba[3::4] = alpha
+        rgb = rgba
+        stride = WIDTH * 4
+        expected = len(rgb)
     payload = zlib.compress(b''.join(
         b'\x00' + rgb[offset:offset+stride]
         for offset in range(0, expected, stride)), level=6)
@@ -121,48 +125,21 @@ def _png(rgb):
                 struct.pack('>I',zlib.crc32(kind+data)&0xffffffff))
 
     return (b'\x89PNG\r\n\x1a\n' +
-            chunk(b'IHDR', struct.pack('>IIBBBBB',WIDTH,HEIGHT,8,2,0,0,0)) +
+            chunk(b'IHDR', struct.pack('>IIBBBBB',WIDTH,HEIGHT,8,6 if alpha is not None else 2,0,0,0)) +
             chunk(b'IDAT',payload) + chunk(b'IEND',b''))
-
-
-def _safe_svg(source):
-    """Ban external SVG resources, scripts and embedded objects before render."""
-    if len(source)>4194304 or b'<!DOCTYPE' in source.upper() or b'<!ENTITY' in source.upper():
-        raise ValueError('unsafe SVG declaration')
-    root=ElementTree.fromstring(source)
-    if root.tag!='{http://www.w3.org/2000/svg}svg':
-        raise ValueError('not a standalone SVG')
-    forbidden={'script','foreignObject','image','iframe','object','embed','audio','video'}
-    external=re.compile(r'url\s*\(\s*(?![\'\"]?#)',re.I)
-    for node in root.iter():
-        local=node.tag.rsplit('}',1)[-1] if isinstance(node.tag,str) else ''
-        if local in forbidden:
-            raise ValueError('forbidden SVG element')
-        for key,value in node.attrib.items():
-            attribute=key.rsplit('}',1)[-1].lower()
-            if attribute in ('href','src') and not value.startswith('#'):
-                raise ValueError('external SVG reference')
-            if external.search(value) or '@import' in value.lower() or '@font-face' in value.lower():
-                raise ValueError('external SVG stylesheet')
-        if node.text and (external.search(node.text) or '@import' in node.text.lower() or
-                          '@font-face' in node.text.lower()):
-            raise ValueError('external SVG stylesheet')
-    return source
 
 
 _SVG_WARNED=False
 MAX_PNG_BYTES = 8388608
 
 
-def _warn_missing_svg_libraries():
+def _warn_missing_png():
     """Say once why a card with an assigned design printed on plain white."""
     global _SVG_WARNED
     if not _SVG_WARNED:
         _SVG_WARNED=True
-        print('PINE.PRINT card art skipped: the design has no pre-rendered PNG next to it '
-              '(640x1016, same name as the SVG), and its SVG could not be rendered '
-              '(CairoSVG not installed: "pip install -r requirements-optional.txt")',
-              flush=True)
+        print('PINE.PRINT card art skipped: the design has no usable pre-rendered PNG next to it '
+              '(export a 640x1016 PNG with the same name as the SVG)', flush=True)
 
 
 def _paeth(a, b, c):
@@ -175,7 +152,7 @@ def _paeth(a, b, c):
 
 def _decode_png(data):
     """Standard-library decoder for the bundled card art: exactly WIDTHxHEIGHT,
-    8-bit RGB or RGBA, not interlaced. RGBA is composited over white.
+    8-bit RGB or RGBA, not interlaced. RGBA retains the artwork opacity.
     Anything else raises ValueError."""
     if len(data) > MAX_PNG_BYTES or data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('not a bounded PNG')
@@ -242,19 +219,11 @@ def _decode_png(data):
             raise ValueError('bad PNG filter')
         out[y * stride:(y + 1) * stride] = line
         prior = line
-    if bpp == 3:
-        return out
-    rgb = bytearray(WIDTH * HEIGHT * 3)
-    for i in range(WIDTH * HEIGHT):
-        r, g, b, a = out[4 * i:4 * i + 4]
-        if a != 255:
-            r, g, b = ((v * a + 255 * (255 - a)) // 255 for v in (r, g, b))
-        rgb[3 * i:3 * i + 3] = bytes((r, g, b))
-    return rgb
+    return out
 
 
 def _prerendered(svg_path):
-    """The bundled PNG rendering of an SVG design, or None."""
+    """The pre-rendered PNG beside an SVG design, or None."""
     path = svg_path.with_suffix('.png')
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_PNG_BYTES:
         return None
@@ -262,7 +231,7 @@ def _prerendered(svg_path):
 
 
 def _background(cards,card_name):
-    """The design's pre-rendered PNG; otherwise its SVG via CairoSVG; otherwise white."""
+    """The design's pre-rendered PNG, otherwise white."""
     empty=bytearray(b'\xff\xff\xff'*(WIDTH*HEIGHT))
     try:
         layouts=CardLayout(cards)
@@ -274,29 +243,14 @@ def _background(cards,card_name):
             return empty
     except Exception:
         return empty
-    # The PNG is the print artwork: same result on every machine, no extra
-    # packages. Only a design without a usable PNG (a custom SVG nobody has
-    # exported yet, or a damaged PNG) needs the optional SVG renderer.
     try:
         art=_prerendered(path)
     except Exception:
         art=None
-    if art is not None:
-        return art
-    try:
-        import cairosvg
-        from PIL import Image
-        encoded=cairosvg.svg2png(bytestring=_safe_svg(path.read_bytes()),
-                                output_width=WIDTH,output_height=HEIGHT,unsafe=False)
-        foreground=Image.open(io.BytesIO(encoded)).convert('RGBA')
-        back=Image.new('RGBA',(WIDTH,HEIGHT),'white')
-        back.alpha_composite(foreground)
-        return bytearray(back.convert('RGB').tobytes())
-    except Exception:
-        # CairoSVG missing (ImportError, or OSError when the native Cairo
-        # library is absent, which is usual on Windows), or the SVG failed.
-        _warn_missing_svg_libraries()
+    if art is None:
+        _warn_missing_png()
         return empty
+    return art
 
 
 def _bytes(value, maximum):
@@ -461,6 +415,13 @@ def render_job_png(record, *, cards=None, card_name=None, sanwa_flash=None, sanw
         raise ValueError('invalid saved card name')
     image=_background(cards,card_name) if cards is not None else bytearray(
         b'\xff\xff\xff'*(WIDTH*HEIGHT))
+    alpha = None
+    if len(image) == WIDTH * HEIGHT * 4:
+        alpha = image[3::4]
+        rgb = bytearray(WIDTH * HEIGHT * 3)
+        for channel in range(3):
+            rgb[channel::3] = image[channel::4]
+        image = rgb
     # Auto-discovery: verified originals (each independent font bank), then
     # packed glyph atlas, then the OFL-licensed BIZ UD Gothic fallback.
     # A source choice intentionally bypasses higher priority resources.
@@ -567,4 +528,4 @@ def render_job_png(record, *, cards=None, card_name=None, sanwa_flash=None, sanw
         if entry['mode']=='0' and not same_cycle:
             color, overprint, _ = _conditions(entry.get('executionConditionsRaw',entry.get('printConditionsRaw')))
             _composite(image,base,raster,geometry,color,overprint)
-    return _png(image)
+    return _png(image, alpha)

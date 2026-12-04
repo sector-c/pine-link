@@ -40,7 +40,7 @@ python pine_link.py --check-config
 python pine_link.py --list-protocols
 ```
 
-On Windows, double-click **`Start.cmd`** for the automatic detection beta. The hub pairs compatible retail TC2, TC3 and SS2 guests and fingerprinted RRV3 Ver. A cabinets using separate PINE slots. For RRV, set the two PCB IDs to LEFT and RIGHT before linking. GT3 is recognized as managed-only; its existing owned startup is Linux-only. Arcade TC3 gets a read-only probe and arcade TC4 has a detection notice. Windows RRV pairing still needs live beta testing.
+On Windows, double-click **`Start.cmd`** for the automatic detection beta. The hub pairs compatible retail TC2, TC3, SS2 and GT3 guests and fingerprinted RRV3 Ver. A cabinets using separate PINE slots. For RRV, set the two PCB IDs to LEFT and RIGHT before linking. GT3 pairs the same way as TC2/TC3 (experimental, see below). Arcade TC3 gets a read-only probe and arcade TC4 has a detection notice. Windows RRV pairing still needs live beta testing.
 
 The launcher also starts Cobra
 card readers, card writing, PNG print capture, and EX/JP cabinet linking enabled.
@@ -63,10 +63,9 @@ TCP ports. Use actual sockets with `--slots /path/to/pcsx2.sock ...`, or set
 `node_1 = unix-dir:vm1/run` etc. in `[PiNE.HUB]`. A numeric slot is a loopback
 TCP endpoint even on Linux; no global Unix-socket enumeration is implied.
 
-On Linux, supported retail TC2/TC3/SS2 two-console relays are admitted by the
+On Linux, supported retail TC2/TC3/SS2/GT3 two-console relays are admitted by the
 hub when two compatible running VMs are present. The existing signature,
-readiness, identity and rollback checks remain mandatory. GT3 stays
-managed-only and Cobra stays discovery-only unless `--cobra-auto` is explicitly
+readiness, identity and rollback checks remain mandatory. Cobra stays discovery-only unless `--cobra-auto` is explicitly
 selected for verified eligible local cabinets. On Windows, automatic pair relays require corroborated endpoint processes. The historical two-client supervisor is still
 accessible via `--legacy-pair` or two positional endpoints:
 
@@ -191,9 +190,9 @@ PiNE.READER uses one **shared Cobra artwork pool** at
 Crystal Boy gold, and Lady blue designs are stored there only once. Each
 design is an editable `.svg` plus a pre-rendered 640x1016 `.png` of the same
 name; prints always use the PNG, so no extra packages are needed. To change a
-design, edit the SVG and export the PNG again. A custom SVG without a PNG is
-rendered only if the optional CairoSVG and Pillow are installed
-(`requirements-optional.txt`), otherwise it prints on white. Optional custom
+design, edit the SVG and export the PNG again (Inkscape or any editor). A
+custom SVG without a PNG prints on white; SVGs are never rendered by
+PiNE.LINK itself. Optional custom
 designs under `reader/games/cobra.ex/designs/` or
 `reader/games/cobra.jp/designs/` override same-named shared designs for that
 revision, or add new choices. An unchanged copy of a stock SVG there (left
@@ -291,11 +290,9 @@ A subsequent managed player rewrite replaces the same `card.N.png`
 atomically. Magnetic-only saves redraw the previous print capture using
 the current `card_layout.json` selection. Card art works with the Python
 standard library alone once the matching pre-rendered `.png` is placed next
-to each bundled `.svg`, and the print uses it. If Pillow and CairoSVG are installed
-(`pip install -r requirements-optional.txt`), the SVG itself is rendered
-instead, so edited or new SVGs show up without a PNG. A design you add needs
-either CairoSVG or a 640x1016 PNG of the same name; otherwise the print uses a
-white background and PiNE.LINK prints a one-time notice. If you start the hub
+to each bundled `.svg`, and the print uses it. A design you add needs a
+640x1016 PNG of the same name; otherwise the print uses a white background
+and PiNE.LINK prints a one-time notice. If you start the hub
 with `--reader-state-dir`, copy the shared `games/cobra/designs/` folder
 under that state directory too; optional per-revision design overrides may be
 copied as well. Uploaded printer bitmaps render
@@ -415,11 +412,10 @@ The normal Windows launcher enables combined link and reader mode for matching E
 
 PiNE.LINK discovers independently configured PCSX2 instances from their PINE endpoints;
 its normal hub and optional game adapters do not require a Cabinet Manager.
-The obsolete Cobra and GT3 group-preparation scripts have been retired.
+The obsolete Cobra and GT3 group-preparation scripts and the managed GT3
+launcher have been retired.
 Runtime Cobra admission code lives under `adapters/cobra/`; protocol
-permissions and game revision signatures remain under `protocols/`.
-For GT3 managed testing, supply an executable, ISO and independent disposable
-profile directories explicitly. Optional Windows persistent-profile tools remain
+permissions and game revision signatures remain under `protocols/`. Optional Windows persistent-profile tools remain
 separate from the ordinary hub.
 
 ## Configuration file
@@ -460,8 +456,9 @@ virtual_nodes.py                session-local virtual bus allocation
 engines/
   node_binding.py               verified EE identity binding and rollback
   ee_ring_relay.py              reusable two-node EE ring relay
+  gt3_pine_relay.py             GT3 i.LINK relay over PINE (no compiled helper)
 protocols/
-  gt3.u.110.protocol US Racing Pack PBPX-95503 (explicit managed experimental)
+  gt3.u.110.protocol US A-spec PBPX-95503 v1.10 (experimental)
   ss2.u.protocol    US retail SLUS-20243 (experimental)
   tc2.u.protocol    US retail SLUS-20219 (experimental)
   tc3.u.protocol    US retail SLUS-20645
@@ -492,11 +489,13 @@ The exact original retail revision SLUS-20243 / 6689682D / 1.00 uses the dedicat
 
 Set complementary native Link IDs and matching modes. Optional read-only preflight: `python tools/ss2_preflight.py 28011 28012 --samples 20` (use actual Unix socket paths on Linux). Stop other PINE clients before preflight. Stop PiNE.LINK before either VM resets or loads a save state; restart both after an interrupted match or uncertain publication. See [tester guide](docs/ss2-experimental-testing.md), [release qualification](docs/ss2-release-candidate.md) and [research report](reports/ss2-us-ilink.md).
 
-## Gran Turismo 3: A-Spec (USA 1.10, provisional experimental support)
+## Gran Turismo 3: A-Spec (USA 1.10, experimental)
 
-GT3 US A-spec v1.10 (PBPX-95503 / CRC 8AA991B0) now has an **opt-in normal PiNE.LINK startup route** using the original ISO, stock **Linux** PCSX2 and the PINE-installed EE adapter. It requires neither HostFS nor a replacement IRX. Configure `[PiNE.GT3]` in `pine_link.ini` with `enabled=true`, `disposable=true`, `pcsx2`, `iso`, and 2–8 non-nested, disposable `profile_1` … `profile_N` directories. Run `python pine_link.py` normally; no deprecated `--gt3-managed` launcher is needed. PiNE.LINK launches only the explicitly owned emulator processes, and an operator still **must pause both initialized guests before installing hooks**. With `auto_start = true` (the default when GT3 is explicitly enabled), PiNE.LINK launches the configured disposable emulators itself, watches the exact original game identity and two consecutive paused-VM observations, and automatically stages and connects both native EE adapters once verified. **The operator must still pause the initialized original GT3 VMs using PCSX2 Pause before entering i.LINK, then resume only after the host reports `connected`.** No manual `launch`, `stage` or `connect` commands are needed. Set `auto_start = false` for manual setup, or use `auto start` in the GT3 hub. The host remains running and supervises the connection. On exit it terminates owned emulator processes before releasing the guest-resident adapter; hot-detach or attaching to unrelated running VMs is forbidden. The original key exchange is passed through unchanged; the deprecated observed-key coalescing/refresh is not part of this route. If GT3 is disabled in the INI, PiNE.LINK continues its usual eight-slot auto-discovery. Explicit expert routing is still available with `python pine_link.py --gt3 --pcsx2 /path/to/pcsx2 --iso /path/to/GT3.iso --profiles /profile/A /profile/B --disposable --auto-start`, or the equivalent `--gt3-hub` alias. Full race-result and Windows qualification are still open. See [GT3 normal startup](docs/gt3-normal-startup.md).
+GT3 US A-spec v1.10 (PBPX-95503 / CRC 8AA991B0) links through the normal hub, like TC2 and TC3. Start two emulators with their own PINE slots and the original disc, run `python pine_link.py` (or `Start.cmd` on Windows), then choose **Arcade > i.LINK Battle** on both consoles. Nothing is compiled, installed or allocated in the guest, and the emulators do not need to be paused or launched by PiNE.LINK.
 
-Verified research evidence: independent Compete/Compete driving and repeat race entry with the earlier harness; actual managed installer Compete/Broadcast driving and subsequent two-driver starting grid, with 3,747 PFIS completions and no failed/future/cancelled replies at retained checkpoints. See [managed live race report](reports/gt3-managed-race-start-live.md) and [earlier two-driver proof](reports/gt3-stock-compete-compete-live.md). The expanded public CLI wrapper is offline-tested (324 tests passed in the local research snapshot), not yet live-qualified; the underlying installer/host were live-tested. Full-race results, sustained independent two-driver motion through the managed path, collision synchronization, graceful shutdown, Windows, LAN and larger managed configurations remain unqualified. Historical modified-core three-driver and spectator evidence is retained separately in [the PoC report](reports/gt3-us-110-poc.md). The v0.3.2 version is unchanged.
+The `gt3-pine-relay-v1` engine writes what a real i.LINK bus would have produced into EE memory: the bus status block (Console IDs 1 and 2), each console's lobby and menu messages into the other console's message queue, and each console's race frame into the other's receive slot. Its only code write is one immediate at four PFIS call sites (reply size 0x3E0 to 0x7C) while a race runs. It is verified before writing, read back, and restored when the race ends or PiNE.LINK stops. If it cannot be confirmed restored, the hub stops pairing and asks for an emulator restart.
+
+Status: experimental. On Linux, two stock PCSX2 instances went from the lobby (about 320 menu messages each way) into a live two-car race. Full races to the results screen, quitting from either side, long races, Windows and more than two consoles are not yet qualified. The earlier managed installer route (32 KiB compiled EE adapter, `[PiNE.GT3]`, `--gt3`, `--gt3-hub`) has been removed; an old `[PiNE.GT3]` INI section is ignored. See [GT3 PINE relay](docs/gt3-pine-relay.md). Historical evidence for the old route stays under `reports/`.
 
 ## Safety and limitations
 
@@ -570,23 +569,15 @@ organizations unless explicitly expressed otherwise.
 
 All trademarks and game titles belong to their respective owners.
 
-## Persistent hub alpha (PH-05 initial integration)
+## Persistent hub alpha
 
-The persistent hub is now the standard entry point (`python pine_link.py`), using `7651–7658` by default. Its `--hub` alias is retained for older scripts. It remains available even with no connected emulators, matches exact game identities against the trusted registry and backs off disconnected slots independently. The established two-node retail relays are admitted only for recognized compatible running pairs. Cobra remains explicitly opt-in for direct linking, while GT3's native managed admission and Windows' generic write restrictions remain unchanged. Historical `--legacy-pair` stays available during qualification. See [automatic slot discovery](docs/automatic-slot-discovery.md) and [PH-02 setup](docs/persistent-hub-ph02.md).
+The persistent hub is now the standard entry point (`python pine_link.py`), using `7651–7658` by default. Its `--hub` alias is retained for older scripts. It remains available even with no connected emulators, matches exact game identities against the trusted registry and backs off disconnected slots independently. The established two-node retail relays are admitted only for recognized compatible running pairs. Cobra remains explicitly opt-in for direct linking, and Windows' generic write restrictions remain unchanged. Historical `--legacy-pair` stays available during qualification. See [automatic slot discovery](docs/automatic-slot-discovery.md) and [PH-02 setup](docs/persistent-hub-ph02.md).
 
 PH-03 adds stable configured slot numbers, node generations, observed Linux Unix peer PID/start-time identity, VM lifecycle snapshots and session-scoped transport pinning. Automatic writable admission was disabled at that milestone. See [PH-03 lifecycle verification](docs/persistent-hub-ph03.md).
-
-PH-04 adds the independently tested `hub.topology.DynamicRpcBus` host model: zero to eight logical members, immutable route generations, preserved survivor GUIDs, fresh per-generation RPC queues, and explicit race membership locks. The discovery CLI and fixed managed GT3 launcher do not yet use this model for live admission or hot-plug. See [PH-04 topology contract and test evidence](docs/persistent-hub-ph04.md).
 
 PH-04A automatically selects the first exact registered game revision observed in a running or paused VM. Matching nodes are eligible for later admission; other games are excluded from session leases. Reset the protocol in an interactive hub terminal with R (then Enter on POSIX), or use the hub reset-request API. Default empty-lock grace: five seconds. No writable automatic admission was enabled at that milestone. See [PH-04A arbitration](docs/persistent-hub-ph04a.md).
 
 PH-04B reuses the existing `arcade_profiles.identify()` fingerprint detector for Cobra EX and JP. The shared hub now selects, retains, suppresses and releases each arcade revision independently even when raw PINE metadata is identical. Arcade selection remains observation-only by default; the later direct Cobra integration adds an explicitly opted-in session lease and automatic relay. The existing explicit arcade tools and fingerprint/role validation remain unchanged. See [PH-04B unified identification](docs/persistent-hub-ph04b.md).
-
-PH-05 introduces the opt-in `hub.gt3_admission.Gt3Admission` owner-thread coordinator, bridging selected GT3 metadata and generation-pinned endpoint leases to the unchanged managed installer. A trusted launcher explicitly authorizes its disposable process handles and arms a fixed cohort; the coordinator waits for matching Linux peer process identity and paused VM observations. The first live two-console resident installation and disposal through this API succeeded. The public discovery CLI still does not automatically install adapters; native dynamic membership and resident reattachment are not yet qualified. See [PH-05 initial integration](docs/persistent-hub-ph05.md).
-
-PH-05 continuation adds opt-in independent paused resident node staging and one-time fresh cohort attachment (`research/gt3/resident_nodes.py`). The staged factory has live two-console installation and native i.LINK settings/control-exchange evidence; live topology changes and automatic per-slot staging remain unsupported. See [PH-05 evidence and limitations](docs/persistent-hub-ph05.md).
-
-PH-05 now also includes the explicit Linux `--gt3-hub` launcher, independent staging leases and fresh-cohort handoff. The hub stays alive between managed cohorts. Active native host resizing and reattachment are still unqualified; use fresh owned VMs for each changed cohort. See the [PH-05 guide](docs/persistent-hub-ph05.md).
 
 ## License
 

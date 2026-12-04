@@ -26,11 +26,7 @@ class EngineContractTests(unittest.TestCase):
                 self.assertFalse(cap.supports_size(1))
                 self.assertFalse(cap.supports_size(p.nodes + 1))
                 self.assertEqual(ProtocolChoice.from_profile(p).capabilities, cap)
-                if p.engine == 'gt3-managed-v1':
-                    self.assertEqual((cap.max_nodes, cap.attachment, cap.membership),
-                                     (8, 'managed-only', 'pre-frame-confirmed'))
-                    self.assertTrue(cap.independent_staging)
-                elif p.engine == 'system246-ilsock-relay-v1':
+                if p.engine == 'system246-ilsock-relay-v1':
                     self.assertEqual((cap.max_nodes, cap.attachment, cap.membership),
                                      (2, 'explicit-pair', 'fixed'))
                     self.assertFalse(cap.independent_staging)
@@ -68,9 +64,9 @@ class EngineContractTests(unittest.TestCase):
                         load(file)
 
     def test_capacity_and_driver_contract(self):
-        self.assertEqual(capabilities_for('gt3-managed-v1', 3).max_nodes, 3)
-        for engine, count in [('ee-ring-relay-v1', 3), ('gt3-managed-v1', 9),
-                              ('gt3-managed-v1', True), ('unknown', 2)]:
+        self.assertEqual(capabilities_for('gt3-pine-relay-v1', 2).max_nodes, 2)
+        for engine, count in [('ee-ring-relay-v1', 3), ('gt3-pine-relay-v1', 3),
+                              ('gt3-managed-v1', 2), ('gt3-pine-relay-v1', True), ('unknown', 2)]:
             with self.assertRaises(ValueError): capabilities_for(engine, count)
         self.assertTrue(valid_driver(Mock()))
         self.assertFalse(valid_driver(object()))
