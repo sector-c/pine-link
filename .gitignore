@@ -7,20 +7,13 @@ logs/
 /reader/*
 !/reader/games/
 /reader/games/*
-!/reader/games/cobra.ex/
-/reader/games/cobra.ex/*
-!/reader/games/cobra.ex/designs/
-/reader/games/cobra.ex/designs/*
-!/reader/games/cobra.ex/designs/CR80_cobra_red.svg
-!/reader/games/cobra.ex/designs/CR80_crystalboy_gold.svg
-!/reader/games/cobra.ex/designs/CR80_lady_blue.svg
-!/reader/games/cobra.jp/
-/reader/games/cobra.jp/*
-!/reader/games/cobra.jp/designs/
-/reader/games/cobra.jp/designs/*
-!/reader/games/cobra.jp/designs/CR80_cobra_red.svg
-!/reader/games/cobra.jp/designs/CR80_crystalboy_gold.svg
-!/reader/games/cobra.jp/designs/CR80_lady_blue.svg
+# Shared Cobra artwork for EX and JP: editable SVG source + PNG print art.
+!/reader/games/cobra/
+/reader/games/cobra/*
+!/reader/games/cobra/designs/
+/reader/games/cobra/designs/*
+!/reader/games/cobra/designs/CR80_*.svg
+!/reader/games/cobra/designs/CR80_*.png
 
 # Default Cabinet Manager output and qualification evidence (local game data).
 /pine_cabinets*/

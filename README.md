@@ -188,11 +188,16 @@ See [the unified Cobra reader/link design, safety and live test gates](docs/pine
 
 PiNE.READER uses one **shared Cobra artwork pool** at
 `reader/games/cobra/designs/` for both EX and JP. The bundled Cobra red,
-Crystal Boy gold, and Lady blue SVGs are stored there only once. Place the
-matching `.png` files in that same folder for automatic full-color printing
-without optional libraries. Optional custom `.svg` designs under
-`reader/games/cobra.ex/designs/` or `reader/games/cobra.jp/designs/`
-override same-named shared designs for that revision, or add new choices.
+Crystal Boy gold, and Lady blue designs are stored there only once. Each
+design is an editable `.svg` plus a pre-rendered 640x1016 `.png` of the same
+name; prints always use the PNG, so no extra packages are needed. To change a
+design, edit the SVG and export the PNG again. A custom SVG without a PNG is
+rendered only if the optional CairoSVG and Pillow are installed
+(`requirements-optional.txt`), otherwise it prints on white. Optional custom
+designs under `reader/games/cobra.ex/designs/` or
+`reader/games/cobra.jp/designs/` override same-named shared designs for that
+revision, or add new choices. An unchanged copy of a stock SVG there (left
+behind by older versions) is ignored, so the shared PNG is still used.
 On an original blank-card `0xB0` dispense, the reader selects from the
 validated shared + local pool; when the genuine track is committed, that
 assignment is saved in `reader/games/<game>/cards/card_layout.json`.

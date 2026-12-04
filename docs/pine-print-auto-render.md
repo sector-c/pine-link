@@ -75,19 +75,24 @@ a bounded raster, original 24×24 MSB-first `0x7A` uploaded bitmaps,
 a built-in small ASCII font, a Shift-JIS print-data decoder and zlib PNG
 encoding.
 
-Card art also needs only the standard library. Each design in the game
-shared Cobra `games/cobra/designs/` folder may have a pre-rendered PNG of the
-same name (`CR80_cobra_red.svg` → `CR80_cobra_red.png`, 640×1016, 8-bit RGB
-or RGBA, not interlaced). A revision-specific SVG in `games/cobra.ex/designs/`
-or `games/cobra.jp/designs/` overrides a same-named shared design; in that
-case, put its matching PNG beside the local SVG. For the bundled designs,
-put just three PNG files next to the three shared SVGs. PiNE.Print decodes it
-with zlib and paints the captured data over it.
+Card art also needs only the standard library. Every design in the shared
+Cobra `games/cobra/designs/` folder is an editable SVG plus a pre-rendered PNG
+of the same name (`CR80_cobra_red.svg` → `CR80_cobra_red.png`, 640×1016, 8-bit
+RGB or RGBA, not interlaced). **Prints always use the PNG** when it is present
+and valid: PiNE.Print decodes it with zlib and paints the captured data over
+it, so every machine gets the same result. The SVG is the source for people who
+want to edit a design; after editing, export the PNG again.
 
-If both **Pillow** and **CairoSVG** are installed (CairoSVG also needs the
-native Cairo library, which a plain Windows Python usually lacks), the SVG is
-rendered directly onto a white 640×1016 canvas instead, and the PNG is not
-used. Any CairoSVG failure falls back to the PNG.
+A revision-specific SVG in `games/cobra.ex/designs/` or
+`games/cobra.jp/designs/` overrides a same-named shared design; put its PNG
+beside it. A copy that is byte-identical to the shared SVG (left over from
+versions that kept the stock designs per revision) is not an override and is
+ignored, so the shared PNG is still printed.
+
+Only a design with no usable PNG falls back to rendering its SVG, which needs
+both **Pillow** and **CairoSVG** (CairoSVG also needs the native Cairo library,
+which a plain Windows Python usually lacks). Without them that card prints on
+white and PiNE.Print says so once.
 
 The SVG path validates shared and revision-specific design filenames and rejects external references,
 scripts, external CSS, embedded images, foreign objects and DTD/entity

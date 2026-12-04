@@ -29,6 +29,14 @@ def valid_design_name(name):
     return isinstance(name, str) and DESIGN_NAME.fullmatch(name) is not None
 
 
+def _same_file_content(a, b):
+    """True only when both bounded design files can be read and are equal."""
+    try:
+        return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+    except OSError:
+        return False
+
+
 class CardLayout:
     """Design inventory and atomic, cross-process serialized card metadata."""
 
@@ -91,15 +99,23 @@ class CardLayout:
         return tuple(sorted(names))
 
     def design_path(self, name):
-        """Resolve the winning SVG safely; PNG fallback uses that same folder."""
+        """Resolve the winning SVG safely; its PNG rendering lives beside it.
+
+        A revision-specific SVG that is byte-identical to the shared one of
+        the same name is a stale stock copy left by an older version (the
+        bundled designs used to live in cobra.ex/ and cobra.jp/, without
+        PNGs). It is not a customisation, so the shared design and its PNG
+        win. A modified SVG still overrides the shared one.
+        """
         if not valid_design_name(name):
             return None
-        for folder in self._folders():
-            if self._checked_folder(folder):
-                path = folder / name
-                if self._valid_file(path):
-                    return path
-        return None
+        candidates = [folder / name for folder in self._folders()
+                      if self._checked_folder(folder) and self._valid_file(folder / name)]
+        if not candidates:
+            return None
+        if len(candidates) > 1 and _same_file_content(candidates[0], candidates[1]):
+            return candidates[1]
+        return candidates[0]
 
     def draw(self):
         """Select at original dispenser request time; None means no art pool."""

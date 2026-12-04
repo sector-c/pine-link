@@ -3,11 +3,11 @@
 Only completed cta-print-job-v2 captures are drawn. The preview's 640x1016
 CR80 aspect ratio, print origin and logical glyph pitch are NOT calibrated
 printer measurements. No third-party library is required for white fallback.
-The card background comes from the assigned SVG design. CairoSVG + Pillow
-render the SVG itself; without them, a pre-rendered PNG of the same name next
-to the SVG is used (decoded with the standard library, so it also works on a
-plain Windows Python). Unsafe SVG references are rejected instead of fetching
-external resources.
+The card background is the pre-rendered PNG of the assigned design (same
+name as its SVG, 640x1016), decoded with the standard library so it works on
+a plain Windows Python. The SVG is the editable source. It is rendered only
+when a design has no PNG, which needs the optional CairoSVG + Pillow. Unsafe
+SVG references are rejected instead of fetching external resources.
 """
 # SPDX-License-Identifier: GPL-3.0-only
 import io
@@ -159,8 +159,9 @@ def _warn_missing_svg_libraries():
     global _SVG_WARNED
     if not _SVG_WARNED:
         _SVG_WARNED=True
-        print('PINE.PRINT card art skipped: the design has no pre-rendered PNG next to it, '
-              'and CairoSVG is not installed ("pip install -r requirements-optional.txt")',
+        print('PINE.PRINT card art skipped: the design has no pre-rendered PNG next to it '
+              '(640x1016, same name as the SVG), and its SVG could not be rendered '
+              '(CairoSVG not installed: "pip install -r requirements-optional.txt")',
               flush=True)
 
 
@@ -261,7 +262,7 @@ def _prerendered(svg_path):
 
 
 def _background(cards,card_name):
-    """CairoSVG renders the SVG; otherwise its pre-rendered PNG; otherwise white."""
+    """The design's pre-rendered PNG; otherwise its SVG via CairoSVG; otherwise white."""
     empty=bytearray(b'\xff\xff\xff'*(WIDTH*HEIGHT))
     try:
         layouts=CardLayout(cards)
@@ -273,6 +274,15 @@ def _background(cards,card_name):
             return empty
     except Exception:
         return empty
+    # The PNG is the print artwork: same result on every machine, no extra
+    # packages. Only a design without a usable PNG (a custom SVG nobody has
+    # exported yet, or a damaged PNG) needs the optional SVG renderer.
+    try:
+        art=_prerendered(path)
+    except Exception:
+        art=None
+    if art is not None:
+        return art
     try:
         import cairosvg
         from PIL import Image
@@ -284,17 +294,9 @@ def _background(cards,card_name):
         return bytearray(back.convert('RGB').tobytes())
     except Exception:
         # CairoSVG missing (ImportError, or OSError when the native Cairo
-        # library is absent, which is usual on Windows), or the SVG failed:
-        # use the pre-rendered PNG of the same design.
-        pass
-    try:
-        art=_prerendered(path)
-    except Exception:
-        art=None
-    if art is None:
+        # library is absent, which is usual on Windows), or the SVG failed.
         _warn_missing_svg_libraries()
         return empty
-    return art
 
 
 def _bytes(value, maximum):

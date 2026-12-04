@@ -1,6 +1,6 @@
 # Optional extras. PiNE.LINK runs on the Python standard library alone.
-# Render card-design SVGs directly for captured Cobra prints (card.N.png).
-# Not needed when a design has a pre-rendered PNG alongside its SVG, which
-# is used without these. CairoSVG also needs the native Cairo library.
+# Prints use the pre-rendered PNG next to each card design (all bundled
+# designs have one). These are only needed to print a custom SVG design that
+# has no PNG yet. CairoSVG also needs the native Cairo library.
 Pillow
 CairoSVG
