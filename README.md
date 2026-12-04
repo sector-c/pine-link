@@ -24,6 +24,11 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Gran Turismo 3: A-Spec | **PBPX-95503** |
 | Ridge Racer V Arcade Battle (experimental, `--rrv-link`) | **NM00001** (RRV3 Ver. A) |
 
+## Game-Specific Notes
+
+| Name | Notes |
+| Cobra The Arcade | Both cabinets have same game and coin settings. Cabinets must be a Cobra & Lady pair to link. |
+
 ## Quick start (automatic hub)
 
 Requires Python 3.10+ (standard library only). PiNE.LINK now starts the persistent
