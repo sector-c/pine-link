@@ -1,0 +1,47 @@
+name: Contributor attribution
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check incoming commit credits
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as stream:
+              event = json.load(stream)
+          if "pull_request" in event:
+              base = event["pull_request"]["base"]["sha"]
+              head = event["pull_request"]["head"]["sha"]
+          else:
+              base, head = event["before"], event["after"]
+          revision = head if base == "0" * 40 else f"{base}..{head}"
+          def git(*args, data=None):
+              return subprocess.check_output(["git", *args], input=data)
+
+          blocked = re.compile(r"(?:^claude(?:\s|$)|^claude(?:\[bot\]|[- ]ai|[- ]code)(?:\s|$)|<[^<>]*claude\[bot\][^<>]*>|<noreply@anthropic\.com>)", re.I)
+          for sha in git("rev-list", revision).decode().splitlines():
+              author = git("show", "-s", "--format=%an <%ae>", sha).decode(errors="replace").strip()
+              message = git("show", "-s", "--format=%B", sha)
+              trailers = git("interpret-trailers", "--parse", data=message).decode(errors="replace")
+              credits = [author]
+              for trailer in trailers.splitlines():
+                  key, _, value = trailer.partition(":")
+                  if key.casefold() == "co-authored-by":
+                      credits.append(value.strip())
+              if any(blocked.search(credit) for credit in credits):
+                  raise SystemExit(f"Disallowed contributor attribution on commit {sha}")
