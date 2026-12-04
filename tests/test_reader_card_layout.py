@@ -85,12 +85,28 @@ class CardLayoutTests(unittest.TestCase):
             ex=CardPicker(td,'cobra.ex',1)
             jp=CardPicker(td,'cobra.jp',1)
             svg(ex.layouts.designs,'same.svg')
+            (ex.layouts.designs/'same.svg').write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>',
+                encoding='utf-8')  # an edited design, not a copy of the shared one
             svg(ex.layouts.designs,'ex-only.svg')
             self.assertEqual(ex.design_pool(),('ex-only.svg','same.svg','shared.svg'))
             self.assertEqual(jp.design_pool(),('same.svg','shared.svg'))
             self.assertEqual(ex.layouts.design_path('same.svg'),ex.layouts.designs/'same.svg')
             self.assertEqual(jp.layouts.design_path('same.svg'),shared/'same.svg')
             self.assertIsNone(jp.layouts.design_path('ex-only.svg'))
+
+    def test_stale_stock_copy_does_not_shadow_shared_artwork(self):
+        # Older versions shipped the stock SVGs in cobra.ex/ and cobra.jp/
+        # without PNGs. Unzipping a new version over an old folder leaves
+        # those copies behind; they must not hide the shared SVG + PNG.
+        with tempfile.TemporaryDirectory() as td:
+            shared=Path(td)/'games/cobra/designs'
+            svg(shared,'stock.svg')
+            (shared/'stock.png').write_bytes(b'png')
+            ex=CardPicker(td,'cobra.ex',1)
+            svg(ex.layouts.designs,'stock.svg')
+            self.assertEqual(ex.design_pool(),('stock.svg',))
+            self.assertEqual(ex.layouts.design_path('stock.svg'),shared/'stock.svg')
 
     def test_shared_design_symlinks_and_invalid_files_are_rejected(self):
         with tempfile.TemporaryDirectory() as td:

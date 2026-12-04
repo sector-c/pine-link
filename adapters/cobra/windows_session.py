@@ -52,7 +52,7 @@ def _full_check_interval_ns():
 
 
 class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
-    """Windows EX peer: strict boundaries, timed ownership checks while relaying.
+    """Windows Cobra peer: strict boundaries, timed ownership checks while relaying.
 
     Strict (full TCP-table corroboration plus process handle and pin) on every
     check before the relay is enabled: attach, pin, hub lease adoption, game
@@ -158,8 +158,6 @@ class WindowsDirectPeer(DirectWriteContract, WindowsReadOnlyPeer):
             raise
 
     def arm(self, role, pair_health, *, profile=EX):
-        if profile is not EX:
-            raise ValueError('Windows qualification is EX only')
         result = super().arm(role, pair_health, profile=profile)
         self._role = role
         return result

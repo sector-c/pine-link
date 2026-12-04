@@ -41,6 +41,8 @@ jobs:
               credits = [author]
               for trailer in trailers.splitlines():
                   key, _, value = trailer.partition(":")
+                  if key.casefold() == "claude-session":
+                      raise SystemExit(f"Disallowed session trailer on commit {sha}")
                   if key.casefold() == "co-authored-by":
                       credits.append(value.strip())
               if any(blocked.search(credit) for credit in credits):

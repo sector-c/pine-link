@@ -502,7 +502,7 @@ class HubManager:
 
         Exact reviewed C1231LR+direct-Cobra implementation only. No new
         writer or arbitrary arcade endpoint is admitted by this handoff.
-        Windows EX requires a separate explicit dual-reader qualification,
+        Windows Cobra requires a separate explicit dual-reader qualification,
         verified Windows TCP generations and the original one-time arm store.
         """
         from .cobra_reader_pair import CobraReaderPairDriver
@@ -519,7 +519,7 @@ class HubManager:
         if (not self._reader_qualification or type(driver) is not CobraReaderPairDriver
                 or type(driver.link) is not DirectCobraDriver
                 or not (linux or windows)
-                or selected is None or selected.id not in (('cobra.ex',) if windows else ('cobra.ex', 'cobra.jp'))
+                or selected is None or selected.id not in ('cobra.ex', 'cobra.jp')
                 or self._arbiter.blocked or self._session_cleanup_uncertain
                 or self._reset_requested.is_set()):
             raise ValueError('verified dual-reader Cobra admission required')

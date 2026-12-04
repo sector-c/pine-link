@@ -43,7 +43,7 @@ python pine_link.py --list-protocols
 On Windows, double-click **`Start.cmd`** for the automatic detection beta. The hub pairs compatible retail TC2, TC3 and SS2 guests and fingerprinted RRV3 Ver. A cabinets using separate PINE slots. For RRV, set the two PCB IDs to LEFT and RIGHT before linking. GT3 is recognized as managed-only; its existing owned startup is Linux-only. Arcade TC3 gets a read-only probe and arcade TC4 has a detection notice. Windows RRV pairing still needs live beta testing.
 
 The launcher also starts Cobra
-card readers, card writing, PNG print capture, and EX cabinet linking enabled.
+card readers, card writing, PNG print capture, and EX/JP cabinet linking enabled.
 It uses the configured slots (shipped INI: 28011–28018), and shares each
 cabinet's existing PINE connection between its reader and the game relay.
 Start PiNE.LINK first, then cold-boot separately configured cabinets.
@@ -87,14 +87,15 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
-## Windows Cobra EX link + two independent card readers
+## Windows Cobra EX/JP link + two independent card readers
 
 **Normal operation:** the maintainer reports successful testing of the combined
-Windows mode. Double-click `Start.cmd`; the separate test launchers are no
+Windows EX mode. Double-click `Start.cmd`; the separate test launchers are no
 longer required for link, card handling or printing. The same admission,
 reader handshake, process generation, native role and one-time arm guards
-still apply. Only EX is eligible for Windows linking; supported EX/JP readers
-can operate independently. More than two matching cabinets cannot form a
+still apply. Matching EX or matching JP cabinets are eligible for Windows linking.
+The maintainer verified EX on Windows and JP on Linux. JP awaits live Windows testing.
+`Start_Cobra.cmd` opens the same automatic hub as `Start.cmd`. EX/JP readers can operate independently. More than two matching cabinets cannot form a
 combined link cohort. No emulator is launched by the normal hub.
 
 For an optional **Windows research test**, `TEST_COBRA_ALL.cmd` first verifies
@@ -187,11 +188,16 @@ See [the unified Cobra reader/link design, safety and live test gates](docs/pine
 
 PiNE.READER uses one **shared Cobra artwork pool** at
 `reader/games/cobra/designs/` for both EX and JP. The bundled Cobra red,
-Crystal Boy gold, and Lady blue SVGs are stored there only once. Place the
-matching `.png` files in that same folder for automatic full-color printing
-without optional libraries. Optional custom `.svg` designs under
-`reader/games/cobra.ex/designs/` or `reader/games/cobra.jp/designs/`
-override same-named shared designs for that revision, or add new choices.
+Crystal Boy gold, and Lady blue designs are stored there only once. Each
+design is an editable `.svg` plus a pre-rendered 640x1016 `.png` of the same
+name; prints always use the PNG, so no extra packages are needed. To change a
+design, edit the SVG and export the PNG again. A custom SVG without a PNG is
+rendered only if the optional CairoSVG and Pillow are installed
+(`requirements-optional.txt`), otherwise it prints on white. Optional custom
+designs under `reader/games/cobra.ex/designs/` or
+`reader/games/cobra.jp/designs/` override same-named shared designs for that
+revision, or add new choices. An unchanged copy of a stock SVG there (left
+behind by older versions) is ignored, so the shared PNG is still used.
 On an original blank-card `0xB0` dispense, the reader selects from the
 validated shared + local pool; when the genuine track is committed, that
 assignment is saved in `reader/games/<game>/cards/card_layout.json`.
@@ -403,7 +409,7 @@ python pine_link.py --hub --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
 
 The same opt-in can be set with `cobra_auto = true` in the relevant `[PiNE.LINK]` or `[PiNE.HUB]` section of the INI. The shipped default remains read-only. Native EX and JP handshakes and persistent hub restart behavior have been live-tested on Linux; extended rendered gameplay on the current direct implementation remains unqualified. Mixed revisions are rejected. Stop other PINE clients before attaching, do not reset or load savestates during a session, and fully restart both emulator processes before a new writable session. PiNE.LINK does not launch or terminate them or prepare their persistent role data.
 
-The normal Windows launcher now enables the existing EX combined mode following maintainer-reported successful testing. The plain Python hub remains read-only for Cobra unless opted in; JP link support on Windows is not enabled. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
+The normal Windows launcher enables combined link and reader mode for matching EX or JP cabinets. The plain Python hub remains read-only for Cobra unless opted in. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
 
 ## Game profiles and portability
 

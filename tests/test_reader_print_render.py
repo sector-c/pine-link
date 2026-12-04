@@ -223,6 +223,45 @@ class PiNEPrintTests(unittest.TestCase):
                 self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
                 self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
 
+    def test_prerendered_png_wins_even_when_svg_libraries_are_installed(self):
+        # The PNG is the print artwork; the SVG renderer is never consulted.
+        from types import ModuleType
+        calls=[]
+        fake=ModuleType('cairosvg')
+        fake.svg2png=lambda **kw: calls.append(kw) or b''
+        with tempfile.TemporaryDirectory() as td:
+            cards=self._card_with_design(td, filtered_png(WIDTH,HEIGHT,(34,119,187)))
+            with patch.dict('sys.modules',{'cairosvg':fake}):
+                png=render_job_png({'schema':'cta-print-job-v2','passes':[]},
+                                   cards=cards,card_name='card.bin.1')
+        self.assertEqual(calls,[])
+        self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
+
+    def test_stale_stock_svg_from_older_version_still_prints_shared_art(self):
+        # Unzipped over an older folder: cobra.ex/designs still holds the old
+        # stock SVG with no PNG. The shared PNG must still be used.
+        from shutil import copy2
+        from adapters.reader.print_render import _background
+        folder=ROOT/'reader'/'games'/'cobra'/'designs'
+        svg=folder/'CR80_cobra_red.svg'
+        if not svg.with_suffix('.png').exists():
+            self.skipTest('bundled PNG artwork awaiting manual upload')
+        with tempfile.TemporaryDirectory() as td:
+            games=Path(td)/'games'
+            shared=games/'cobra'/'designs'
+            shared.mkdir(parents=True)
+            copy2(svg,shared/svg.name)
+            copy2(svg.with_suffix('.png'),shared/svg.with_suffix('.png').name)
+            cards=games/'cobra.ex'/'cards'
+            CardInventory(cards)
+            layouts=CardLayout(cards)
+            copy2(svg,layouts.designs/svg.name)  # leftover from the old layout
+            (cards/'card.bin.1').write_bytes(b'A'*69)
+            layouts.override('card.bin.1',svg.name)
+            with patch.dict('sys.modules',{'cairosvg':None,'PIL':None}):
+                actual=_background(cards,'card.bin.1')
+        self.assertEqual(actual,_decode_png(svg.with_suffix('.png').read_bytes()))
+
     def test_wrong_size_prerendered_png_falls_back_to_white(self):
         with tempfile.TemporaryDirectory() as td:
             cards=self._card_with_design(td, filtered_png(10,10,(1,2,3)))

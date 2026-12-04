@@ -128,7 +128,7 @@ class CobraReaderPairAdmission:
             return None
         selected = self.hub.protocol_snapshot()
         if (selected is None or selected.blocked or selected.selected is None or
-                selected.selected.id not in ((EX.id,) if windows else (EX.id, JP.id)) or
+                selected.selected.id not in (EX.id, JP.id) or
                 authorized_reader(selected.selected) is None):
             return None
         rows = self.hub.snapshot()
