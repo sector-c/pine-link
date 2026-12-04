@@ -39,10 +39,15 @@ python pine_link.py --check-config
 python pine_link.py --list-protocols
 ```
 
-On Windows, you can simply double-click **`Start.cmd`** to run the same
-default hub. It accepts additional CLI flags when launched from Command
-Prompt and keeps the console open if startup fails. Normal startup does not
-enable experimental Cobra reader or link write access.
+On Windows, double-click **`Start.cmd`** to run the normal hub with Cobra
+card readers, card writing, PNG print capture, and EX cabinet linking enabled.
+It uses the configured slots (shipped INI: 28011–28018), and shares each
+cabinet's existing PINE connection between its reader and the game relay.
+Start PiNE.LINK first, then cold-boot separately configured cabinets.
+Explicit CLI arguments retain their previous behavior; use
+`Start.cmd --windows-normal --slot 28011` to override the slot range
+while retaining the full feature set, or `Start.cmd --hub` for the previous
+unqualified hub. The console remains open if startup fails.
 
 The first command scans `7651` through `7658`; `--slot` generates eight consecutive
 slots, while `--slots` scans only the listed endpoints, in the supplied order.
@@ -81,9 +86,17 @@ For experimental Time Crisis II (USA), start both games, enter Arcade, wait for 
 
 For experimental Silent Scope 2 (USA), use two independent emulator profiles with complementary Link IDs (Player1 and Player2 in Options > System Settings > Link ID), then select Linked Play and the same game mode on both consoles. The ordinary CLI automatically selects the SS2 relay for the exact supported revision. See the [SS2 experimental testing guide](docs/ss2-experimental-testing.md) for controller setup, preflight and evidence to collect. Linux live-tested; Windows live qualification remains pending.
 
-## Windows experimental Cobra EX link + two independent card readers
+## Windows Cobra EX link + two independent card readers
 
-For a **bounded Windows research test**, `TEST_COBRA_ALL.cmd` first verifies
+**Normal operation:** the maintainer reports successful testing of the combined
+Windows mode. Double-click `Start.cmd`; the separate test launchers are no
+longer required for link, card handling or printing. The same admission,
+reader handshake, process generation, native role and one-time arm guards
+still apply. Only EX is eligible for Windows linking; supported EX/JP readers
+can operate independently. More than two matching cabinets cannot form a
+combined link cohort. No emulator is launched by the normal hub.
+
+For an optional **Windows research test**, `TEST_COBRA_ALL.cmd` first verifies
 that both emulator executables and both EX `.acgame` manifests exist, and
 refuses to reuse a currently running PCSX2x6 process. After explicit confirmation,
 it launches `Start.cmd` in a separate PiNE.LINK console, then cold-boots **two
@@ -107,8 +120,8 @@ SRAM, dongles, `.acgame` paths, game data or PINE port settings. Both emulator
 installations must already be configured for distinct PINE ports and original
 PCB1/Cobra versus PCB2/Lady identities. `-portable` keeps each installation's
 settings separate; the PCSX2x6 build also recognizes `portable.ini` markers.
-If you want to start the emulators yourself, run the manual `Start.cmd` command
-below instead.
+If you want to start the emulators yourself, double-click `Start.cmd`
+instead.
 
 For a **link-only Windows control test**, `TEST_COBRA_LINK.cmd` now uses the same
 two-emulator auto-launch sequence and the same checked EX manifest locations as
@@ -136,10 +149,11 @@ The equivalent manual command is:
 Start.cmd --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --seconds 180 --slots 28011 28012
 ```
 
-**Status:** synthetic Windows lease-transfer, shutdown and authorization
-regressions only. No complete *native* Windows two-cabinet gameplay plus
-concurrent reader/print qualification has passed. This is an explicit
-research test, not normal `Start.cmd` behavior and not a production claim.
+**Status:** combined Windows operation is maintainer-reported working;
+the normal startup routing and existing lease-transfer and authorization
+regressions have been tested with synthetic fixtures. Full independent native
+Windows gameplay and concurrent reader/print qualification are not established
+by these tests. The underlying relay is unchanged.
 The shoot-to-insert card gate is the default built-in reader behavior.
 
 ## Cobra linked multiplayer with two independent card readers (Linux research)
@@ -312,9 +326,9 @@ another hub, and the original game `0x33` is required for insertion. A single
 physical card can be selected on either cabinet, but an OS-held lock prevents
 both readers from inserting/writing it simultaneously. See
 [reader operation and shared cards](docs/pine-reader-auto-activation.md).
-The joint Linux reader-first cohort is now an experimental opt-in via
-`--reader-auto --cobra-auto`. Windows joint admission is still prohibited;
-original two-player gameplay plus concurrent print qualification is pending.
+The joint Linux reader-first cohort remains an experimental opt-in via
+`--reader-auto --cobra-auto`. On Windows, normal `Start.cmd` enables the
+existing EX combined path with the same reader-first handoff.
 
 **Experimental service-menu card insertion:** When Cobra displays PLEASE
 INSERT CARD, explicitly create `insert_card.request` containing the saved
@@ -346,23 +360,15 @@ authenticated loopback TCP for its built-in reader subprocess (no Python AF_UNIX
 python pine_link.py --reader-auto --confirm-disposable --slots 28011
 ```
 
-**Windows launcher:** Double-click **`Start.cmd`** in the repository root to
-run the normal PiNE.LINK discovery hub with your `pine_link.ini` settings.
-It locates Python 3, runs from the PiNE.LINK folder and displays errors if
-startup fails. For advanced options use `Start.cmd --slot 28011` from a
-console, or run `python pine_link.py` directly. The old test-specific
-`TEST_COBRA_*.cmd` wrappers were removed because their actions are available
-through the ordinary `pine_link.py` CLI.
-
-**Research modes remain opt-in:** For Cobra EX/JP reader testing on Windows,
-pass `--reader-auto --confirm-disposable --slots 28011` after `Start.cmd`
-in a Command Prompt. For the **separate, bounded EX link qualification**
-use `--cobra-windows-qualification --confirm-disposable --seconds 180 --slots
-28011 28012`. These are **not** enabled by double-clicking Start.cmd.
+**Windows launcher:** Double-click **`Start.cmd`** to start the discovery hub
+with the built-in Cobra readers, print capture and EX combined link enabled.
+It locates Python 3, uses your INI slots, and displays errors if startup
+fails. For advanced combined options use `Start.cmd --windows-normal --slot 28011`.
+The test-specific wrappers remain optional diagnostics, not prerequisites.
 Cold-boot distinct emulator instances with PINE enabled and separate
 PCSX2 settings/SRAM/dongles. Do not run competing PINE writer sessions
-against the same emulator. Windows Cobra reader+link combined operation
-remains disabled until qualified.
+against the same emulator. Explicit research flags still retain their original
+consent and platform restrictions.
 
 The opted-in reader now borrows the **hub-owned PINE connection** under a
 restricted single-node session lease instead of spawning a second emulator
@@ -396,7 +402,7 @@ python pine_link.py --hub --cobra-auto /path/to/pcb1.sock /path/to/pcb2.sock
 
 The same opt-in can be set with `cobra_auto = true` in the relevant `[PiNE.LINK]` or `[PiNE.HUB]` section of the INI. The shipped default remains read-only. Native EX and JP handshakes and persistent hub restart behavior have been live-tested on Linux; extended rendered gameplay on the current direct implementation remains unqualified. Mixed revisions are rejected. Stop other PINE clients before attaching, do not reset or load savestates during a session, and fully restart both emulator processes before a new writable session. PiNE.LINK does not launch or terminate them or prepare their persistent role data.
 
-Windows has an explicitly authorized, bounded EX qualification candidate, not a certified Windows relay. Ordinary Windows automatic linking remains read-only; native Windows execution, timing and JP support remain outstanding. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
+The normal Windows launcher now enables the existing EX combined mode following maintainer-reported successful testing. The plain Python hub remains read-only for Cobra unless opted in; JP link support on Windows is not enabled. See the [direct attachment qualification report](docs/cobra-direct-attachment-da01.md) for test commands, evidence and limitations.
 
 ## Game profiles and portability
 

@@ -193,4 +193,36 @@ class CombinedWindowsTests(unittest.TestCase):
                         args[:]+['--reader-exe','reader.exe']):
                 with self.subTest(bad=bad),self.assertRaises(SystemExit):cli.main(bad)
 
+    def test_normal_windows_startup_uses_existing_combined_hub_with_eight_slots(self):
+        from hub import cli
+        with (patch.object(cli.sys, 'platform', 'win32'),
+              patch.dict(cli.os.environ, {'LOCALAPPDATA': str(self.root)}),
+              patch.object(cli, 'HubManager') as manager,
+              patch.object(cli, 'ShutdownController'),
+              patch('hub.legacy_auto.RetailPairAdmission'),
+              patch('adapters.cobra.windows_session.WindowsStore') as store,
+              patch('hub.reader_auto.ReaderAuto') as reader,
+              patch('hub.cobra_reader_pair.CobraReaderPairAdmission') as combined):
+            hub = manager.return_value
+            hub.snapshot.return_value = ()
+            hub.run.return_value = 0
+            self.assertEqual(cli.main(['--windows-normal', '--slot', '28011']), 0)
+            self.assertEqual(manager.call_args.args[0], tuple(map(str, range(28011, 28019))))
+            self.assertTrue(manager.call_args.kwargs['windows_cobra_qualification'])
+            self.assertTrue(manager.call_args.kwargs['reader_qualification'])
+            self.assertTrue(reader.call_args.kwargs['print_capture'])
+            self.assertTrue(reader.call_args.kwargs['trace_cards'])
+            combined.assert_called_once_with(hub, reader.return_value, windows_store=store.return_value)
+            hub.run.assert_called_once()
+
+    def test_normal_windows_mode_rejects_conflicting_modes(self):
+        from hub import cli
+        with patch.object(cli.sys, 'platform', 'win32'):
+            for flags in (['--cobra-auto'], ['--cobra-windows-qualification'],
+                          ['--reader-exe', 'reader.exe']):
+                with self.subTest(flags=flags), self.assertRaises(SystemExit):
+                    cli.main(['--windows-normal', '--check-config', *flags])
+        with patch.object(cli.sys, 'platform', 'linux'), self.assertRaises(SystemExit):
+            cli.main(['--windows-normal', '--check-config'])
+
 if __name__=='__main__':unittest.main()

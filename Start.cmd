@@ -3,10 +3,10 @@ setlocal EnableExtensions DisableDelayedExpansion
 title PiNE.LINK
 pushd "%~dp0" || goto :folder_error
 
-rem Start PiNE.LINK normally. Guest installation is never inferred from
-rem discovery; an explicit [PiNE.GT3] enabled+disposable configuration
-rem selects the owned Linux GT3 mode (not supported on Windows).
-rem Forward any optional CLI arguments.
+rem Plain launch enables the tested Windows Cobra link/reader/print hub.
+rem Explicit arguments retain their original CLI behavior.
+set "PINE_DEFAULT_ARGS="
+if "%~1"=="" set "PINE_DEFAULT_ARGS=--windows-normal"
 if not exist "pine_link.py" goto :missing_script
 
 where py >nul 2>&1
@@ -20,12 +20,12 @@ set "EXITCODE=9009"
 goto :finished
 
 :using_py
-py -3 "pine_link.py" %*
+py -3 "pine_link.py" %PINE_DEFAULT_ARGS% %*
 set "EXITCODE=%ERRORLEVEL%"
 goto :finished
 
 :using_python
-python "pine_link.py" %*
+python "pine_link.py" %PINE_DEFAULT_ARGS% %*
 set "EXITCODE=%ERRORLEVEL%"
 goto :finished
 

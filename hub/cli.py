@@ -54,6 +54,8 @@ def main(argv=None):
     parser.add_argument('--retry-max', type=float)
     parser.add_argument('--protocol-grace', type=float, help='seconds to retain an empty protocol lock')
     cobra = parser.add_mutually_exclusive_group()
+    cobra.add_argument('--windows-normal', action='store_true',
+                       help='normal Windows Start.cmd hub with Cobra readers, prints and EX link')
     cobra.add_argument('--cobra-auto', dest='cobra_auto', action='store_true', default=None)
     cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false')
     cobra.add_argument('--cobra-windows-qualification', action='store_true',
@@ -95,6 +97,17 @@ def main(argv=None):
     parser.add_argument('--seconds', type=float, help='optional bounded run')
     parser.add_argument('--check-config', action='store_true', help='show resolved hub configuration without IPC')
     args = parser.parse_args(argv)
+    if args.windows_normal:
+        if sys.platform != 'win32':
+            parser.error('normal Windows startup requires native Windows')
+        if args.cobra_windows_qualification:
+            parser.error('use normal Windows startup or explicit qualification, not both')
+        # Select the existing combined path; no new writer or PINE client.
+        args.cobra_windows_qualification = True
+        args.cobra_auto = False  # Linux-only INI opt-in must not leak into Windows.
+        args.reader_auto = True
+        args.reader_capture_prints = True
+        args.reader_trace_cards = True
     if args.gt3_prepare_iso is not None or args.gt3_startup_observe or args.gt3_profile_source is not None:
         if args.gt3_game_workspace is None:
             parser.error('GT3 boot staging/observation requires --gt3-game-workspace')
@@ -113,7 +126,7 @@ def main(argv=None):
     if args.reader_auto:
         if sys.platform not in ('linux','win32'):
             parser.error('--reader-auto requires Linux or Windows')
-        if sys.platform == 'win32' and not args.confirm_disposable:
+        if sys.platform == 'win32' and not (args.confirm_disposable or args.windows_normal):
             parser.error('experimental Windows reader requires --confirm-disposable')
         if args.cobra_windows_qualification and args.reader_exe is not None:
             parser.error('combined Windows Cobra qualification requires the built-in reader')
@@ -136,7 +149,7 @@ def main(argv=None):
     if args.cobra_windows_qualification:
         if sys.platform != 'win32':
             parser.error('Cobra Windows qualification requires native Windows')
-        if not args.confirm_disposable:
+        if not (args.confirm_disposable or args.windows_normal):
             parser.error('Windows qualification requires --confirm-disposable')
         if args.seconds is not None and not 1 <= args.seconds <= 1800:
             parser.error('bounded Windows qualification requires --seconds 1..1800')
@@ -188,7 +201,9 @@ def main(argv=None):
             if (args.reader_exe is not None or
                     (settings.cobra_auto and sys.platform != 'linux')):
                 parser.error('combined Cobra link and readers require supported platform and built-in reader')
-            if len(settings.endpoints) != 2:
+            # Normal discovery may scan eight slots; the existing cohort
+            # admission still requires exactly two selected matching guests.
+            if not args.windows_normal and len(settings.endpoints) != 2:
                 parser.error('combined Cobra link and readers require exactly two PINE endpoints')
         if args.cobra_windows_qualification:
             from adapters.cobra.windows_session import WindowsStore
@@ -243,6 +258,10 @@ def main(argv=None):
     try:
         with ShutdownController(shutdown):
             try:
+                if args.windows_normal:
+                    print('COBRA: use independent disposable cabinet profiles; cold-boot after starting PiNE.LINK. '
+                          'Do not reset/load savestates or run competing PINE clients. '
+                          'Fully close both emulators before another linked session.', flush=True)
                 print('PiNE.LINK automatic hub (' + ('experimental Cobra link+two readers' if combined else 'experimental Cobra auto enabled' if admission else 'retail auto / arcade discovery') + ')', flush=True)
                 for node in hub.snapshot():
                     print('ENDPOINT', node.slot, node.endpoint, node.lifecycle, flush=True)
