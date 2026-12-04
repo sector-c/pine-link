@@ -27,7 +27,7 @@ A completed original print job and subsequent magnetic card save produces:
 reader/games/
 ├── cobra/designs/            # common EX + JP source artwork
 │   ├── CR80_cobra_red.svg
-│   ├── CR80_cobra_red.png     # user-supplied pre-render, no Cairo needed
+│   ├── CR80_cobra_red.png     # pre-rendered print art (what PiNE.Print uses)
 │   └── ...                   # Crystal Boy and Lady designs (SVG + PNG)
 └── cobra.jp/
     ├── designs/              # optional JP-specific design overrides
@@ -89,16 +89,9 @@ beside it. A copy that is byte-identical to the shared SVG (left over from
 versions that kept the stock designs per revision) is not an override and is
 ignored, so the shared PNG is still printed.
 
-Only a design with no usable PNG falls back to rendering its SVG, which needs
-both **Pillow** and **CairoSVG** (CairoSVG also needs the native Cairo library,
-which a plain Windows Python usually lacks). Without them that card prints on
-white and PiNE.Print says so once.
-
-The SVG path validates shared and revision-specific design filenames and rejects external references,
-scripts, external CSS, embedded images, foreign objects and DTD/entity
-declarations before rendering. This is still experimental and should be used
-only with local, user-provided artwork. The optional rasterizer does not
-run if the dependencies or valid artwork are unavailable.
+A design with no usable PNG prints on white, and PiNE.Print says so once.
+SVGs are never parsed or rendered by PiNE.LINK, so no image libraries are
+needed or used.
 
 ## Recovered supplementary Sanwa Latin font (research only)
 

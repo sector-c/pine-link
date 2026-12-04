@@ -30,7 +30,7 @@ The three bundled CR80 designs (Cobra red, Crystal Boy gold, Lady blue) now
 exist **once** under `reader/games/cobra/designs/`. Both EX and JP discover
 that shared SVG pool for card dispensing, UI overrides, and print rendering.
 Each SVG ships with a matching 640×1016 RGB/RGBA, non-interlaced `.png`;
-prints always use that PNG, so full-color printing needs no CairoSVG/Pillow.
+prints always use that PNG; SVGs are never rendered, so no image libraries are needed.
 The SVGs are the editable source: after editing one, export its PNG again.
 
 EX/JP magnetic cards, saved layout metadata (`card_layout.json`), and reader
@@ -78,9 +78,8 @@ magnetic data or private print payloads.
   reprint or magnetic-only card save. Manual overrides by themselves
   do not instantly rewrite the PNG.
 - The renderer uses the paired PNG (RGB or RGBA, 640×1016, non-interlaced)
-  for full-color backgrounds and draws the printer's captured data over it,
-  whether or not optional image libraries are installed. An SVG without a
-  usable PNG is rasterized directly only with optional Pillow and CairoSVG.
+  for full-color backgrounds and draws the printer's captured data over it.
+  An SVG without a usable PNG prints on white.
 - When no SVG is selected, or neither SVG rendering nor a valid paired PNG
   is available, the captured data is drawn over plain white. The reader's
   UART response timing and magnetic-card writes are unaffected.
@@ -89,10 +88,9 @@ magnetic data or private print payloads.
 
 Only regular local SVG files under 4 MiB in either the revision override pool
 or the shared Cobra pool are offered; symlinked assets/directories and unsafe
-filenames are excluded. The reader never
-parses or executes SVG content. PiNE.Print validates the SVG tree, rejects
-external file and network references and runs the optional rasterizer only
-in the asynchronous print worker. Metadata writes are atomic, synchronized
+filenames are excluded. Neither the reader nor
+PiNE.Print parses or executes SVG content; prints use the paired PNG only,
+decoded in the asynchronous print worker. Metadata writes are atomic, synchronized
 across reader and
 GUI processes with an exclusive creation lock, and bounded in file size.
 If a process crashes holding card_layout.json.lock, stop the GUI and reader

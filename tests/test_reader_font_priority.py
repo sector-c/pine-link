@@ -16,7 +16,7 @@ from adapters.reader.card_inventory import CardInventory
 from adapters.reader.card_layout import CardLayout
 from adapters.reader import sanwa_fonts
 from adapters.reader.print_jobs import PrintJobSink
-from adapters.reader.print_render import render_job_png, _safe_svg
+from adapters.reader.print_render import render_job_png
 
 ROOT = Path(__file__).resolve().parents[1]
 FONT_DIR = ROOT/'adapters/reader/fonts'
@@ -216,7 +216,7 @@ class FontSourcePriorityTests(unittest.TestCase):
         for name in ART:
             data=(source/name).read_bytes()
             self.assertNotIn(b'<text',data)
-            _safe_svg(data)
+            self.assertTrue((source/name).with_suffix('.png').is_file(), name)
             for game in ('cobra.ex','cobra.jp'):
                 self.assertFalse((ROOT/'reader/games'/game/'designs'/name).exists())
         # The renderer can resolve one shared file for both revisions; only
@@ -238,12 +238,6 @@ class FontSourcePriorityTests(unittest.TestCase):
                 preview=render_job_png({'schema':'cta-print-job-v2','passes':[]},
                                        cards=cards,card_name='card.bin.1')
                 blank=render_job_png({'schema':'cta-print-job-v2','passes':[]})
-                if not src_png.is_file():
-                    try:
-                        import cairosvg
-                        from PIL import Image
-                    except ImportError:
-                        self.skipTest('no optional SVG renderer and bundled PNG pending upload')
                 self.assertNotEqual(preview,blank)
 
 

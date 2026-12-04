@@ -190,9 +190,9 @@ PiNE.READER uses one **shared Cobra artwork pool** at
 Crystal Boy gold, and Lady blue designs are stored there only once. Each
 design is an editable `.svg` plus a pre-rendered 640x1016 `.png` of the same
 name; prints always use the PNG, so no extra packages are needed. To change a
-design, edit the SVG and export the PNG again. A custom SVG without a PNG is
-rendered only if the optional CairoSVG and Pillow are installed
-(`requirements-optional.txt`), otherwise it prints on white. Optional custom
+design, edit the SVG and export the PNG again (Inkscape or any editor). A
+custom SVG without a PNG prints on white; SVGs are never rendered by
+PiNE.LINK itself. Optional custom
 designs under `reader/games/cobra.ex/designs/` or
 `reader/games/cobra.jp/designs/` override same-named shared designs for that
 revision, or add new choices. An unchanged copy of a stock SVG there (left
@@ -290,11 +290,9 @@ A subsequent managed player rewrite replaces the same `card.N.png`
 atomically. Magnetic-only saves redraw the previous print capture using
 the current `card_layout.json` selection. Card art works with the Python
 standard library alone once the matching pre-rendered `.png` is placed next
-to each bundled `.svg`, and the print uses it. If Pillow and CairoSVG are installed
-(`pip install -r requirements-optional.txt`), the SVG itself is rendered
-instead, so edited or new SVGs show up without a PNG. A design you add needs
-either CairoSVG or a 640x1016 PNG of the same name; otherwise the print uses a
-white background and PiNE.LINK prints a one-time notice. If you start the hub
+to each bundled `.svg`, and the print uses it. A design you add needs a
+640x1016 PNG of the same name; otherwise the print uses a white background
+and PiNE.LINK prints a one-time notice. If you start the hub
 with `--reader-state-dir`, copy the shared `games/cobra/designs/` folder
 under that state directory too; optional per-revision design overrides may be
 copied as well. Uploaded printer bitmaps render

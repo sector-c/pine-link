@@ -177,27 +177,6 @@ class PiNEPrintTests(unittest.TestCase):
             self.assertEqual(json.loads((cards/'card.1.print.json').read_text())
                              ['passes'][0]['data'],[27])
 
-    def test_svg_background_when_optional_libraries_installed(self):
-        try:
-            import cairosvg
-            from PIL import Image
-        except ImportError:
-            self.skipTest('optional SVG backend is not installed')
-        with tempfile.TemporaryDirectory() as td:
-            cards=Path(td)/'cards'
-            CardInventory(cards)
-            layouts=CardLayout(cards)
-            layouts.designs.mkdir(exist_ok=True)
-            (cards/'card.bin.1').write_bytes(b'A'*69)
-            (layouts.designs/'blue.svg').write_text(
-                '<svg xmlns="http://www.w3.org/2000/svg" width="54" height="86">'
-                '<rect width="54" height="86" fill="#2277bb"/></svg>')
-            layouts.override('card.bin.1','blue.svg')
-            png=render_job_png(job(bytes((0x1b,0x67,5)),glyphs={'5':[255]*72}),
-                               cards=cards,card_name='card.bin.1')
-            self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
-            self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
-
     def _card_with_design(self, td, png_bytes=None):
         cards=Path(td)/'cards'
         CardInventory(cards)
@@ -212,30 +191,16 @@ class PiNEPrintTests(unittest.TestCase):
         layouts.override('card.bin.1','blue.svg')
         return cards
 
-    def test_prerendered_png_used_without_cairosvg_or_pillow(self):
+    def test_prerendered_png_used_without_pillow(self):
         for rgba in (False, True):
             with tempfile.TemporaryDirectory() as td:
                 pixel=(34,119,187,255) if rgba else (34,119,187)
                 cards=self._card_with_design(td, filtered_png(WIDTH,HEIGHT,pixel,rgba))
-                with patch.dict('sys.modules',{'cairosvg':None,'PIL':None}):
+                with patch.dict('sys.modules',{'PIL':None}):
                     png=render_job_png(job(bytes((0x1b,0x67,5)),glyphs={'5':[255]*72}),
                                        cards=cards,card_name='card.bin.1')
                 self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
                 self.assertEqual(rgb_at(png,DEFAULT_GEOMETRY.origin_x+10,DEFAULT_GEOMETRY.origin_y+45)[0],(0,0,0))
-
-    def test_prerendered_png_wins_even_when_svg_libraries_are_installed(self):
-        # The PNG is the print artwork; the SVG renderer is never consulted.
-        from types import ModuleType
-        calls=[]
-        fake=ModuleType('cairosvg')
-        fake.svg2png=lambda **kw: calls.append(kw) or b''
-        with tempfile.TemporaryDirectory() as td:
-            cards=self._card_with_design(td, filtered_png(WIDTH,HEIGHT,(34,119,187)))
-            with patch.dict('sys.modules',{'cairosvg':fake}):
-                png=render_job_png({'schema':'cta-print-job-v2','passes':[]},
-                                   cards=cards,card_name='card.bin.1')
-        self.assertEqual(calls,[])
-        self.assertEqual(rgb_at(png,500,900)[0],(34,119,187))
 
     def test_stale_stock_svg_from_older_version_still_prints_shared_art(self):
         # Unzipped over an older folder: cobra.ex/designs still holds the old
@@ -258,14 +223,28 @@ class PiNEPrintTests(unittest.TestCase):
             copy2(svg,layouts.designs/svg.name)  # leftover from the old layout
             (cards/'card.bin.1').write_bytes(b'A'*69)
             layouts.override('card.bin.1',svg.name)
-            with patch.dict('sys.modules',{'cairosvg':None,'PIL':None}):
+            with patch.dict('sys.modules',{'PIL':None}):
                 actual=_background(cards,'card.bin.1')
         self.assertEqual(actual,_decode_png(svg.with_suffix('.png').read_bytes()))
+
+    def test_svg_without_png_prints_white_and_is_never_rendered(self):
+        # CairoSVG support is gone: even an installed renderer is not used.
+        from types import ModuleType
+        calls=[]
+        fake=ModuleType('cairosvg')
+        fake.svg2png=lambda **kw: calls.append(kw) or b''
+        with tempfile.TemporaryDirectory() as td:
+            cards=self._card_with_design(td)
+            with patch.dict('sys.modules',{'cairosvg':fake}):
+                png=render_job_png({'schema':'cta-print-job-v2','passes':[]},
+                                   cards=cards,card_name='card.bin.1')
+        self.assertEqual(calls,[])
+        self.assertEqual(rgb_at(png,500,900)[0],(255,255,255))
 
     def test_wrong_size_prerendered_png_falls_back_to_white(self):
         with tempfile.TemporaryDirectory() as td:
             cards=self._card_with_design(td, filtered_png(10,10,(1,2,3)))
-            with patch.dict('sys.modules',{'cairosvg':None}):
+            with patch.dict('sys.modules',{'PIL':None}):
                 png=render_job_png({'schema':'cta-print-job-v2','passes':[]},
                                    cards=cards,card_name='card.bin.1')
             self.assertEqual(rgb_at(png,500,900)[0],(255,255,255))
@@ -286,7 +265,7 @@ class PiNEPrintTests(unittest.TestCase):
             _decode_png(valid[:-6])      # Truncated end marker
         with tempfile.TemporaryDirectory() as td:
             cards = self._card_with_design(td, bytes(corrupt))
-            with patch.dict('sys.modules', {'cairosvg': None, 'PIL': None}):
+            with patch.dict('sys.modules', {'PIL': None}):
                 png = render_job_png({'schema': 'cta-print-job-v2', 'passes': []},
                                      cards=cards, card_name='card.bin.1')
             self.assertEqual(rgb_at(png, 500, 900)[0], (255,255,255))
@@ -323,7 +302,7 @@ class PiNEPrintTests(unittest.TestCase):
                         layouts = CardLayout(cards)
                         (cards / 'card.bin.1').write_bytes(b'A' * 69)
                         layouts.override('card.bin.1', svg.name)
-                        with patch.dict('sys.modules', {'cairosvg': None, 'PIL': None}):
+                        with patch.dict('sys.modules', {'PIL': None}):
                             actual = _background(cards, 'card.bin.1')
                         expected = _decode_png(svg.with_suffix('.png').read_bytes())
                         self.assertEqual(actual, expected)
