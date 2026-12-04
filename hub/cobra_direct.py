@@ -47,8 +47,6 @@ class DirectCobraDriver:
             raise ValueError('exact matching Cobra pair required')
         windows = self.windows_store is not None
         profile = EX if selected == CHOICE else JP
-        if windows and profile is not EX:
-            raise ValueError('Windows qualification is EX only')
         backend_ok = (windows_supported(self.backend) and type(self.windows_store) is WindowsStore
                       if windows else supported(self.backend))
         if not backend_ok or any(t.process_owned for t in tokens):
@@ -174,7 +172,7 @@ class DirectCobraAdmission:
             return self.session
         self.session = None
         selection = self.hub.protocol_snapshot()
-        if selection is None or selection.blocked or selection.selected not in ((CHOICE,) if windows else (CHOICE, JP_CHOICE)):
+        if selection is None or selection.blocked or selection.selected not in (CHOICE, JP_CHOICE):
             return None
         candidates = tuple(s for s in rows if s.protocol_relation == 'selected'
                            and s.vm_state == 'running' and not s.quarantined

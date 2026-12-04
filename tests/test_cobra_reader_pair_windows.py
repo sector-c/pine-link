@@ -48,17 +48,19 @@ class CombinedWindowsTests(unittest.TestCase):
         self.runner_entered=threading.Event()
         self._prepare_hub(True)
 
-    def _prepare_hub(self, qualified):
+    def _prepare_hub(self, qualified, profile=EX):
         if self.hub is not None:
             self.hub.close()
+        for client in self.clients.values():
+            client.profile = profile
         self.hub=HubManager(tuple(self.clients),client_factory=self.clients.__getitem__,
                             probe=Client.info,backend=self.backend, registry_provider=lambda:None,
                             slot_ids=(1,2), windows_cobra_qualification=qualified,
                             reader_qualification=True)
         self.addCleanup(self.hub.close)
         self.hub.tick()
-        spec=load(Path(__file__).resolve().parents[1]/'protocols/cobra.ex.reader.protocol').reader
-        self.choice=ProtocolChoice.from_arcade(EX,reader=spec)
+        spec=load(Path(__file__).resolve().parents[1]/'protocols'/f'{profile.id}.reader.protocol').reader
+        self.choice=ProtocolChoice.from_arcade(profile,reader=spec)
         self.hub._arbiter.selected=self.choice
         spec=authorized_reader(self.choice)
         self.models=[];self.sessions=[]
@@ -73,7 +75,7 @@ class CombinedWindowsTests(unittest.TestCase):
             logfile=(self.root/f'reader-{e.slot}.log').open('w')
             self.addCleanup(logfile.close)
             s=SimpleNamespace(endpoint=name,token=e.token(),slot=e.slot,
-                  protocol_id=EX.id,adapter_id=spec.adapter,
+                  protocol_id=profile.id,adapter_id=spec.adapter,
                   lease_sid=None,lease_driver=None, reader=model,
                   authenticated=True,detach_requested=False,log_file=logfile,
                   run_dir=SimpleNamespace(cleanup=lambda:None))
@@ -88,7 +90,7 @@ class CombinedWindowsTests(unittest.TestCase):
                       link_factory=lambda b,r,**kw:DirectCobraDriver(b,r,runner=self.runner,**kw))
 
     def runner(self,peers,health,remaining,seconds,evidence,*,stop,relay,on_arm,expected_order,claim,profile):
-        self.assertIs(profile,EX)
+        self.assertEqual(profile.id, self.choice.id)
         self.assertIsNone(seconds)
         self.assertEqual(claim,self.store.claim)
         health();self.runner_entered.set()
@@ -175,7 +177,15 @@ class CombinedWindowsTests(unittest.TestCase):
         self.assertEqual(len(self.hub._sessions),2)
         self.assertEqual(len(self.auto.active),2)
 
-    def test_japanese_revision_is_not_admitted_on_windows(self):
+    def test_matching_jp_readers_promote_on_windows(self):
+        self._prepare_hub(True, JP)
+        sid = self.admission.advance()
+        self.assertIsNotNone(sid)
+        self.hub.tick()
+        self.assertTrue(self.runner_entered.wait(2))
+        self.assertTrue(self.hub.stop_session(sid))
+
+    def test_jp_selection_does_not_promote_ex_readers(self):
         self.choice=ProtocolChoice.from_arcade(JP,reader=load(
             Path(__file__).resolve().parents[1]/'protocols/cobra.jp.reader.protocol').reader)
         self.hub._arbiter.selected=self.choice

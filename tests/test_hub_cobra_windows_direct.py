@@ -46,7 +46,7 @@ class WindowsHubTests(unittest.TestCase):
         w=Mock();w.current.return_value=expected;self.watches.append(w);return w
 
     def runner(self,peers,health,remaining,seconds,evidence,*,stop,relay,on_arm,expected_order,claim,profile):
-        self.assertIs(profile, EX)
+        self.assertIs(profile, self.a.profile)
         self.runs.append((peers,expected_order,seconds,evidence))
         health();self.assertEqual(claim,self.store.claim);self.entered.set()
         while not stop.wait(.01):health()
@@ -94,7 +94,13 @@ class WindowsHubTests(unittest.TestCase):
         self.ids[102]=ProcessIdentity(102,2,'windows-filetime')
         self.hub.tick();self.assertIsNotNone(self.admission.advance())
 
-    def test_jp_and_extra_matching_node_not_admitted(self):
+    def test_matching_jp_pair_runs_with_jp_profile(self):
+        self.a.profile = self.b.profile = JP
+        self.extra.profile = EX
+        sid = self.start()
+        self.assertTrue(self.hub.stop_session(sid))
+
+    def test_extra_matching_node_not_admitted(self):
         self.extra.profile=EX;self.hub.tick();self.assertIsNone(self.admission.advance())
         self.assertFalse(self.runs or self.watches)
         self.a.profile=self.b.profile=self.extra.profile=JP
