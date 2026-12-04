@@ -43,7 +43,19 @@ class WindowsBackend:
 
     def resolve_endpoint(self, slot):
         if slot.isdecimal():
-            return Target(slot, ('tcp', int(slot)))
+            # A connect() to a closed loopback port on Windows is not refused
+            # at once: the stack retries the SYN for about two seconds. The
+            # hub probes every configured slot in turn on its single owner
+            # thread, so six empty slots stalled discovery and reader attach
+            # by tens of seconds. Skip ports with no loopback listener; an
+            # unreadable table keeps the previous connect-and-see behavior.
+            from .windows_ports import listener_table
+            rows = listener_table()
+            port = int(slot)
+            if rows is not None and not any(
+                    p == port and addr in ('127.0.0.1', '0.0.0.0') for addr, p, _ in rows):
+                return None
+            return Target(slot, ('tcp', port))
         raise UnsupportedPlatformError('Unix PINE discovery unavailable on this backend')
 
     @staticmethod
