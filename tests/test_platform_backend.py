@@ -17,9 +17,20 @@ class BackendTests(unittest.TestCase):
             self.assertIs(process_identity(123), backend.return_value.process_identity.return_value)
             backend.return_value.process_identity.assert_called_once_with(123)
 
+    def test_windows_skips_slots_without_loopback_listener(self):
+        backend = get_backend('win32')
+        rows = (('127.0.0.1', 28011, 10), ('0.0.0.0', 28012, 11), ('192.168.1.2', 28013, 12))
+        with patch('platforms.windows_ports.listener_table', return_value=rows):
+            self.assertEqual(backend.resolve_endpoint('28011').key, ('tcp', 28011))
+            self.assertEqual(backend.resolve_endpoint('28012').key, ('tcp', 28012))
+            self.assertIsNone(backend.resolve_endpoint('28013'))
+            self.assertIsNone(backend.resolve_endpoint('28014'))
+        # Unknown table: keep the previous connect-and-see behavior.
+        with patch('platforms.windows_ports.listener_table', return_value=None):
+            self.assertEqual(backend.resolve_endpoint('28014').key, ('tcp', 28014))
+
     def test_windows_rejects_unqualified_operations(self):
         backend = get_backend('win32')
-        self.assertEqual(backend.resolve_endpoint('28011').key, ('tcp', 28011))
         self.assertIsNone(backend.peer_pid(None))
         for name, args in [('connect', ('/tmp/pcsx2.sock',)),
                            ('resolve_endpoint', ('unix-dir:/tmp',)),

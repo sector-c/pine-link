@@ -26,8 +26,26 @@ def _parse_listeners(data):
 
 
 def _listener_rows():
+    return listener_table() or ()
+
+
+def listener_table():
+    """IPv4 listener rows, or None when the table cannot be read.
+
+    None means unknown: callers must fall back to their previous behavior
+    rather than treat every port as closed.
+    """
     if sys.platform != 'win32':
-        return ()
+        return None
+    try:
+        rows = _read_listener_table()
+    except (OSError, AttributeError, ValueError):
+        return None
+    # A Windows host always has some listener; an empty parse is suspect.
+    return rows or None
+
+
+def _read_listener_table():
     import ctypes as c
     from ctypes import wintypes as w
     api = c.WinDLL('iphlpapi').GetExtendedTcpTable
@@ -36,19 +54,19 @@ def _listener_rows():
     size = w.DWORD(0)
     # TCP_TABLE_OWNER_PID_LISTENER
     if api(None, c.byref(size), False, socket.AF_INET, 3, 0) != 122:
-        return ()
+        return None
     for _ in range(4):
         capacity = size.value
         if not 4 <= capacity <= 16 * 1024 * 1024:
-            return ()
+            return None
         buf = c.create_string_buffer(capacity)
         status = api(buf, c.byref(size), False, socket.AF_INET, 3, 0)
         if status == 122:
             continue
         if status != 0 or not 4 <= size.value <= capacity:
-            return ()
+            return None
         return _parse_listeners(buf.raw[:size.value])
-    return ()
+    return None
 
 
 def discover_listener(port, *, expected, rows=_listener_rows, identity=process_identity):
