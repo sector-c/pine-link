@@ -1,0 +1,122 @@
+"""Local Windows hands-on beta launchers. Paths are remembered per machine."""
+import configparser
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+SETTINGS = HERE / "local-paths.json"
+ARCADE = Path(r"D:\Gaming\ROMs\ARCADE\SYS2X6")
+GAMES = {
+    "TC2_US": ("SLUS-20219", "retail", "Two-console link"),
+    "TC3_US": ("SLUS-20645", "retail", "Two-console link"),
+    "TC3_JP": ("SLPS-25290", "retail", "Experimental two-console link"),
+    "SS2_US": ("SLUS-20243", "retail", "Experimental two-console link"),
+    "GT3_US_110": ("PBPX-95503", "retail", "v1.10 only; experimental two-console PINE relay"),
+    "COBRA_JP": ("NM00021", "arcade", "CBR1 link, readers and printing; Windows beta"),
+    "COBRA_EX": ("NM00021E", "arcade", "CBR2 link, readers and printing"),
+    "RRV3A": ("NM00001", "arcade", "RRV3 Ver. A; set PCB IDs LEFT and RIGHT"),
+    "TC3_ARCADE_JP": ("NM00012", "arcade", "Read-only arcade probe"),
+    "TC3_ARCADE_EX": ("NM00012E", "arcade", "Read-only arcade probe"),
+    "TC3_ARCADE_US": ("NM00012U", "arcade", "Read-only arcade probe"),
+    "TC4_ARCADE_US": ("NM00032U", "arcade", "Detection only"),
+    "TC4_ARCADE": ("NM00032", "arcade", "Detection only"),
+}
+
+
+def choose(paths, key, label, candidates=()):
+    saved = paths.get(key)
+    if saved and Path(saved).is_file():
+        return Path(saved).resolve()
+    default = next((p for p in candidates if p.is_file()), None)
+    if default:
+        return default.resolve()
+    while True:
+        value = input(f'{label}' + (f' [{default}]' if default else '') + ': ').strip().strip('"')
+        if not value and not default:
+            continue
+        path = Path(os.path.expandvars(value)).expanduser() if value else default
+        if path.is_file():
+            path = path.resolve()
+            paths[key] = str(path)
+            return path
+        print("File not found:", path)
+
+
+def second_manifest(first, serial):
+    target = first.with_name(serial + "-2p.acgame")
+    if target.exists():
+        return target
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(first, encoding="utf-8-sig")
+    sram = Path(config.get("data", "sram", fallback="sram.bin"))
+    config.set("data", "sram", str(sram.with_name(sram.stem + "-2p" + sram.suffix)))
+    # Keep relative media paths anchored beside the original manifest.
+    with target.open("x", encoding="utf-8") as out:
+        config.write(out, space_around_delimiters=False)
+    return target
+
+
+def plan(game, paths):
+    serial, family, notes = GAMES[game]
+    print(game, serial, notes, sep=" | ", flush=True)
+    commands = []
+    media = None
+    for slot in (1, 2):
+        folders = ("SYS2x6", "SYS2x6-P2") if family == "arcade" else ("PS2-TC", "PS2-TC-P2")
+        defaults = [Path(r"C:\Games\Emulators") / folders[slot - 1] / "pcsx2-qt.exe"]
+        exe = choose(paths, f"{family}.exe{slot}", f"Player {slot} portable emulator EXE", defaults)
+        if family == "arcade":
+            dirs = [ARCADE / "_ACGAME", ARCADE]
+            names = [serial + ".acgame", serial + "(1).acgame", serial + " (1).acgame"]
+            if slot == 2:
+                dirs = [ARCADE / "Player2", media.parent, ARCADE / "_ACGAME" / "Player2", *dirs]
+                names = [serial + "-2p.acgame"]
+            candidates = [d / name for d in dirs for name in names]
+            key = f"{game}.pcb{slot}"
+            if slot == 2 and not any(p.is_file() for p in candidates) and not Path(paths.get(key, "")).is_file():
+                candidates = [second_manifest(media, serial)]
+            media = choose(paths, key, f"Player {slot} .acgame", candidates)
+        elif media is None:
+            media = choose(paths, game + ".disc", f"Disc image for {serial}")
+        commands.append((exe, media))
+    if commands[0][0].parent.samefile(commands[1][0].parent):
+        raise ValueError("Choose two separate portable emulator directories.")
+    if family == "arcade" and commands[0][1].samefile(commands[1][1]):
+        raise ValueError("Choose separate cabinet manifests with independent SRAM.")
+    return commands
+
+
+def main(game):
+    if os.name != "nt":
+        raise ValueError("These launchers require Windows.")
+    if not (ROOT / "Start.cmd").is_file():
+        raise ValueError("Place beta-tests directly inside your PiNE.LINK checkout.")
+    paths = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
+    commands = plan(game, paths)
+    with tempfile.NamedTemporaryFile(mode="w", dir=HERE, delete=False, encoding="utf-8") as f:
+        json.dump(paths, f, indent=2)
+    os.replace(f.name, SETTINGS)
+    print("Use PINE 28011 / 28012 and independent portable profiles. Close both previous guests.")
+    if os.environ.get("PINE_REUSE_HUB") != "1":
+        hub = subprocess.Popen([os.environ["COMSPEC"], "/d", "/c", "Start.cmd"],
+                               cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        time.sleep(2)
+        if hub.poll() is not None:
+            raise RuntimeError("Start.cmd exited before the guests launched.")
+    for slot, (exe, media) in enumerate(commands, 1):
+        guest = subprocess.Popen([str(exe), "-portable", "--", str(media)], cwd=exe.parent)
+        print(f"Player {slot}: PID {guest.pid}, {media}", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except (OSError, ValueError, RuntimeError, KeyError, EOFError) as exc:
+        print("Launch stopped:", exc, file=sys.stderr)
+        sys.exit(1)
