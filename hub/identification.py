@@ -11,6 +11,7 @@ class Identification:
     choice: ProtocolChoice | None
     match: str
     issue: str = ''
+    hint: str = ''
 
 
 def identify_protocol(client, info, registry, *, enabled=True, beta=False):
@@ -33,19 +34,15 @@ def identify_protocol(client, info, registry, *, enabled=True, beta=False):
                 profile = registry.entries.get(IDENTITY)
                 if profile and profile.engine == ENGINE:
                     try:
-                        RRVLinkRelay(profile).guard(client)
+                        RRVLinkRelay(profile).identify(client)
                     except RuntimeError as exc:
                         return Identification(None, None, 'fingerprint-pending', str(exc))
                     return Identification(IDENTITY, ProtocolChoice.from_profile(profile), 'recognized')
-            if info[0][0] == 'nm00012':
-                from engines.system2x6_tc3 import inspect
-                try:
-                    build, _, _ = inspect(client)
-                except RuntimeError as exc:
-                    return Identification(None, None, 'probe-pending', str(exc))
-                return Identification(info[0], None, f'TC3 arcade {build.region}: probe ready')
-            if info[0][0] == 'nm00032':
-                return Identification(info[0], None, 'TC4 arcade: diagnostic foundation only')
+        if info[0][0] in ('nm00012', 'nm00032'):
+            title = explicit_link_title(client, info)
+            if title:
+                return Identification(None, None, 'explicit-only', hint=title)
+            return Identification(None, None, 'fingerprint-pending')
         try:
             profile = arcade_profiles.identify(client, info)
         except RuntimeError as exc:
@@ -70,3 +67,22 @@ def identify_protocol(client, info, registry, *, enabled=True, beta=False):
     choice = ProtocolChoice.from_profile(profile)
     return Identification(identity, choice,
                           'managed-only' if choice.capabilities.attachment == 'managed-only' else 'recognized')
+
+
+def explicit_link_title(client, info):
+    """Read-only fingerprint of arcade titles that have an explicit link mode."""
+    serial = info[0][0].lower()
+    try:
+        if serial == 'nm00012':
+            from engines.system246_tc3_ring_relay import fingerprint
+            region = fingerprint(client)
+            if region:
+                return f'Time Crisis 3 [{region.upper()}] recognised; link with: pine_link.py --tc3-link A B'
+        if serial == 'nm00032':
+            from engines.system256_tc4_fingerprint import fingerprint as tc4
+            region = tc4(client)
+            if region:
+                return f'Time Crisis 4 [{region}] recognised; no link relay yet (Ethernet not emulated)'
+    except (OSError, EOFError, RuntimeError, ValueError):
+        return None
+    return None

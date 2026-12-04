@@ -41,6 +41,8 @@ def lifecycle(info, match, session, quarantined, issue):
         return 'waiting-fingerprint'
     if match == 'observation-only':
         return 'observation-only'
+    if match == 'explicit-only':
+        return 'explicit-only'
     if match == 'unmatched':
         return 'unsupported'
     if match == 'managed-only':

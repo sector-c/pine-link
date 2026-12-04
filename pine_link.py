@@ -129,6 +129,10 @@ def main(argv=None):
         return tc3_probe(argv[1:], Pine)
     if argv[:1] == ['--arcade-probe']:
         return arcade_cli(argv[1:], Pine, ENGINES[ARCADE_ENGINE])
+    # Time Crisis 3 arcade (NM00012 JP/EX/US): explicit two-endpoint mode only.
+    if argv[:1] == ['--tc3-link']:
+        from engines.system246_tc3_ring_relay import cli as tc3_cli
+        return tc3_cli(argv[1:], Pine)
     # Ridge Racer V (NM00001) arcade link: explicit two-endpoint mode only.
     if argv[:1] == ['--rrv-link']:
         from engines.system246_ilsock_relay import cli as rrv_cli

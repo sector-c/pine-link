@@ -1,4 +1,4 @@
-"""Ridge Racer V (NM00001 RRV3 Ver. A) System 246 i.LINK relay: offline checks."""
+"""Ridge Racer V (NM00001: RRV3 Ver. A, RRV1 Ver. A, RRV1 Ver. B, RRV2 Ver. B) System 246 i.LINK relay: offline checks."""
 import copy
 import json
 import struct
@@ -7,8 +7,8 @@ import time
 import unittest
 from pathlib import Path
 
-from engines.system246_ilsock_relay import (ENGINE, IDENTITY, MEMORY, PACKET, SIGNATURES,
-                                            RRVLinkRelay, RRVSessionUncertain, load_profile, cli)
+from engines.system246_ilsock_relay import (ENGINE, IDENTITY, MEMORY, PACKET, SIGNATURES, REVISIONS,
+                                            BY_KEY, RRVLinkRelay, RRVSessionUncertain, load_profile, cli)
 from protocol_registry import load, scan
 from pine_sol import W
 
@@ -21,11 +21,13 @@ N = PACKET['ring_entries']
 class VM:
     """Word-addressed fake PINE endpoint that records every write batch."""
 
-    def __init__(self, endpoint, side, guid=(0x07460008, 0x6415FFFF)):
+    def __init__(self, endpoint, side, guid=(0x07460008, 0x6415FFFF), rev=REVISIONS[0]):
         self.endpoint = endpoint
         self.identity = IDENTITY
         self.status = 0
-        self.mem = {a: w for a, w in SIGNATURES}
+        M = rev.memory
+        self.M = M
+        self.mem = {a: w for a, w in rev.signatures}
         self.mem.update({M['transport_state']: 3, M['active_side']: side, M['saved_side']: side,
                          M['local_guid']: guid[0], M['local_guid'] + 4: guid[1],
                          M['socket_ids']: 0, M['socket_ids'] + 4: 1, M['socket_ids'] + 8: 2})
@@ -78,15 +80,16 @@ class VM:
         words[PACKET['payload_frame_word']] = frame
         words[PACKET['payload_command_halfword'] // 4] = command
         for k, w in enumerate(words):
-            self.mem[M['transmit_message'] + 4 * k] = w
+            self.mem[self.M['transmit_message'] + 4 * k] = w
         return tuple(words)
 
 
 class ProfileTests(unittest.TestCase):
     def test_bundled_profile_loads_and_is_registered(self):
         p = load(PROFILE)
-        self.assertEqual((p.id, p.engine, p.identity), ('namco.rrv.nm00001.a', ENGINE, IDENTITY))
-        self.assertEqual(p.signatures, SIGNATURES)
+        self.assertEqual((p.id, p.engine, p.identity), ('namco.rrv.nm00001', ENGINE, IDENTITY))
+        self.assertEqual(p.signatures, REVISIONS)
+        self.assertEqual(SIGNATURES, BY_KEY['rrv3a'].signatures)
         self.assertEqual(dict(p.memory), dict(MEMORY))
         reg = scan(ROOT / 'protocols')
         self.assertIn(IDENTITY, reg.entries)
@@ -141,7 +144,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_any_unverified_value_is_rejected(self):
         cases = [(('memory', 'receive_ring'), '0x01F32200'),
-                 (('revision', 'elf_sha256'), '0' * 64),
+                 (('revision', 'elf'), 'MAIN'),
                  (('revision', 'serial'), 'NM00012'),
                  (('packet', 'ring_entries'), 64),
                  (('node_assignment', 'ids_by_side'), [1, 0]),
@@ -151,8 +154,19 @@ class ProfileTests(unittest.TestCase):
         for field, value in cases:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 load_profile(PROFILE, self.mutated(field, value))
+        for k in range(len(REVISIONS)):
+            for field, value in (('elf_sha256', '0' * 64), ('data_shift', '0x00000100'),
+                                 ('label', 'RRV2 Ver. C')):
+                d = json.loads(PROFILE.read_text())
+                d['revisions'][k][field] = value
+                with self.subTest(revision=k, field=field), self.assertRaises(ValueError):
+                    load_profile(PROFILE, d)
+            d = json.loads(PROFILE.read_text())
+            d['revisions'][k]['signatures'][3]['word'] = '0x00000000'
+            with self.assertRaises(ValueError):
+                load_profile(PROFILE, d)
         d = json.loads(PROFILE.read_text())
-        d['signatures'][3]['word'] = '0x00000000'
+        d['revisions'].pop()
         with self.assertRaises(ValueError):
             load_profile(PROFILE, d)
         d = json.loads(PROFILE.read_text())
@@ -185,7 +199,7 @@ class PairTests(unittest.TestCase):
 
     def test_signature_identity_and_state_checks(self):
         self.b.mem[SIGNATURES[5][0]] ^= 1
-        with self.assertRaisesRegex(RuntimeError, 'signature'):
+        with self.assertRaisesRegex(RuntimeError, 'signatures match no'):
             self.r.order(self.a, self.b)
         self.b.mem[SIGNATURES[5][0]] ^= 1
         self.b.identity = ('nm00012', '00000000', '')
@@ -204,6 +218,58 @@ class PairTests(unittest.TestCase):
     def test_duplicate_endpoint_refused(self):
         with self.assertRaisesRegex(RuntimeError, 'Duplicate'):
             self.r.order(self.a, VM('/tmp/a.sock', 1))
+
+
+class RevisionTests(unittest.TestCase):
+    def test_signature_sets_are_disjoint(self):
+        for r in REVISIONS:
+            vm = VM('/tmp/a.sock', 0, rev=r)
+            with self.subTest(revision=r.label):
+                self.assertEqual([x.key for x in REVISIONS if RRVLinkRelay.holds(vm, x)], [r.key])
+
+    def test_b_builds_use_shifted_map(self):
+        for key in ('rrv1b', 'rrv2b'):
+            r = BY_KEY[key]
+            self.assertEqual(r.data_shift, 0x180)
+            self.assertEqual(r.memory['transmit_message'], 0x01F32198)
+            self.assertEqual(r.memory['node_rpc_buffer'], 0x00419B00)
+            self.assertEqual(r.memory['active_side'], 0x01F0CB7C)
+            self.assertEqual(r.memory['producer_index'], 0x01F7A4A4)
+        self.assertIs(BY_KEY['rrv1a'].memory, MEMORY)
+
+    def test_each_revision_orders_binds_and_delivers(self):
+        for r in REVISIONS:
+            with self.subTest(revision=r.label):
+                relay = RRVLinkRelay(load(PROFILE))
+                a, b = VM('/tmp/a.sock', 0, rev=r), VM('/tmp/b.sock', 1, rev=r)
+                self.assertEqual(relay.order(b, a), (a, b))
+                self.assertIs(relay.rev, r)
+                relay.guard(a)
+                relay.bind((a, b))
+                self.assertEqual(b.words((r.memory['node_rpc_buffer'], r.memory['node_cache'])), (1, 1))
+                self.assertTrue(relay.deliver(a, b, 1, a.stage(4)))
+                self.assertEqual(b.batches[-1][-1], (r.memory['producer_index'], 1))
+                relay.unbind()
+                self.assertEqual(b.words((r.memory['node_rpc_buffer'], r.memory['node_cache'])), (0, 0))
+                written = {addr for batch in b.batches for addr, _ in batch}
+                other = MEMORY if r.data_shift else BY_KEY['rrv1b'].memory
+                self.assertFalse(written & set(other.values()))
+
+    def test_mixed_revisions_refused_without_writes(self):
+        for x, y in (('rrv3a', 'rrv1a'), ('rrv1b', 'rrv2b'), ('rrv3a', 'rrv2b')):
+            a, b = VM('/tmp/a.sock', 0, rev=BY_KEY[x]), VM('/tmp/b.sock', 1, rev=BY_KEY[y])
+            with self.subTest(pair=(x, y)), self.assertRaisesRegex(RuntimeError, 'revisions differ'):
+                RRVLinkRelay(load(PROFILE)).order(a, b)
+            self.assertFalse(a.batches or b.batches)
+
+    def test_guard_follows_identified_revision(self):
+        r = RRVLinkRelay(load(PROFILE))
+        a, b = VM('/tmp/a.sock', 0, rev=BY_KEY['rrv2b']), VM('/tmp/b.sock', 1, rev=BY_KEY['rrv2b'])
+        r.order(a, b)
+        r.guard(a)
+        a.mem[BY_KEY['rrv2b'].signatures[-1][0]] = BY_KEY['rrv1b'].signatures[-1][1]
+        with self.assertRaisesRegex(RuntimeError, 'RRV2 Ver. B'):
+            r.guard(a)
 
 
 class NodeBindingTests(unittest.TestCase):

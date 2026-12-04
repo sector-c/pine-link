@@ -117,6 +117,10 @@ def load(path):
         require(peripheral_declaration is None, 'RRV link profile has no peripherals')
         from engines.system246_ilsock_relay import load_profile as load_rrv
         return load_rrv(path, d)
+    if isinstance(d, dict) and d.get('schema_version') == 8:
+        require(peripheral_declaration is None, 'TC3 link profile has no peripherals')
+        from engines.system246_tc3_ring_relay import load_profile as load_tc3
+        return load_tc3(path, d)
     if isinstance(d, dict) and d.get('schema_version') == 7:
         require(peripheral_declaration is None, 'GT3 link profile has no peripherals')
         from engines.gt3_pine_relay import load_profile as load_gt3

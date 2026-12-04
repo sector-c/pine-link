@@ -286,6 +286,8 @@ class HubManager:
         if value != (entry.protocol_id, entry.engine, entry.match):
             entry.protocol_id, entry.engine, entry.match = value
             self._emit('protocol_match_changed', name, detail=' '.join(value).strip())
+            if getattr(result, 'hint', ''):
+                self._emit('explicit_link_available', name, detail=result.hint)
 
     def _transport_identity(self, entry):
         if getattr(self._backend, 'full_process_evidence', False) is True:

@@ -1,4 +1,8 @@
-"""Experimental Ridge Racer V Arcade Battle (NM00001 RRV3 Ver. A) i.LINK relay.
+"""Experimental Ridge Racer V Arcade Battle (NM00001) i.LINK relay.
+
+Qualified START revisions: RRV3 Ver. A (live-tested), RRV1 Ver. A (same
+addresses), RRV1 Ver. B and RRV2 Ver. B (data +0x180); see REVISIONS. The
+addresses below are those of the A builds.
 
 Game-layer EE memory relay between two local PCSX2x6 System 246 VMs. It is not
 an IEEE 1394 or ILSOCK emulator, and it installs no guest code.
@@ -32,14 +36,17 @@ close). No instruction is modified.
 import struct
 import time
 from types import MappingProxyType
+from typing import NamedTuple
 from pine_sol import P, W
 from virtual_nodes import endpoint_key
 
 ENGINE = 'system246-ilsock-relay-v1'
-PROFILE_ID = 'namco.rrv.nm00001.a'
+PROFILE_ID = 'namco.rrv.nm00001'
 IDENTITY = ('nm00001', '00000000', '')
-ELF_SHA256 = 'edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971'
 
+# Transport map of the A builds (RRV3 Ver. A, RRV1 Ver. A). The B builds
+# (RRV1 Ver. B, RRV2 Ver. B) have the same transport code and structure
+# layout with every data address here 0x180 higher; see Revision.data_shift.
 MEMORY = MappingProxyType({
     'transport_state': 0x01F2FF70,
     'rx_count': 0x01F2FF74,
@@ -61,23 +68,97 @@ MEMORY = MappingProxyType({
     'saved_side': 0x01F28BB8,
 })
 
+
+class Revision(NamedTuple):
+    key: str
+    label: str
+    region: str
+    elf_sha256: str
+    data_shift: int
+    signatures: tuple
+    memory: MappingProxyType
+
+
+def _shifted(delta):
+    return MappingProxyType({k: v + delta for k, v in MEMORY.items()})
+
+
 # Original instruction words: the receive thread, transmitter, per-frame link
-# service, node-ID readers and the loss timeout. All were read from the
-# disassembly and re-read live on both VMs.
-SIGNATURES = (
-    (0x0022728C, 0x8C629980),  # node getter: lw v0,-0x6680(v1)  (0x419980)
-    (0x00227294, 0x3042003F),  # node getter: andi v0,v0,0x3f
-    (0x00227620, 0x0C089BB4),  # rx thread SYNC: jal recv 0x226ED0
-    (0x00227704, 0x0C089BFA),  # rx thread SINGLE: jal recvfrom 0x226FE8
-    (0x002277F0, 0xAE0220B0),  # rx thread: sw v0,0x20b0(s0) node cache
-    (0x00227868, 0x8C622010),  # collision fallback: lw v0,0x2010(v1)
-    (0x002279C0, 0x0C089B40),  # transmitter: jal send-nowait 0x226D00
-    (0x00227A4C, 0x2843012C),  # loss timeout: slti v1,v0,300
-    (0x00227CC4, 0xACA823C8),  # consumer: sw t0,0x23c8(a1)
-    (0x00228078, 0x0C089EA4),  # link service: jal dequeue 0x227A90
-    (0x00228094, 0x0C089E2E),  # link service: jal payload stage 0x2278B8
-    (0x002280AC, 0x0C089E44),  # link service: jal transmit 0x227910
+# service, node-ID readers, the loss timeout, and one word that tells the
+# revisions with the same transport apart (link start-up writes 1 to the
+# settings word +0x40 on export builds, 0 on Japan builds). RRV3 Ver. A was
+# re-read live on both VMs; the others come from the disassembly of their
+# START, aligned function by function against RRV3 Ver. A.
+REVISIONS = (
+    Revision('rrv3a', 'RRV3 Ver. A', 'region 3 (export)',
+             'edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971', 0, (
+                 (0x0022728C, 0x8C629980),  # node getter: lw v0,-0x6680(v1)  (0x419980)
+                 (0x00227294, 0x3042003F),  # node getter: andi v0,v0,0x3f
+                 (0x00227620, 0x0C089BB4),  # rx thread SYNC: jal recv 0x226ED0
+                 (0x00227704, 0x0C089BFA),  # rx thread SINGLE: jal recvfrom 0x226FE8
+                 (0x002277F0, 0xAE0220B0),  # rx thread: sw v0,0x20b0(s0) node cache
+                 (0x00227868, 0x8C622010),  # collision fallback: lw v0,0x2010(v1)
+                 (0x002279C0, 0x0C089B40),  # transmitter: jal send-nowait 0x226D00
+                 (0x00227A4C, 0x2843012C),  # loss timeout: slti v1,v0,300
+                 (0x00227CC4, 0xACA823C8),  # consumer: sw t0,0x23c8(a1)
+                 (0x00228078, 0x0C089EA4),  # link service: jal dequeue 0x227A90
+                 (0x00228094, 0x0C089E2E),  # link service: jal payload stage 0x2278B8
+                 (0x002280AC, 0x0C089E44),  # link service: jal transmit 0x227910
+                 (0x002290C0, 0xAC850040),  # link start-up: sw a1(=1),0x40(a0)  export
+             ), MEMORY),
+    Revision('rrv1a', 'RRV1 Ver. A', 'Japan',
+             'f6fbbcfe5eaa864bf42f1d0c0ef51a3e849e0ae69e3a23eb99f68ae97c5e2f15', 0, (
+                 (0x0022728C, 0x8C629980),
+                 (0x00227294, 0x3042003F),
+                 (0x00227620, 0x0C089BB4),
+                 (0x00227704, 0x0C089BFA),
+                 (0x002277F0, 0xAE0220B0),
+                 (0x00227868, 0x8C622010),
+                 (0x002279C0, 0x0C089B40),
+                 (0x00227A4C, 0x2843012C),
+                 (0x00227CC4, 0xACA823C8),
+                 (0x00228078, 0x0C089EA4),
+                 (0x00228094, 0x0C089E2E),
+                 (0x002280AC, 0x0C089E44),
+                 (0x002290C0, 0xAE040058),  # link start-up: sw a0,0x58(s0) (stores 0 to +0x40 earlier)  Japan
+             ), MEMORY),
+    Revision('rrv1b', 'RRV1 Ver. B', 'Japan',
+             'b76a3fe3b39c2eb73b2f59fbd4fa54027132a2725d78db6b3c4bc83b379b46d6', 0x180, (
+                 (0x002272B4, 0x8C629B00),  # node getter: lw v0,-0x6500(v1)  (0x419B00)
+                 (0x002272BC, 0x3042003F),
+                 (0x00227648, 0x0C089BBE),  # jal recv 0x226EF8
+                 (0x0022772C, 0x0C089C04),  # jal recvfrom 0x227010
+                 (0x00227818, 0xAE0220B0),
+                 (0x00227890, 0x8C622190),  # lw v0,0x2190(v1)  node cache 0x01F32190
+                 (0x002279E8, 0x0C089B4A),  # jal send-nowait 0x226D28
+                 (0x00227A74, 0x2843012C),
+                 (0x00227CEC, 0xACA823C8),
+                 (0x002280A8, 0x0C089EAE),  # jal dequeue 0x227AB8
+                 (0x002280C4, 0x0C089E38),  # jal payload stage 0x2278E0
+                 (0x002280DC, 0x0C089E4E),  # jal transmit 0x227938
+                 (0x00229134, 0xAC440010),  # link start-up: sw a0,0x10(v0)  Japan
+             ), _shifted(0x180)),
+    Revision('rrv2b', 'RRV2 Ver. B', 'export',
+             'c2152d400955b4224d5969d20a7c9653e0367423e6e91ee984918d9b18f90268', 0x180, (
+                 (0x002272B4, 0x8C629B00),
+                 (0x002272BC, 0x3042003F),
+                 (0x00227648, 0x0C089BBE),
+                 (0x0022772C, 0x0C089C04),
+                 (0x00227818, 0xAE0220B0),
+                 (0x00227890, 0x8C622190),
+                 (0x002279E8, 0x0C089B4A),
+                 (0x00227A74, 0x2843012C),
+                 (0x00227CEC, 0xACA823C8),
+                 (0x002280A8, 0x0C089EAE),
+                 (0x002280C4, 0x0C089E38),
+                 (0x002280DC, 0x0C089E4E),
+                 (0x00229134, 0x2610CB20),  # link start-up: addiu s0,s0,-0x34e0  export (writes 1 to +0x40)
+             ), _shifted(0x180)),
 )
+BY_KEY = MappingProxyType({r.key: r for r in REVISIONS})
+# Kept for callers that only know the first qualified build.
+SIGNATURES = REVISIONS[0].signatures
+ELF_SHA256 = REVISIONS[0].elf_sha256
 
 PACKET = MappingProxyType({
     'message_bytes': 0x120, 'header_bytes': 0x14, 'payload_bytes': 0x10C,
@@ -91,27 +172,35 @@ WORDS = PACKET['message_bytes'] // 4
 
 
 def load_profile(path, d):
-    """Schema 6 is pinned to this one executable and its recovered map."""
+    """Schema 6 is pinned to the qualified executables and their recovered maps."""
     from protocol_registry import Protocol, keys, integer, require, address, word, number, string
-    keys(d, 'schema_version id title revision engine nodes signatures memory packet node_assignment timing notes', 'protocol')
+    keys(d, 'schema_version id title revision engine nodes revisions memory packet node_assignment timing notes', 'protocol')
     integer(d['schema_version'], 6, 6, 'schema_version')
     require(d['id'] == PROFILE_ID and d['engine'] == ENGINE, 'unqualified System 246 i.LINK profile')
     integer(d['nodes'], 2, 2, 'nodes')
     title = string(d['title'], r'[^\x00-\x1f\x7f]{1,160}', 'title')
-    rev = d['revision']; keys(rev, 'serial crc version elf elf_sha256', 'revision')
+    rev = d['revision']; keys(rev, 'serial crc version elf', 'revision')
     require(all(isinstance(rev[k], str) for k in rev), 'invalid revision')
     identity = tuple(rev[k].lower() for k in ('serial', 'crc', 'version'))
-    require(identity == IDENTITY and rev['elf'] == 'START' and rev['elf_sha256'].lower() == ELF_SHA256,
-            'unqualified RRV revision')
+    require(identity == IDENTITY and rev['elf'] == 'START', 'unqualified RRV identity')
     m = d['memory']; keys(m, ' '.join(MEMORY), 'memory')
     require({k: address(v, k) for k, v in m.items()} == dict(MEMORY), 'unqualified RRV memory map')
-    sigs = d['signatures']
-    require(isinstance(sigs, list) and len(sigs) == len(SIGNATURES), 'RRV signatures required')
-    signatures = []
-    for s in sigs:
-        keys(s, 'address word', 'signature')
-        signatures.append((address(s['address'], 'signature address'), word(s['word'], 'signature word')))
-    require(tuple(signatures) == SIGNATURES, 'unqualified RRV signatures')
+    revs = d['revisions']
+    require(isinstance(revs, list) and len(revs) == len(REVISIONS), 'RRV revisions required')
+    for r, known in zip(revs, REVISIONS):
+        keys(r, 'key label region elf_sha256 data_shift signatures', 'revisions[]')
+        require(isinstance(r['elf_sha256'], str) and isinstance(r['data_shift'], str),
+                'invalid RRV revision entry')
+        require((r['key'], r['label'], r['region'], r['elf_sha256'].lower(), address(r['data_shift'], 'data_shift'))
+                == (known.key, known.label, known.region, known.elf_sha256, known.data_shift),
+                f'unqualified RRV revision {r.get("key")!r}')
+        sigs = r['signatures']
+        require(isinstance(sigs, list) and len(sigs) == len(known.signatures), 'RRV signatures required')
+        signatures = []
+        for s in sigs:
+            keys(s, 'address word', 'signature')
+            signatures.append((address(s['address'], 'signature address'), word(s['word'], 'signature word')))
+        require(tuple(signatures) == known.signatures, f'unqualified RRV signatures ({known.label})')
     p = d['packet']; keys(p, ' '.join(PACKET), 'packet')
     for k, v in PACKET.items():
         integer(p[k], v, v, k)
@@ -126,7 +215,9 @@ def load_profile(path, d):
         require(isinstance(notes[k], str), f'notes.{k}: expected text')
     require(isinstance(notes['commands'], list) and all(isinstance(v, str) for v in notes['commands']),
             'notes.commands: expected text list')
-    return Protocol(path, d['id'], title, identity, ENGINE, 2, tuple(signatures), MEMORY, PACKET,
+    # signatures carries the qualified Revision records: the relay picks the
+    # one whose words the running guest holds, never a generic word list.
+    return Protocol(path, d['id'], title, identity, ENGINE, 2, REVISIONS, MEMORY, PACKET,
                     MappingProxyType(dict(n, node_words=tuple(n['node_words']), ids_by_side=(0, 1))),
                     MappingProxyType(timing), MappingProxyType(dict(notes, commands=tuple(notes['commands']))))
 
@@ -140,6 +231,7 @@ class RRVLinkRelay:
         self.protocol = protocol
         self.t = dict(protocol.timing) if protocol else dict(
             idle_poll_seconds=.002, signature_check_seconds=1, stats_seconds=10)
+        self.rev = None        # Revision both guests run, set by order()
         self.m = MEMORY
         self.bound = []        # (client, node) pairs whose node words we wrote
         self.rebinds = 0
@@ -148,13 +240,26 @@ class RRVLinkRelay:
                       for _ in range(2)]
 
     # ---- checks -------------------------------------------------------
+    @staticmethod
+    def holds(p, rev):
+        got = p.call(b''.join(P(a) for a, _ in rev.signatures))
+        return got == struct.pack('<%dI' % len(rev.signatures), *(w for _, w in rev.signatures))
+
+    def identify(self, p):
+        """Return the one qualified revision whose words this guest holds, or raise."""
+        if p.info() != (IDENTITY, 0):
+            raise RuntimeError('RRV identity/status changed (expected running nm00001)')
+        found = [r for r in REVISIONS if self.holds(p, r)]
+        if len(found) != 1:
+            raise RuntimeError('RRV instruction signatures match no qualified START '
+                               '(RRV3 Ver. A, RRV1 Ver. A, RRV1 Ver. B, RRV2 Ver. B)')
+        return found[0]
+
     def guard(self, p, signatures=True):
         if p.info() != (IDENTITY, 0):
             raise RuntimeError('RRV identity/status changed (expected running nm00001)')
-        if signatures:
-            got = p.call(b''.join(P(a) for a, _ in SIGNATURES))
-            if got != struct.pack('<%dI' % len(SIGNATURES), *(w for _, w in SIGNATURES)):
-                raise RuntimeError('RRV instruction signature mismatch (not RRV3 Ver. A START?)')
+        if signatures and not self.holds(p, self.rev):
+            raise RuntimeError(f'RRV instruction signature mismatch (no longer {self.rev.label} START?)')
 
     def transport(self, p):
         m = self.m
@@ -167,9 +272,16 @@ class RRVLinkRelay:
         """Return the clients in PCB-ID order (side 0 first), or raise."""
         if endpoint_key(a.endpoint) == endpoint_key(b.endpoint):
             raise RuntimeError('Duplicate RRV endpoints')
+        revs = [self.identify(p) for p in (a, b)]
+        if revs[0] != revs[1]:
+            raise RuntimeError(f'RRV revisions differ ({revs[0].label} / {revs[1].label}): '
+                               'link two cabinets running the same START')
+        if self.bound and revs[0] != self.rev:
+            raise RuntimeError('RRV revision changed while node words are bound')
+        self.rev, self.m = revs[0], revs[0].memory
         sides = []
         for p in (a, b):
-            self.guard(p); self.transport(p)
+            self.transport(p)
             sides.append(p.read(self.m['active_side']))
         if sorted(sides) != [0, 1]:
             raise RuntimeError(f'RRV PCB IDs not complementary {sides}: set GAME OPTIONS > PCB ID '
@@ -209,6 +321,8 @@ class RRVLinkRelay:
         return p.words(tuple(self.m[k] for k in NODE_WORDS))
 
     def bind(self, pcbs):
+        if self.rev is None:
+            pcbs = self.order(*pcbs)
         for node, p in enumerate(pcbs):
             cur = self.node_words(p)
             if node == 0:
@@ -289,7 +403,8 @@ class RRVLinkRelay:
 
     def run(self, a, b, shutdown, deadline, emit=print):
         pcbs = self.order(a, b)
-        emit(f'RRV: PCB 1 = {pcbs[0].endpoint}  PCB 2 = {pcbs[1].endpoint}', flush=True)
+        emit(f'RRV: {self.rev.label} ({self.rev.region}); '
+             f'PCB 1 = {pcbs[0].endpoint}  PCB 2 = {pcbs[1].endpoint}', flush=True)
         while not self.ready(pcbs):
             if shutdown.is_set() or time.monotonic() >= deadline:
                 return
@@ -298,7 +413,8 @@ class RRVLinkRelay:
             pcbs = self.order(*pcbs)
         try:
             self.bind(pcbs)
-            emit('ACTIVE: Ridge Racer V experimental i.LINK relay (node 1 bound on PCB 2)', flush=True)
+            emit(f'ACTIVE: Ridge Racer V {self.rev.label} experimental i.LINK relay '
+                 '(node 1 bound on PCB 2)', flush=True)
             next_check = next_stats = 0
             while not shutdown.is_set() and time.monotonic() < deadline:
                 now = time.monotonic()

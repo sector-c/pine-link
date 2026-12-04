@@ -1,64 +1,259 @@
 {
   "schema_version": 6,
-  "id": "namco.rrv.nm00001.a",
-  "title": "Ridge Racer V Arcade Battle (RRV3 Ver. A, System 246)",
+  "id": "namco.rrv.nm00001",
+  "title": "Ridge Racer V Arcade Battle (NM00001, System 246: RRV3 Ver. A, RRV1 Ver. A, RRV1 Ver. B, RRV2 Ver. B)",
   "revision": {
     "serial": "NM00001",
     "crc": "00000000",
     "version": "",
-    "elf": "START",
-    "elf_sha256": "edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971"
+    "elf": "START"
   },
   "engine": "system246-ilsock-relay-v1",
   "nodes": 2,
-  "signatures": [
+  "revisions": [
     {
-      "address": "0x0022728C",
-      "word": "0x8C629980"
+      "key": "rrv3a",
+      "label": "RRV3 Ver. A",
+      "region": "region 3 (export)",
+      "elf_sha256": "edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971",
+      "data_shift": "0x00000000",
+      "signatures": [
+        {
+          "address": "0x0022728C",
+          "word": "0x8C629980"
+        },
+        {
+          "address": "0x00227294",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00227620",
+          "word": "0x0C089BB4"
+        },
+        {
+          "address": "0x00227704",
+          "word": "0x0C089BFA"
+        },
+        {
+          "address": "0x002277F0",
+          "word": "0xAE0220B0"
+        },
+        {
+          "address": "0x00227868",
+          "word": "0x8C622010"
+        },
+        {
+          "address": "0x002279C0",
+          "word": "0x0C089B40"
+        },
+        {
+          "address": "0x00227A4C",
+          "word": "0x2843012C"
+        },
+        {
+          "address": "0x00227CC4",
+          "word": "0xACA823C8"
+        },
+        {
+          "address": "0x00228078",
+          "word": "0x0C089EA4"
+        },
+        {
+          "address": "0x00228094",
+          "word": "0x0C089E2E"
+        },
+        {
+          "address": "0x002280AC",
+          "word": "0x0C089E44"
+        },
+        {
+          "address": "0x002290C0",
+          "word": "0xAC850040"
+        }
+      ]
     },
     {
-      "address": "0x00227294",
-      "word": "0x3042003F"
+      "key": "rrv1a",
+      "label": "RRV1 Ver. A",
+      "region": "Japan",
+      "elf_sha256": "f6fbbcfe5eaa864bf42f1d0c0ef51a3e849e0ae69e3a23eb99f68ae97c5e2f15",
+      "data_shift": "0x00000000",
+      "signatures": [
+        {
+          "address": "0x0022728C",
+          "word": "0x8C629980"
+        },
+        {
+          "address": "0x00227294",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00227620",
+          "word": "0x0C089BB4"
+        },
+        {
+          "address": "0x00227704",
+          "word": "0x0C089BFA"
+        },
+        {
+          "address": "0x002277F0",
+          "word": "0xAE0220B0"
+        },
+        {
+          "address": "0x00227868",
+          "word": "0x8C622010"
+        },
+        {
+          "address": "0x002279C0",
+          "word": "0x0C089B40"
+        },
+        {
+          "address": "0x00227A4C",
+          "word": "0x2843012C"
+        },
+        {
+          "address": "0x00227CC4",
+          "word": "0xACA823C8"
+        },
+        {
+          "address": "0x00228078",
+          "word": "0x0C089EA4"
+        },
+        {
+          "address": "0x00228094",
+          "word": "0x0C089E2E"
+        },
+        {
+          "address": "0x002280AC",
+          "word": "0x0C089E44"
+        },
+        {
+          "address": "0x002290C0",
+          "word": "0xAE040058"
+        }
+      ]
     },
     {
-      "address": "0x00227620",
-      "word": "0x0C089BB4"
+      "key": "rrv1b",
+      "label": "RRV1 Ver. B",
+      "region": "Japan",
+      "elf_sha256": "b76a3fe3b39c2eb73b2f59fbd4fa54027132a2725d78db6b3c4bc83b379b46d6",
+      "data_shift": "0x00000180",
+      "signatures": [
+        {
+          "address": "0x002272B4",
+          "word": "0x8C629B00"
+        },
+        {
+          "address": "0x002272BC",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00227648",
+          "word": "0x0C089BBE"
+        },
+        {
+          "address": "0x0022772C",
+          "word": "0x0C089C04"
+        },
+        {
+          "address": "0x00227818",
+          "word": "0xAE0220B0"
+        },
+        {
+          "address": "0x00227890",
+          "word": "0x8C622190"
+        },
+        {
+          "address": "0x002279E8",
+          "word": "0x0C089B4A"
+        },
+        {
+          "address": "0x00227A74",
+          "word": "0x2843012C"
+        },
+        {
+          "address": "0x00227CEC",
+          "word": "0xACA823C8"
+        },
+        {
+          "address": "0x002280A8",
+          "word": "0x0C089EAE"
+        },
+        {
+          "address": "0x002280C4",
+          "word": "0x0C089E38"
+        },
+        {
+          "address": "0x002280DC",
+          "word": "0x0C089E4E"
+        },
+        {
+          "address": "0x00229134",
+          "word": "0xAC440010"
+        }
+      ]
     },
     {
-      "address": "0x00227704",
-      "word": "0x0C089BFA"
-    },
-    {
-      "address": "0x002277F0",
-      "word": "0xAE0220B0"
-    },
-    {
-      "address": "0x00227868",
-      "word": "0x8C622010"
-    },
-    {
-      "address": "0x002279C0",
-      "word": "0x0C089B40"
-    },
-    {
-      "address": "0x00227A4C",
-      "word": "0x2843012C"
-    },
-    {
-      "address": "0x00227CC4",
-      "word": "0xACA823C8"
-    },
-    {
-      "address": "0x00228078",
-      "word": "0x0C089EA4"
-    },
-    {
-      "address": "0x00228094",
-      "word": "0x0C089E2E"
-    },
-    {
-      "address": "0x002280AC",
-      "word": "0x0C089E44"
+      "key": "rrv2b",
+      "label": "RRV2 Ver. B",
+      "region": "export",
+      "elf_sha256": "c2152d400955b4224d5969d20a7c9653e0367423e6e91ee984918d9b18f90268",
+      "data_shift": "0x00000180",
+      "signatures": [
+        {
+          "address": "0x002272B4",
+          "word": "0x8C629B00"
+        },
+        {
+          "address": "0x002272BC",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00227648",
+          "word": "0x0C089BBE"
+        },
+        {
+          "address": "0x0022772C",
+          "word": "0x0C089C04"
+        },
+        {
+          "address": "0x00227818",
+          "word": "0xAE0220B0"
+        },
+        {
+          "address": "0x00227890",
+          "word": "0x8C622190"
+        },
+        {
+          "address": "0x002279E8",
+          "word": "0x0C089B4A"
+        },
+        {
+          "address": "0x00227A74",
+          "word": "0x2843012C"
+        },
+        {
+          "address": "0x00227CEC",
+          "word": "0xACA823C8"
+        },
+        {
+          "address": "0x002280A8",
+          "word": "0x0C089EAE"
+        },
+        {
+          "address": "0x002280C4",
+          "word": "0x0C089E38"
+        },
+        {
+          "address": "0x002280DC",
+          "word": "0x0C089E4E"
+        },
+        {
+          "address": "0x00229134",
+          "word": "0x2610CB20"
+        }
+      ]
     }
   ],
   "memory": {
@@ -109,17 +304,17 @@
     "stats_seconds": 10
   },
   "notes": {
-    "scope": "Game-layer EE memory relay for two local PCSX2x6 VMs running the RRV3 Ver. A START ELF from the NM00001 dongle. Not IEEE 1394 or ILSOCK emulation. No instruction patches.",
-    "source": "START sha256 edeca30b...1971 (EE VA = file offset + 0x1FF000). Transport recovered from the disassembly of 0x226500-0x228FF0 and checked live over PINE on two PCSX2x6 v0.2.22 Linux VMs, 2026-12-04. See docs/games/ridge-racer-v/rrv-ilink-relay.md.",
+    "scope": "Game-layer EE memory relay for two local PCSX2x6 VMs running the same NM00001 START ELF (RRV3 Ver. A, RRV1 Ver. A, RRV1 Ver. B or RRV2 Ver. B). Not IEEE 1394 or ILSOCK emulation. No instruction patches.",
+    "source": "START sha256 per revision above (EE VA = file offset + 0x1FF000). Transport recovered from the disassembly of RRV3 Ver. A 0x226500-0x228FF0 and checked live over PINE on two PCSX2x6 v0.2.22 Linux VMs, 2026-12-04. RRV1 Ver. A has the same transport code and data addresses. RRV1 Ver. B and RRV2 Ver. B have the same transport code 0x28 bytes later and every transport data address 0x180 higher (memory below + data_shift); found by aligning each START function by function against RRV3 Ver. A, 2026-12-04. See docs/games/ridge-racer-v/rrv-ilink-relay.md.",
     "commands": [
       "Set GAME OPTIONS > PCB ID to 1 (LEFT) on one cabinet and 2 (RIGHT) on the other; the setting is kept in each SRAM.",
-      "Verify both identities, the twelve instruction signatures and complementary active PCB IDs before any write.",
-      "On the PCB ID 2 console, write node 1 into 0x00419980 and 0x01F32010 only if both read 0; verify readback.",
-      "For each new, stable datagram staged at 0x01F32018 on one console, write it into the other console's next ring entry, then rx count and bookkeeping, then the producer index last, in one PINE batch.",
+      "Identify both guests by the thirteen instruction signatures of one qualified revision, require the same revision on both, and check complementary active PCB IDs before any write.",
+      "On the PCB ID 2 console, write node 1 into the node RPC buffer word and the node cache word (0x00419980 / 0x01F32010 on A builds, +0x180 on B builds) only if both read 0; verify readback.",
+      "For each new, stable datagram staged at the transmit message on one console, write it into the other console's next ring entry, then rx count and bookkeeping, then the producer index last, in one PINE batch.",
       "If the receiver is in SINGLE, also store the sender address and set CONNECT, as the native receive thread does.",
       "On exit restore the node words to 0 only if they still hold the written value; fail closed otherwise."
     ],
     "evidence": "2026-12-04: two linked games on PCSX2x6 v0.2.22 (Linux). Discovery to SYNC in under a second; car select, course select, race start (j_arc_race_start_job), linked race with the peer car shown as 1P/2P, time-up, j_arc_race_end_job on both, linked results, return to attract still in SYNC. No ring overflow.",
-    "limitations": "The receiver-side GS reset of a GSRESET (command 6) message is not reproduced. Captures are polled, so a datagram can be missed or duplicated (the game tolerates it: loss timeout is 300 updates). Only RRV3 Ver. A START is qualified. Linux only; Windows not tested."
+    "limitations": "The receiver-side GS reset of a GSRESET (command 6) message is not reproduced. Captures are polled, so a datagram can be missed or duplicated (the game tolerates it: loss timeout is 300 updates). Only RRV3 Ver. A is qualified live; RRV1 Ver. A, RRV1 Ver. B and RRV2 Ver. B are static matches not yet run. Mixed revisions are refused. Linux only; Windows not tested."
   }
 }

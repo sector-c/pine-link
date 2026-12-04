@@ -6,9 +6,9 @@
 | --- | --- |
 | Cobra: The Arcade | [Link and dual readers](games/cobra/pine-cobra-dual-reader-link.md) · [Cabinet qualification and troubleshooting](games/cobra/) |
 | Gran Turismo 3 | [Current PINE relay](games/gran-turismo-3/gt3-pine-relay.md) · [Earlier experiments and retired installer research](games/gran-turismo-3/research/) |
-| Ridge Racer V Arcade Battle | [i.LINK relay and cabinet setup](games/ridge-racer-v/rrv-ilink-relay.md) |
+| Ridge Racer V Arcade Battle | [i.LINK relay and cabinet setup](games/ridge-racer-v/rrv-ilink-relay.md) · [Revision fingerprints](games/ridge-racer-v/revision-fingerprints.md) |
 | Silent Scope 2 | [Testing guide](games/silent-scope-2/ss2-experimental-testing.md) |
-| Time Crisis 3 and 4 Arcade | [Arcade protocol research](games/time-crisis/tc3-tc4-arcade-foundation.md) |
+| Time Crisis 3 and 4 Arcade | [TC3 link setup and TC4 status](games/time-crisis/tc3-tc4-arcade-link.md) · [Arcade protocol research](games/time-crisis/tc3-tc4-arcade-foundation.md) |
 
 ## Hardware and platform guides
 

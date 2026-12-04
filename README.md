@@ -24,7 +24,8 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Silent Scope 2: Dark Silhouette | **SLUS-20243** |
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 | Gran Turismo 3: A-Spec | **PBPX-95503** |
-| Ridge Racer V Arcade Battle (experimental, `--rrv-link`) | **NM00001** (RRV3 Ver. A) |
+| Ridge Racer V Arcade Battle (experimental, `--rrv-link`) | **NM00001** (RRV3 Ver. A live-tested; RRV1 A/B and RRV2 B statically matched) |
+| [Time Crisis 3 arcade](docs/games/time-crisis/tc3-tc4-arcade-link.md) (experimental, `--tc3-link`) | **NM00012** JP / EX / US |
 
 ## Game-Specific Notes
 
@@ -48,7 +49,7 @@ python pine_link.py --check-config
 python pine_link.py --list-protocols
 ```
 
-On Windows, double-click **`Start.cmd`** for the automatic detection beta. The hub pairs compatible retail TC2, TC3, SS2 and GT3 guests and fingerprinted RRV3 Ver. A cabinets using separate PINE slots. For RRV, set the two PCB IDs to LEFT and RIGHT before linking. GT3 pairs the same way as TC2/TC3 (experimental, see below). Arcade TC3 gets a read-only probe and arcade TC4 has a detection notice. Windows RRV pairing still needs live beta testing.
+On Windows, double-click **`Start.cmd`** for the automatic detection beta. The hub pairs compatible retail TC2, TC3, SS2 and GT3 guests and matching fingerprinted RRV cabinets using separate PINE slots. For RRV, set the two PCB IDs to LEFT and RIGHT before linking. GT3 pairs the same way as TC2/TC3 (experimental, see below). Arcade TC3 reports its region and explicit link command. Arcade TC4 supports fingerprint detection. Windows RRV pairing still needs live beta testing.
 
 The launcher also starts Cobra
 card readers, card writing, PNG print capture, and EX/JP cabinet linking enabled.

@@ -1,0 +1,151 @@
+{
+  "schema_version": 8,
+  "id": "namco.tc3.nm00012",
+  "title": "Time Crisis 3 (NM00012, System 246) JP / EX / US i.LINK link",
+  "revision": {
+    "serial": "NM00012",
+    "crc": "00000000",
+    "version": "",
+    "elf": "TC3LOAD"
+  },
+  "engine": "system246-tc3-ring-relay-v1",
+  "nodes": 2,
+  "variants": {
+    "jp": {
+      "dongle": "NM00012",
+      "letters": "J0",
+      "elf_sha256": "738827047343a17ff63e977310afd832af77b24a7aacd98e9f95c33d44bc6272",
+      "memory": {
+        "transmit_buffer": "0x01DF1DC0",
+        "receive_ring": "0x01DE9540",
+        "producer_index": "0x00377F48",
+        "consumer_index": "0x00377F4C",
+        "queued_count": "0x00377F50",
+        "readiness_state": "0x00377F40",
+        "published_node": "0x00377FAC",
+        "link_object": "0x01DE6700",
+        "io_pointer": "0x01923BA8",
+        "io_type": "0x01923BAC",
+        "cabinet": "0x01923A34",
+        "node_patch": "0x0020807C"
+      },
+      "signatures": [
+        {
+          "address": "0x0020807C",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00100300",
+          "word": "0x0C09444C"
+        },
+        {
+          "address": "0x00100308",
+          "word": "0x0C09324C"
+        },
+        {
+          "address": "0x0024CAA8",
+          "word": "0x90256C38"
+        },
+        {
+          "address": "0x00251178",
+          "word": "0x0C08201C"
+        }
+      ]
+    },
+    "ex": {
+      "dongle": "NM00012E",
+      "letters": "E0",
+      "elf_sha256": "b025691a8bd275553a4a834daba5fa2af22dd37fddc64bb684f31f963f2dc7c7",
+      "memory": {
+        "transmit_buffer": "0x01DF48C0",
+        "receive_ring": "0x01DEC040",
+        "producer_index": "0x0037A9CC",
+        "consumer_index": "0x0037A9D0",
+        "queued_count": "0x0037A9D4",
+        "readiness_state": "0x0037A9C4",
+        "published_node": "0x0037AA2C",
+        "link_object": "0x01DE9200",
+        "io_pointer": "0x019266A8",
+        "io_type": "0x019266AC",
+        "cabinet": "0x01926534",
+        "node_patch": "0x0020833C"
+      },
+      "signatures": [
+        {
+          "address": "0x0020833C",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00100300",
+          "word": "0x0C094DE0"
+        },
+        {
+          "address": "0x00100308",
+          "word": "0x0C093BE0"
+        },
+        {
+          "address": "0x0024F0F8",
+          "word": "0x902596D8"
+        },
+        {
+          "address": "0x002537C8",
+          "word": "0x0C0820CC"
+        }
+      ]
+    },
+    "us": {
+      "dongle": "NM00012U",
+      "letters": "U0",
+      "elf_sha256": "35c08b7a7a18b52963072d8bdbf00d5252ce5d80f817a8ca668872ba7e95986d",
+      "memory": {
+        "transmit_buffer": "0x01DF3CC0",
+        "receive_ring": "0x01DEB440",
+        "producer_index": "0x00379E4C",
+        "consumer_index": "0x00379E50",
+        "queued_count": "0x00379E54",
+        "readiness_state": "0x00379E44",
+        "published_node": "0x00379EAC",
+        "link_object": "0x01DE8600",
+        "io_pointer": "0x01925AA8",
+        "io_type": "0x01925AAC",
+        "cabinet": "0x01925934",
+        "node_patch": "0x0020829C"
+      },
+      "signatures": [
+        {
+          "address": "0x0020829C",
+          "word": "0x3042003F"
+        },
+        {
+          "address": "0x00100300",
+          "word": "0x0C094B54"
+        },
+        {
+          "address": "0x00100308",
+          "word": "0x0C093954"
+        },
+        {
+          "address": "0x0024E6C8",
+          "word": "0x90258B38"
+        },
+        {
+          "address": "0x00252D98",
+          "word": "0x0C0820A4"
+        }
+      ]
+    }
+  },
+  "notes": {
+    "scope": "Game-layer EE memory relay for two local PCSX2x6 VMs running TC3LOAD from the same NM00012 dongle region. Not IEEE 1394 emulation.",
+    "source": "TC3LOAD JP/EX/US disassembly; EX/US ported by masked code window; live on two PCSX2x6 v0.2.22 Linux VMs 2026-12-04.",
+    "commands": [
+      "Identify each guest by five instruction words (PINE reports nm00012/00000000 for every region).",
+      "Require the same region on both and complementary LINK AS (JVS 'Link as 2P (right side)' on exactly one cabinet).",
+      "Patch the node getter on the LINK AS 2 cabinet to li v0,1; wait for node 1 to publish.",
+      "Deliver each new checksum-valid TX group once into the peer's ring at its consumer index when its queue is empty; producer then queued count last, one PINE batch.",
+      "Restore the node getter on exit; fail closed if it cannot be verified."
+    ],
+    "evidence": "2026-12-04 EX pair: link object 2->3 and global link 1->3 on both within 2 s, node 1 published on the LINK AS 2 VM; both reached SELECT GAME MODE with LINK PLAY on the correct sides, the linked stage 1 intro (each cabinet showing its own character) and AREA 1 START.",
+    "limitations": "Gameplay past AREA 1 START was not exercised (software renderer ran at about 40% speed). Polled capture. Linux tested; Windows not tested."
+  }
+}

@@ -21,9 +21,9 @@ GAMES = {
     "COBRA_JP": ("NM00021", "arcade", "CBR1 link, readers and printing; Windows beta"),
     "COBRA_EX": ("NM00021E", "arcade", "CBR2 link, readers and printing"),
     "RRV3A": ("NM00001", "arcade", "RRV3 Ver. A; set PCB IDs LEFT and RIGHT"),
-    "TC3_ARCADE_JP": ("NM00012", "arcade", "Read-only arcade probe"),
-    "TC3_ARCADE_EX": ("NM00012E", "arcade", "Read-only arcade probe"),
-    "TC3_ARCADE_US": ("NM00012U", "arcade", "Read-only arcade probe"),
+    "TC3_ARCADE_JP": ("NM00012", "arcade", "Experimental link; set Link as 2P on one cabinet"),
+    "TC3_ARCADE_EX": ("NM00012E", "arcade", "Experimental link; set Link as 2P on one cabinet"),
+    "TC3_ARCADE_US": ("NM00012U", "arcade", "Experimental link; set Link as 2P on one cabinet"),
     "TC4_ARCADE_US": ("NM00032U", "arcade", "Detection only"),
     "TC4_ARCADE": ("NM00032", "arcade", "Detection only"),
 }
@@ -104,7 +104,8 @@ def main(game):
     os.replace(f.name, SETTINGS)
     print("Use PINE 28011 / 28012 and independent portable profiles. Close both previous guests.")
     if os.environ.get("PINE_REUSE_HUB") != "1":
-        hub = subprocess.Popen([os.environ["COMSPEC"], "/d", "/c", "Start.cmd"],
+        args = ["--tc3-link", "28011", "28012"] if game.startswith("TC3_ARCADE_") else []
+        hub = subprocess.Popen([os.environ["COMSPEC"], "/d", "/c", "Start.cmd", *args],
                                cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
         time.sleep(2)
         if hub.poll() is not None:
