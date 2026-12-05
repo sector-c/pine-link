@@ -1,5 +1,7 @@
 # PiNE.LINK documentation
 
+Browse [per-game link requirements and cabinet settings](link-setup.md) alongside the [compatibility list](compatibility.csv).
+
 ## Game guides
 
 | Game | Start here |
