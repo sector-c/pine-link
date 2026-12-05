@@ -27,7 +27,7 @@ class SS2SupervisorTests(unittest.TestCase):
         self.engine.return_value.ready.return_value = True
 
     def test_full_registry(self):
-        self.assertEqual(len(self.registry.entries), 9)
+        self.assertEqual(len(self.registry.entries), 10)
         self.assertEqual(sum(p.engine == 'gt3-pine-relay-v1' for p in self.registry.entries.values()), 1)
         self.assertEqual(self.profile.engine, ENGINE)
         self.assertEqual(sum(p.engine == 'ee-ring-relay-v1' for p in self.registry.entries.values()), 3)
@@ -69,6 +69,6 @@ class SS2SupervisorTests(unittest.TestCase):
         with patch('pine_link.Pine') as pine, contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(main(['--list-protocols']), 0)
         pine.assert_not_called()
-        self.assertIn('9 valid protocol(s)', out.getvalue())
+        self.assertIn('10 valid protocol(s)', out.getvalue())
         self.assertIn('gt3.u.110.protocol', out.getvalue())
         self.assertIn('ss2.u.protocol', out.getvalue())

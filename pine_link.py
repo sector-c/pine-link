@@ -133,6 +133,11 @@ def main(argv=None):
     if argv[:1] == ['--tc3-link']:
         from engines.system246_tc3_ring_relay import cli as tc3_cli
         return tc3_cli(argv[1:], Pine)
+    # Tekken 5 DR (NM00026) cab -> Live Monitor feed: explicit mode only
+    # (two endpoints, or a read-only scan of the PINE slots for one of each).
+    if argv[:1] == ['--t5dr-live']:
+        from engines.system256_t5dr_live_relay import cli as t5dr_cli
+        return t5dr_cli(argv[1:], Pine)
     # Ridge Racer V (NM00001) arcade link: explicit two-endpoint mode only.
     if argv[:1] == ['--rrv-link']:
         from engines.system246_ilsock_relay import cli as rrv_cli

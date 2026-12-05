@@ -25,6 +25,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 | Gran Turismo 3: A-Spec | **PBPX-95503** |
 | Ridge Racer V Arcade Battle (experimental, `--rrv-link`) | **NM00001** (RRV3 Ver. A live-tested; RRV1 A/B and RRV2 B statically matched) |
+| [Tekken 5 DR cab to Live Monitor](docs/games/tekken-5/t5dr-live-relay.md) (experimental, `--t5dr-live [CAB MONITOR]`) | **NM00026** (TED1 Ver.B1 cab + TEDL Ver.B1 monitor) |
 | [Time Crisis 3 arcade](docs/games/time-crisis/tc3-tc4-arcade-link.md) (experimental, `--tc3-link`) | **NM00012** JP / EX / US |
 
 ## Game-Specific Notes

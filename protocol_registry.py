@@ -121,6 +121,10 @@ def load(path):
         require(peripheral_declaration is None, 'TC3 link profile has no peripherals')
         from engines.system246_tc3_ring_relay import load_profile as load_tc3
         return load_tc3(path, d)
+    if isinstance(d, dict) and d.get('schema_version') == 9:
+        require(peripheral_declaration is None, 'T5DR live relay profile has no peripherals')
+        from engines.system256_t5dr_live_relay import load_profile as load_t5dr
+        return load_t5dr(path, d)
     if isinstance(d, dict) and d.get('schema_version') == 7:
         require(peripheral_declaration is None, 'GT3 link profile has no peripherals')
         from engines.gt3_pine_relay import load_profile as load_gt3

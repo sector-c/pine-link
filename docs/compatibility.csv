@@ -116,7 +116,7 @@ System 246,JP,NM00001,Ridge Racer V Arcade Battle,Ver. A; Ver. B,Working,Uses i.
 System 246,EX,NM00001,Ridge Racer V Arcade Battle,Ver. B,Working,Not yet live-tested; PCSX2x6 runs single cab; i.LINK socket never completes natively
 System 246,US,NM00001,Ridge Racer V Arcade Battle,Ver. A,Working,PCSX2x6 runs single cab; i.LINK socket never completes natively
 
-System 256,JP,NM00026,Tekken 5: Dark Resurrection,Ver. A13,In-Progress,Requires IC card support; TEKKEN-NET server implementation; No arcade link/TEKKEN-NET elsewhere; PS3 version has online via RPCS3 (RPCN) and a native PC recompilation (T5DR Online)
+System 256,JP,NM00026,Tekken 5: Dark Resurrection,TED1 Ver.A13 (B1); TEDL Ver.A12 (B1),In-Progress,Live Monitor feed (TED1 cab to TEDL monitor) works with --t5dr-live; no cab-to-cab versus link exists; TED2 (export) never sends the feed; IC cards and TEKKEN-NET still need emulation; PS3 version has online via RPCS3 (RPCN) and a native PC recompilation (T5DR Online)
 
 System 246,JP,NM00012,Time Crisis 3,Ver. A10,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
 System 246,EX,NM00012,Time Crisis 3,Ver. A9,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link

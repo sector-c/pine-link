@@ -17,7 +17,7 @@ class EngineContractTests(unittest.TestCase):
     def test_all_profiles_have_trusted_capabilities(self):
         registry = scan(ROOT)
         self.assertFalse(registry.issues)
-        self.assertEqual(len(registry.entries), 9)
+        self.assertEqual(len(registry.entries), 10)
         for p in registry.entries.values():
             with self.subTest(profile=p.id):
                 cap = p.capabilities
@@ -26,7 +26,8 @@ class EngineContractTests(unittest.TestCase):
                 self.assertFalse(cap.supports_size(1))
                 self.assertFalse(cap.supports_size(p.nodes + 1))
                 self.assertEqual(ProtocolChoice.from_profile(p).capabilities, cap)
-                if p.engine in ('system246-ilsock-relay-v1', 'system246-tc3-ring-relay-v1'):
+                if p.engine in ('system246-ilsock-relay-v1', 'system246-tc3-ring-relay-v1',
+                             'system256-t5dr-live-relay-v1'):
                     self.assertEqual((cap.max_nodes, cap.attachment, cap.membership),
                                      (2, 'explicit-pair', 'fixed'))
                     self.assertFalse(cap.independent_staging)

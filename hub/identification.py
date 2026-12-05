@@ -38,7 +38,7 @@ def identify_protocol(client, info, registry, *, enabled=True, beta=False):
                     except RuntimeError as exc:
                         return Identification(None, None, 'fingerprint-pending', str(exc))
                     return Identification(IDENTITY, ProtocolChoice.from_profile(profile), 'recognized')
-        if info[0][0] in ('nm00012', 'nm00032'):
+        if info[0][0] in ('nm00012', 'nm00026', 'nm00032'):
             title = explicit_link_title(client, info)
             if title:
                 return Identification(None, None, 'explicit-only', hint=title)
@@ -78,6 +78,13 @@ def explicit_link_title(client, info):
             region = fingerprint(client)
             if region:
                 return f'Time Crisis 3 [{region.upper()}] recognised; link with: pine_link.py --tc3-link A B'
+        if serial == 'nm00026':
+            # TED1 cab, TED2 export cab and TEDL Live Monitor share one
+            # identity; the role comes from instruction words only.
+            from engines.system256_t5dr_live_relay import hub_hint
+            hint = hub_hint(client)
+            if hint:
+                return hint
         if serial == 'nm00032':
             from engines.system256_tc4_fingerprint import fingerprint as tc4
             region = tc4(client)
