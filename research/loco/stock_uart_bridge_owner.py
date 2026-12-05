@@ -582,6 +582,8 @@ def run_bridge_loop(bridge, end, poll_ms, stop_requested, *,
 
 def main(argv=None):
     import argparse
+    from platforms.timer_resolution import request_1ms_timer
+    request_1ms_timer()   # Windows: poll waits of 1 ms, not the 15.6 ms tick
     from pine_sol import Pine
     from arcade_profiles import identify
     p=argparse.ArgumentParser(description=__doc__)

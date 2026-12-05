@@ -16,6 +16,7 @@ from engines.gt3_pine_relay import GT3PineRelay, GT3SessionUncertain, ENGINE as 
 
 from pine_config import parse_args, describe, DEFAULT_PROTOCOLS
 from pine_lan import require_transport
+from platforms.timer_resolution import request_1ms_timer
 # Engine types, not game IDs. No arbitrary Python import from a profile or guest.
 ENGINES = {'ee-ring-relay-v1': RingRelay, ARCADE_ENGINE: ArcadeObserver, SS2_ENGINE: SS2RingRelay,
            GT3_ENGINE: GT3PineRelay}
@@ -117,6 +118,12 @@ def supervise(a,b,shutdown,deadline=float('inf'),interval=.5,protocol_dir=DEFAUL
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    # Windows waits otherwise round up to the ~15.6 ms timer tick (one frame),
+    # and the relays miss guest data that the game overwrites every frame.
+    if request_1ms_timer():
+        print('Windows timer: 1 ms', flush=True)
+    elif sys.platform == 'win32':
+        print('WARNING: Windows did not grant a 1 ms timer; relay polls may miss frames', flush=True)
     if argv[:1] in (['--card-swap'], ['--card-insert'], ['--card-remove']):
         from hub.card_swap import main as swap_card
         return swap_card(argv)

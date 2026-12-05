@@ -71,6 +71,10 @@ GUIDS = (bytes.fromhex('0800460000000001'), bytes.fromhex('0800460000000002'))
 NO_THREAD = 0xFFFFFFFF
 KEY_MESSAGE = 0x40          # high nibble of byte 0: controller key state
 END_COMMANDS = (0x80, 0x81)  # frame command byte: race END / PAUSE
+# Frame-locked race steps (see GT3PineRelay.lockstep). PINE_GT3_LOCKSTEP=0
+# falls back to the old free copy.
+EARLY_GATE_SECONDS = 60     # a gated console whose peer never starts the race is let go
+LOCKSTEP = __import__('os').environ.get('PINE_GT3_LOCKSTEP', '1') != '0'
 
 
 def load_profile(path, d):
@@ -152,6 +156,12 @@ class GT3PineRelay:
         self.stats = [dict(sent=0, delivered=0, wakes=0, skipped_keys=0, lost_track=0, repairs=0)
                       for _ in range(2)]
         self.races = 0
+        self.gated = [False, False]       # this relay holds the console's gate closed
+        self.gate_seq = [None, None]      # g_linkSeq when the gate first closed this race
+        self.raced = [False, False]       # this console's current session was already raced
+        self.release_due = False          # a gate release failed: retried from run()
+        self.gated_since = [None, None]   # gated before the race, waiting for the peer's session
+        self.lockstep_stats = None
 
     # ---- checks -------------------------------------------------------
     def guard(self, p, *, running=True):
@@ -320,8 +330,25 @@ class GT3PineRelay:
 
     # ---- race frames --------------------------------------------------
     def in_race(self, p):
-        en, go = _words(p, (self.m['race_enabled'], self.m['link_go']))
-        return bool(en) and go != NO_THREAD
+        """A race session exists: g_linkGoSema is only created by the
+        session start (F_0022D870) and set back to -1 by its end. Not
+        g_linkEnabled, which the lockstep gate holds at 0."""
+        return _words(p, (self.m['link_go'],))[0] != NO_THREAD
+
+    def gate_early(self, peers, live):
+        """Close a console's gate as soon as its race session exists, before
+        the peer's has started: its first step needs the peer's first frame.
+        Between link_enable and the first step the game runs the first
+        exchange, so a step is only lost if this comes a frame late."""
+        en = self.m['race_enabled']
+        for k, p in enumerate(peers):
+            if live[k] and not self.gated[k]:
+                p.write_words([(en, 0)])
+                self.gated[k] = True
+                seq = self.seq_go(p)[0]
+                self.gate_seq[k] = seq
+                print('GT3 LOCKSTEP gate closed:', p.endpoint, 'console', k + 1, 'seq', seq,
+                      'unlocked steps', max(0, seq - 2), flush=True)
 
     def set_reply_size(self, peers, on):
         want_from, want_to = ((REPLY_SIZE_ORIGINAL, REPLY_SIZE_ONE_SLOT) if on
@@ -350,39 +377,192 @@ class GT3PineRelay:
         print('GT3 RACE reply-size patch', 'on' if on else 'restored', flush=True)
 
     def race(self, peers, shutdown, deadline):
-        """Copy race frames until both consoles have left the race.
+        """Run one race: frame-locked (LOCKSTEP) or, as a fallback, free copy.
+
+        GT3's race frames are controller input (IEEE1394Port::send saves the
+        local SteeringPSPort into the frame; receive loads every node's frame
+        into that node's port), and each console simulates every car from
+        them. A race step runs only when an exchange completes. On real
+        hardware the IOP completes exchange N only once every node's frame N
+        is in, so all consoles step in lockstep on identical inputs. The stock
+        IOP in PCSX2 completes at once, so without a gate each console steps
+        on whatever peer frame happens to be in slot 1 and the simulations
+        drift apart (the peer car ends up in a wall on one screen only)."""
+        self.races += 1
+        self.set_reply_size(peers, True)
+        try:
+            reason = self.lockstep(peers, shutdown, deadline) if LOCKSTEP else 'disabled'
+            if reason not in ('ended', 'stopped'):
+                if not self.release_gates(peers):
+                    self.release_gates_retrying(peers, .5)
+                self.free_copy(peers, shutdown, deadline)
+        finally:
+            try:
+                self.release_due = not self.release_gates(peers)
+            finally:
+                self.set_reply_size(peers, False)
+
+    def seq_go(self, p):
+        return _words(p, (self.m['link_sequence'], self.m['link_go']))
+
+    def release_gates(self, peers):
+        """Give a console back its own pace (link_enable's value), unless the
+        game already ended its session."""
+        en = self.m['race_enabled']
+        errors = []
+        for k, p in enumerate(peers):
+            if not self.gated[k]:
+                continue
+            try:
+                if self.seq_go(p)[1] != NO_THREAD:
+                    p.write_words([(en, 1)])
+                self.gated[k] = False         # released, or the session is over
+            except Exception as exc:          # kept: retried until released or the session ends
+                errors.append(f'{p.endpoint}: {exc}')
+        if errors:
+            print('GT3 LOCKSTEP gate release failed (will retry):', '; '.join(errors), flush=True)
+        return not any(self.gated)
+
+    def release_gates_retrying(self, peers, seconds=2.0):
+        until = time.monotonic() + seconds
+        while not self.release_gates(peers) and time.monotonic() < until:
+            time.sleep(.05)
+        if any(self.gated):
+            print('GT3 LOCKSTEP gate still closed on',
+                  [p.endpoint for k, p in enumerate(peers) if self.gated[k]],
+                  '- that race is frozen; restart the emulator', flush=True)
+
+    def lockstep(self, peers, shutdown, deadline):
+        """Let each console take a race step only with the peer's frame of the
+        same exchange in slot 1.
+
+        Gate: g_linkEnabled (race_enabled). IEEE1394Port::send returns 0
+        while it is 0, so PadManager::updateLink reports no exchange and
+        RaceLinkBattle skips that frame, exactly as when the real IOP has not
+        answered yet. Nothing else reads it (link_enable / link_disable only
+        set it at session start and end), and no semaphore is touched, so a
+        late or lost write can stall a step but never deadlock the thread.
+
+        g_linkSeq - 1 is the last completed exchange E. While a console is
+        gated its slot 0 holds its own frame E (the IOP's loopback); once the
+        peer has reached E too, slot 1 gets the peer's frame E and the gate
+        opens for one step. The next exchange (seq + 1) shows the step was
+        taken, and the gate closes again.
+
+        Returns 'ended' (both left), 'left' (one left), 'command' (END/PAUSE
+        in a frame: the game's command exchange takes over), 'stopped'."""
+        m, size, cmd = self.m, PACKET['frame_bytes'], PACKET['command_offset']
+        en, fb = m['race_enabled'], m['frame_buffer']
+        self.gate_early(peers, [True, True])
+        start = [self.seq_go(p)[0] for p in peers]
+        unlocked = [max(0, (g if g is not None else s) - 2) for g, s in zip(self.gate_seq, start)]
+        ls = self.lockstep_stats = dict(start_seq=start, steps=[0, 0], overruns=[0, 0], unmatched=[0, 0],
+                                        unlocked=unlocked, max_lead=abs(start[0] - start[1]),
+                                        wait_ms=[0.0, 0.0])
+        print('GT3 LOCKSTEP on: seq', start, 'unlocked steps', unlocked, flush=True)
+        if any(unlocked):
+            print('GT3 LOCKSTEP WARNING: a console raced', unlocked, 'steps before its gate closed;'
+                  ' this race can still differ between the screens', flush=True)
+        own = [{}, {}]                  # exchange index -> that console's own frame
+        opened = [None, None]           # seq at which the gate was opened
+        waiting = [None, None]          # since when the console waits for the peer
+        seqs = list(start)
+        next_stats = time.monotonic() + self.t['stats_seconds']
+        reason = 'stopped'
+        try:
+            while not shutdown.is_set() and time.monotonic() < deadline:
+                gone = []
+                for k, p in enumerate(peers):
+                    seq, go = self.seq_go(p)
+                    seqs[k] = seq
+                    if go == NO_THREAD:
+                        gone.append(k)
+                        continue
+                    if opened[k] is not None:
+                        if seq == opened[k]:
+                            continue                     # the step has not been taken yet
+                        p.write_words([(en, 0)])
+                        after = self.seq_go(p)[0]
+                        if after - opened[k] > 1:
+                            ls['overruns'][k] += 1       # stepped again on the same peer frame
+                        seqs[k], opened[k] = after, None
+                        continue
+                    e = seq - 1
+                    if e not in own[k]:
+                        frame = p.block(fb, size)
+                        own[k][e] = frame
+                        if frame[cmd] in END_COMMANDS:
+                            reason = 'command'
+                            return reason
+                    j = 1 - k
+                    theirs = own[j].get(e)
+                    if theirs is None:
+                        later = [i for i in own[j] if i > e]
+                        if not later:
+                            waiting[k] = waiting[k] or time.monotonic()
+                            continue                     # the peer has not reached e yet
+                        theirs = own[j][min(later)]      # a step taken before the gate closed
+                        ls['unmatched'][k] += 1
+                    if waiting[k] is not None:
+                        ls['wait_ms'][k] += (time.monotonic() - waiting[k]) * 1000
+                        waiting[k] = None
+                    p.write_words([(fb + size + o, struct.unpack_from('<I', theirs, o)[0])
+                                   for o in range(0, size, 4)] + [(en, 1)])
+                    opened[k] = seq
+                    ls['steps'][k] += 1
+                if gone:
+                    reason = 'ended' if len(gone) == 2 else 'left'
+                    return reason
+                ls['max_lead'] = max(ls['max_lead'], abs(seqs[0] - seqs[1]))
+                low = min(seqs) - 3
+                for d in own:
+                    for i in [i for i in d if i < low]:
+                        del d[i]
+                if time.monotonic() >= next_stats:
+                    self.print_lockstep(seqs)
+                    next_stats = time.monotonic() + self.t['stats_seconds']
+            return reason
+        finally:
+            self.print_lockstep(seqs, f'off ({reason})')
+
+    def print_lockstep(self, seqs, label='stats'):
+        ls = self.lockstep_stats
+        print('GT3 LOCKSTEP', label + ':', 'seq', list(seqs), 'lead', abs(seqs[0] - seqs[1]),
+              'max_lead', ls['max_lead'], 'steps', ls['steps'], 'overruns', ls['overruns'],
+              'unmatched', ls['unmatched'], 'wait_ms', [round(w) for w in ls['wait_ms']], flush=True)
+
+    def free_copy(self, peers, shutdown, deadline):
+        """Copy race frames until both consoles have left the race (no lockstep).
 
         A console that quits sends END (0x80) in its own frame; the peer only
         sees it if copying continues after the quitter has left, so keep going
         until both are out or end_grace_seconds have passed."""
         m, size, cmd = self.m, PACKET['frame_bytes'], PACKET['command_offset']
-        self.races += 1
-        self.set_reply_size(peers, True)
         copies, last, one_left = 0, [None, None], None
         commands = 0
-        try:
-            while not shutdown.is_set() and time.monotonic() < deadline:
-                inside = [self.in_race(p) for p in peers]
-                if not any(inside):
+        start = [self.seq_go(p)[0] for p in peers]
+        while not shutdown.is_set() and time.monotonic() < deadline:
+            inside = [self.in_race(p) for p in peers]
+            if not any(inside):
+                break
+            if not all(inside):
+                one_left = one_left or time.monotonic()
+                if time.monotonic() - one_left > self.t['end_grace_seconds']:
+                    print('GT3 RACE peer still in race after the other left; ending relay', flush=True)
                     break
-                if not all(inside):
-                    one_left = one_left or time.monotonic()
-                    if time.monotonic() - one_left > self.t['end_grace_seconds']:
-                        print('GT3 RACE peer still in race after the other left; ending relay', flush=True)
-                        break
-                own = [p.block(m['frame_buffer'], size) for p in peers]
-                for k, p in enumerate(peers):
-                    frame = own[1 - k]
-                    if frame != last[k]:
-                        p.write_words([(m['frame_buffer'] + size + o, struct.unpack_from('<I', frame, o)[0])
-                                       for o in range(0, size, 4)])
-                        last[k] = frame
-                        if frame[cmd] in END_COMMANDS:
-                            commands += 1
-                copies += 1
-        finally:
-            self.set_reply_size(peers, False)
-        print('GT3 RACE ended:', copies, 'frame copies,', commands, 'END/PAUSE frames forwarded', flush=True)
+            own = [p.block(m['frame_buffer'], size) for p in peers]
+            for k, p in enumerate(peers):
+                frame = own[1 - k]
+                if frame != last[k]:
+                    p.write_words([(m['frame_buffer'] + size + o, struct.unpack_from('<I', frame, o)[0])
+                                   for o in range(0, size, 4)])
+                    last[k] = frame
+                    if frame[cmd] in END_COMMANDS:
+                        commands += 1
+            copies += 1
+        end = [self.seq_go(p)[0] for p in peers]
+        print('GT3 RACE ended:', copies, 'frame copies,', commands, 'END/PAUSE frames forwarded; seq',
+              start, '->', end, flush=True)
 
     # ---- session ------------------------------------------------------
     def run(self, a, b, shutdown, deadline, emit=print):
@@ -402,9 +582,34 @@ class GT3PineRelay:
                         self.guard(p, running=False)
                     self.assert_topology(peers)
                     next_check = now + self.t['signature_check_seconds']
-                if not any(pending) and all(self.in_race(p) for p in peers):
+                live = [self.in_race(p) for p in peers]
+                for k in range(2):
+                    if not live[k]:
+                        self.raced[k] = False        # that session is over: the next one is new
+                if self.release_due:
+                    self.release_due = not self.release_gates(peers)
+                elif LOCKSTEP:
+                    self.gate_early(peers, [live[k] and not self.raced[k] for k in range(2)])
+                    for k in range(2):
+                        if self.gated[k] and not live[1 - k]:
+                            self.gated_since[k] = self.gated_since[k] or now
+                            if now - self.gated_since[k] > EARLY_GATE_SECONDS:
+                                emit('GT3 LOCKSTEP the other console never started the race; releasing',
+                                     peers[k].endpoint, flush=True)
+                                self.release_due = not self.release_gates(peers)
+                                self.raced[k] = True
+                        else:
+                            self.gated_since[k] = None
+                if all(live) and not any(self.raced):
+                    if any(pending):
+                        # Both race sessions exist: the pre-race exchange is
+                        # over, and a console may be gated waiting.
+                        emit('GT3 RACE dropping', [len(x) for x in pending], 'undelivered lobby messages', flush=True)
+                        pending = [[], []]
                     self.race(peers, shutdown, deadline)
+                    self.raced = [True, True]        # never gate the rest of these sessions
                     previous = [None, None]
+                    self.gate_seq = [None, None]
                     continue
                 self.collect_sends(peers, previous, pending)
                 self.flush(peers, pending, shutdown)
@@ -415,8 +620,12 @@ class GT3PineRelay:
                 time.sleep(self.t['idle_poll_seconds'])
         finally:
             try:
-                self.set_reply_size(peers, False)
-            except GT3SessionUncertain:
-                self.restoration = 'unconfirmed'
-                raise
-            self.restoration = 'confirmed'
+                if any(self.gated):
+                    self.release_gates_retrying(peers)
+            finally:
+                try:
+                    self.set_reply_size(peers, False)
+                except GT3SessionUncertain:
+                    self.restoration = 'unconfirmed'
+                    raise
+                self.restoration = 'confirmed'

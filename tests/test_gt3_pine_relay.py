@@ -7,6 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
+import engines.gt3_pine_relay as relay_module
 from engines.gt3_pine_relay import (ENGINE, IDENTITY, MEMORY, PACKET, SIGNATURES, REPLY_SIZE_SITES,
                                     REPLY_SIZE_ORIGINAL, REPLY_SIZE_ONE_SLOT, GT3PineRelay,
                                     GT3SessionUncertain, load_profile, status_block)
@@ -176,6 +177,8 @@ class RaceTests(unittest.TestCase):
             ee.mem[M['link_go']] = 0
 
     def test_race_copies_frames_forwards_end_and_restores_patch(self):
+        self.addCleanup(setattr, relay_module, 'LOCKSTEP', relay_module.LOCKSTEP)
+        relay_module.LOCKSTEP = False                   # the free-copy fallback
         a, b = EE('a'), EE('b')
         self.in_race(a, b)
         for o in range(0, FRAME, 4):
@@ -191,10 +194,10 @@ class RaceTests(unittest.TestCase):
             last = M['frame_buffer'] + 0x78
             a.mem[last] = (a.mem[last] & 0x00FFFFFF) | 0x80000000
             time.sleep(.02)
-            a.mem[M['race_enabled']] = 0
+            a.mem[M['link_go']] = 0xFFFFFFFF            # a's session ends
             time.sleep(.05)
             seen.append(b.mem[M['frame_buffer'] + FRAME + 0x78] >> 24)
-            b.mem[M['race_enabled']] = 0
+            b.mem[M['link_go']] = 0xFFFFFFFF
 
         t = threading.Thread(target=quit_later); t.start()
         r.race((a, b), threading.Event(), time.monotonic() + 5)
@@ -233,6 +236,164 @@ class RaceTests(unittest.TestCase):
         self.assertEqual(a.block(M['bus_status'], PACKET['status_bytes']), status_block(0))
         self.assertEqual(b.block(M['bus_status'], PACKET['status_bytes']), status_block(1))
         self.assertEqual(a.mem[M['reset_nodes']], 2)
+
+
+class Console(threading.Thread):
+    """A fake GT3 race on a fake EE, as T473 / T475 / T480 run it.
+
+    Every drawn frame: IEEE1394Port::send returns 0 while g_linkEnabled is 0;
+    otherwise, once the link thread's exchange is done (F_0022D0F0), the frame
+    set is taken and the race steps on it; the thread then runs the next
+    exchange at once: the stock IOP loops our own frame back into slot 0, then
+    g_linkSeq += 1. The input this console sends with exchange S is
+    marker(node, S), and each step records what it used for both nodes."""
+
+    def __init__(self, ee, node, frame_seconds, steps, delay=0.0, end_command=False):
+        super().__init__(daemon=True)
+        self.ee, self.node, self.frame_seconds, self.steps = ee, node, frame_seconds, steps
+        self.delay, self.end_command = delay, end_command
+        self.used = []                     # per step: (node 0 input, node 1 input)
+        self.stop = threading.Event()
+
+    @staticmethod
+    def marker(node, seq):
+        return 0x10000000 * (node + 1) + seq
+
+    def exchange(self):
+        m, ee = M, self.ee
+        seq = ee.mem[m['link_sequence']]
+        word = self.marker(self.node, seq)
+        cmd = 0x80 if self.end_command and seq >= self.steps // 2 else 0
+        frame = [word] + [0] * (FRAME // 4 - 2) + [cmd << 24]
+        for i, w in enumerate(frame):
+            ee.mem[m['frame_buffer'] + 4 * i] = w
+        ee.mem[m['link_sequence']] = seq + 1
+
+    def run(self):
+        m, ee = M, self.ee
+        time.sleep(self.delay)
+        ee.mem[m['link_go']] = 1
+        ee.mem[m['link_sequence']] = 1
+        ee.mem[m['race_enabled']] = 1
+        self.exchange()                    # the first exchange
+        while len(self.used) < self.steps and not self.stop.is_set():
+            time.sleep(self.frame_seconds)
+            if not ee.mem.get(m['race_enabled']):
+                continue                   # send() returned 0: no step this frame
+            slot0 = ee.mem[m['frame_buffer']]
+            slot1 = ee.mem.get(m['frame_buffer'] + FRAME, 0)
+            if ee.mem[m['frame_buffer'] + FRAME - 4] >> 24 == 0x80:
+                break                      # our END: the command exchange takes over
+            self.used.append((slot0, slot1) if self.node == 0 else (slot1, slot0))
+            self.exchange()
+        ee.mem[m['race_enabled']] = 0      # link_disable, the semaphores deleted
+        ee.mem[m['link_go']] = 0xFFFFFFFF
+
+
+class LockstepTests(unittest.TestCase):
+    def race(self, a_frame, b_frame, steps=150, delay=0.0, end_command=False):
+        a, b = EE('a'), EE('b')
+        ca = Console(a, 0, a_frame, steps, end_command=end_command)
+        cb = Console(b, 1, b_frame, steps, delay=delay)
+        r = GT3PineRelay()
+        ca.start(); cb.start()
+        while not all(ee.mem.get(M['race_enabled']) for ee in (a, b)):
+            time.sleep(.0005)
+        r.race((a, b), threading.Event(), time.monotonic() + 20)
+        ca.stop.set(); cb.stop.set(); ca.join(); cb.join()
+        return r, a, b, ca, cb
+
+    @staticmethod
+    def locked_end(ca, cb):
+        # the fake consoles stop on a step count, not on END: the last steps
+        # of the later one run after the other has left (free copy)
+        return min(len(ca.used), len(cb.used)) - 2
+
+    def test_consoles_at_different_speeds_step_on_identical_inputs(self):
+        r, a, b, ca, cb = self.race(.010, .016, steps=80)
+        n = self.locked_end(ca, cb)
+        start = max(r.lockstep_stats['start_seq'])
+        self.assertGreater(n - start, 60)
+        self.assertEqual(ca.used[start:n], cb.used[start:n])
+        for x, y in ca.used[start:n]:
+            # every step uses both nodes' input of the same exchange
+            self.assertEqual(x & 0xFFFFFFF, y & 0xFFFFFFF)
+        self.assertEqual(r.lockstep_stats['overruns'], [0, 0])
+        self.assertLessEqual(r.lockstep_stats['max_lead'], 2)
+        for ee in (a, b):
+            self.assertEqual([ee.mem[s] for s in REPLY_SIZE_SITES], [REPLY_SIZE_ORIGINAL] * 4)
+
+    def test_late_start_is_caught_up_then_locked(self):
+        r, a, b, ca, cb = self.race(.010, .010, steps=80, delay=.15)
+        n = self.locked_end(ca, cb)
+        start = max(r.lockstep_stats['start_seq'])
+        self.assertEqual(ca.used[start:n], cb.used[start:n])
+        self.assertGreater(n - start, 50)
+
+    def test_without_the_gate_the_inputs_drift_apart(self):
+        self.addCleanup(setattr, relay_module, 'LOCKSTEP', relay_module.LOCKSTEP)
+        relay_module.LOCKSTEP = False
+        r, a, b, ca, cb = self.race(.003, .012, steps=60)
+        n = min(len(ca.used), len(cb.used))
+        self.assertNotEqual(ca.used[:n], cb.used[:n])
+
+    def test_end_command_hands_over_to_free_copy_and_reaches_the_peer(self):
+        r, a, b, ca, cb = self.race(.004, .004, steps=60, end_command=True)
+        self.assertEqual(b.mem[M['frame_buffer'] + 2 * FRAME - 4] >> 24, 0x80)
+        self.assertEqual(r.gated, [False, False])
+
+    def test_hub_gates_a_console_before_its_peer_starts_so_nothing_is_unmatched(self):
+        a, b = EE('a'), EE('b')
+        for ee in (a, b):
+            ee.mem[M['link_go']] = 0xFFFFFFFF
+        ca = Console(a, 0, .010, 80)
+        cb = Console(b, 1, .010, 80, delay=.3)      # b loads 0.3 s later
+        r = GT3PineRelay()
+        stop = threading.Event()
+        relay = threading.Thread(target=r.run, args=(a, b, stop, time.monotonic() + 20))
+        relay.start()
+        time.sleep(.05)
+        ca.start(); cb.start()
+        ca.join(); cb.join()
+        stop.set(); relay.join()
+        n = self.locked_end(ca, cb)
+        self.assertGreater(n, 60)
+        self.assertEqual(ca.used[:n], cb.used[:n])        # from the very first step
+        self.assertEqual(r.lockstep_stats['unlocked'], [0, 0])
+        self.assertEqual(r.lockstep_stats['unmatched'], [0, 0])
+        self.assertEqual(r.lockstep_stats['overruns'], [0, 0])
+
+    def test_failed_release_is_kept_and_retried(self):
+        a, b = EE('a'), EE('b')
+        for ee in (a, b):
+            ee.mem.update({M['race_enabled']: 1, M['link_go']: 1, M['link_sequence']: 5})
+        r = GT3PineRelay()
+        r.gate_early((a, b), [True, True])
+        b.fail_writes = True
+        self.assertFalse(r.release_gates((a, b)))
+        self.assertEqual(r.gated, [False, True])          # b still owed a release
+        b.fail_writes = False
+        self.assertTrue(r.release_gates((a, b)))
+        self.assertEqual(b.mem[M['race_enabled']], 1)
+
+    def test_ended_session_needs_no_release(self):
+        a, b = EE('a'), EE('b')
+        for ee in (a, b):
+            ee.mem.update({M['race_enabled']: 1, M['link_go']: 1, M['link_sequence']: 5})
+        r = GT3PineRelay()
+        r.gate_early((a, b), [True, True])
+        b.mem[M['link_go']] = 0xFFFFFFFF; b.mem[M['race_enabled']] = 0   # link_disable
+        self.assertTrue(r.release_gates((a, b)))
+        self.assertEqual(b.mem[M['race_enabled']], 0)
+
+    def test_gate_is_released_if_the_relay_stops_mid_race(self):
+        a, b = EE('a'), EE('b')
+        for ee in (a, b):
+            ee.mem.update({M['race_enabled']: 1, M['link_go']: 1, M['link_sequence']: 5})
+        stop = threading.Event()
+        threading.Timer(.05, stop.set).start()
+        GT3PineRelay().race((a, b), stop, time.monotonic() + 5)
+        self.assertEqual((a.mem[M['race_enabled']], b.mem[M['race_enabled']]), (1, 1))
 
 
 if __name__ == '__main__':
