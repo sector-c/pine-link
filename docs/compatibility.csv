@@ -118,9 +118,30 @@ System 246,US,NM00001,Ridge Racer V Arcade Battle,Ver. A,Working,PCSX2x6 runs si
 
 System 256,JP,NM00026,Tekken 5: Dark Resurrection,TED1 Ver.A13 (B1); TEDL Ver.A12 (B1),In-Progress,Live Monitor feed (TED1 cab to TEDL monitor) works with --t5dr-live; no cab-to-cab versus link exists; TED2 (export) never sends the feed; IC cards and TEKKEN-NET still need emulation; PS3 version has online via RPCS3 (RPCN) and a native PC recompilation (T5DR Online)
 
-System 246,JP,NM00012,Time Crisis 3,Ver. A10,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
-System 246,EX,NM00012,Time Crisis 3,Ver. A9,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
-System 246,US,NM00012,Time Crisis 3,Ver. A9,In-Progress,Link in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
+System 246,JP,NM00012,Time Crisis 3,Ver. A10,In-Progress,Experimental --tc3-link relay; same-region cabinets with complementary LINK AS settings; regional fingerprint supported; paired gameplay unverified.
+System 246,EX,NM00012,Time Crisis 3,Ver. A9,In-Progress,Experimental --tc3-link relay; same-region cabinets with complementary LINK AS settings; EX pair reached AREA 1 START on Linux.
+System 246,US,NM00012,Time Crisis 3,Ver. A9,In-Progress,Experimental --tc3-link relay; same-region cabinets with complementary LINK AS settings; regional fingerprint supported; paired gameplay unverified.
 
 System Super 256,JP,NM00032,Time Crisis 4,,In-Progress,Ethernet/UDP link; in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
 System Super 256,EX,NM00032,Time Crisis 4,,In-Progress,Ethernet/UDP link; in development; PCSX2x6 has a 2P-side switch only; no cab-to-cab link
+
+System 246,JP,NM00008,Wangan Midnight,WMN1 Ver.A,N/A,Two-player arcade racing. No PiNE.LINK profile. https://bandainamco-am.co.jp/am/vg/wanganmidnight/
+System 246,EX,NM00008,Wangan Midnight,WMN2 Ver.A,N/A,Export build of the two-player arcade racer. No PiNE.LINK profile. https://bandainamco-am.co.jp/am/vg/wanganmidnight/
+System 246,JP,NM00005,Wangan Midnight R,WMR1 Ver.A,N/A,Arcade versus racing. No PiNE.LINK profile. https://bandainamco-am.co.jp/am/vg/wanganmidnightr/
+System 246,JP,NM00010,Battle Gear 3,2.04J,N/A,Linked racing; operator manual documents hub wiring and cabinet IDs. No PiNE.LINK profile. https://www.betsonparts.com/media/hbi/service-manuals/Battle_Gear_3.pdf
+System 246,EX,NM00015,Battle Gear 3 Tuned,,N/A,Tuned edition of the linked racer; topology on this build unverified. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00013,Mobile Suit Z Gundam: A.E.U.G. vs. Titans,ZGA1 Ver.A,N/A,Arcade team versus across player stations. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00017,Mobile Suit Z Gundam: A.E.U.G. vs. Titans DX,ZDX1 Ver.A,N/A,Arcade team versus across player stations. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00024,Mobile Suit Gundam SEED: Federation vs. Z.A.F.T.,SED1 Ver.A,N/A,Arcade team versus across player stations. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00034,Mobile Suit Gundam SEED Destiny: Federation vs. Z.A.F.T. II,GSD1 Ver.A,N/A,Arcade team versus across player stations. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 256,JP,NM00043,Mobile Suit Gundam: Gundam vs. Gundam,GVS1 Ver.A,N/A,Arcade team versus across player stations. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 256,JP,NM00052,Mobile Suit Gundam: Gundam vs. Gundam NEXT,GNX1001-NA-A,N/A,Arcade team versus across player stations. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00016,Zoids Infinity,2.02J,N/A,Arcade head-to-head Zoids battles; transport unverified. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00025,Zoids Infinity EX,B3900098B,N/A,Arcade head-to-head Zoids battles; transport unverified. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00025,Zoids Infinity EX Plus,2.10J,N/A,Arcade head-to-head Zoids battles; transport unverified. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 246,JP,NM00014,Dragon Chronicle: Legend of the Master Ark,DGC11 Ver.A1,N/A,Multiplayer dragon battles on linked touchscreen stations. No PiNE.LINK profile. https://bandainamco-am.co.jp/am/vg/dragonchronicle/
+System 256,JP,NM00028,Druaga Online: The Story of Aon,1.65,N/A,Networked multiplayer quest terminals; original online service closed. No PiNE.LINK profile. https://bandainamco-am.co.jp/am/vg/druaga-online/
+System 256,JP,NM00022,The Idolmaster,IDMS1 Ver.A,N/A,Networked audition and ranking services; service-dependent arcade configuration. No PiNE.LINK profile. https://datacrystal.tcrf.net/wiki/THE_iDOLM%40STER_%28Namco_System_2X6%29
+System 246,JP,NM00036,Minna de Kitaeru Zennou Training,ZNT100-1-ST-A,N/A,Nationwide competitive play through the original online service (closed). No PiNE.LINK profile. https://bandainamco-am.co.jp/am/vg/noutore/
+System 256,,NM00039,MotoGP (Namco 2007),MGP1004-NA-B,N/A,Linked motorcycle racing; Namco arcade release. No PiNE.LINK profile. https://gurudumps.otenko.com/system246/index.html
+System 256,JP,NM00019,Tekken 5,,N/A,Cabinet-to-Live-Monitor broadcast demonstrated in Japan; base game requires separate qualification from Dark Resurrection. No PiNE.LINK profile. https://game.watch.impress.co.jp/docs/20040902/namco.htm
