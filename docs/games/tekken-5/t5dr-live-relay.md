@@ -57,8 +57,9 @@ addresses come from RAM dumps of the unpacked game.
    dongle's `IOPRP302.246` and friends in the game folder).
 2. On the monitor, TOWER OPTIONS > Live relay ON. Leave the cab's Network
    option ON (default). Do not leave the monitor in test mode.
-3. `python pine_link.py --t5dr-live <PINE endpoint A> <PINE endpoint B>`
-   (any order, `--seconds N` optional). It finds the cab and the monitor from
+3. `python pine_link.py --t5dr-live <PINE endpoint A> <PINE endpoint B> [more cabs...]`
+   (any order, `--seconds N` optional; one TEDL monitor and one or more TED1 cabs,
+   see "Several cabs" below). It finds the cab and the monitor from
    their code. Or run `python pine_link.py --t5dr-live` with no endpoints: it
    scans the default PINE slots (28011..28018 on Windows, the matching
    `pcsx2.sock*` names on Linux, or `--slots A,B,...`) read-only until one TED1
@@ -90,8 +91,9 @@ hub (or leave those slots out of it) while `--t5dr-live` runs.
   not set, was left by an earlier run that was killed. The tool says so, uses
   it as found and leaves it at 1 on exit. Restart that VM to clear it.
 - The monitor shows the match with a delay. In the live test it was about
-  13 seconds of round timer behind the cab at the end of round 2 [L]; whether
-  the monitor buffers on purpose is not known yet.
+  13 seconds of round timer behind the cab at the end of round 2 [L]. The code does
+  not hold a deliberate buffer of that size (see "Several cabs"); the relay now
+  logs the lag (`max_lag_frames`) so it can be measured.
 
 ## How the feed works [S]
 
@@ -133,12 +135,52 @@ sit above 32 MiB; System 256 has 64 MiB EE RAM.
   zeroes the watchdog and replies with 32 bytes. The main loop
   (`0x1D9528`) parses the ring with `0x1DA840`.
 
+## Several cabs, one monitor
+
+`pine_link.py --t5dr-live` takes any number of TED1 cabs (and exactly one TEDL
+monitor): list all the endpoints, or leave them out to scan the slots.
+`--pick rotate|first` (default `rotate`) decides between cabs that ask at the
+same moment. What the code does, and so what the relay copies:
+
+- **No IP choice [S].** Every cab connects to the fixed string `192.168.23.9`
+  (cab `0x8A1428`, stored at client `+0x1110` by `0x1D76F0`), port 10009. The
+  monitor never looks at who connected. There is no cab table, no rotation.
+- **One session at a time [S].** The monitor's server (`0x1AD180`, listen backlog 2)
+  has one receive buffer, one state word and one ring. A connection that arrives
+  while one is being served is sent the 8 bytes `REJECTED` and closed (`0x1AD070`
+  area, string at `0x86E6A0`). A connection that arrives while the monitor is
+  showing something else is refused by the accept callback `0x1DA600` through
+  `0x1D9A18` (Live relay option on, not event mode, right tower state).
+- **A cab asks only once per match [S].** The battle-start routine (`0x11FB40`)
+  arms the manager. State 1 (`0x1D6510`) gives a 30-frame timer and 3 connect
+  tries 9 frames apart. A cab that cannot connect in that window gives up for the
+  whole match (`0x1D5F38`). It does not retry mid-match, and it does not join
+  late.
+- So with four cabs the real monitor shows whichever match starts while it is
+  free, and the others are simply not shown for that match. The monitor
+  alternates between *content* (the tower option list: attract movie, rankings,
+  top players, replay broadcast, information, live relay), not between cabs.
+- The relay copies this. While a session runs it never connects another cab; the
+  waiting cabs' own 30-frame timer ends their attempt, which is what `REJECTED`
+  does. When the monitor is free again it picks among the cabs that are waiting
+  at that moment. Stats: `refused_busy` counts cabs turned away,
+  `max_lag_frames` the largest gap seen between data received and frames played.
+- **The lag [S, partly I].** The monitor starts playing after about 20 key frames
+  (`0x1D9CC0`, a third of a second) and can never play past what it has received
+  (`Cli=%d Svr=%d`, `0x1D9B18`). If it catches up it pauses 120 frames and then
+  ends the session (`dataend_time`). The code has no multi-second buffer. A 13 s
+  gap therefore comes from the monitor playing slower than the cab produces
+  (software renderer, two VMs), or from relay polling, not from a built-in delay
+  [I; measure with `max_lag_frames`]. The delay does matter for sharing: after a
+  match ends the monitor keeps playing out what it holds, and refuses cabs until it
+  is listening again.
+
 ## What the relay does
 
 It plays the part of both network stacks, in the order the callbacks would:
 
 1. Check both PINE identities and each role's signatures (8 cab words, 4
-   monitor words); exactly one cab and one monitor.
+   monitor words); one or more TED1 cabs and exactly one TEDL monitor.
 2. Set each subnet word from 0 to 1, with readback. Refuse any other value.
 3. Close anything a previous run left open.
 4. Open a session only when the cab waits (`M+0` 1, state 2, client idle,
@@ -181,8 +223,11 @@ while the monitor was in mode 0/1 did the same.
 
 - Qualified only for cab TED1 Ver.B1 (JPN) and monitor TEDL Ver.B1. TED2
   (EXP1) is recognised as a cab but never opens a session (see above).
-- One cab to one monitor. A real monitor picks its cab by IP; not modelled.
+- Several cabs are supported, one at a time; see "Several cabs" (the real monitor
+  does not pick by IP either, so there is nothing more to model).
 - The relay must be the only PINE client on both VMs while it runs.
 - The display lags a few seconds behind the cab, as on real hardware the
   monitor plays from a buffer [I: the length of the lag on hardware].
 - Tekken-Net and ALL.Net need servers and are not attempted.
+
+[Multi-cab arbitration and playback analysis](multi-cab-analysis.md)

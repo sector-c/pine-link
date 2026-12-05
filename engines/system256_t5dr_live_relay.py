@@ -73,7 +73,7 @@ CLIENT = MappingProxyType({'state': 0x10EC, 'connected': 0x23E90, 'batch_done': 
 CAB_MANAGER = MappingProxyType({'active': 0x0, 'state': 0x1C618, 'watchdog': 0x1C64C})
 SERVER = MappingProxyType({'ring': 0x1090, 'ring_data': 0x10B4, 'handle': 0x49100,
                            'connected': 0x49108, 'accepting': 0x4910C})
-MON_MANAGER = MappingProxyType({'mode': 0x1C62C, 'watchdog': 0x1C650, 'accepts': 0x1C658,
+MON_MANAGER = MappingProxyType({'play_frame': 0x4, 'recv_frames': 0x189D4, 'mode': 0x1C62C, 'watchdog': 0x1C650, 'accepts': 0x1C658,
                                 'keybuf_reset_words': 0x189BC, 'keybuf': 0x189D8,
                                 'keybuf_bytes': 0x3C00, 'keybuf_flag': 0x1C644})
 # Region index read from the dongle file PS2AC02 at boot (0x134370): 0 JPN,
@@ -292,7 +292,10 @@ class T5LiveRelay:
         self.gates = []        # (client, address) open for this run
         self.session = False
         self.stats = dict(sessions=0, closed_by_monitor=0, closed_by_cab=0, batches=0, bytes=0,
-                          records=0, ring_full=0)
+                          records=0, ring_full=0, refused_busy=0, max_lag_frames=0)
+        self.current = None    # the cab that owns the monitor's one session
+        self.served = {}       # endpoint key -> sequence number of its last session
+        self.refusing = set()  # cabs already counted as refused for this wait
         c, m = CAB['client'], MON['server']
         self.c = {k: c + v for k, v in CLIENT.items() if k not in ('batch_stride', 'batches')}
         self.cm = {k: CAB['manager'] + v for k, v in CAB_MANAGER.items()}
@@ -418,6 +421,97 @@ class T5LiveRelay:
         mon.write_words([(ring + 0x10, (q + n) & 0xFFFFFFFF), (self.mm['watchdog'], 0)])
         return True
 
+    # ---- several cabs, one monitor ---------------------------------------------
+    def order_many(self, clients, emit=print):
+        """Return (cabs, monitor) from any number of endpoints.
+
+        Exactly one Live Monitor is needed. Export cabs (TED2) are skipped with a
+        note, because they never send a feed; with only export cabs it is an error.
+        """
+        keys = [endpoint_key(c.endpoint) for c in clients]
+        if len(set(keys)) != len(keys):
+            raise RuntimeError('Duplicate T5DR endpoints')
+        cabs, mons = [], []
+        for c in clients:
+            (cabs if classify(c) == 'cab' else mons).append(c)
+        if len(mons) != 1 or not cabs:
+            raise RuntimeError('T5DR live relay needs one Live Monitor (TEDL) and at least one cab (TED1)')
+        ok = []
+        for c in cabs:
+            region = c.read(CAB_REGION)
+            if region & 0x7F:
+                emit(f'T5DR: {c.endpoint} is an export cab (region word {region:#x}); it never sends a '
+                     'Live feed and is left alone', flush=True)
+            else:
+                ok.append(c)
+        if not ok:
+            raise T5Unsupported('every cab is an export build (TED2/EXP1); the game only feeds a Live '
+                                'Monitor from a Japanese (TED1) cab')
+        return ok, mons[0]
+
+    @staticmethod
+    def cab_waiting(cab, c, cm):
+        active, state, cl, conn = cab.words((cm['active'], cm['state'], c['state'], c['connected']))
+        return active == 1 and state == CAB_WAIT_CONNECT and conn == 0 and cl == CLIENT_IDLE
+
+    def monitor_ready(self, mon):
+        mode, accepting, mconn = mon.words((self.mm['mode'], self.s['accepting'], self.s['connected']))
+        return mode == MON_LISTENING and accepting == 1 and mconn == 0
+
+    def step_many(self, cabs, mon, emit=print, pick='rotate'):
+        """One poll for any number of cabs and one monitor.
+
+        The monitor serves one session at a time. A cab only asks for it for about half
+        a second at the start of a match (0x1d6510 sets a 30-frame timer, 3 tries); a
+        cab that finds the monitor busy simply gives up for that match, as it does when
+        the real monitor answers REJECTED. This does the same: it never connects a
+        second cab, and the cab's own timer ends its attempt. Cabs asking at the same
+        moment are served 'first' (scan order) or 'rotate' (longest since last served).
+        """
+        serving = self.current
+        busy = self.session or not self.monitor_ready(mon)
+        if self.session:
+            self.step(serving, mon, emit)
+            if not self.session:
+                self.current = None
+        waiting = []
+        for cab in cabs:
+            if cab is serving:
+                continue
+            key = endpoint_key(cab.endpoint)
+            if key in self.refusing:
+                if cab.read(self.cm['active']) == 0:
+                    self.refusing.discard(key)
+                continue
+            if self.cab_waiting(cab, self.c, self.cm):
+                if busy:
+                    self.refusing.add(key)
+                    self.stats['refused_busy'] += 1
+                    emit(f'T5DR: monitor busy; {cab.endpoint} is turned away for this match', flush=True)
+                else:
+                    waiting.append(cab)
+        if not waiting:
+            return
+        if pick == 'rotate':
+            waiting.sort(key=lambda cab: self.served.get(endpoint_key(cab.endpoint), 0))
+        chosen = waiting[0]
+        self.current = chosen
+        self.step(chosen, mon, emit)
+        if self.session:
+            self.served[endpoint_key(chosen.endpoint)] = self.stats['sessions']
+            self.refusing.update(endpoint_key(c.endpoint) for c in waiting if c is not chosen)
+            self.stats['refused_busy'] += len(waiting) - 1
+            for c in waiting:
+                if c is not chosen:
+                    emit(f'T5DR: monitor busy; {c.endpoint} is turned away for this match', flush=True)
+        else:
+            self.current = None
+
+    def monitor_lag(self, mon):
+        """Frames the monitor's playback trails the data it holds (key frames received - played)."""
+        played, got = mon.words((self.mm['play_frame'], self.mm['recv_frames']))
+        return (got - played) if got >= played else 0
+
     # ---- one poll --------------------------------------------------------------
     def step(self, cab, mon, emit=print):
         active, state = cab.words((self.cm['active'], self.cm['state']))
@@ -472,30 +566,49 @@ class T5LiveRelay:
             self.stats['records'] += count
 
     def run(self, a, b, shutdown, deadline, emit=print, final=True):
-        cab, mon = self.order(a, b)
-        emit(f'T5DR: cab = {cab.endpoint}  Live Monitor = {mon.endpoint}', flush=True)
+        return self.run_many([a, b], shutdown, deadline, emit, final)
+
+    def run_many(self, clients, shutdown, deadline, emit=print, final=True, pick='rotate'):
+        if len(clients) == 2:
+            cab, mon = self.order(*clients)     # keeps the two-VM refusals and wording
+            cabs = [cab]
+        else:
+            cabs, mon = self.order_many(clients, emit)
+        emit('T5DR: cabs = ' + ', '.join(str(c.endpoint) for c in cabs) +
+             f'  Live Monitor = {mon.endpoint}', flush=True)
         try:
-            for p, a in ((cab, CAB['subnet_flag']), (mon, MON['subnet_flag'])):
+            for p, a in [(c, CAB['subnet_flag']) for c in cabs] + [(mon, MON['subnet_flag'])]:
                 if self.open_gate(p, a) == 'foreign':
                     emit(f'T5DR: gate {a:#x} on {p.endpoint} was already open (an earlier run that '
                          'was killed?); using it and leaving it as found. Restart that VM to clear it.',
                          flush=True)
-            if self.cab_close(cab):
-                emit('T5DR: closed a connection left from an earlier run', flush=True)
+            for cab in cabs:
+                if self.cab_close(cab):
+                    emit('T5DR: closed a connection left from an earlier run', flush=True)
             self.monitor_disconnect(mon)
-            emit('ACTIVE: Tekken 5 DR experimental Live Monitor relay', flush=True)
-            next_check = next_stats = 0
+            emit('ACTIVE: Tekken 5 DR experimental Live Monitor relay'
+                 + (f' ({len(cabs)} cabs, pick={pick})' if len(cabs) > 1 else ''), flush=True)
+            next_check = next_stats = next_lag = 0
             while not shutdown.is_set() and time.monotonic() < deadline:
                 now = time.monotonic()
                 if now >= next_check:
-                    self.guard(cab, CAB_SIGNATURES); self.guard(mon, MON_SIGNATURES)
+                    for cab in cabs:
+                        self.guard(cab, CAB_SIGNATURES)
+                    self.guard(mon, MON_SIGNATURES)
                     if not self.gates_intact():
                         raise RuntimeError('T5DR gate word reset (emulator restarted?)')
                     next_check = now + self.t['signature_check_seconds']
                 if now >= next_stats:
                     emit('T5DR STATS', self.stats, flush=True)
                     next_stats = now + self.t['stats_seconds']
-                self.step(cab, mon, emit)
+                if len(cabs) == 1:
+                    self.step(cabs[0], mon, emit)
+                else:
+                    self.step_many(cabs, mon, emit, pick)
+                if self.session and now >= next_lag:
+                    lag = self.monitor_lag(mon)
+                    self.stats['max_lag_frames'] = max(self.stats['max_lag_frames'], lag)
+                    next_lag = now + 1
                 shutdown.wait(self.t['idle_poll_seconds'])
         finally:
             errors = (OSError, EOFError, RuntimeError, ValueError, struct.error)
@@ -505,11 +618,14 @@ class T5LiveRelay:
                     self.monitor_disconnect(mon)
                 except errors as exc:
                     emit('T5DR: monitor close incomplete:', exc, flush=True)
-            try:
-                if self.cab_close(cab):
-                    time.sleep(.3)   # let the cab manager reset while its gate is still open
-            except errors as exc:
-                emit('T5DR: cab close incomplete:', exc, flush=True)
+            closed = False
+            for cab in cabs:
+                try:
+                    closed = self.cab_close(cab) or closed
+                except errors as exc:
+                    emit('T5DR: cab close incomplete:', exc, flush=True)
+            if closed:
+                time.sleep(.3)   # let the cab manager reset while its gate is still open
             try:
                 left = self.close_gates(final)
                 if left:
@@ -530,13 +646,7 @@ def default_slots(platform=None):
     return [os.path.join(run, 'pcsx2.sock' if p == '28011' else f'pcsx2.sock.{p}') for p in ports]
 
 
-def find_pair(slots, client_factory, resolve=None, emit=print):
-    """Scan slots read-only for exactly one TED1 cab and one TEDL monitor.
-
-    Empty slots are skipped without connecting where the backend can tell
-    (Windows listener table, missing Unix sockets). Non-T5DR slots are
-    closed again at once so the scan never holds another game's PINE slot.
-    """
+def _scan_roles(slots, client_factory, resolve, emit):
     if resolve is None:
         from platforms import get_backend
         resolve = get_backend().resolve_endpoint
@@ -565,6 +675,17 @@ def find_pair(slots, client_factory, resolve=None, emit=print):
     for c in roles['cab-export']:
         emit('T5DR: export cab (TED2) on', c.endpoint, 'never sends a Live feed; ignored', flush=True)
         c.close()
+    return roles
+
+
+def find_pair(slots, client_factory, resolve=None, emit=print):
+    """Scan slots read-only for exactly one TED1 cab and one TEDL monitor.
+
+    Empty slots are skipped without connecting where the backend can tell
+    (Windows listener table, missing Unix sockets). Non-T5DR slots are
+    closed again at once so the scan never holds another game's PINE slot.
+    """
+    roles = _scan_roles(slots, client_factory, resolve, emit)
     if len(roles['cab']) == 1 and len(roles['monitor']) == 1:
         return roles['cab'][0], roles['monitor'][0]
     if len(roles['cab']) > 1 or len(roles['monitor']) > 1:
@@ -574,12 +695,31 @@ def find_pair(slots, client_factory, resolve=None, emit=print):
     return None
 
 
-def cli(argv, client_factory):
-    """pine_link.py --t5dr-live [CAB MONITOR] [--slots S,S,...] [--seconds N] [--protocol-dir DIR]
+def find_set(slots, client_factory, resolve=None, emit=print):
+    """Like find_pair, but any number of TED1 cabs (at least one) with exactly one monitor.
 
-    With two endpoints (any order) those VMs are used. With none, the default
-    PINE slots (or --slots) are scanned read-only until one TED1 cab and one
-    TEDL Live Monitor are running.
+    Returns the clients in slot order (cabs first, then the monitor), or None.
+    """
+    roles = _scan_roles(slots, client_factory, resolve, emit)
+    if roles['cab'] and len(roles['monitor']) == 1:
+        return roles['cab'] + roles['monitor']
+    if len(roles['monitor']) > 1:
+        emit('T5DR: more than one Live Monitor found; name the endpoints explicitly', flush=True)
+    for c in roles['cab'] + roles['monitor']:
+        c.close()
+    return None
+
+
+def cli(argv, client_factory):
+    """pine_link.py --t5dr-live [ENDPOINT ENDPOINT ...] [--slots S,S,...] [--pick first|rotate]
+    [--seconds N] [--protocol-dir DIR]
+
+    With two or more endpoints (any order) those VMs are used: one TEDL Live
+    Monitor and one or more TED1 cabs. With none, the default PINE slots (or
+    --slots) are scanned read-only until at least one TED1 cab and one TEDL
+    Live Monitor are running. The monitor shows one cab at a time (first come,
+    first served); --pick says which of several cabs that ask at the same
+    moment gets it: 'rotate' (default, the one served longest ago) or 'first'.
     """
     import argparse
     import signal
@@ -591,10 +731,11 @@ def cli(argv, client_factory):
     parser.add_argument('endpoints', nargs='*')
     parser.add_argument('--slots', default=None, help='comma-separated PINE slots to scan')
     parser.add_argument('--seconds', type=float, default=None)
+    parser.add_argument('--pick', choices=('first', 'rotate'), default='rotate')
     parser.add_argument('--protocol-dir', default=DEFAULT_PROTOCOLS)
     args = parser.parse_args(argv)
-    if len(args.endpoints) not in (0, 2):
-        parser.error('give two endpoints (cab and monitor, any order) or none to scan slots')
+    if len(args.endpoints) == 1:
+        parser.error('give two or more endpoints (cabs and one monitor, any order) or none to scan slots')
     registry = scan(Path(args.protocol_dir))
     protocol = next((p for p in registry.entries.values() if p.engine == ENGINE), None)
     if protocol is None:
@@ -613,18 +754,18 @@ def cli(argv, client_factory):
     try:
         while not shutdown.is_set() and time.monotonic() < deadline:
             if not args.endpoints and not clients:
-                pair = find_pair(slots, make)
-                if pair is None:
+                found = find_set(slots, make)
+                if found is None:
                     if last_wait != 'scan':
-                        print('T5DR WAITING: scanning', len(slots), 'slots for a TED1 cab and a TEDL monitor',
+                        print('T5DR WAITING: scanning', len(slots), 'slots for TED1 cabs and a TEDL monitor',
                               flush=True)
                         last_wait = 'scan'
                     shutdown.wait(2)
                     continue
-                clients = list(pair)
+                clients = list(found)
             relay = T5LiveRelay(protocol, ledger)
             try:
-                relay.run(*clients, shutdown, deadline, final=False)
+                relay.run_many(clients, shutdown, deadline, final=False, pick=args.pick)
                 last_wait = None
             except T5SessionUncertain as exc:
                 print('T5DR SESSION UNCONFIRMED:', exc, flush=True)

@@ -38,7 +38,7 @@ Use the same executable revision on both cabinets. In **TEST MODE → GAME OPTIO
 
 ### Tekken 5: Dark Resurrection Live Monitor (NM00026)
 
-Boot a Japanese **TED1 Ver. B1** cabinet and a **TEDL Ver. B1** monitor. Leave **Network ON** on TED1. Set **TOWER OPTIONS → Live relay ON** on TEDL and exit test mode. Run `python pine_link.py --t5dr-live`, then start a two-player **VS** match on TED1 (a P2 challenge works). Look for **LIVE** on TEDL. Two game cabinets cannot form this pair, and the TED2 export cabinet does not send the feed. [Dongles, boot files and monitor setup](games/tekken-5/t5dr-live-relay.md)
+Boot a Japanese **TED1 Ver. B1** cabinet and a **TEDL Ver. B1** monitor. Leave **Network ON** on TED1. Set **TOWER OPTIONS → Live relay ON** on TEDL and exit test mode. Run `python pine_link.py --t5dr-live`, then start a two-player **VS** match on TED1 (a P2 challenge works). Look for **LIVE** on TEDL. Several TED1 cabinets may share one TEDL monitor. Each needs its own PINE slot. Only one match is shown at a time (multi-cab verified offline), and the TED2 export cabinet does not send the feed. [Dongles, boot files and monitor setup](games/tekken-5/t5dr-live-relay.md)
 
 ## Retail PS2 games (PCSX2)
 

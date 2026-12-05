@@ -85,18 +85,18 @@
     "stats_seconds": 10
   },
   "notes": {
-    "scope": "Game-layer EE memory relay for two local PCSX2x6 VMs: one running the NM00026 cab game from the TED1 dongle (TED1 Ver.B1), one running the Tekken Live Monitor from the TEDL dongle (TEDL Ver.B1). Not TCP/IP or USB-Ethernet emulation. No instruction patches. Tekken 5 DR has no cab-to-cab versus link; this is the only cab-to-cab feature the game's network carries that needs no outside server.",
+    "scope": "Game-layer EE memory relay for local PCSX2x6 VMs: one or more running the NM00026 cab game from the TED1 dongle (TED1 Ver.B1), one running the Tekken Live Monitor from the TEDL dongle (TEDL Ver.B1). Not TCP/IP or USB-Ethernet emulation. No instruction patches. Tekken 5 DR has no cab-to-cab versus link; this is the only cab-to-cab feature the game's network carries that needs no outside server.",
     "source": "T55GAME is LZ-compressed on the dongle; the map was recovered from EE RAM dumps of the unpacked game over PINE (TED1 and TEDL), Ghidra 11.4.2 decompiles, and checked live on two PCSX2x6 v0.2.22 Linux VMs, 2026-12-04. Roles are chosen from instruction signatures, not from the serial (both builds report NM00026). See docs/games/tekken-5/t5dr-live-relay.md.",
     "commands": [
       "On the monitor, set TOWER OPTIONS > Live relay ON; leave the cab's Network option ON (default).",
-      "Verify both identities and each role's instruction signatures before any write; exactly one VM must be the cab and one the monitor.",
+      "Verify both identities and each role's instruction signatures before any write; require at least one compatible cabinet and exactly one monitor.",
       "Set each 'own IP in 192.168.23.x' word (cab 0x035CFC58, monitor 0x034FBB18) to 1 only if it reads 0; verify readback.",
       "Open a session only when the cab relay manager waits for its connection (state 2, client idle) and the monitor listens (mode 3, accepting): run the monitor's accept callback effects, then set the cab's connected word.",
       "For each busy cab batch, append its bytes to the monitor ring, add to the queued count, zero the monitor watchdog, then retire the batch on the cab and zero the cab watchdog.",
       "If either side drops the session, close the other side the way its disconnect callback would.",
-      "On exit close the session and restore the two subnet words to 0 only if they still hold 1; fail closed otherwise."
+      "On exit close the session and restore the relay-owned subnet words to 0 only if they still hold 1; fail closed otherwise."
     ],
     "evidence": "2026-12-04: VS match Lili vs Dragunov on the TED1 cab VM shown live on the TEDL monitor VM with the LIVE marker, a few seconds behind, through round 1 and into round 2; monitor reached mode 10 and stayed there; one session, 500+ batches, about 0.9 MB, no watchdog resets. Screenshots under evidence/.",
-    "limitations": "Qualified only for TED1 Ver.B1 (cab) and TEDL Ver.B1 (monitor). TED2 (export, EXP1) runs the same B1 code and matches the cab signatures, but its region word 0x008C6C04 is 1 and the cab relay manager only runs in region 0, so it never opens a session; the relay does not change the region. One cab to one monitor; a real monitor can take a feed from more than one cab only if the cab IP setting picks it, which is not modelled. Tekken-Net and ALL.Net need servers and are out of scope. Two PINE clients cannot share one VM socket."
+    "limitations": "Qualified only for TED1 Ver.B1 (cab) and TEDL Ver.B1 (monitor). TED2 (export, EXP1) runs the same B1 code and matches the cab signatures, but its region word 0x008C6C04 is 1 and the cab relay manager only runs in region 0, so it never opens a session; the relay does not change the region. The monitor serves one cabinet per match. Multi-cab arbitration has offline test coverage only. Tekken-Net and ALL.Net need servers and are out of scope. Two PINE clients cannot share one VM socket."
   }
 }

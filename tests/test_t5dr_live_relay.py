@@ -11,7 +11,7 @@ from engines.system256_t5dr_live_relay import (
     CAB, MON, CAB_SIGNATURES, MON_SIGNATURES, CLIENT, CAB_MANAGER, SERVER, MON_MANAGER,
     RING_START, RING_END, ENGINE, PROFILE_ID, CAB_REGION, T5LiveRelay, T5SessionUncertain,
     T5Unsupported, classify, cli, fingerprint, hub_hint, GateLedger, ReadRetry, find_pair, default_slots,
-    load_profile)
+    load_profile, find_set)
 from protocol_registry import load, scan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -452,6 +452,118 @@ class WindowsHardening(unittest.TestCase):
         self.assertEqual(vms['a'].wrote(CAB['subnet_flag']), [1, 0])
         self.assertEqual(vms['b'].wrote(MON['subnet_flag']), [1, 0])
         self.assertTrue(vms['a'].closed and vms['b'].closed)
+
+
+class MultiCab(unittest.TestCase):
+    """Three TED1 cabs, one Live Monitor: one session at a time, first come first served."""
+
+    def setUp(self):
+        self.cabs = [cab_vm(f'cab{i}') for i in range(3)]
+        self.mon = mon_vm()
+        self.r = T5LiveRelay()
+
+    def poll(self, pick='rotate'):
+        self.r.step_many(self.cabs, self.mon, quiet, pick)
+
+    def test_order_many_needs_one_monitor_and_a_cab(self):
+        cabs, mon = T5LiveRelay().order_many(self.cabs + [self.mon], quiet)
+        self.assertEqual(([c.endpoint for c in cabs], mon.endpoint), (['cab0', 'cab1', 'cab2'], 'mon'))
+        with self.assertRaises(RuntimeError):
+            T5LiveRelay().order_many(self.cabs, quiet)
+        with self.assertRaises(RuntimeError):
+            T5LiveRelay().order_many(self.cabs + [mon_vm('m1'), mon_vm('m2')], quiet)
+        with self.assertRaises(RuntimeError):
+            T5LiveRelay().order_many([self.cabs[0], self.cabs[0], self.mon], quiet)
+
+    def test_export_cab_skipped_when_others_exist(self):
+        self.cabs[1].mem[CAB_REGION] = 1
+        cabs, _ = T5LiveRelay().order_many(self.cabs + [self.mon], quiet)
+        self.assertEqual([c.endpoint for c in cabs], ['cab0', 'cab2'])
+        for c in self.cabs:
+            c.mem[CAB_REGION] = 2
+        with self.assertRaises(T5Unsupported):
+            T5LiveRelay().order_many(self.cabs + [self.mon], quiet)
+
+    def test_only_one_waiting_cab_gets_the_monitor_and_others_are_never_connected(self):
+        self.poll()
+        self.assertTrue(self.r.session)
+        self.assertIs(self.r.current, self.cabs[0])
+        self.assertEqual(self.cabs[0].read(C['connected']), 1)
+        for c in self.cabs[1:]:
+            self.assertEqual(c.writes, [])          # they time out on their own, as if REJECTED
+        self.assertEqual(self.r.stats['refused_busy'], 2)
+        self.poll()
+        self.assertEqual(self.r.stats['refused_busy'], 2)   # counted once per wait
+
+    def test_batches_come_only_from_the_serving_cab(self):
+        self.poll()
+        stage_batch(self.cabs[0], 0, b'abcd')
+        stage_batch(self.cabs[1], 0, b'WXYZ')
+        self.poll()
+        self.assertEqual(ring_bytes(self.mon, RING_START, 4), b'abcd')
+        self.assertEqual(self.cabs[1].read(C['batch_busy']), 1)
+
+    def test_monitor_free_again_serves_next_cab_and_rotate_is_fair(self):
+        self.poll()
+        self.assertIs(self.r.current, self.cabs[0])
+        self.cabs[0].mem[CM['active']] = 0           # match over: cab closes
+        self.poll()
+        self.assertFalse(self.r.session)
+        self.assertIsNone(self.r.current)
+        self.mon.mem[S['connected']] = 0
+        self.poll()
+        self.assertFalse(self.r.session)  # refused matches cannot join late
+        for cab in self.cabs[1:]:
+            cab.mem[CM['active']] = 0
+        self.poll()
+        for cab in self.cabs[1:]:
+            cab.mem[CM['active']] = 1
+        self.cabs[0].mem[CM['active']] = 1
+        self.cabs[0].mem[CM['state']] = 2
+        self.cabs[0].mem[C['connected']] = 0
+        self.cabs[0].mem[C['state']] = 2
+        self.poll()
+        self.assertIs(self.r.current, self.cabs[1])  # cab0 was served last, so it waits its turn
+
+    def test_pick_first_always_takes_scan_order(self):
+        for _ in range(2):
+            self.poll('first')
+            self.assertIs(self.r.current, self.cabs[0])
+            self.cabs[0].mem[CM['active']] = 0
+            self.poll('first')
+            self.mon.mem[S['connected']] = 0
+            self.cabs[0].mem.update({CM['active']: 1, CM['state']: 2, C['connected']: 0, C['state']: 2})
+
+    def test_no_session_while_monitor_not_listening(self):
+        self.mon.mem[MM['mode']] = 10
+        self.poll()
+        self.assertFalse(self.r.session)
+        self.assertEqual([c.writes for c in self.cabs], [[], [], []])
+
+    def test_lag_reads_received_minus_played(self):
+        self.mon.mem[MM['play_frame']] = 100
+        self.mon.mem[MM['recv_frames']] = 460
+        self.assertEqual(self.r.monitor_lag(self.mon), 360)
+        self.mon.mem[MM['recv_frames']] = 50
+        self.assertEqual(self.r.monitor_lag(self.mon), 0)
+
+    def test_run_many_opens_and_restores_every_gate(self):
+        ev = threading.Event()
+        threading.Timer(.4, ev.set).start()
+        self.r.run_many(self.cabs + [self.mon], ev, time.monotonic() + 5, quiet, pick='rotate')
+        for c in self.cabs:
+            self.assertEqual(c.wrote(CAB['subnet_flag']), [1, 0])
+        self.assertEqual(self.mon.wrote(MON['subnet_flag']), [1, 0])
+        self.assertEqual(self.r.stats['sessions'], 1)
+
+    def test_find_set_takes_several_cabs(self):
+        vms = {str(i): v for i, v in enumerate(self.cabs + [self.mon])}
+        for v in vms.values():
+            v.mem[CAB_REGION] = v.mem.get(CAB_REGION, 0)
+        resolve = lambda slot: type('T', (), {'address': slot})() if slot in vms else None
+        got = find_set(['0', '1', '2', '3', '4'], lambda e: vms[e], resolve, quiet)
+        self.assertEqual([c.endpoint for c in got], ['cab0', 'cab1', 'cab2', 'mon'])
+        self.assertIsNone(find_set(['0', '1'], lambda e: vms[e], resolve, quiet))
 
 
 if __name__ == '__main__':
