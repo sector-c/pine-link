@@ -81,6 +81,16 @@ class EE:
         else:
             self.mem[Q + 4] = Q
 
+    def give_back(self, node):
+        """A consumed message node pushed back at the free-list head."""
+        head = self.mem[Q]
+        self.mem[node + 8], self.mem[node + 12] = head, Q
+        if head:
+            self.mem[head + 12] = node + 8
+        else:
+            self.mem[Q + 4] = node + 8
+        self.mem[Q] = node
+
     def channel(self, c=1):
         seq, a = [], self.mem[Q + 8 + 8 * c]
         while a:
@@ -158,6 +168,31 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(b.mem[M['vblank_timeout']], 180)
         qs = r.queues(b)
         self.assertEqual(qs.accounted(), PACKET['pool_nodes'])   # node moved, not created
+
+    def test_node_returned_to_the_head_does_not_flood_the_peer(self):
+        a, b = EE('a'), EE('b')
+        r = GT3PineRelay()
+        previous, pending = [None, None], [[], []]
+        r.collect_sends((a, b), previous, pending)       # first look
+        first = a.mem[Q]
+        a.send(bytes.fromhex('1100000000000001'))
+        a.send(bytes.fromhex('1200000000000002'))
+        a.give_back(first)                               # consumed elsewhere, back at the head
+        r.collect_sends((a, b), previous, pending)
+        self.assertEqual(pending[1], [bytes.fromhex('1100000000000001'), bytes.fromhex('1200000000000002')])
+        self.assertEqual(pending[0], [])
+
+    def test_node_taken_for_a_delivery_is_not_a_send(self):
+        a, b = EE('a'), EE('b')
+        r = GT3PineRelay()
+        previous, pending = [None, None], [[], []]
+        r.collect_sends((a, b), previous, pending)
+        a.send(bytes.fromhex('1100000000000001'))
+        r.collect_sends((a, b), previous, pending)
+        r.flush((a, b), pending, threading.Event())     # b's middle node now carries it
+        b.send(bytes.fromhex('2200000000000002'))
+        r.collect_sends((a, b), previous, pending)
+        self.assertEqual(pending, [[bytes.fromhex('2200000000000002')], []])
 
     def test_identical_key_state_is_queued_once(self):
         a, b = EE('a'), EE('b')

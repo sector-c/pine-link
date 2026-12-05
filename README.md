@@ -104,7 +104,7 @@ longer required for link, card handling or printing. The same admission,
 reader handshake, process generation, native role and one-time arm guards
 still apply. Matching EX or matching JP cabinets are eligible for Windows linking.
 The maintainer verified EX on Windows and JP on Linux. JP awaits live Windows testing.
-`Start_Cobra.cmd` opens the same automatic hub as `Start.cmd`. EX/JP readers can operate independently. More than two matching cabinets cannot form a
+EX/JP readers can operate independently. More than two matching cabinets cannot form a
 combined link cohort. No emulator is launched by the normal hub.
 
 For an optional **Windows research test**, `TEST_COBRA_ALL.cmd` first verifies

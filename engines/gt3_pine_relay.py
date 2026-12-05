@@ -156,6 +156,7 @@ class GT3PineRelay:
         self.stats = [dict(sent=0, delivered=0, wakes=0, skipped_keys=0, lost_track=0, repairs=0)
                       for _ in range(2)]
         self.races = 0
+        self.unlinked = [set(), set()]    # message nodes deliver() took from a free list
         self.gated = [False, False]       # this relay holds the console's gate closed
         self.gate_seq = [None, None]      # g_linkSeq when the gate first closed this race
         self.raced = [False, False]       # this console's current session was already raced
@@ -263,17 +264,26 @@ class GT3PineRelay:
         pristine = [pool + 16 * k for k in range(PACKET['pool_nodes'])]
         for i, p in enumerate(peers):
             qs = self.queues(p)
-            free, before = qs.free, previous[i]
-            previous[i] = free
+            free = qs.free
+            contents = {n: qs.nodes[n][0] for n in free}
+            before, was = previous[i] or (None, None)
+            previous[i] = (free, contents)
             if before is None or free == pristine:   # first look, or msg_init rebuilt the pool
                 continue
-            if free and free[0] in before:
-                popped = before[:before.index(free[0])]
-            elif not free:
-                popped = list(before)
-            else:
-                popped = list(before)
-                self.stats[i]['lost_track'] += 1
+            # A send pops the free-list head and writes the message. Since the
+            # last look: a node that left the free list, or one still (or
+            # again) free with new contents, carried a send. Nodes that came
+            # back to the head from a channel were not free last time and are
+            # not sends. (The old rule took the whole previous list whenever
+            # the head was new, forwarding every free node's stale contents
+            # and filling the peer's queue: the lobby then stalled.) Nodes
+            # this relay unlinked for deliver() are not sends either.
+            still, mine = set(free), self.unlinked[i]
+            popped = [a for a in before
+                      if a not in mine and (a not in still or contents[a] != was[a])]
+            mine.difference_update(a for a in before if a not in still)
+            if free and free[0] not in before:
+                self.stats[i]['lost_track'] += 1     # nodes came back to the head: harmless now
             j = 1 - i
             for a in popped:
                 msg = qs.nodes[a][0]
@@ -311,6 +321,7 @@ class GT3PineRelay:
             node = self.deliver(p, msg, qs)
             if node is None:
                 continue
+            self.unlinked[j].add(node)
             pending[j].pop(0)
             self.stats[j]['delivered'] += 1
             after = self.queues(p)
