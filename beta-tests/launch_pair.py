@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SETTINGS = HERE / "local-paths.json"
 ARCADE = Path(r"D:\Gaming\ROMs\ARCADE\SYS2X6")
+GT3_DISC = Path(r"D:\Gaming\ROMs\PS2\Gran Turismo 3 - A-spec (USA) (v1.10).iso")
 GAMES = {
     "TC2_US": ("SLUS-20219", "retail", "Two-console link"),
     "TC3_US": ("SLUS-20645", "retail", "Two-console link"),
@@ -91,6 +92,8 @@ def plan(game, paths):
             if slot == 2 and not any(p.is_file() for p in candidates) and not Path(paths.get(key, "")).is_file():
                 candidates = [second_manifest(media, serial)]
             media = choose(paths, key, f"Player {slot} .acgame", candidates)
+        elif game == "GT3_US_110" and GT3_DISC.is_file():
+            media = GT3_DISC.resolve()
         elif media is None:
             media = choose(paths, game + ".disc", f"Disc image for {serial}")
         commands.append((exe, media))
