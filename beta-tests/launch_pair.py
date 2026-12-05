@@ -18,14 +18,14 @@ GAMES = {
     "TC3_JP": ("SLPS-25290", "retail", "Experimental two-console link"),
     "SS2_US": ("SLUS-20243", "retail", "Experimental two-console link"),
     "GT3_US_110": ("PBPX-95503", "retail", "v1.10 only; experimental two-console PINE relay"),
-    "COBRA_JP": ("NM00021-J", "arcade", "CBR1 link, readers and printing; Windows beta"),
-    "COBRA_EX": ("NM00021-E", "arcade", "CBR2 link, readers and printing"),
+    "COBRA_JP": ("NM00021-JP", "arcade", "CBR1 link, readers and printing; Windows beta"),
+    "COBRA_EX": ("NM00021-EX", "arcade", "CBR2 link, readers and printing"),
     "RRV3A": ("NM00001-3A", "arcade", "RRV3 Ver. A; set PCB IDs LEFT and RIGHT"),
-    "TC3_ARCADE_JP": ("NM00012-J", "arcade", "Experimental link; set Link as 2P on one cabinet"),
-    "TC3_ARCADE_EX": ("NM00012-E", "arcade", "Experimental link; set Link as 2P on one cabinet"),
-    "TC3_ARCADE_US": ("NM00012-U", "arcade", "Experimental link; set Link as 2P on one cabinet"),
-    "TC4_ARCADE_US": ("NM00032-U", "arcade", "Detection only"),
-    "TC4_ARCADE": ("NM00032-J", "arcade", "Detection only"),
+    "TC3_ARCADE_JP": ("NM00012-JP", "arcade", "Experimental link; set Link as 2P on one cabinet"),
+    "TC3_ARCADE_EX": ("NM00012-EX", "arcade", "Experimental link; set Link as 2P on one cabinet"),
+    "TC3_ARCADE_US": ("NM00012-US", "arcade", "Experimental link; set Link as 2P on one cabinet"),
+    "TC4_ARCADE_US": ("NM00032-US", "arcade", "Detection only"),
+    "TC4_ARCADE": ("NM00032-JP", "arcade", "Detection only"),
 }
 
 
@@ -49,7 +49,7 @@ def choose(paths, key, label, candidates=()):
 
 
 def second_manifest(first, serial):
-    target = first.with_name(serial + "-2p.acgame")
+    target = first.with_name(serial + "-2P.acgame")
     if target.exists():
         return target
     config = configparser.ConfigParser(interpolation=None)
@@ -73,17 +73,19 @@ def plan(game, paths):
         exe = choose(paths, f"{family}.exe{slot}", f"Player {slot} portable emulator EXE", defaults)
         if family == "arcade":
             dirs = [ARCADE / "_ACGAME", ARCADE]
-            names = [serial + ".acgame", serial + "(1).acgame", serial + " (1).acgame"]
+            stem = serial
             if slot == 2:
                 dirs = [ARCADE / "Player2", media.parent, ARCADE / "_ACGAME" / "Player2", *dirs]
-                names = [serial + "-2p.acgame"]
+                stem += "-2P"
+            suffixes = ("(1)", "", " (1)") if game == "RRV3A" else ("", "(1)", " (1)")
+            names = [stem + suffix + ".acgame" for suffix in suffixes]
             key = f"{game}.pcb{slot}"
             saved = paths.get(key)
             if saved:
                 dirs.insert(0, Path(saved).parent)
             candidates = [d / name for name in names for d in dirs]
             if saved and Path(saved).name.casefold() != names[0].casefold():
-                replacement = next((d / names[0] for d in dirs if (d / names[0]).is_file()), None)
+                replacement = next((p for p in candidates if p.is_file()), None)
                 if replacement:
                     paths[key] = str(replacement.resolve())
             if slot == 2 and not any(p.is_file() for p in candidates) and not Path(paths.get(key, "")).is_file():
