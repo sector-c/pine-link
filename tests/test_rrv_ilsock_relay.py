@@ -400,8 +400,8 @@ class DeliveryTests(unittest.TestCase):
         self.assertIsNone(self.r.capture(0, self.a))
         self.a.stage(10)
         self.a.mem[M['transmit_message'] + 4 * PACKET['payload_frame_word']] = 3
-        self.assertIsNone(self.r.capture(0, self.a))
-        self.assertEqual(self.r.stats[0]['torn'], 1)
+        self.assertIsNone(self.r.capture(0, self.a))            # never consistent
+        self.assertEqual(self.r.stats[0]['torn'], 3)
         orig = self.a.words
         flips = iter([0, 1])
 
@@ -411,8 +411,60 @@ class DeliveryTests(unittest.TestCase):
             return tuple(w)
         self.a.words = unstable
         self.a.stage(11)
+        self.assertIsNotNone(self.r.capture(0, self.a))         # settles on a re-read
+        self.assertEqual(self.r.stats[0]['torn'], 5)
+
+    def test_unchanged_frame_costs_one_read(self):
+        self.a.stage(9)
+        self.r.capture(0, self.a)
+        calls = []
+        self.a.words = lambda addrs: calls.append(addrs) or ()
         self.assertIsNone(self.r.capture(0, self.a))
-        self.assertEqual(self.r.stats[0]['torn'], 2)
+        self.assertEqual(calls, [])
+
+    def test_frame_gaps_are_counted(self):
+        for f in (1, 2, 4, 9, 10):
+            self.a.stage(f)
+            self.assertIsNotNone(self.r.capture(0, self.a))
+        s = self.r.stats[0]
+        self.assertEqual((s['missed'], s['max_gap'], s['input_gaps']), (5, 4, 1))
+
+    def test_long_jump_is_a_stall_and_backwards_a_reset(self):
+        for f in (10, 2000, 3):
+            self.a.stage(f)
+            self.r.capture(0, self.a)
+        s = self.r.stats[0]
+        self.assertEqual((s['stalls'], s['max_stall'], s['resets']), (1, 1989, 1))
+        self.assertEqual((s['missed'], s['input_gaps']), (0, 0))
+
+    def test_no_fps_across_a_frame_counter_reset(self):
+        from unittest.mock import patch
+        clock = iter([100.0, 110.0, 120.0])
+        with patch('engines.system246_ilsock_relay.time.monotonic', side_effect=lambda: next(clock)):
+            self.a.stage(100); self.r.capture(0, self.a)
+            self.r.summary((self.a, self.b))
+            self.a.stage(0); self.r.capture(0, self.a)            # reset
+            self.a.stage(110); self.r.capture(0, self.a)
+            self.assertIsNone(self.r.summary((self.a, self.b))[0]['fps'])
+            self.a.stage(710); self.r.capture(0, self.a)
+            self.assertEqual(self.r.summary((self.a, self.b))[0]['fps'], 60.0)
+
+    def test_summary_shows_delivery_gaps_and_rate_per_console(self):
+        from unittest.mock import patch
+        clock = iter([100.0, 110.0])
+        with patch('engines.system246_ilsock_relay.time.monotonic', side_effect=lambda: next(clock)):
+            self.a.stage(1); self.r.capture(0, self.a)
+            first = self.r.summary((self.a, self.b))
+            self.a.stage(601); self.r.capture(0, self.a)          # 600 frames in 10 s
+            self.b.mem[M['consumer_index']] = 1                    # ring full for b
+            self.r.deliver(self.a, self.b, 1, self.a.stage(602))
+            second = self.r.summary((self.a, self.b))
+        self.assertIsNone(first[0]['fps'])
+        self.assertEqual(second[0]['fps'], 60.0)
+        self.assertIsNone(second[1]['fps'])
+        self.assertEqual((second[1]['rx'], second[1]['ring_full']), (0, 1))
+        self.assertEqual(second[1]['stalls'], 0)                   # 599-frame gap is a gap
+        self.assertEqual((second[1]['max_gap'], second[1]['input_gaps']), (599, 1))
 
 
 class RunTests(unittest.TestCase):
@@ -428,17 +480,17 @@ class RunTests(unittest.TestCase):
     def test_session_relays_both_ways_and_restores(self):
         stop = threading.Event()
         frames = iter(range(1, 50))
-        orig = self.a.words
+        orig = self.a.read
 
-        def ticking(addrs):
-            if addrs and addrs[0] == M['transmit_message'] and len(addrs) > 1:
+        def ticking(addr):
+            if addr == M['transmit_message'] + 4 * PACKET['frame_word']:
                 f = next(frames, None)
                 if f is None:
                     stop.set()
                 elif f % 2:
                     self.a.stage(f); self.b.stage(f)
-            return orig(addrs)
-        self.a.words = ticking
+            return orig(addr)
+        self.a.read = ticking
         self.r.run(self.b, self.a, stop, time.monotonic() + 5, emit=self.emit)
         self.assertGreater(self.r.stats[0]['delivered'], 3)
         self.assertGreater(self.r.stats[1]['delivered'], 3)

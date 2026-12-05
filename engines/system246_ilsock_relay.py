@@ -168,6 +168,9 @@ PACKET = MappingProxyType({
 NODE_WORDS = ('node_rpc_buffer', 'node_cache')
 STATES = (0, 1, 3)  # SINGLE, CONNECT, SYNC; nothing in START writes 2
 GSRESET = 6
+TEAR_RETRIES = 3      # re-reads of a datagram caught mid-staging before giving up
+INPUT_HISTORY = 4     # control frames repeated in every payload (+0x24, 4 x 8 bytes)
+STALL_GAP = 600       # gaps skipping this many frames (10 s) or more are reported as stalls
 WORDS = PACKET['message_bytes'] // 4
 
 
@@ -236,8 +239,10 @@ class RRVLinkRelay:
         self.bound = []        # (client, node) pairs whose node words we wrote
         self.rebinds = 0
         self.last = [None, None]
-        self.stats = [dict(captured=0, torn=0, delivered=0, ring_full=0, discovered=0, gsreset=0)
+        self.stats = [dict(captured=0, torn=0, delivered=0, ring_full=0, discovered=0, gsreset=0,
+                           missed=0, max_gap=0, input_gaps=0, stalls=0, max_stall=0, resets=0)
                       for _ in range(2)]
+        self.rate_mark = [None, None]  # (monotonic time, last frame) per sender at the previous stats line
 
     # ---- checks -------------------------------------------------------
     @staticmethod
@@ -356,18 +361,50 @@ class RRVLinkRelay:
 
     # ---- relay ----------------------------------------------------------
     def capture(self, k, p):
+        """Return the next staged datagram once, or None.
+
+        The game stages one datagram per frame and overwrites it the next
+        frame, so a datagram not read within one frame is gone. Each payload
+        carries the sender's last four frames of control records (+0x24, four
+        8-byte entries from its 60-frame history), so up to three missed
+        datagrams in a row cost nothing, but four or more lose control frames
+        for good and the two simulations drift apart. Only the frame word is
+        read until it changes; then the message is read until two samples
+        agree, within the same frame."""
         tx = self.m['transmit_message']
+        fw = PACKET['frame_word']
+        if p.read(tx + 4 * fw) == self.last[k]:
+            return None
         addrs = tuple(range(tx, tx + PACKET['message_bytes'], 4))
         a = p.words(addrs)
-        if a[PACKET['frame_word']] == self.last[k]:
-            return None
-        b = p.words(addrs)
-        # Reject a sample taken while the game was staging: it must be stable
-        # and the header frame word must match the payload's own frame word.
-        if a != b or a[PACKET['frame_word']] != a[PACKET['payload_frame_word']]:
+        for _ in range(TEAR_RETRIES):
+            b = p.words(addrs)
+            # Stable, and the header frame word matches the payload's own.
+            if a == b and a[fw] == a[PACKET['payload_frame_word']]:
+                break
             self.stats[k]['torn'] += 1
+            a = b
+        else:
             return None
-        self.last[k] = a[PACKET['frame_word']]
+        frame = a[fw]
+        s = self.stats[k]
+        if self.last[k] is not None:
+            if frame > self.last[k]:
+                gap = frame - self.last[k] - 1
+                if 0 < gap < STALL_GAP:
+                    s['missed'] += gap
+                    s['max_gap'] = max(s['max_gap'], gap)
+                    if gap >= INPUT_HISTORY:
+                        s['input_gaps'] += 1
+                elif gap >= STALL_GAP:
+                    # Too long to call a burst loss, but it may still be one
+                    # (a relay or PINE stall); never fold it into "no gap".
+                    s['stalls'] += 1
+                    s['max_stall'] = max(s['max_stall'], gap)
+            else:
+                s['resets'] += 1      # the game's frame counter went back
+                self.rate_mark[k] = None   # no fps across a reset
+        self.last[k] = frame
         self.stats[k]['captured'] += 1
         return a
 
@@ -426,13 +463,23 @@ class RRVLinkRelay:
                 if now >= next_stats:
                     emit('RRV STATS', self.summary(pcbs), flush=True)
                     next_stats = now + self.t['stats_seconds']
+                busy = False
                 for k, (src, dst) in enumerate(((pcbs[0], pcbs[1]), (pcbs[1], pcbs[0]))):
                     words = self.capture(k, src)
                     if words is not None:
+                        busy = True
                         self.guard(dst, False)
                         self.deliver(src, dst, 1 - k, words)
-                shutdown.wait(self.t['idle_poll_seconds'])
+                # Poll again at once after a delivery. Otherwise sleep briefly
+                # with time.sleep: Event.wait rounds to the ~15.6 ms Windows
+                # timer, which is about one game frame.
+                if not busy:
+                    time.sleep(self.t['idle_poll_seconds'])
         finally:
+            if any(st['input_gaps'] or st['stalls'] for st in self.stats):
+                emit('RRV WARNING: captured stream had gaps of 4+ frames or stalls; '
+                     'repeated per-frame records were lost and the races may have drifted apart',
+                     flush=True)
             try:
                 self.unbind()
             finally:
@@ -445,7 +492,25 @@ class RRVLinkRelay:
         for p in pcbs:
             s = p.words((m['transport_state'], m['loss_counter'], m['producer_index'], m['consumer_index']))
             out.append(dict(zip(('state', 'loss', 'prod', 'cons'), s)))
+        now = time.monotonic()
+        for k, d in enumerate(out):
+            # Into this console: datagrams written, ring-full refusals, and the
+            # frames of the peer's stream (captured from the other console)
+            # that were never seen. fps: this console's own frame counter
+            # advance per wall second since the previous stats line.
+            st = self.stats[1 - k]
+            d.update(rx=self.stats[k]['delivered'], ring_full=self.stats[k]['ring_full'],
+                     missed=st['missed'], max_gap=st['max_gap'], input_gaps=st['input_gaps'],
+                     stalls=st['stalls'], max_stall=st['max_stall'], resets=st['resets'],
+                     fps=self.frame_rate(k, now))
         return out
+
+    def frame_rate(self, k, now):
+        frame, mark = self.last[k], self.rate_mark[k]
+        self.rate_mark[k] = (now, frame)
+        if frame is None or mark is None or mark[1] is None or now <= mark[0] or frame < mark[1]:
+            return None
+        return round((frame - mark[1]) / (now - mark[0]), 2)
 
 
 def cli(argv, client_factory):

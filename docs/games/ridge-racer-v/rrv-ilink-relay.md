@@ -152,7 +152,27 @@ three completed laps.
 
 * The receiver-side GS reset of a GSRESET message is not reproduced; the
   state is set to SYNC as the thread would. Not triggered in testing. [I]
-* Capture is polled; a datagram can be missed. The game tolerated it.
+* Capture is polled; a datagram can be missed. Each payload repeats the
+  sender's last four frames of per-frame records (+0x24, 4 x 8 bytes, from a
+  60-frame history at 0x01F0D1A0 [S]), so up to three missed datagrams in a
+  row are harmless. Four or more lose frames for good and the two races can
+  drift apart (timer and car position differ between the screens). [I] The
+  relay measures this at capture, before delivery. Each `RRV STATS` entry is
+  one console. `rx` counts successful writes into its receive ring, and
+  `ring_full` counts writes refused because that ring was full. `missed`,
+  `max_gap` and `input_gaps` (gaps of 4+) describe the peer stream it was
+  sent; a forward jump that skips 600 or more frames counts as a `stalls` entry (with
+  `max_stall`), never as no gap; a backward jump counts as a `resets` entry;
+  `fps` is that console's own frame-counter advance per wall second since the
+  previous line (blank across a reset), for comparing game speed. It is an
+  average: at the first visible split, compare the last matching line with the
+  first divergent one; a new `input_gaps` or `stalls` event points at capture,
+  a rise in `ring_full` with clean capture counters at delivery. The session ends with a warning if
+  any gap reached four or any stall occurred. Zero gaps with a rising
+  `ring_full` would point at delivery, not capture. The relay reads only the
+  frame word until it changes, re-reads a torn datagram at once, and polls
+  again without sleeping after a delivery. On Windows use Python
+  3.11 or later, whose `time.sleep` is not rounded to the 15.6 ms timer.
 * Live-tested on RRV3 Ver. A only; the other three revisions are static
   matches (see Revisions). Linux only.
 * Both VMs ran at about 70% speed on a 4-core test host with the software
