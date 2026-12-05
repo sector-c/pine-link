@@ -12,18 +12,18 @@ if not defined COBRA_GAMES_ROOT set "COBRA_GAMES_ROOT=D:\Gaming\ROMs\ARCADE\SYS2
 
 rem Keep each original game manifest and its current SRAM/media settings.
 if defined COBRA_P1_ACGAME goto :p1_chosen
-set "COBRA_P1_ACGAME=%COBRA_GAMES_ROOT%\_ACGAME\NM00021E.acgame"
+set "COBRA_P1_ACGAME=%COBRA_GAMES_ROOT%\_ACGAME\NM00021-E.acgame"
 if exist "%COBRA_P1_ACGAME%" goto :p1_chosen
-set "COBRA_P1_ACGAME=%COBRA_GAMES_ROOT%\NM00021E.acgame"
+set "COBRA_P1_ACGAME=%COBRA_GAMES_ROOT%\NM00021-E.acgame"
 :p1_chosen
 if defined COBRA_P2_ACGAME goto :p2_chosen
-set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\Player2\NM00021E-2p.acgame"
+set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\Player2\NM00021-E-2p.acgame"
 if exist "%COBRA_P2_ACGAME%" goto :p2_chosen
-set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\_ACGAME\NM00021E-2p.acgame"
+set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\_ACGAME\NM00021-E-2p.acgame"
 if exist "%COBRA_P2_ACGAME%" goto :p2_chosen
-set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\_ACGAME\Player2\NM00021E-2p.acgame"
+set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\_ACGAME\Player2\NM00021-E-2p.acgame"
 if exist "%COBRA_P2_ACGAME%" goto :p2_chosen
-set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\NM00021E-2p.acgame"
+set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\NM00021-E-2p.acgame"
 :p2_chosen
 
 if not exist "%~dp0Start.cmd" goto :missing_pine
