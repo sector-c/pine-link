@@ -16,7 +16,8 @@ from platforms.windows_cohort import QualificationCohort, CobraQualificationBack
 from platforms.windows_launch import LaunchPlan, identify_emulator, _local_path
 from platforms.windows_paths import checked_relative, local_directory, overlap, scan_tree
 from platforms.windows_profile import create_private_directory
-from platforms.windows_profiles import _copy_tree, _copy_file, _PRIVATE_ENV, validate_ini, validate_arcade
+from platforms.windows_profiles import _copy_tree, _PRIVATE_ENV, validate_ini, validate_arcade
+from research.cobra_native_source import inspect_source, copy_manifest
 
 
 def compiled(profile):
@@ -62,13 +63,12 @@ def configure(data,port):
 def prepare(root,exe,manifest,role,port):
     source=exe.parent;source_data=data_root(source)
     require(not overlap(root,source) and not overlap(root,manifest.parent),'output overlaps source')
-    basedir,dongle,sram=game_assets(source if source in manifest.parents else manifest.parent,source_data,manifest,role)
+    cfg,assets=inspect_source(source_data,manifest,role)
+    dongle,sram=assets['dongle'],assets['sram']
     _copy_tree(source,root)
-    if source in manifest.parents:target=root/manifest.relative_to(source)
-    else:
-        game_root=root/'pinelink-cobra-game';game_root.mkdir();target=game_root/manifest.name
-        _copy_file(manifest,target,manifest.stat());dest=game_root/basedir.name;dest.mkdir();_copy_tree(basedir,dest)
-    data=data_root(root);_,copy_dongle,copy_sram=game_assets(root,data,target,role)
+    data=data_root(root)
+    target=copy_manifest(root,data,cfg,assets)
+    _,copy_dongle,copy_sram=game_assets(root,data,target,role)
     require(copy_dongle.read_bytes()==dongle.read_bytes() and copy_sram.read_bytes()==sram.read_bytes(),'private asset copy differs')
     configure(data,port)
     if data!=root:
