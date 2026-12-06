@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from platforms.windows_profiles import validate_arcade
-from research.cobra_native_source import inspect_source, copy_manifest, source_path
+from research.cobra_native_source import inspect_source, copy_manifest, source_path, source_reference
 
 
 class SourceManifestTests(unittest.TestCase):
@@ -98,3 +98,53 @@ class SourceManifestTests(unittest.TestCase):
             self.skipTest('symlink creation unavailable')
         with self.assertRaisesRegex(ValueError, 'symlink'):
             source_path(self.game, 'link.chd', 'mediasrc')
+
+    def test_windows_single_separator_is_appended_not_drive_root(self):
+        from pathlib import PureWindowsPath
+        base = PureWindowsPath(r'D:\Gaming\ROMs\ARCADE\SYS2X6')
+        for raw in (r'\_MEDIA\NM00021', '/_MEDIA/NM00021'):
+            with self.subTest(raw=raw):
+                self.assertEqual(base / source_reference(raw, windows=True),
+                                 base / '_MEDIA' / 'NM00021')
+        self.assertEqual(source_reference(r'D:\media\cobra.chd', windows=True),
+                         r'D:\media\cobra.chd')
+        for raw in (r'\\server\share', '//server/share', '/\\server/share', r'D:media.chd'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                source_reference(raw, windows=True)
+
+    def test_user_manifest_layout_both_cabinets(self):
+        # Reproduce the user's actual source layout, including the initial
+        # backslash in subdir and the distinct EX / EX-2P manifests.
+        library = self.root/'Gaming'/'ROMs'/'ARCADE'/'SYS2X6'
+        game = library/'_MEDIA'/'NM00021'
+        game.parent.mkdir(parents=True)
+        self.game.rename(game)
+        media = game/'cobra.chd'
+        self.media.rename(media)
+        original = (game/'sram.bin').read_bytes()
+        second = bytearray(original)
+        for off in (0, 0x1360):
+            struct.pack_into('<I', second, off+0x1bc, 1)
+        (game/'sram-2p.bin').write_bytes(second)
+        for role, suffix in ((0, ''), (1, '-2P')):
+            manifest = library/f'NM00021-EX{suffix}.acgame'
+            text = self.manifest_text(r'\_MEDIA\NM00021', r'\cobra.chd')
+            text = text.replace('elf=boot.elf', r'elf=\boot.elf')
+            if role:
+                text = text.replace('sram=sram.bin', 'sram=sram-2p.bin')
+            manifest.write_text(text)
+            before = manifest.read_bytes()
+            cfg, assets = inspect_source(self.data, manifest, role)
+            self.assertEqual(assets['elf'], game/'boot.elf')
+            self.assertEqual(assets['mediasrc'], media)
+            self.assertEqual(assets['sram'], game/('sram-2p.bin' if role else 'sram.bin'))
+            out = self.root/f'private-{role}'
+            (out/'inis').mkdir(parents=True)
+            (out/'inis/PCSX2.ini').write_bytes((self.data/'inis/PCSX2.ini').read_bytes())
+            copied = copy_manifest(out, out, cfg, assets)
+            local = validate_arcade(out, copied)
+            self.assertEqual(local['data']['subdir'], 'assets')
+            self.assertEqual((copied.parent/'assets'/'sram.bin').read_bytes(), bytes(second) if role else original)
+            self.assertEqual(manifest.read_bytes(), before)
+        self.assertEqual((game/'sram.bin').read_bytes(), original)
+        self.assertEqual((game/'sram-2p.bin').read_bytes(), bytes(second))

@@ -14,19 +14,31 @@ from platforms.windows_paths import checked_relative, overlap
 from platforms.windows_profiles import _read_ini, _copy_file, validate_arcade, validate_ini
 
 
+def source_reference(value, *, windows):
+    """Match PCSX2x6's append semantics for a leading directory separator.
+
+    VMManager uses Path::AppendDirectory for subdir and Path::Combine for
+    asset names. PathAppendString collapses a leading separator when the
+    base already ends in one. It does not replace the base with a drive root.
+    Explicit drive-qualified paths remain supported for private source copies.
+    """
+    if not value or '\x00' in value:
+        raise ValueError('empty path')
+    win = PureWindowsPath(value)
+    if (len(value) >= 2 and all(c in '/\\' for c in value[:2])) or (win.drive and not win.is_absolute()):
+        raise ValueError('network or drive-relative path unsupported')
+    if win.drive and not windows:
+        raise ValueError('Windows drive path requires Windows')
+    if not win.drive and (value.startswith('\\') or (windows and value.startswith('/'))):
+        return value[1:] or '.'
+    return value
+
+
 def source_path(base, value, field, *, directory=False):
-    """Resolve an explicit local source path, including parent-relative media."""
+    """Resolve an explicit local source path, including PCSX2x6 separators."""
     try:
-        if not value or '\x00' in value:
-            raise ValueError('empty path')
-        win = PureWindowsPath(value)
-        if str(value).startswith(('\\\\', '//')) or (win.drive and not win.is_absolute()):
-            raise ValueError('network or drive-relative path unsupported')
-        if os.name == 'nt' and win.root and not win.drive:
-            raise ValueError('root-relative path unsupported')
-        if os.name != 'nt' and win.drive:
-            raise ValueError('Windows drive path requires Windows')
-        candidate = Path(value.replace('\\', os.sep))
+        reference = source_reference(value, windows=os.name == 'nt')
+        candidate = Path(reference.replace('\\', os.sep))
         path = Path(os.path.abspath(base / candidate))
         return _local_path(path, directory=directory)
     except (OSError, ValueError) as exc:
