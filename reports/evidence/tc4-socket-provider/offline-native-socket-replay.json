@@ -1,0 +1,46 @@
+{
+  "scope": "offline native caller replay with modeled LIBNET calls and interface events; no live guest adapter",
+  "cycles_each_direction": 1000,
+  "socket_ids": [
+    1,
+    2
+  ],
+  "native_link_states": [
+    3,
+    3
+  ],
+  "native_flags": [
+    3177,
+    3177
+  ],
+  "datagrams_sent": [
+    1005,
+    1004
+  ],
+  "datagrams_received": [
+    1004,
+    1005
+  ],
+  "ping_watchdog_after_reply": 0,
+  "native_tx_free": [
+    60,
+    60
+  ],
+  "native_rx_accounted": [
+    60,
+    60
+  ],
+  "native_rx_free": [
+    59,
+    59
+  ],
+  "native_rx_busy": [
+    1,
+    1
+  ],
+  "native_errors": [
+    0,
+    0
+  ],
+  "provider_failure": null
+}

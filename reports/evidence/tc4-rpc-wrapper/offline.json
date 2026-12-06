@@ -1,0 +1,115 @@
+{
+  "scope": "offline original EE wrappers and caller replay; modeled IOP RPC service",
+  "cycles_each_direction": 1000,
+  "native_link_states": [
+    3,
+    3
+  ],
+  "datagrams_sent": [
+    1005,
+    1004
+  ],
+  "datagrams_received": [
+    1004,
+    1005
+  ],
+  "native_errors": [
+    0,
+    0
+  ],
+  "native_tx_free": [
+    60,
+    60
+  ],
+  "native_rx_free": [
+    59,
+    59
+  ],
+  "native_rx_busy": [
+    1,
+    1
+  ],
+  "rpc_counts": [
+    {
+      "0x23": 2,
+      "0x9": 1,
+      "0x7": 1,
+      "0x6": 1,
+      "0x1": 1,
+      "0x2": 1,
+      "0xe": 1005,
+      "0xd": 1004
+    },
+    {
+      "0x23": 2,
+      "0x9": 1,
+      "0x7": 1,
+      "0x6": 1,
+      "0x1": 1,
+      "0x2": 1,
+      "0xe": 1004,
+      "0xd": 1005
+    }
+  ],
+  "rpc_envelopes": [
+    [
+      "0x1",
+      "tx",
+      128,
+      64
+    ],
+    [
+      "0x2",
+      "tx",
+      64,
+      64
+    ],
+    [
+      "0x23",
+      "interface",
+      0,
+      64
+    ],
+    [
+      "0x6",
+      "tx",
+      64,
+      64
+    ],
+    [
+      "0x7",
+      "interface",
+      64,
+      128
+    ],
+    [
+      "0x9",
+      "interface",
+      64,
+      64
+    ],
+    [
+      "0xd",
+      "rx",
+      64,
+      1152
+    ],
+    [
+      "0xe",
+      "tx",
+      1152,
+      64
+    ]
+  ],
+  "event_dispatches": [
+    [
+      "event1",
+      "event3"
+    ],
+    [
+      "event1",
+      "event3"
+    ]
+  ],
+  "provider_failure": null
+}

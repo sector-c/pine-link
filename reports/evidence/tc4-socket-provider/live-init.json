@@ -1,0 +1,389 @@
+{
+  "scope": "read-only original TC4LOAD stock PCSX2x6 0.2.22; no socket provider installed",
+  "samples": [
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2522,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2511,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2534,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2523,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2546,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2535,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2558,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2547,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2570,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2559,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2582,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2571,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2594,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2583,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2606,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2595,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2618,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2608,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2631,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2620,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2643,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2632,
+        "pid": 3912
+      }
+    ],
+    [
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 0,
+        "frame": 2655,
+        "pid": 3897
+      },
+      {
+        "main_bind_done": 1,
+        "flags": 1040,
+        "socket": 4294967295,
+        "error": 0,
+        "tx_rpc_server": 388352,
+        "rx_rpc_server": 387840,
+        "interface_rpc_server": 380672,
+        "tx_calls": 0,
+        "rx_calls": 0,
+        "interface_info_word": 0,
+        "role": 1,
+        "frame": 2644,
+        "pid": 3912
+      }
+    ]
+  ]
+}

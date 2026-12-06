@@ -1,0 +1,46 @@
+{"event": "unloaded_pair_verified", "elapsed": 0.003068}
+{"event": "step", "elapsed": 0.225485, "cabinet": 0, "step": 1, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.226821, "cabinet": 1, "step": 1, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.444316, "cabinet": 0, "step": 2, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.445224, "cabinet": 1, "step": 2, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.745599, "cabinet": 0, "step": 3, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.748732, "cabinet": 1, "step": 3, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.963214, "cabinet": 0, "step": 4, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 0.965563, "cabinet": 1, "step": 4, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.180378, "cabinet": 0, "step": 5, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.182532, "cabinet": 1, "step": 5, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.397573, "cabinet": 0, "step": 6, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.39948, "cabinet": 1, "step": 6, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.614685, "cabinet": 0, "step": 7, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.616434, "cabinet": 1, "step": 7, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.83189, "cabinet": 0, "step": 8, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 1.834064, "cabinet": 1, "step": 8, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 2.049577, "cabinet": 0, "step": 9, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 2.051725, "cabinet": 1, "step": 9, "loaded": false, "partial": false, "cold": true}
+{"event": "step", "elapsed": 2.267676, "cabinet": 0, "step": 10, "loaded": true, "partial": false, "cold": true}
+{"event": "step", "elapsed": 2.268705, "cabinet": 1, "step": 10, "loaded": true, "partial": false, "cold": true}
+{"event": "cold_pair_verified", "elapsed": 2.449827, "steps": [10, 10]}
+{"event": "ram_install_verified", "elapsed": 2.4549, "bytes_per_vm": 360}
+{"event": "resume_requested", "elapsed": 2.492679, "cabinet": 0}
+{"event": "resume_requested", "elapsed": 2.493046, "cabinet": 1}
+{"event": "relay_handoff", "elapsed": 2.506088, "steps": [10, 10]}
+{"seconds": 1.001, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 2.003, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 3.004, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 4.006, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 5.008, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 6.013, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 7.014, "states": [null, null], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 8.016, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 9.02, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 10.021, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 11.025, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 12.026, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 13.028, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 14.029, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 15.031, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 16.032, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 17.034, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 18.037, "states": [{"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 0, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 19.039, "states": [{"flags": 1040, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 0}, {"flags": 1040, "socket": 4294967295, "error": 0, "frame": 0, "link": 1, "role": 1}], "sent": [0, 0], "received": [0, 0]}
+{"seconds": 20.049, "states": [{"flags": 3177, "socket": 2, "error": 0, "frame": 51, "link": 3, "role": 0}, {"flags": 3177, "socket": 1, "error": 0, "frame": 46, "link": 3, "role": 1}], "sent": [10, 11], "received": [10, 10]}

@@ -1,0 +1,156 @@
+[
+  {
+    "file": "081-0.jpg",
+    "host_seconds": 81,
+    "cabinet": 0,
+    "stage": "mode selection (master observed)",
+    "sha256": "de572c53adba37b38ecf2d3f7904ab00e1f1f0858a06e13a2e1f16fbc0b7ec21"
+  },
+  {
+    "file": "081-1.jpg",
+    "host_seconds": 81,
+    "cabinet": 1,
+    "stage": "mode selection (master observed)",
+    "sha256": "2d7170b83a7fa000af0284940438e115abaefddde1b6d54bc690cf12c718c862"
+  },
+  {
+    "file": "096-0.jpg",
+    "host_seconds": 96,
+    "cabinet": 0,
+    "stage": "mirrored mode selection",
+    "sha256": "1bb5ecaea3ca34a5f367a076996db509b66075fcd179e02ca9b3f2d205ddd3fe"
+  },
+  {
+    "file": "096-1.jpg",
+    "host_seconds": 96,
+    "cabinet": 1,
+    "stage": "mirrored mode selection",
+    "sha256": "fcc83e5aa7fe0319fcf206a57cf362736970b4fb14ad8b0b48a8c16bb0fcd8a0"
+  },
+  {
+    "file": "101-0.jpg",
+    "host_seconds": 101,
+    "cabinet": 0,
+    "stage": "both WAIT",
+    "sha256": "225fc1ff47f70d91affc7e858fe65637168c6843b4699c9ede7fc5bbddc156a7"
+  },
+  {
+    "file": "101-1.jpg",
+    "host_seconds": 101,
+    "cabinet": 1,
+    "stage": "both WAIT",
+    "sha256": "29eb8fc15178213fabe870462ab1fe540e5262d076cc454bdb235629b6eccb1c"
+  },
+  {
+    "file": "106-0.jpg",
+    "host_seconds": 106,
+    "cabinet": 0,
+    "stage": "both cooperative confirmation",
+    "sha256": "5100f0ec4c0545bb01033825b0e9aeec24d0960cc307a61abe7ef6a41f590cf0"
+  },
+  {
+    "file": "106-1.jpg",
+    "host_seconds": 106,
+    "cabinet": 1,
+    "stage": "both cooperative confirmation",
+    "sha256": "2699556ba3833859adde6bbf19a32d30a8febfa5f7e3268fb5a755c85e468418"
+  },
+  {
+    "file": "136-0.jpg",
+    "host_seconds": 136,
+    "cabinet": 0,
+    "stage": "weapon tutorial (master observed)",
+    "sha256": "ada813fb2c2e5a525ed0f4693345f0f045a171ff9f70becde0b8e51ed1e6c92c"
+  },
+  {
+    "file": "136-1.jpg",
+    "host_seconds": 136,
+    "cabinet": 1,
+    "stage": "weapon tutorial (master observed)",
+    "sha256": "7842d5200fd15faf97e9d03b77244cd50d199dd5a598c41e2371b963df630805"
+  },
+  {
+    "file": "151-0.jpg",
+    "host_seconds": 151,
+    "cabinet": 0,
+    "stage": "weapon tutorial (slave observed)",
+    "sha256": "0598587b5b3f15295006d137fd6b0419dd2f6880779040b600e65cb5bebca2d6"
+  },
+  {
+    "file": "151-1.jpg",
+    "host_seconds": 151,
+    "cabinet": 1,
+    "stage": "weapon tutorial (slave observed)",
+    "sha256": "44aedb8d9f7275b409905d3687f927469d8dfef4dddad6da7976ce666ea3e481"
+  },
+  {
+    "file": "168-0.jpg",
+    "host_seconds": 168,
+    "cabinet": 0,
+    "stage": "PROLOGUE (master observed)",
+    "sha256": "bdfd03dc4a0414af44a997cd766fd9cd56f50dcdd2a83c451b059697fe9716c4"
+  },
+  {
+    "file": "168-1.jpg",
+    "host_seconds": 168,
+    "cabinet": 1,
+    "stage": "PROLOGUE (master observed)",
+    "sha256": "a13aca95c107692a1c9f127974ce8c6b7828eac49832e3eeb0104102fbd2f896"
+  },
+  {
+    "file": "193-0.jpg",
+    "host_seconds": 193,
+    "cabinet": 0,
+    "stage": "prologue cutscene (master observed)",
+    "sha256": "72d342bc88ed08519f2b146ef7b0443a294a0f9a70a05f9ca1d737d940bad765"
+  },
+  {
+    "file": "193-1.jpg",
+    "host_seconds": 193,
+    "cabinet": 1,
+    "stage": "prologue cutscene (master observed)",
+    "sha256": "fd02216b13f66fd7ca32480b649e02fa1ad88119f60fcda4a41d8fff2825b129"
+  },
+  {
+    "file": "208-0.jpg",
+    "host_seconds": 208,
+    "cabinet": 0,
+    "stage": "prologue skip prompt (master observed)",
+    "sha256": "f1423ffb57e79d5ae28a300b6c308a800d66bca5510f7bd41b68fbfa4828be90"
+  },
+  {
+    "file": "208-1.jpg",
+    "host_seconds": 208,
+    "cabinet": 1,
+    "stage": "prologue skip prompt (master observed)",
+    "sha256": "615bc5ddd49981003a8cfefb711740215ce59e094063ed7ad481aa404b47587b"
+  },
+  {
+    "file": "218-0.jpg",
+    "host_seconds": 218,
+    "cabinet": 0,
+    "stage": "playable prologue start, both viewpoints",
+    "sha256": "a038f52a12163abcd06c98b61ffe657a95e284346b8a6dc1129c0e14eb28de62"
+  },
+  {
+    "file": "218-1.jpg",
+    "host_seconds": 218,
+    "cabinet": 1,
+    "stage": "playable prologue start, both viewpoints",
+    "sha256": "906346a60725147634de0fb2e5342b82c39cc010f8c568035220dfdae781f62e"
+  },
+  {
+    "file": "250-0.jpg",
+    "host_seconds": 250,
+    "cabinet": 0,
+    "stage": "active combat; scores 540 and 100, both RELOAD",
+    "sha256": "f7fc3d2e1843939c42ac5815333cbffac5dc8e6d800bf10a419131ba611a4939"
+  },
+  {
+    "file": "250-1.jpg",
+    "host_seconds": 250,
+    "cabinet": 1,
+    "stage": "active combat; scores 540 and 100, both RELOAD",
+    "sha256": "53818c7653f841842be9aa8b905f21a998eacffca1633b4ecefb1729af505dfd"
+  }
+]
