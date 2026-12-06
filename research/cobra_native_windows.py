@@ -143,6 +143,7 @@ def interactive():
     parent=Path.home()/'PiNE.LINK-Cobra-native-runs';parent.mkdir(exist_ok=True);out=parent/uuid.uuid4().hex
     print('Fresh copied cabinets, several GB required:',out)
     print('Close all emulators, Start.cmd and other PINE clients. Do not use pause/reset/load-state controls.')
+    print('Two readers and print capture enabled; selected saved cards use the normal per-revision inventory.')
     require(input('Type YES to run experimental disposable pair: ')=='YES','not confirmed')
     return ['--exes',*exes,'--games',*games,'--revision',rev,'--output',str(out),'--confirm-disposable']
 
@@ -154,7 +155,14 @@ def main(argv=None):
     ap.add_argument('--exes',nargs=2,type=Path,required=True);ap.add_argument('--games',nargs=2,type=Path,required=True)
     ap.add_argument('--revision',choices=('EX','JP'),required=True);ap.add_argument('--output',type=Path,required=True)
     ap.add_argument('--slots',nargs=2,type=int,default=[28011,28012]);ap.add_argument('--seconds',type=int,default=600)
+    ap.add_argument('--reader-state-dir',type=Path)
+    ap.add_argument('--reader-card',action='append',default=[],metavar='SLOT:CARD')
+    ap.add_argument('--reader-font-source',choices=('auto','hardware','pack','fallback'))
+    ap.add_argument('--no-readers',action='store_true',help='socket-only diagnostic; omit both card models')
     ap.add_argument('--confirm-disposable',action='store_true');args=ap.parse_args(argv)
+    from hub.reader_paths import default_reader_state_dir, parse_reader_card_selections
+    selections=parse_reader_card_selections(args.reader_card,(1,2))
+    require(not args.no_readers or not (selections or args.reader_state_dir or args.reader_font_source),'reader options require readers')
     require(args.confirm_disposable and 1<=args.seconds<=1800 and len(set(args.slots))==2 and all(1<=p<=65535 for p in args.slots),'explicit disposable pair required')
     exes=[identify_emulator(p.absolute()) for p in args.exes];games=[_local_path(p.absolute()) for p in args.games];out=args.output.absolute()
     require(not overlap(exes[0].parent,exes[1].parent) and all(not overlap(out,p.parent) for p in (*exes,*games)),'independent templates and new output required')
@@ -184,7 +192,13 @@ def main(argv=None):
                     require(time.monotonic()<deadline,'initial paused Cobra unavailable');time.sleep(.05)
                 def owns(x=proc):require(cohort.validates_cabinet(str(x.port),x),'owned cabinet ended')
                 cabs.append(OwnedCabinet(p,proc.pid,profile,i,owns,lambda x=proc:keys.toggle(x),cohort.close))
-            with timer_period():summary=run(cabs,shim,args.seconds,emit)
+            readers=None
+            if not args.no_readers:
+                from research.cobra_native_readers import ReaderPair
+                state=args.reader_state_dir or default_reader_state_dir()
+                readers=ReaderPair(out,state,selections=selections,font_source=args.reader_font_source,emit=emit)
+                emit({'event':'readers_enabled','state_dir':str(state.absolute()),'card_ui':f'python -m hub.card_gui --revision {args.revision.lower()} --slots 1 2 --reader-state-dir "{state.absolute()}"'})
+            with timer_period():summary=run(cabs,shim,args.seconds,emit,readers=readers)
             (out/'summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
         except BaseException as exc:
             emit({'event':'fault','type':type(exc).__name__,'detail':str(exc)});raise

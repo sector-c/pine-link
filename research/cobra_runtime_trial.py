@@ -127,7 +127,7 @@ class Port:
         self.p.write_words([(self.mb+4,seq)])
 
 
-def run(cabinets,shim,seconds,emit,*,single=False):
+def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
     """Explicit disposable trial. Always dispose every child; never retry."""
     cabs=tuple(cabinets);peers=[];dispatcher=None
     try:
@@ -139,6 +139,8 @@ def run(cabinets,shim,seconds,emit,*,single=False):
         for p in peers:p.cold_check(False)
         for p in peers:p.install();emit({'event':'installed','role':p.role})
         for p in peers:p.cold_check(True)
+        if readers is not None:readers.start(peers)
+        for p in peers:p.cold_check(True)
         for p in peers:p.c.toggle()
         deadline=time.monotonic()+5
         while not all(p.status()==0 for p in peers):
@@ -146,6 +148,7 @@ def run(cabinets,shim,seconds,emit,*,single=False):
         service=Service();dispatcher=Dispatcher(service);ports=[(p,l,Port(p,l)) for p in peers for l in ('tx','rx')]
         started=time.monotonic();last=0;counts={}
         while time.monotonic()-started<seconds:
+            if readers is not None:readers.step()
             for p,l,port in ports:
                 key=(p.role,l)
                 if dispatcher.tick(p.role,l,port):
@@ -157,10 +160,16 @@ def run(cabinets,shim,seconds,emit,*,single=False):
                 last=now;emit(dict(event='sample',seconds=round(now-started,3),states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy()))
             time.sleep(.001)
         result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),rpc_counts=counts)
+        if readers is not None:
+            result['readers']=readers.summary()
+            require(len(result['readers'])==len(cabs) and all(r['handshake'] for r in result['readers']),'reader handshakes incomplete at trial end')
         emit(result);return result
     finally:
         if dispatcher is not None:dispatcher.retire()
         errors=[]
+        if readers is not None:
+            try:readers.close()
+            except Exception as exc:errors.append(str(exc))
         for c in cabs:
             try:c.client.close()
             except Exception as exc:errors.append(str(exc))
