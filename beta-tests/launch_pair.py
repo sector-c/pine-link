@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -124,11 +125,33 @@ def native_cobra_paths(revision):
     return commands
 
 
+def run_native_cobra(revision):
+    pairs = native_cobra_paths(revision)
+    parent = Path.home() / "PiNE.LINK-Cobra-native-runs"
+    parent.mkdir(exist_ok=True)
+    output = parent / uuid.uuid4().hex
+    for slot, (exe, media) in enumerate(pairs, 1):
+        print(f"Player {slot}: {exe} | {media}", flush=True)
+    print("Native Cobra trial: fresh private cabinet copies, several GB required.", flush=True)
+    print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)
+    print("Both readers and print capture enabled. Logs:", output, flush=True)
+    result = subprocess.run([
+        sys.executable, "-m", "research.cobra_native_windows",
+        "--exes", *(str(exe) for exe, _ in pairs),
+        "--games", *(str(media) for _, media in pairs),
+        "--revision", revision, "--output", str(output), "--confirm-disposable",
+    ], cwd=ROOT)
+    if result.returncode:
+        raise RuntimeError(f"Native Cobra trial exited with code {result.returncode}.")
+
+
 def main(game):
     if os.name != "nt":
         raise ValueError("These launchers require Windows.")
     if not (ROOT / "Start.cmd").is_file():
         raise ValueError("Place beta-tests directly inside your PiNE.LINK checkout.")
+    if game in ("COBRA_NATIVE_EX", "COBRA_NATIVE_JP"):
+        return run_native_cobra(game.rsplit("_", 1)[1])
     paths = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
     commands = plan(game, paths)
     save_paths(paths)

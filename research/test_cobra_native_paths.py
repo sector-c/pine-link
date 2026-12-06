@@ -66,3 +66,30 @@ class NativePathTests(unittest.TestCase):
             with self.assertRaises(EOFError):
                 self.launch.native_cobra_paths('EX')
         self.assertFalse(second.exists())
+
+    def test_native_launch_no_input_and_correct_arguments(self):
+        import sys
+        for rev in ('EX', 'JP'):
+            files = self.manifests(rev)
+            with patch('builtins.input', side_effect=AssertionError('unexpected prompt')), \
+                    patch.object(self.launch.Path, 'home', return_value=self.root), \
+                    patch.object(self.launch.subprocess, 'run') as run:
+                run.return_value.returncode = 0
+                self.launch.run_native_cobra(rev)
+                run.assert_called_once()
+                args = run.call_args.args[0]
+                self.assertEqual(args[:3], [sys.executable, '-m', 'research.cobra_native_windows'])
+                self.assertEqual(args[3:9], ['--exes', *map(str, self.exes), '--games', *map(str, files)])
+                self.assertEqual(args[9:11], ['--revision', rev])
+                self.assertEqual(args[11], '--output')
+                self.assertEqual(Path(args[12]).parent, self.root / 'PiNE.LINK-Cobra-native-runs')
+                self.assertEqual(args[13:], ['--confirm-disposable'])
+                self.assertEqual(run.call_args.kwargs, {'cwd': self.launch.ROOT})
+
+    def test_native_failure_propagates(self):
+        self.manifests('EX')
+        with patch.object(self.launch.Path, 'home', return_value=self.root), \
+                patch.object(self.launch.subprocess, 'run') as run:
+            run.return_value.returncode = 7
+            with self.assertRaisesRegex(RuntimeError, 'code 7'):
+                self.launch.run_native_cobra('EX')
