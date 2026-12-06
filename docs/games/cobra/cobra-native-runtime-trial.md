@@ -17,11 +17,13 @@ Both pairs reached native socket creation, port 8020, and sustained native link 
 
 26 focused offline tests passed, including compiled retained ownership, dispatcher fault injection, bidirectional synthetic packet transfer and Windows copy preparation. The Linux runtime was exercised with a private scratch harness; the Windows launcher was tested for preparation, not executed on Windows. Supporting modules were drawn from the supplied repository snapshot with key runtime dependencies matched to the branch. This is not a full current-branch regression.
 
-## Windows experimental trial
+## Windows experimental trial (historical isolated qualification)
+
+The beta CMD on the in-place integration candidate instead uses existing portable installations. See [the in-place integration review](cobra-native-in-place-review.md) for current invocation, risk and recovery details. The following describes the retained isolated qualification mode, not the revised default beta launcher.
 
 From the repository root, on the research/cobra-native-socket branch:
 
-    beta-tests\TEST_COBRA_NATIVE.cmd
+    python -m research.cobra_native_windows
 
 Select matching EX or JP cabinets with distinct portable installations and correctly prepared PCB1/PCB2 SRAM files. Close normal emulators, Start.cmd and other PINE clients before starting. The launcher copies the cabinets into a new directory under %USERPROFILE%\PiNE.LINK-Cobra-native-runs; allow several GB of disk space. No compiler is required. The default runtime is 600 seconds. Do not pause, reset, reload state or reconnect the experiment. Ctrl+C ends the disposable cohort. Logs: events.jsonl and, on successful completion, summary.json.
 

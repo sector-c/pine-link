@@ -1,6 +1,6 @@
 """Owner-supervised experimental Cobra RPC trial, not normal hub admission.
 
-Only fresh, disposable emulator processes with original game assets. Cold
+Only fresh, explicitly owned emulator processes with original game assets. Cold
 observations are evidence of timing, not an authenticated instruction pointer.
 A caller must own pause controls and termination; never adopt a running VM.
 """
@@ -128,12 +128,12 @@ class Port:
 
 
 def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
-    """Explicit disposable trial. Always dispose every child; never retry."""
+    """Owned trial; None means run until stopped. Dispose every child; never retry."""
     cabs=tuple(cabinets);peers=[];dispatcher=None
     try:
         require(len(cabs)==(1 if single else 2) and len({c.pid for c in cabs})==len(cabs) and len({c.client.endpoint for c in cabs})==len(cabs),'fresh distinct owned cabinets required')
         require({c.role for c in cabs}==({0} if single else {0,1}) and len({c.profile.id for c in cabs})==1,'matching complementary roles required')
-        require(1<=seconds<=1800,'bounded duration required')
+        require(seconds is None or 1<=seconds<=1800,'invalid trial duration')
         peers=[Peer(c,shim) for c in cabs]
         for p in peers:p.seek();emit({'event':'cold_window','role':p.role})
         for p in peers:p.cold_check(False)
@@ -147,7 +147,7 @@ def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
             require(time.monotonic()<deadline,'resume deadline');time.sleep(.02)
         service=Service();dispatcher=Dispatcher(service);ports=[(p,l,Port(p,l)) for p in peers for l in ('tx','rx')]
         started=time.monotonic();last=0;counts={}
-        while time.monotonic()-started<seconds:
+        while seconds is None or time.monotonic()-started<seconds:
             if readers is not None:readers.step()
             for p,l,port in ports:
                 key=(p.role,l)

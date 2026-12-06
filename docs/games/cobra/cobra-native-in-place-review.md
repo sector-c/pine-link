@@ -1,0 +1,63 @@
+# Native Cobra integration review: in-place beta candidate
+
+## Scope and project fit
+
+PiNE.LINK is a PINE-based bridge between independently configured stock
+emulators, not an emulator installation manager. The retained native RPC
+handoff and host service are promising: the previous Linux EX/JP trials
+demonstrated linked mode, with separate reader initialization experiments.
+They do not establish Windows startup, complete gameplay or printed-card
+qualification. See the native runtime and reader-print trial reports for
+the actual evidence.
+
+The former beta launcher copied whole installations and game media and
+parsed all of PCSX2.ini using a strict scalar INI parser. PCSX2 supports
+repeated list values (game directories and input bindings). This was a
+launcher regression, not a failure of native RPC. The new beta path uses
+existing executables, manifests and assets with the ordinary portable
+launch arguments (plus batch/windowed flags for the existing pause driver).
+The normal hub and existing relay are unchanged. The original isolated
+qualification path remains available via the explicit --confirm-disposable
+CLI (or interactive invocation of research.cobra_native_windows).
+
+## Why startup still differs from the ordinary relay
+
+The retained handoff currently requires an initially paused unloaded VM
+and verified original code before native initialization. A fixed host
+delay cannot establish that state. Stock PCSX2x6 v0.2.22 QtHost reads
+UI/StartPaused from settings; its CLI has no start-paused option.
+Portable mode also takes precedence over -datapath. Consequently this
+candidate makes four temporary, targeted startup-setting changes:
+StartPaused, PauseOnFocusLoss, SaveStateOnShutdown and TogglePause.
+It does not round-trip the entire INI or change the configured PINE ports.
+The original bytes of both INIs are saved in the run log before either
+is changed and restored after confirmed owned process disposal. Repeated
+unrelated settings are retained. The user must not change emulator
+settings or start other emulator/PINE clients during a session.
+
+This is an explicit in-place experimental mode, NOT a guarantee that
+original save files are protected. The original SRAM, cards, BIOS and
+media are used in place and emulator writes may persist. Close all
+emulators and the normal hub before testing. Both cabinets still need
+their usual configured PINE ports (28011/28012) and distinct roles and
+writable assets. Ctrl+C ends the session without a default duration
+limit. The existing process generation, PINE ownership, cold-window and
+RPC publication guards are retained; an uncertain fault still retires
+the pair and closes the owned emulators. If the host is killed or
+restoration fails, close both emulators and restore the original INI
+files from the logged PCB1/PCB2-PCSX2.ini.original backups. Settings
+changed during the session are not retained.
+
+## Testing and follow-up
+
+Run:
+    python -m unittest -v research.test_cobra_native_in_place research.test_cobra_native_paths research.test_cobra_native_preparation research.test_cobra_native_windows research.test_cobra_native_source
+
+These are synthetic/preparation tests, not live Windows qualification.
+The first live test must confirm startup, reader handshakes, native link
+and clean INI restoration. Exercise actual co-op gameplay, reader
+transactions, printer output and fault cleanup before considering a
+production hub integration. The next architectural milestone is a
+native driver on the common hub's single-owner PINE/reader lease and
+normal lifecycle, not another separate process manager. Do not enable
+the native code by default in Start.cmd without live evidence.

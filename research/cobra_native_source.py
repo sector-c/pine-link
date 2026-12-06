@@ -196,7 +196,7 @@ def check_sram(path, role):
     return raw
 
 
-def inspect_source(data, manifest, role):
+def inspect_source(data, manifest, role, *, ini_reader=_read_ini):
     manifest = _local_path(manifest)
     cfg = _read_ini(manifest)
     if (cfg.get('game', 'gameid', fallback='').upper() != 'NM00021' or
@@ -204,7 +204,7 @@ def inspect_source(data, manifest, role):
         raise RuntimeError('original NM00021 System 256 manifest required')
     subdir = cfg.get('data', 'subdir', fallback='NM00021')
     base = source_path(manifest.parent, subdir or '.', 'subdir', directory=True)
-    ini = _read_ini(data/'inis/PCSX2.ini')
+    ini = ini_reader(data/'inis/PCSX2.ini')
     cards = source_folder(data, ini, 'MemoryCards', 'memcards')
     try:
         cards = _local_path(cards, directory=True)

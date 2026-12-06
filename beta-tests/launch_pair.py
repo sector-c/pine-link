@@ -132,14 +132,16 @@ def run_native_cobra(revision):
     output = parent / uuid.uuid4().hex
     for slot, (exe, media) in enumerate(pairs, 1):
         print(f"Player {slot}: {exe} | {media}", flush=True)
-    print("Native Cobra trial: fresh private cabinet copies, several GB required.", flush=True)
+    print("Native Cobra beta: original portable installations and original game assets (writable).", flush=True)
+    print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
+    print("Ctrl+C ends the native session; do not change emulator settings during the trial.", flush=True)
     print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)
     print("Both readers and print capture enabled. Logs:", output, flush=True)
     result = subprocess.run([
         sys.executable, "-m", "research.cobra_native_windows",
         "--exes", *(str(exe) for exe, _ in pairs),
         "--games", *(str(media) for _, media in pairs),
-        "--revision", revision, "--output", str(output), "--confirm-disposable",
+        "--revision", revision, "--output", str(output), "--confirm-in-place",
     ], cwd=ROOT)
     if result.returncode:
         raise RuntimeError(f"Native Cobra trial exited with code {result.returncode}.")

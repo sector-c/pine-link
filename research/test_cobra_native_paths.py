@@ -83,7 +83,7 @@ class NativePathTests(unittest.TestCase):
                 self.assertEqual(args[9:11], ['--revision', rev])
                 self.assertEqual(args[11], '--output')
                 self.assertEqual(Path(args[12]).parent, self.root / 'PiNE.LINK-Cobra-native-runs')
-                self.assertEqual(args[13:], ['--confirm-disposable'])
+                self.assertEqual(args[13:], ['--confirm-in-place'])
                 self.assertEqual(run.call_args.kwargs, {'cwd': self.launch.ROOT})
 
     def test_native_failure_propagates(self):
