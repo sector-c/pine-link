@@ -131,15 +131,14 @@ def timer_period():
 
 
 def interactive():
-    settings=Path(__file__).resolve().parents[1]/'beta-tests/local-paths.json'
-    defaults=json.loads(settings.read_text(encoding='utf-8')) if settings.is_file() else {}
+    import runpy
     rev=input('Cobra revision EX or JP [EX]: ').strip().upper() or 'EX';require(rev in ('EX','JP'),'revision')
-    def choose(key,label):
-        default=defaults.get(key,'')
-        value=input(f'{label} [{default}]: ').strip().strip('"') or default
-        require(value and Path(value).is_file(),'existing file required');return value
-    exes=[choose(f'arcade.exe{i}',f'PCB{i} portable emulator EXE') for i in (1,2)]
-    games=[choose(f'COBRA_{rev}.pcb{i}',f'PCB{i} .acgame (native role already configured)') for i in (1,2)]
+    resolver=runpy.run_path(str(Path(__file__).resolve().parents[1]/'beta-tests/launch_pair.py'))
+    pairs=resolver['native_cobra_paths'](rev)
+    exes=[str(exe) for exe,_ in pairs]
+    games=[str(game) for _,game in pairs]
+    for i,(exe,game) in enumerate(pairs,1):
+        print(f'PCB{i}: {exe} | {game}')
     parent=Path.home()/'PiNE.LINK-Cobra-native-runs';parent.mkdir(exist_ok=True);out=parent/uuid.uuid4().hex
     print('Fresh copied cabinets, several GB required:',out)
     print('Close all emulators, Start.cmd and other PINE clients. Do not use pause/reset/load-state controls.')
