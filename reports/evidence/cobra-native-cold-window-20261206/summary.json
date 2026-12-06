@@ -1,0 +1,71 @@
+{
+  "scope": "read-only cold-window observations, isolated role-0 single cabinet boots, non-atomic",
+  "original_footprint_bytes": 624,
+  "candidate_code_budget": 488,
+  "candidate_control_records": 2,
+  "control_record_bytes": 64,
+  "trailing_bytes": 8,
+  "paused": [
+    {
+      "revision": "EX",
+      "first_code_seconds": 6.938,
+      "samples_seconds": [
+        6.985,
+        7.187
+      ]
+    },
+    {
+      "revision": "JP",
+      "first_code_seconds": 6.537,
+      "samples_seconds": [
+        6.595,
+        6.796
+      ]
+    },
+    {
+      "revision": "EX",
+      "first_code_seconds": 5.281,
+      "samples_seconds": [
+        5.329,
+        5.53
+      ]
+    }
+  ],
+  "all_paused_code_matched": true,
+  "all_paused_context_words_zero": 49,
+  "running_readonly": [
+    {
+      "revision": "EX",
+      "samples_seconds": [
+        6.078,
+        6.28,
+        6.481
+      ]
+    },
+    {
+      "revision": "JP",
+      "samples_seconds": [
+        4.418,
+        4.62,
+        4.821
+      ]
+    }
+  ],
+  "earlier_failures": [
+    "60 frame-advance requests with no observed code load",
+    "resume attempt remained paused; tool interrupted",
+    "running EX found cold code but pause timed out"
+  ],
+  "audio_modal_found": true,
+  "original_routine_hashes": {
+    "EX": "567f670849b8ed86256312b6ba842bfa60364fc939e406592488e11310171a59",
+    "JP": "8ec15728688558fa7dda432efd71320af953d07d3025c20f101e9fa6527b7757"
+  },
+  "focused_tests": {
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0
+  },
+  "live_guest_writes": false,
+  "installation_allowed": false
+}
