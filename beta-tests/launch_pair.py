@@ -25,8 +25,8 @@ GAMES = {
     "TC3_ARCADE_JP": ("NM00012-JP", "arcade", "Experimental link; set Link as 2P on one cabinet"),
     "TC3_ARCADE_EX": ("NM00012-EX", "arcade", "Experimental link; set Link as 2P on one cabinet"),
     "TC3_ARCADE_US": ("NM00012-US", "arcade", "Experimental link; set Link as 2P on one cabinet"),
-    "TC4_ARCADE_US": ("NM00032-US", "arcade", "Detection only"),
-    "TC4_ARCADE": ("NM00032-JP", "arcade", "Detection only"),
+    "TC4_ARCADE_US": ("NM00032-US", "arcade", "Four-frame packet trial; use super256 and Link as 2P on one cabinet"),
+    "TC4_ARCADE": ("NM00032-JP", "arcade", "Four-frame packet trial; use super256 and Link as 2P on one cabinet"),
 }
 
 
@@ -115,7 +115,10 @@ def main(game):
         json.dump(paths, f, indent=2)
     os.replace(f.name, SETTINGS)
     print("Use PINE 28011 / 28012 and independent portable profiles. Close both previous guests.")
-    if os.environ.get("PINE_REUSE_HUB") != "1":
+    tc4_trial = game in ("TC4_ARCADE", "TC4_ARCADE_US")
+    if tc4_trial:
+        input("Close any running PiNE.LINK hub and previous guests, then press Enter to launch TC4. ")
+    elif os.environ.get("PINE_REUSE_HUB") != "1":
         args = ["--tc3-link", "28011", "28012"] if game.startswith("TC3_ARCADE_") else []
         hub = subprocess.Popen([os.environ["COMSPEC"], "/d", "/c", "Start.cmd", *args],
                                cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
@@ -125,6 +128,14 @@ def main(game):
     for slot, (exe, media) in enumerate(commands, 1):
         guest = subprocess.Popen([str(exe), "-portable", "--", str(media)], cwd=exe.parent)
         print(f"Player {slot}: PID {guest.pid}, {media}", flush=True)
+
+    if tc4_trial:
+        input("When both cabinets reach attract mode, press Enter to start the TC4 packet trial. ")
+        result = subprocess.run([sys.executable, str(ROOT / "research/tc4/pair_trial.py"),
+                                 "28011", "28012", "--count", "4"], cwd=ROOT)
+        if result.returncode:
+            raise RuntimeError(f"TC4 packet trial exited with code {result.returncode}.")
+        input("Four frames accepted each way. Press Enter to close this window. ")
 
 
 if __name__ == "__main__":
