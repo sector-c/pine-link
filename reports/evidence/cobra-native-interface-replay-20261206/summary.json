@@ -1,0 +1,45 @@
+{
+  "scope": "offline exact original caller-tail replay; synthetic RPC responses and memory",
+  "revisions": [
+    "EX",
+    "JP"
+  ],
+  "roles": [
+    0,
+    1
+  ],
+  "success_cases": 12,
+  "no_eligible_interface_cases": 12,
+  "negative_rpc_cases": 28,
+  "max_enumeration_ids": 256,
+  "max_success_path_rpc_calls": 517,
+  "single_interface_sequence": [
+    "0x20",
+    "0x08",
+    "0x09",
+    "0x32",
+    "0x08",
+    "0x09",
+    "0x09"
+  ],
+  "native_success_ports": [
+    8020,
+    8020
+  ],
+  "native_success_flags_by_role": [
+    1,
+    9
+  ],
+  "negative_case_ports": [
+    0,
+    0
+  ],
+  "new_tests": 6,
+  "prior_tests": 10,
+  "passed": 16,
+  "skipped": 0,
+  "failed": 0,
+  "full_repository_regression": false,
+  "live_socket_initialization": false,
+  "installation_allowed": false
+}
