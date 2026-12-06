@@ -183,7 +183,7 @@ def main(argv=None):
             try:
                 if args.windows_normal:
                     print('Windows automatic detection beta: TC2/TC3/SS2/GT3, Cobra, RRV. '
-                          'Arcade TC3/TC4 are diagnostic only.', flush=True)
+                          'Arcade TC3 link and TC4 packet trial require separate commands.', flush=True)
                     print('COBRA: use independent disposable cabinet profiles; cold-boot after starting PiNE.LINK. '
                           'Do not reset/load savestates or run competing PINE clients. '
                           'Fully close both emulators before another linked session.', flush=True)

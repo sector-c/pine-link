@@ -89,7 +89,9 @@ def explicit_link_title(client, info):
             from engines.system256_tc4_fingerprint import fingerprint as tc4
             region = tc4(client)
             if region:
-                return f'Time Crisis 4 [{region}] recognised; no link relay yet (Ethernet not emulated)'
+                return (f'Time Crisis 4 [{region}] recognised. Close the hub before running the bounded '
+                        'two-cabinet trial: python research/tc4/pair_trial.py A B --count 4 '
+                        '(substitute the two detected endpoints for A and B).')
     except (OSError, EOFError, RuntimeError, ValueError):
         return None
     return None
