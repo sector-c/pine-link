@@ -57,6 +57,7 @@ class Service:
         self.queue=[deque(),deque()]
         self.pending=[None,None]
         self.sent=[0,0];self.received=[0,0];self.dropped=[0,0]
+        self.receive_timeouts=[0,0]
         self.closed=False
 
     def retire(self):
@@ -112,7 +113,9 @@ class Service:
                 require(len(q[0])<=n,'unqualified truncation')
                 data=q.popleft();self.received[role]+=1
                 result=pack(len(data),0)+address(peer)+pack(8020)+data
-            elif self.clock()>=deadline:result=pack(-500,0)+address(peer)+pack(8020)
+            elif self.clock()>=deadline:
+                self.receive_timeouts[role]+=1
+                result=pack(-500,0)+address(peer)+pack(8020)
             else:return None
             self.pending[role]=None;return result
         raise RuntimeError(f'unmodeled RPC {lane} {op:#x}')
@@ -126,28 +129,36 @@ class Dispatcher:
     """
     def __init__(self,service,clock=time.monotonic):
         self.service=service;self.clock=clock;self.pending={};self.last={};self.completed={};self.retired=False
+        self.first_seen={};self.completed_timing={}
 
     def retire(self):
-        self.retired=True;self.pending.clear();self.service.retire()
+        self.retired=True;self.pending.clear();self.first_seen.clear();self.service.retire()
 
     def tick(self,role,lane,port):
         require(not self.retired,'dispatcher retired')
         key=(role,lane)
+        tick_started=self.clock()
         try:
-            port.guard()
+            poll=getattr(port,'poll_guard',None)
+            if poll is None:port.guard()
+            else:poll()  # only read-only observations until the full guard below
             row=port.record();require(not row.fault,'guest fault')
             last=self.last.get(key,0)
             if row.seq==row.ack:
                 require(row.seq==last and key not in self.pending,'unknown idle sequence')
                 return False
             row.validate();require(row.ack==last,'sequence gap')
+            if poll is not None and key not in self.pending:port.guard()
             raw=port.read(row.send)
             require(port.record()==row and len(raw)==row.send,'unstable request')
-            if key not in self.pending:self.pending[key]=(row,raw,self.clock()+10)
+            if key not in self.pending:
+                self.pending[key]=(row,raw,self.clock()+10)
+                self.first_seen[key]=tick_started
             saved,data,deadline=self.pending[key]
             require((saved,data)==(row,raw) and self.clock()<deadline,'changed or expired request')
             reply=self.service.response(role,lane,row,raw)
             if reply is None:return False
+            reply_ready=self.clock()
             require(len(reply)<=row.reply,'oversized reply')
             reply=reply.ljust(row.reply,b'\0')
             port.guard();require(port.record()==row,'request changed before reply')
@@ -155,6 +166,8 @@ class Dispatcher:
             require(port.read(row.reply)==reply and port.record()==row,'reply readback or ownership failure')
             port.guard();require(port.record()==row,'request changed before completion')
             port.complete(row.seq) # completion must be last, no retry if uncertain
+            finished=self.clock()
+            self.completed_timing[key]=(reply_ready-self.first_seen.pop(key),finished-reply_ready)
             self.last[key]=row.seq;self.completed[key]=row;del self.pending[key]
             return True
         except BaseException:

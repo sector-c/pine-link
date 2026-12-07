@@ -20,6 +20,8 @@ kill a connected model on an uncertain commit.
     git pull --ff-only
     beta-tests\TEST_COBRA_NATIVE.cmd
 
+For the in-place beta candidate, see [launch and recovery notes](cobra-native-in-place-review.md). The same reader inventory and printing behavior apply.
+
 Choose the correct revision and two correctly prepared independent PCB
 profiles, as in the native-runtime-trial report. Close other emulators,
 Start.cmd and other reader/PINE clients first. The normal portable

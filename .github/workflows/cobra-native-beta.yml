@@ -1,0 +1,31 @@
+name: Native Cobra beta preparation
+on:
+  push:
+    branches:
+      - research/cobra-native-in-place-beta
+  pull_request:
+    branches:
+      - research/cobra-native-socket
+    paths:
+      - 'research/cobra_native*.py'
+      - 'research/cobra_runtime_trial.py'
+      - 'research/test_cobra_native*.py'
+      - 'beta-tests/**'
+      - '.github/workflows/cobra-native-beta.yml'
+permissions:
+  contents: read
+jobs:
+  preparation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Native launch and source regression tests
+        run: python -m unittest -v research.test_cobra_native_in_place research.test_cobra_native_paths research.test_cobra_native_preparation research.test_cobra_native_windows research.test_cobra_native_source research.test_cobra_native_performance
