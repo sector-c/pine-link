@@ -121,9 +121,28 @@ class Peer:
             require(self.p.connection_is_pinned(self.epoch),'lost pinned PINE lease')
 
     def state(self):
+        # Extend the existing once-per-second read only. The original
+        # continuous relay's LiveMap documents these counter/sequence words.
+        # No inference of rendered-frame rate or atomic guest snapshot.
         self.guard();d=self.profile.data_delta
-        v=self.p.words(tuple(A+a+d for a in (0xcf4e1c,0xc74190,0xc741a4,0xc741b0,0xc741b4,0xc741b8,0xc741bc,0x75b970,0x75b974,0x75b97c)))
-        return dict(role=v[0],ports=list(v[1:3]),handles=list(v[3:6]),flags=v[6],mode=v[7],state=v[8],good=v[9])
+        offsets=(0xcf4e1c,0xc74190,0xc741a4,0xc741b0,0xc741b4,0xc741b8,
+                 0xc741bc,0x75b970,0x75b974,0x75b97c,
+                 0x75b980,0x75b978,0x75b9bc)
+        if self.profile is EX:
+            # Same local/peer record fields already observed by the EX relay.
+            offsets+=(0x75e690,0x75e698,0x75e6a0,0x75e6b8,0x75e6c0,0x75e6c8)
+        v=self.p.words(tuple(A+a+d for a in offsets))
+        result=dict(role=v[0],ports=list(v[1:3]),handles=list(v[3:6]),
+                    flags=v[6],mode=v[7],state=v[8],good=v[9],
+                    game_link_counter=v[10]&65535,game_link_command=v[11],
+                    native_sequence=dict(mismatches=v[12]&255,
+                                         expected=(v[12]>>8)&255,ack=(v[12]>>16)&255))
+        if self.profile is EX:
+            signed=lambda x: x if x<0x80000000 else x-0x100000000
+            result['coop_records']={
+                'local':dict(phase=signed(v[13]),selection=v[14],status=signed(v[15])),
+                'peer':dict(phase=signed(v[16]),selection=v[17],status=signed(v[18]))}
+        return result
 
 
 class Port:

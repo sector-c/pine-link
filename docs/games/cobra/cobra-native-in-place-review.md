@@ -102,3 +102,28 @@ regular Cobra CMD for comparison. If native-only playback still hangs,
 investigate the original RPC caller and game-thread synchronization before
 changing guest code or guessing new timeouts. Do not merge into main until
 both revisions meet normal gameplay and reader/print acceptance criteria.
+
+## FMV follow-up on the optimized launcher
+
+A later EX beta report shows both emulators at 100% speed, 60 VPS and 30 FPS
+while an attract video background remains unchanged across roughly eleven
+seconds and its scrolling overlay advances. The user can skip the stuck
+movie with input; other gameplay feels slow. Both native sockets remain
+open and counters advance about 30 packets per second per cabinet with zero
+sampled queue depths. Host TX acknowledgment averages roughly 4–5 ms; RX
+observed-to-ack averages about 24–28 ms, including waiting for the next
+datagram, not purely processing overhead. The two pending requests
+are consistent with normal blocking receives. These observations do not
+prove which original game thread or movie synchronization primitive is stuck.
+
+The regular relay's documented EX phase-89 race is precedent for transport
+health and game progression diverging. It is not a diagnosis of the attract
+movie. This update extends the existing once-per-second native state sample
+with original game link counter, command and sequence mismatch/expected/ack
+bytes from the existing LiveMap, and EX local/peer cooperation phase,
+selection and status from the earlier relay's native phase diagnostic.
+JP cooperation record layout is not asserted. These are non-atomic read-only
+observations in the same batch, not frame counts or new guest writes.
+Compare the movie-stall interval with normal attract/skip and co-op footage;
+the exact movie-specific gate remains unknown. Do not transplant the older
+phase-89 barrier or modify arbitrary game timers without evidence.

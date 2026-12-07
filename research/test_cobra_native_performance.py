@@ -133,3 +133,35 @@ class SchedulingTests(unittest.TestCase):
         timings.add('reader_step', .004)
         self.assertEqual(timings.take(), {'reader_step': {'count': 2, 'mean_ms': 3., 'max_ms': 4.}})
         self.assertEqual(timings.take(), {})
+
+    def test_ex_sample_observes_original_game_phase_without_writes(self):
+        from arcade_profiles import EX
+        p = Peer.__new__(Peer)
+        p.profile = EX
+        p.guard = Mock()
+        p.p = Mock()
+        p.p.words.return_value = (0, 8020, 8020, 1, 0xffffffff, 0xffffffff,
+                                  3, 3, 512, 32, 0x1234, 0, 0x020304,
+                                  89, 1, 0xffffffff, 86, 2, 0)
+        state = p.state()
+        self.assertEqual(state['game_link_counter'], 0x1234)
+        self.assertEqual(state['native_sequence'],
+                         {'mismatches': 4, 'expected': 3, 'ack': 2})
+        self.assertEqual(state['coop_records']['local'],
+                         {'phase': 89, 'selection': 1, 'status': -1})
+        self.assertEqual(state['coop_records']['peer']['phase'], 86)
+        p.p.words.assert_called_once()
+        p.p.write_words.assert_not_called()
+
+    def test_jp_sample_does_not_claim_ex_coop_layout(self):
+        from arcade_profiles import JP
+        p = Peer.__new__(Peer)
+        p.profile = JP
+        p.guard = Mock()
+        p.p = Mock()
+        p.p.words.return_value = (1, 8020, 8020, 2, 0xffffffff, 0xffffffff,
+                                  3, 3, 768, 32, 1, 0, 0)
+        state = p.state()
+        self.assertEqual(state['game_link_counter'], 1)
+        self.assertNotIn('coop_records', state)
+        self.assertEqual(len(p.p.words.call_args.args[0]), 13)
