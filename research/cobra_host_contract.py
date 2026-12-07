@@ -134,13 +134,16 @@ class Dispatcher:
         require(not self.retired,'dispatcher retired')
         key=(role,lane)
         try:
-            port.guard()
+            poll=getattr(port,'poll_guard',None)
+            if poll is None:port.guard()
+            else:poll()  # only read-only observations until the full guard below
             row=port.record();require(not row.fault,'guest fault')
             last=self.last.get(key,0)
             if row.seq==row.ack:
                 require(row.seq==last and key not in self.pending,'unknown idle sequence')
                 return False
             row.validate();require(row.ack==last,'sequence gap')
+            if poll is not None and key not in self.pending:port.guard()
             raw=port.read(row.send)
             require(port.record()==row and len(raw)==row.send,'unstable request')
             if key not in self.pending:self.pending[key]=(row,raw,self.clock()+10)

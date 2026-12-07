@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from research.cobra_native_in_place import InPlacePair, selected_ini, startup_ini
+from research.cobra_native_in_place import (InPlacePair, selected_ini, startup_ini,
+                                            wait_inactive, EmulatorsActive, require_inactive)
 
 
 class InPlaceTests(unittest.TestCase):
@@ -116,3 +117,38 @@ class InPlaceTests(unittest.TestCase):
         self.assertIn(b'Other=Keyboard/Y\r\n', result)
         self.assertEqual(result.count(b'TogglePause='), 1)
         self.assertIn(b'TogglePause=Keyboard/Space', result)
+
+    def test_cleanup_waits_for_process_listing_to_clear(self):
+        elapsed = [0.]
+        inactive = Mock(side_effect=[EmulatorsActive('closing'), EmulatorsActive('closing'), None])
+        wait_inactive(self.exes, inactive, clock=lambda: elapsed[0],
+                      sleep=lambda delay: elapsed.__setitem__(0, elapsed[0]+delay))
+        self.assertEqual(inactive.call_count, 3)
+        self.assertAlmostEqual(elapsed[0], .4)
+
+    def test_cleanup_never_restores_while_emulator_still_listed(self):
+        pair = self.pair()
+        pair.launch(pair.plans[0].argv, cwd=pair.plans[0].profile)
+        from unittest.mock import patch
+        self.inactive.side_effect = EmulatorsActive('still running')
+        with patch('research.cobra_native_in_place.wait_inactive',
+                   side_effect=RuntimeError('original INI backups retained')):
+            with self.assertRaisesRegex(RuntimeError, 'backups retained'):
+                pair.restore()
+        self.assertEqual(len(pair.touched), 2)
+        self.inactive.side_effect = None
+        pair.restore()
+        for ini, raw in self.original.items():
+            self.assertEqual(ini.read_bytes(), raw)
+
+    def test_inactive_ignores_other_install_with_same_image_name(self):
+        from unittest.mock import patch
+        other = self.root/'other'/'pcsx2-qt.exe'
+        with patch('research.cobra_native_in_place.subprocess.run') as run:
+            run.return_value.stdout = '"pcsx2-qt.exe","1234","Console","1","10 K"\n'
+            require_inactive(self.exes, image_path=lambda pid: other)
+            require_inactive(self.exes, image_path=lambda pid: None)
+            with self.assertRaisesRegex(EmulatorsActive, 'PID 1234'):
+                require_inactive(self.exes, image_path=lambda pid: self.exes[0])
+            with self.assertRaises(EmulatorsActive):
+                require_inactive(self.exes, image_path=Mock(side_effect=OSError('denied')))

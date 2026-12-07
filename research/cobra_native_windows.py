@@ -140,7 +140,9 @@ def main(argv=None):
                 def owns(x=proc):require(cohort.validates_cabinet(str(x.port),x),'owned cabinet ended')
                 cabs.append(OwnedCabinet(p,proc.pid,profile,i,owns,lambda x=proc:keys.toggle(x),cohort.close))
             readers=None
-            if not args.no_readers:
+            if args.no_readers:
+                emit({'event':'readers_disabled','diagnostic':'socket_only'})
+            else:
                 from research.cobra_native_readers import ReaderPair
                 state=args.reader_state_dir or default_reader_state_dir()
                 readers=ReaderPair(out,state,selections=selections,font_source=args.reader_font_source,emit=emit)
@@ -153,6 +155,7 @@ def main(argv=None):
         except BaseException as exc:
             emit({'event':'fault','type':type(exc).__name__,'detail':str(exc)});raise
         finally:
+            primary=sys.exc_info()[1]
             errors=[]
             for p in clients:
                 try:p.close()
@@ -168,7 +171,11 @@ def main(argv=None):
                     else:errors.append('owned job disposal unconfirmed; restore INI backups only after closing both emulators')
                 emit({'event':'in_place_cleanup','ini_restored':None if direct is None else not direct.touched,
                       'source_assets_writable':True,'cleanup_errors':errors})
-                require(not errors,'in-place cleanup failed; see ini_backup events')
+                if errors:
+                    message='in-place cleanup failed; see ini_backup events: '+'; '.join(errors)
+                    if primary is None:raise RuntimeError(message)
+                    # Keep the original runtime fault visible; cleanup is separately logged.
+                    if hasattr(primary,'add_note'):primary.add_note(message)
             else:
                 unchanged=(all(hashlib.sha256(p.read_bytes()).hexdigest()==digest for c in copies for p,digest in c[3:])
                            if copies else None)

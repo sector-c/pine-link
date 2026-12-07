@@ -44,6 +44,7 @@ class Peer:
         self.anchors=tuple(A+a for a,_ in self.profile.signatures)
         self.anchor_values=tuple(w for _,w in self.profile.signatures)
         self.installed=False
+        self.last_full_guard=None
         cabinet.check_owner()
         identity,status=self.p.info();require(identity[0]==self.profile.serial and status==1,'fresh initially paused Cobra required')
         snapshot=self.p.connection_snapshot()
@@ -56,7 +57,10 @@ class Peer:
         require(self.p.connection_is_pinned(self.epoch) and self.p.connection_snapshot()==(self.epoch,self.c.pid),'lost owned PINE lease')
 
     def status(self):
-        self.lease();identity,status=self.p.info();require(identity[0]==self.profile.serial and status in (0,1),'VM identity or status changed');return status
+        self.lease();identity,status=self.p.info()
+        require(identity[0]==self.profile.serial and status in (0,1),
+                f'PCB{self.role+1}: VM identity/status changed (serial={identity[0]!r}, status={status})')
+        return status
 
     def inspect(self):
         status=self.status();anchors=self.p.words(self.anchors);code=self.p.block(self.start,624);ctx=self.p.words(self.cold_words)
@@ -96,8 +100,25 @@ class Peer:
         self.cold_check(True);self.installed=True
 
     def guard(self):
-        require(self.installed and self.status()==0,'installed running owned guest required')
-        require(self.p.words(self.anchors)==self.anchor_values and self.p.block(self.start,488)==self.immutable,'installed code or original anchors changed')
+        require(self.installed,f'PCB{self.role+1}: native handoff not installed')
+        status=self.status()
+        require(status==0,f'PCB{self.role+1}: VM not running (status={status}; 0=running, 1=paused)')
+        require(self.p.words(self.anchors)==self.anchor_values and self.p.block(self.start,488)==self.immutable,
+                f'PCB{self.role+1}: installed code or original anchors changed')
+        self.last_full_guard=time.monotonic()
+
+    def poll_guard(self):
+        """Read-only polling: check the owned process and pinned epoch each pass.
+
+        Refresh the complete identity/code check at most 100 ms apart during
+        idle/pending reads. New requests and both write boundaries still use
+        the full guard. The pinned transport cannot silently reconnect.
+        """
+        if self.last_full_guard is None or time.monotonic()-self.last_full_guard>=.1:
+            self.guard()
+        else:
+            self.c.check_owner()
+            require(self.p.connection_is_pinned(self.epoch),'lost pinned PINE lease')
 
     def state(self):
         self.guard();d=self.profile.data_delta
@@ -110,12 +131,16 @@ class Port:
         self.peer=peer;self.p=peer.p;self.ctx=peer.contexts[lane];self.buf=self.ctx+64
         self.mb=peer.start+488+64*(lane=='rx');self.lane=lane
     def guard(self):self.peer.guard()
+    def poll_guard(self):self.peer.poll_guard()
     def record(self):
-        row=Request(*self.p.words(range(self.mb,self.mb+28,4)))
+        addresses=(*range(self.mb,self.mb+28,4),self.ctx+16,self.ctx+48)
+        if self.lane=='rx':addresses+=(A+self.peer.profile.selector,)
+        values=self.p.words(addresses)
+        row=Request(*values[:7])
         if row.seq!=row.ack:
-            require(self.p.words((self.ctx+16,self.ctx+48))==(0x80001201,CAP),'wrong active native context')
+            require(values[7:9]==(0x80001201,CAP),'wrong active native context')
             if self.lane=='rx':
-                require(self.p.read(A+self.peer.profile.selector)==self.peer.role,'unexpected native PCB role')
+                require(values[9]==self.peer.role,'unexpected native PCB role')
         return row
     def read(self,n):
         require(type(n) is int and 0<=n<=CAP and n%4==0,'payload read bounds');return self.p.block(self.buf,n) if n else b''
@@ -125,6 +150,19 @@ class Port:
     def complete(self,seq):
         self.p.write_words([(self.mb+20,0)])
         self.p.write_words([(self.mb+4,seq)])
+
+
+class TimingWindow:
+    """Bounded per-sample host timings; no per-packet console or disk writes."""
+    def __init__(self):self.rows={}
+    def add(self,key,seconds):
+        row=self.rows.setdefault(key,[0,0.,0.])
+        row[0]+=1;row[1]+=seconds;row[2]=max(row[2],seconds)
+    def take(self):
+        result={k:dict(count=n,mean_ms=round(total*1000/n,3),max_ms=round(peak*1000,3))
+                for k,(n,total,peak) in self.rows.items()}
+        self.rows.clear()
+        return result
 
 
 def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
@@ -145,19 +183,30 @@ def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
         deadline=time.monotonic()+5
         while not all(p.status()==0 for p in peers):
             require(time.monotonic()<deadline,'resume deadline');time.sleep(.02)
-        service=Service();dispatcher=Dispatcher(service);ports=[(p,l,Port(p,l)) for p in peers for l in ('tx','rx')]
-        started=time.monotonic();last=0;counts={}
+        service=Service();dispatcher=Dispatcher(service);ports=[(p,l,Port(p,l)) for l in ('tx','rx') for p in peers]
+        started=time.monotonic();last=0;counts={};timings=TimingWindow()
         while seconds is None or time.monotonic()-started<seconds:
-            if readers is not None:readers.step()
+            pass_start=time.monotonic()
+            # Service both sends before receives so a peer's packet need not
+            # wait an additional scheduling pass. One PINE owner remains.
             for p,l,port in ports:
-                key=(p.role,l)
-                if dispatcher.tick(p.role,l,port):
+                key=(p.role,l);tick_start=time.monotonic()
+                pending=dispatcher.pending.get(key)
+                observed=tick_start if pending is None else pending[2]-10
+                complete=dispatcher.tick(p.role,l,port)
+                tick_end=time.monotonic()
+                timings.add(f'pcb{p.role+1}_{l}_tick',tick_end-tick_start)
+                if complete:
+                    timings.add(f'pcb{p.role+1}_{l}_observed_to_ack',tick_end-observed)
                     row=dispatcher.completed[key]
                     k=f'{p.role}:{l}:{row.op}';counts[k]=counts.get(k,0)+1
                     if row.op not in (13,14):emit({'event':'completed_rpc','role':p.role,'lane':l,'op':row.op,'send':row.send,'reply':row.reply})
-            now=time.monotonic()
+            if readers is not None:
+                reader_start=time.monotonic();readers.step()
+                timings.add('reader_step',time.monotonic()-reader_start)
+            now=time.monotonic();timings.add('loop_work',now-pass_start)
             if now-last>=1:
-                last=now;emit(dict(event='sample',seconds=round(now-started,3),states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy()))
+                last=now;emit(dict(event='sample',seconds=round(now-started,3),states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),queue_depths=[len(q) for q in service.queue],pending_requests=len(dispatcher.pending),timing=timings.take()))
             time.sleep(.001)
         result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),rpc_counts=counts)
         if readers is not None:

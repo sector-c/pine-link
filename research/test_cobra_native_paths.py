@@ -72,6 +72,7 @@ class NativePathTests(unittest.TestCase):
         for rev in ('EX', 'JP'):
             files = self.manifests(rev)
             with patch('builtins.input', side_effect=AssertionError('unexpected prompt')), \
+                    patch.dict(self.launch.os.environ, {'PINE_NATIVE_NO_READERS': '0'}), \
                     patch.object(self.launch.Path, 'home', return_value=self.root), \
                     patch.object(self.launch.subprocess, 'run') as run:
                 run.return_value.returncode = 0
@@ -93,3 +94,12 @@ class NativePathTests(unittest.TestCase):
             run.return_value.returncode = 7
             with self.assertRaisesRegex(RuntimeError, 'code 7'):
                 self.launch.run_native_cobra('EX')
+
+    def test_socket_only_diagnostic_is_opt_in(self):
+        self.manifests('EX')
+        with patch.dict(self.launch.os.environ, {'PINE_NATIVE_NO_READERS': '1'}), \
+                patch.object(self.launch.Path, 'home', return_value=self.root), \
+                patch.object(self.launch.subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            self.launch.run_native_cobra('EX')
+            self.assertEqual(run.call_args.args[0][-2:], ['--confirm-in-place', '--no-readers'])

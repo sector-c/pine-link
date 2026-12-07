@@ -28,4 +28,4 @@ jobs:
         with:
           python-version: '3.13'
       - name: Native launch and source regression tests
-        run: python -m unittest -v research.test_cobra_native_in_place research.test_cobra_native_paths research.test_cobra_native_preparation research.test_cobra_native_windows research.test_cobra_native_source
+        run: python -m unittest -v research.test_cobra_native_in_place research.test_cobra_native_paths research.test_cobra_native_preparation research.test_cobra_native_windows research.test_cobra_native_source research.test_cobra_native_performance

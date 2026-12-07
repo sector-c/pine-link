@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 from platforms.windows_job import launch_owned_job
 from platforms.windows_launch import LaunchPlan, _local_path
@@ -111,13 +112,76 @@ def portable_data(root):
     return actual
 
 
-def require_inactive(exes):
-    """Refuse an already running emulator; never terminate an external process."""
+class EmulatorsActive(RuntimeError):
+    """The process listing still contains a selected emulator image name."""
+
+
+def process_image(pid):
+    """Read the executable path of a listed process; None only if it exited."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    k = c.WinDLL('kernel32', use_last_error=True)
+    for name, args, result in (
+            ('OpenProcess', [w.DWORD, w.BOOL, w.DWORD], w.HANDLE),
+            ('QueryFullProcessImageNameW', [w.HANDLE, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)], w.BOOL),
+            ('WaitForSingleObject', [w.HANDLE, w.DWORD], w.DWORD),
+            ('CloseHandle', [w.HANDLE], w.BOOL)):
+        fn = getattr(k, name)
+        fn.argtypes, fn.restype = args, result
+    handle = k.OpenProcess(0x1000 | 0x100000, False, pid)
+    if not handle:
+        error = c.get_last_error()
+        if error == 87:
+            return None
+        raise c.WinError(error)
+    try:
+        if k.WaitForSingleObject(handle, 0) == 0:
+            return None
+        name = c.create_unicode_buffer(32768)
+        size = w.DWORD(len(name))
+        if not k.QueryFullProcessImageNameW(handle, 0, name, c.byref(size)):
+            error = c.get_last_error()
+            if k.WaitForSingleObject(handle, 0) == 0:
+                return None
+            raise c.WinError(error)
+        return Path(name.value)
+    finally:
+        k.CloseHandle(handle)
+
+
+def require_inactive(exes, *, image_path=process_image):
+    """Refuse active selected installations, not unrelated same-name copies."""
     output = subprocess.run(['tasklist.exe', '/FO', 'CSV', '/NH'], check=True,
                             capture_output=True, text=True).stdout
     names = {exe.name.casefold() for exe in exes}
-    if any(row and row[0].casefold() in names for row in csv.reader(io.StringIO(output))):
-        raise RuntimeError('close all existing PCSX2 instances before using the native beta')
+    selected = {os.path.normcase(str(exe.resolve())) for exe in exes}
+    for row in csv.reader(io.StringIO(output)):
+        if not row or row[0].casefold() not in names:
+            continue
+        try:
+            pid = int(row[1])
+            path = image_path(pid)
+            if path is None:
+                continue
+            matches = os.path.normcase(str(path.resolve())) in selected
+        except (OSError, ValueError, IndexError) as exc:
+            raise EmulatorsActive(f'cannot verify inactive emulator: {row[:2]}') from exc
+        if matches:
+            raise EmulatorsActive(f'close existing PCSX2 instance PID {pid}: {path}')
+
+
+def wait_inactive(exes, inactive, *, timeout=8, clock=time.monotonic, sleep=time.sleep):
+    """Allow Windows process-list teardown to settle; never write into a live VM."""
+    deadline = clock() + timeout
+    while True:
+        try:
+            inactive(exes)
+            return
+        except EmulatorsActive as exc:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise RuntimeError('emulator still listed after owned shutdown; original INI backups retained') from exc
+            sleep(min(.2, remaining))
 
 
 def _write(path, raw):
@@ -194,7 +258,7 @@ class InPlacePair:
     def restore(self):
         if not self.touched:
             return
-        self.inactive(self.exes)
+        wait_inactive(self.exes, self.inactive)
         errors = []
         for ini in tuple(self.touched):
             try:

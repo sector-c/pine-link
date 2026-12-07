@@ -61,3 +61,44 @@ production hub integration. The next architectural milestone is a
 native driver on the common hub's single-owner PINE/reader lease and
 normal lifecycle, not another separate process manager. Do not enable
 the native code by default in Start.cmd without live evidence.
+
+## Windows beta follow-up: FMV and shutdown regression
+
+A user-run EX session reached linked mode on both cabinets, completed both
+reader handshakes and sustained roughly 30 transmitted datagrams per cabinet
+per second. Tutorial/FMVs reportedly hung despite continuing packet exchange.
+The VM subsequently stopped reporting running status. This is not evidence
+of a proven networking deadlock or proof that playback works. The previous
+cleanup also failed after owned jobs reported disposal because the process
+listing contained a matching image name.
+
+The beta now checks the executable path rather than treating all identical
+EXE names as the selected installation; after confirmed owned disposal it
+allows up to eight seconds for the process listing to clear. It never restores
+an INI while the selected installation is still active or cannot be verified.
+Recovery backups are retained. The primary runtime error is not replaced by
+an in-place cleanup error. VM status faults identify the affected PCB and
+observed state.
+
+The host polling loop now batches request/context reads, services both sends
+before receives, and uses a cheap pinned-generation/owned-process check for
+read-only polling. Full code and connection validation still runs at least
+once per 100 ms during active polling (subject to host scheduling), on new
+requests, and before each write and acknowledgment. There is no change to
+RPC payload format, guest code, queue capacity, modeled timeouts or reader
+protocol. Per-second diagnostics include tick duration, host-observed time
+to acknowledgment (not guest end-to-end latency), reader step duration,
+loop work time, queue depths and pending requests. This is a measured
+performance candidate, not a confirmed fix for video playback.
+
+To isolate the reader contribution from Command Prompt:
+
+    set PINE_NATIVE_NO_READERS=1
+    beta-tests\TEST_COBRA_NATIVE.cmd
+    set PINE_NATIVE_NO_READERS=
+
+Use the same FMV and settings in a normal reader-enabled trial and the
+regular Cobra CMD for comparison. If native-only playback still hangs,
+investigate the original RPC caller and game-thread synchronization before
+changing guest code or guessing new timeouts. Do not merge into main until
+both revisions meet normal gameplay and reader/print acceptance criteria.
