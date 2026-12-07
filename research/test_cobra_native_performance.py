@@ -86,6 +86,49 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(p.guards, 3)
         self.assertEqual(p.events[-4:], ['guard', 'write', 'guard', 'ack'])
 
+    def test_receive_wait_and_publication_are_separate(self):
+        now = [0.]
+        clock = lambda: now[0]
+        service = Service(clock)
+        service.phase[0] = 'open'
+        d = Dispatcher(service, clock)
+        p = FakePort()
+        p.row = Request(1, 0, 13, 64, 128, 0, 0)
+        p.data = pack(1, 0, 64, 1000).ljust(2112, b'\0')
+        self.assertFalse(d.tick(0, 'rx', p))
+        now[0] = .25
+        self.assertFalse(d.tick(0, 'rx', p))
+        self.assertEqual(service.receive_timeouts, [0, 0])
+        now[0] = 1.
+        original_write = p.write
+        def delayed_write(reply):
+            original_write(reply)
+            now[0] += .003
+        p.write = delayed_write
+        self.assertTrue(d.tick(0, 'rx', p))
+        ready, publish = d.completed_timing[(0, 'rx')]
+        self.assertAlmostEqual(ready, 1.)
+        self.assertAlmostEqual(publish, .003)
+        self.assertEqual(service.receive_timeouts, [1, 0])
+        self.assertFalse(d.first_seen)
+
+    def test_receive_data_is_not_a_timeout(self):
+        now = [0.]
+        clock = lambda: now[0]
+        service = Service(clock)
+        service.phase[0] = 'open'
+        d = Dispatcher(service, clock)
+        p = FakePort()
+        p.row = Request(1, 0, 13, 64, 128, 0, 0)
+        p.data = pack(1, 0, 64, 1000).ljust(2112, b'\0')
+        self.assertFalse(d.tick(0, 'rx', p))
+        now[0] = .03
+        service.queue[0].append(b'packet')
+        self.assertTrue(d.tick(0, 'rx', p))
+        self.assertEqual(service.receive_timeouts, [0, 0])
+        self.assertEqual(service.received, [1, 0])
+        self.assertEqual(d.completed_timing[(0, 'rx')], (.03, 0.))
+
     def test_cheap_poll_checks_pin_and_refreshes_full_guard(self):
         p = Peer.__new__(Peer)
         p.c = Mock()

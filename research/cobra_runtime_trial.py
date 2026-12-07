@@ -203,20 +203,23 @@ def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
         while not all(p.status()==0 for p in peers):
             require(time.monotonic()<deadline,'resume deadline');time.sleep(.02)
         service=Service();dispatcher=Dispatcher(service);ports=[(p,l,Port(p,l)) for l in ('tx','rx') for p in peers]
-        started=time.monotonic();last=0;counts={};timings=TimingWindow()
+        started=time.monotonic();last=0;counts={};timings=TimingWindow();previous_pass=None
         while seconds is None or time.monotonic()-started<seconds:
             pass_start=time.monotonic()
+            if previous_pass is not None:timings.add('poll_gap',pass_start-previous_pass)
+            previous_pass=pass_start
             # Service both sends before receives so a peer's packet need not
             # wait an additional scheduling pass. One PINE owner remains.
             for p,l,port in ports:
                 key=(p.role,l);tick_start=time.monotonic()
-                pending=dispatcher.pending.get(key)
-                observed=tick_start if pending is None else pending[2]-10
                 complete=dispatcher.tick(p.role,l,port)
                 tick_end=time.monotonic()
                 timings.add(f'pcb{p.role+1}_{l}_tick',tick_end-tick_start)
                 if complete:
-                    timings.add(f'pcb{p.role+1}_{l}_observed_to_ack',tick_end-observed)
+                    ready,publish=dispatcher.completed_timing[key]
+                    timings.add(f'pcb{p.role+1}_{l}_observed_to_ack',ready+publish)
+                    timings.add(f'pcb{p.role+1}_{l}_observed_to_reply_ready',ready)
+                    timings.add(f'pcb{p.role+1}_{l}_reply_publication',publish)
                     row=dispatcher.completed[key]
                     k=f'{p.role}:{l}:{row.op}';counts[k]=counts.get(k,0)+1
                     if row.op not in (13,14):emit({'event':'completed_rpc','role':p.role,'lane':l,'op':row.op,'send':row.send,'reply':row.reply})
@@ -225,9 +228,12 @@ def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
                 timings.add('reader_step',time.monotonic()-reader_start)
             now=time.monotonic();timings.add('loop_work',now-pass_start)
             if now-last>=1:
-                last=now;emit(dict(event='sample',seconds=round(now-started,3),states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),queue_depths=[len(q) for q in service.queue],pending_requests=len(dispatcher.pending),timing=timings.take()))
+                last=now
+                state_start=time.monotonic();states=[p.state() for p in peers]
+                timings.add('state_snapshot',time.monotonic()-state_start)
+                emit(dict(event='sample',seconds=round(now-started,3),states=states,socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),receive_timeouts=service.receive_timeouts.copy(),queue_depths=[len(q) for q in service.queue],pending_requests=len(dispatcher.pending),timing=timings.take()))
             time.sleep(.001)
-        result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),rpc_counts=counts)
+        result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),receive_timeouts=service.receive_timeouts.copy(),rpc_counts=counts)
         if readers is not None:
             result['readers']=readers.summary()
             require(len(result['readers'])==len(cabs) and all(r['handshake'] for r in result['readers']),'reader handshakes incomplete at trial end')
