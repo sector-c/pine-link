@@ -1,5 +1,9 @@
 @echo off
 setlocal
+rem Native TC4 link. A 1 ms native receive timeout lifts it from ~20 to ~32 FPS.
+rem Set TC4_RX_TIMEOUT_MS=off to run without it.
+if not defined TC4_RX_TIMEOUT_MS set "TC4_RX_TIMEOUT_MS=1"
+if /i "%TC4_RX_TIMEOUT_MS%"=="off" set "TC4_RX_TIMEOUT_MS="
 pushd "%~dp0.." || exit /b 2
 where py >nul 2>&1
 if errorlevel 1 goto python

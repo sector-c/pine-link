@@ -1,0 +1,92 @@
+{
+  "ex_attract": {
+    "seconds": 99.507,
+    "modes": [
+      3,
+      3
+    ],
+    "good": [
+      32,
+      32
+    ],
+    "sent": [
+      4713,
+      4713
+    ],
+    "received": [
+      4713,
+      4713
+    ],
+    "receive_timeouts": [
+      0,
+      0
+    ],
+    "ring_yields": [
+      38,
+      125
+    ],
+    "link_counter_rate_per_s": 59.7
+  },
+  "ex_gameplay": {
+    "seconds": 589.424,
+    "modes": [
+      3,
+      3
+    ],
+    "good": [
+      32,
+      32
+    ],
+    "sent": [
+      19632,
+      19643
+    ],
+    "received": [
+      19643,
+      19629
+    ],
+    "receive_timeouts": [
+      0,
+      0
+    ],
+    "ring_yields": [
+      120,
+      334
+    ],
+    "link_counter_rate_per_s": 29.3
+  },
+  "jp_gameplay": {
+    "seconds": 273.075,
+    "modes": [
+      3,
+      3
+    ],
+    "good": [
+      32,
+      32
+    ],
+    "sent": [
+      11348,
+      11321
+    ],
+    "received": [
+      11321,
+      11344
+    ],
+    "receive_timeouts": [
+      0,
+      0
+    ],
+    "ring_yields": [
+      61,
+      336
+    ],
+    "link_counter_rate_per_s": 24.7
+  },
+  "status_bar_fps": {
+    "ex_attract": "60 / 58",
+    "ex_gameplay": "equal to VPS, 22-30 at 40-50% host speed",
+    "jp_attract_and_cinematic": "60 / 60"
+  },
+  "ring_audit": "0xAC000-0xFFFFF outside the ring region zero at every 1 s sample (EX 588 samples, JP ~270)"
+}

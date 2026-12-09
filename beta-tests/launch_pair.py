@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -63,7 +64,7 @@ def second_manifest(first, serial):
     return target
 
 
-def plan(game, paths):
+def plan(game, paths, *, create_missing_manifest=True):
     serial, family, notes = GAMES[game]
     print(game, serial, notes, sep=" | ", flush=True)
     commands = []
@@ -89,7 +90,7 @@ def plan(game, paths):
                 replacement = next((p for p in candidates if p.is_file()), None)
                 if replacement:
                     paths[key] = str(replacement.resolve())
-            if slot == 2 and not any(p.is_file() for p in candidates) and not Path(paths.get(key, "")).is_file():
+            if create_missing_manifest and slot == 2 and not any(p.is_file() for p in candidates) and not Path(paths.get(key, "")).is_file():
                 candidates = [second_manifest(media, serial)]
             media = choose(paths, key, f"Player {slot} .acgame", candidates)
         elif game == "GT3_US_110" and GT3_DISC.is_file():
@@ -104,16 +105,61 @@ def plan(game, paths):
     return commands
 
 
+def save_paths(paths):
+    with tempfile.NamedTemporaryFile(mode="w", dir=HERE, delete=False, encoding="utf-8") as f:
+        json.dump(paths, f, indent=2)
+    os.replace(f.name, SETTINGS)
+
+
+def native_cobra_paths(revision):
+    """Reuse the regular beta path resolver without creating source manifests."""
+    if revision not in ("EX", "JP"):
+        raise ValueError("Cobra revision must be EX or JP.")
+    game = "COBRA_" + revision
+    paths = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
+    commands = plan(game, paths, create_missing_manifest=False)
+    for slot, (exe, media) in enumerate(commands, 1):
+        paths[f"arcade.exe{slot}"] = str(exe)
+        paths[f"{game}.pcb{slot}"] = str(media)
+    save_paths(paths)
+    return commands
+
+
+def run_native_cobra(revision):
+    pairs = native_cobra_paths(revision)
+    parent = Path.home() / "PiNE.LINK-Cobra-native-runs"
+    parent.mkdir(exist_ok=True)
+    output = parent / uuid.uuid4().hex
+    for slot, (exe, media) in enumerate(pairs, 1):
+        print(f"Player {slot}: {exe} | {media}", flush=True)
+    print("Native Cobra beta: original portable installations and original game assets (writable).", flush=True)
+    print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
+    print("Ctrl+C ends the native session; do not change emulator settings during the trial.", flush=True)
+    print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)
+    no_readers = os.environ.get("PINE_NATIVE_NO_READERS") == "1"
+    print("Socket-only diagnostic (readers disabled)." if no_readers else
+          "Both readers and print capture enabled.", "Logs:", output, flush=True)
+    result = subprocess.run([
+        sys.executable, "-m", "research.cobra_native_windows",
+        "--exes", *(str(exe) for exe, _ in pairs),
+        "--games", *(str(media) for _, media in pairs),
+        "--revision", revision, "--output", str(output), "--confirm-in-place",
+        *(["--no-readers"] if no_readers else []),
+    ], cwd=ROOT)
+    if result.returncode:
+        raise RuntimeError(f"Native Cobra trial exited with code {result.returncode}.")
+
+
 def main(game):
     if os.name != "nt":
         raise ValueError("These launchers require Windows.")
     if not (ROOT / "Start.cmd").is_file():
         raise ValueError("Place beta-tests directly inside your PiNE.LINK checkout.")
+    if game in ("COBRA_NATIVE_EX", "COBRA_NATIVE_JP"):
+        return run_native_cobra(game.rsplit("_", 1)[1])
     paths = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
     commands = plan(game, paths)
-    with tempfile.NamedTemporaryFile(mode="w", dir=HERE, delete=False, encoding="utf-8") as f:
-        json.dump(paths, f, indent=2)
-    os.replace(f.name, SETTINGS)
+    save_paths(paths)
     print("Use PINE 28011 / 28012 and independent portable profiles. Close both previous guests.")
     tc4_trial = game in ("TC4_ARCADE", "TC4_ARCADE_US")
     if tc4_trial:

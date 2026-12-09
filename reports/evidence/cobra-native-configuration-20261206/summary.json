@@ -1,0 +1,109 @@
+{
+  "scope": "stock read-only isolated single cabinet cold boots; non-atomic samples; no guest writes",
+  "emulator": "PCSX2x6 v0.2.22 Linux",
+  "pine_blob": "3ee65121a4a1784173961dbba0bf06fb012823a2",
+  "native_role": 0,
+  "live_anchors_per_sample": 8,
+  "observations": 374,
+  "both_libnet_bound": 85,
+  "configuration_flag_confirmed_samples": 27,
+  "configuration_bind_success_word": 1,
+  "configuration_server_pointer": 786528,
+  "configuration_buffer_first_word_zero_samples": 85,
+  "libnet_service": 2147488257,
+  "socket_buffer_bytes": 2112,
+  "native_handles": [
+    -1,
+    -1,
+    -1
+  ],
+  "ports": [
+    0,
+    0
+  ],
+  "transport_flags": 1,
+  "game_mode": 2,
+  "game_state": 513,
+  "rx_first_word_negative_signed": -544,
+  "rx_first_word_negative_count": 31,
+  "runs": [
+    {
+      "revision": "EX",
+      "samples": 110,
+      "bound_samples": 38,
+      "first_bound_seconds": 23.883,
+      "last_seconds": 33.162,
+      "rx_zero_samples": 22,
+      "rx_negative_samples": 16,
+      "configuration_request_ids": [
+        829,
+        1250,
+        1931,
+        2609,
+        3336
+      ],
+      "bind_flag_sampled": false,
+      "completion": "tool interrupted after saved sample"
+    },
+    {
+      "revision": "JP",
+      "samples": 92,
+      "bound_samples": 20,
+      "first_bound_seconds": 24.085,
+      "last_seconds": 28.851,
+      "rx_zero_samples": 14,
+      "rx_negative_samples": 6,
+      "configuration_request_ids": [
+        829,
+        1250,
+        1931
+      ],
+      "bind_flag_sampled": false,
+      "completion": "normal bounded run"
+    },
+    {
+      "revision": "EX",
+      "samples": 88,
+      "bound_samples": 16,
+      "first_bound_seconds": 24.086,
+      "last_seconds": 27.85,
+      "rx_zero_samples": 10,
+      "rx_negative_samples": 6,
+      "configuration_request_ids": [
+        829,
+        1250,
+        1931
+      ],
+      "bind_flag_sampled": true,
+      "all_bound_flags": [
+        1,
+        -1
+      ],
+      "completion": "normal bounded run"
+    },
+    {
+      "revision": "JP",
+      "samples": 84,
+      "bound_samples": 11,
+      "first_bound_seconds": 24.339,
+      "last_seconds": 26.85,
+      "rx_zero_samples": 8,
+      "rx_negative_samples": 3,
+      "configuration_request_ids": [
+        829,
+        1250
+      ],
+      "bind_flag_sampled": true,
+      "all_bound_flags": [
+        1,
+        -1
+      ],
+      "completion": "normal bounded run"
+    }
+  ],
+  "configuration_full_success_verified": false,
+  "negative_rpc_attribution_verified": false,
+  "live_socket_open_verified": false,
+  "installation_allowed": false,
+  "full_media_hash_comparison": false
+}

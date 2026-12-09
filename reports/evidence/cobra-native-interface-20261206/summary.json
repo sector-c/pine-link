@@ -1,0 +1,52 @@
+{
+  "scope": "read-only single-cabinet cold boots; stock PCSX2x6 v0.2.22 Linux; non-atomic observations with repeated context check around descriptor read",
+  "native_role": 0,
+  "configuration_bind_flag": 1,
+  "libnet_service": "0x80001201",
+  "descriptor": {
+    "operation": "0x21",
+    "request_bytes": 0,
+    "reply_bytes": 64
+  },
+  "runs": [
+    {
+      "revision": "EX",
+      "samples": 265,
+      "bound": 192,
+      "active": 115,
+      "negative": 77,
+      "completed": [
+        8,
+        11,
+        14,
+        17
+      ],
+      "incomplete": [
+        20
+      ],
+      "installation_allowed": false
+    },
+    {
+      "revision": "JP",
+      "samples": 261,
+      "bound": 189,
+      "active": 115,
+      "negative": 74,
+      "completed": [
+        13,
+        16,
+        19,
+        22
+      ],
+      "incomplete": [
+        25
+      ],
+      "installation_allowed": false
+    }
+  ],
+  "result_word": -544,
+  "normal_cleanup": true,
+  "full_media_hash_comparison": false,
+  "first_failing_operation_proven": false,
+  "root_cause_proven": false
+}

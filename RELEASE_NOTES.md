@@ -1,3 +1,9 @@
+# Native Cobra link at full frame rate — 2026-12-09
+
+The native Cobra link (`TEST_COBRA_NATIVE.cmd`, `TEST_COBRA_NATIVE_JP.cmd`) now uses a non-blocking completion build by default. Sends and buffered receives complete inside the game without waiting for the PINE host, which fixes the drop from 60 to 30 FPS: each host round trip used to cost a whole vblank because PCSX2 races through idle emulated time and then waits for vsync. Linux evidence: EX and JP pairs linked at 58–60 FPS in attract mode, and both played from coin-up through the Psycho-Shot tutorial, the opening cinematic and Area 1 combat with no crash or stall. Windows live testing is pending. The blocking and polling builds remain available with `PINE_COBRA_NATIVE_COMPLETION=blocking` or `poll`. The native TC4 cmd now sets a 1 ms receive timeout (about 20 to 32 FPS); TC4 does not have the non-blocking build yet. See [Cobra non-blocking completion](docs/games/cobra/cobra-nonblocking-completion.md).
+
+---
+
 # GT3 links without a compiled helper — 2026-12-04
 
 GT3 USA 1.10 now pairs through the normal hub like TC2/TC3, on Linux and Windows, using only PINE memory reads and writes (`gt3-pine-relay-v1`, schema 7 profile). The only code write is one PFIS reply-size immediate at four call sites while a race runs; it is verified, read back and restored. The managed installer route (32 KiB compiled EE adapter, `[PiNE.GT3]`, `--gt3`, `--gt3-hub`, `adapters/gt3`, `research/gt3`) has been removed; an old `[PiNE.GT3]` INI section is ignored. Live evidence so far: Linux, lobby into a two-car race. Full races, quitting from either side, Windows and more than two consoles are not yet qualified. Earlier GT3 notes below refer to the retired route. See [GT3 PINE relay](docs/games/gran-turismo-3/gt3-pine-relay.md).

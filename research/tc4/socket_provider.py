@@ -197,6 +197,19 @@ class SocketProvider:
             self.received[i] += 1
             return Completion(SIZE, 0, queue.popleft())
 
+    def expire_receive(self, cabinet, ticket):
+        """Answer a pending receive with the native timeout if nothing is queued.
+
+        Returns True when the ticket was retired (the caller replies -500)."""
+        with self._lock:
+            i = self._require(cabinet)
+            if not isinstance(ticket, Receive) or self._pending[i] is not ticket:
+                raise ProviderFault('stale or foreign receive ticket')
+            if self._queues[i]:
+                return False
+            self._pending[i] = None
+            return True
+
     def close(self, cabinet, handle):
         with self._lock:
             i = self._require(cabinet)

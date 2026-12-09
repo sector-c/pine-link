@@ -23,6 +23,13 @@ def process_identity(pid):
     return get_backend().process_identity(pid)
 
 MB_OFFSET = 0x7c0
+# Research knob: how long an interface event poll with no event is held.
+EVENT_IDLE_SECONDS = float(os.environ.get('TC4_EVENT_IDLE_SECONDS', '0.5'))
+# Research knob: answer an empty receive with the native timeout (-500) after
+# this many ms, as the hardware would for timeout 500 in microseconds. Unset
+# keeps the qualified behaviour (hold until a datagram arrives). 0.5-2 ms
+# raised the linked attract frame rate from ~20 to ~32 FPS on Linux.
+RX_TIMEOUT_SECONDS = float(os.environ['TC4_RX_TIMEOUT_MS'])/1000 if os.environ.get('TC4_RX_TIMEOUT_MS') else None
 MASK = 0xffffffff
 OBJ, FLAGS, SOCKET, ERROR, FRAME = 0x5acf60, 0xc20fa0, 0xc20f10, 0xc20fa4, 0x5acf68
 # These exact lengths were observed in the cold live trial. The service still
@@ -50,6 +57,7 @@ class Service:
         self.count=[collections.Counter(),collections.Counter()]
         self.control=[collections.Counter(),collections.Counter()]
         self.boot=[[],[]]
+        self.rx_timeouts=[0,0]
         for i,cab in enumerate(self.provider.cabinets):
             for lane in CONTEXTS:self.provider.bind(cab,lane)
             self.provider.configure(cab,IPS[i],'255.255.255.0',IPS[1-i])
@@ -83,7 +91,7 @@ class Service:
                 # This is a modeled idle notification; physical IOP timeout ABI
                 # remains unqualified. Avoid an indefinitely held mailbox.
                 if self.event_time[i] is None:self.event_time[i]=self.clock()
-                if self.clock()-self.event_time[i]<.5:return None
+                if self.clock()-self.event_time[i]<EVENT_IDLE_SECONDS:return None
                 self.event_time[i]=None;return pack(0,IFACE_ID,0)
         if lane=='tx' and op==6:
             n=u(16)
@@ -106,10 +114,14 @@ class Service:
         if lane=='rx' and op==13:
             handle,flags,n,timeout=struct.unpack_from('<4I',data)
             require((flags,n,timeout)==(0,SIZE,500),'receive request')
-            if self.pending[i] is None:self.pending[i]=(seq,p.begin_receive(cab,handle,n))
+            if self.pending[i] is None:self.pending[i]=(seq,p.begin_receive(cab,handle,n),self.clock())
             require(self.pending[i][0]==seq,'receive sequence changed')
             result=p.poll_receive(cab,self.pending[i][1])
-            if result is None:return None
+            if result is None:
+                if RX_TIMEOUT_SECONDS is not None and self.clock()-self.pending[i][2]>=RX_TIMEOUT_SECONDS and p.expire_receive(cab,self.pending[i][1]):
+                    self.pending[i]=None;self.rx_timeouts[i]+=1
+                    return pack(-500,0)+ADDR[1-i]+pack(PORT)
+                return None
             self.pending[i]=None
             return pack(result.result,result.flags)+ADDR[1-i]+pack(PORT)+result.payload
         raise RuntimeError(f'unhandled RPC {lane} {op:#x}')
@@ -216,7 +228,7 @@ def run(peers,seconds,emit=print, *, scope="live cold-staged EE LIBNET substitut
             time.sleep(.0005)
     summary=dict(scope=scope,samples=samples,
                  sent=service.provider.sent,received=service.provider.received,dropped_before_open=service.provider.dropped_before_open,
-                 rpc_counts=[dict(c) for c in service.count],native_packet_types=[dict(c) for c in service.control],
+                 rpc_counts=[dict(c) for c in service.count],rx_timeouts=service.rx_timeouts,native_packet_types=[dict(c) for c in service.control],
                  bootstrap=service.boot,final=[peer.state() for peer in peers],
                  linked_sample_target=linked_samples,consecutive_linked_samples=consecutive)
     if linked_samples is not None:

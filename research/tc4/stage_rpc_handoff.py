@@ -15,8 +15,21 @@ ENTRY=0x2d8620
 END=0x2d8890
 OFFSET=ENTRY-0x100000+0x100
 
-def shim_bytes(clang='clang'):
-    source=Path(__file__).with_name('rpc_handoff.S')
+COMPLETIONS={'poll':'rpc_handoff.S','blocking':'rpc_handoff_blocking.S'}
+
+
+def completion_mode(environ=None):
+    """TC4_RPC_COMPLETION: 'poll' (default, the qualified 360-byte shim) loops on
+    the game's timed sleep; 'blocking' waits once and is woken by an alarm
+    handler when the host acks. Research A/B selector only."""
+    import os
+    mode=(os.environ if environ is None else environ).get('TC4_RPC_COMPLETION','poll').strip().lower()
+    if mode not in COMPLETIONS:raise ValueError('TC4_RPC_COMPLETION must be poll or blocking')
+    return mode
+
+
+def shim_bytes(clang='clang',completion=None):
+    source=Path(__file__).with_name(COMPLETIONS[completion or completion_mode()])
     with tempfile.TemporaryDirectory() as temp:
         obj=Path(temp)/'shim.o'
         subprocess.run([clang,'-target','mipsel-linux-gnu','-march=mips3','-mabi=32','-mno-abicalls','-fno-pic','-c',str(source),'-o',str(obj)],check=True)
