@@ -1,7 +1,8 @@
-"""Start PiNE.LINK first, then the emulators: hook Cobra, TC3, TC4 or RRV as each game boots.
+"""Start PiNE.LINK first, then the emulators: hook Cobra, TC3, TC4, RRV or PS2 TC2/TC3 as each game boots.
 
 Watches the given PINE ports. When Cobra (EX or JP), Time Crisis 3 (JP, EX or
-US), Time Crisis 4 or Ridge Racer V boots on one, the
+US), Time Crisis 4, Ridge Racer V, or retail PS2 Time Crisis II or Time Crisis 3
+(USA) boots on one, the
 native link is installed in the moment between the game loading its code and
 starting its networking, with no pause and no key
 presses. The first cabinet is served immediately; a matching second may join later.
@@ -34,11 +35,15 @@ from research.rrv import rrv_attach as rrv
 from research.rrv import rrv_native
 from research.tc3 import tc3_attach as tc3
 from research.tc3 import tc3_native
+from research.tchome import tchome_attach as tchome
 
-# The two i.LINK socket games share one flow (research/rrv/rrv_attach.py):
+# The i.LINK socket games share one flow (research/rrv/rrv_attach.py):
 # each port keeps a delegate per game, and the one that recognises the game
 # borrows the port's PINE connection while it works.
-ILSOCK = {'rrv': rrv_native.REVISIONS, 'tc3': tc3_native.REVISIONS}
+ILSOCK = {'rrv': rrv_native.REVISIONS, 'tc3': tc3_native.REVISIONS,
+          **{game: table for game, (table, _, _) in tchome.GAMES.items()}}
+ILSOCK_SERIALS = {'nm00001': 'rrv', tc3_native.SERIAL: 'tc3',
+                  **{serial: game for game, (_, _, serial) in tchome.GAMES.items()}}
 
 PROFILES = (EX, JP)
 START = {EX.id: A+0x259a98, JP.id: A+0x259c18}
@@ -80,14 +85,18 @@ class Slot:
         self.game = None
         kw = dict(pine=lambda endpoint: Pine(endpoint, backend=self.backend),
                   identity=getattr(backend, 'process_identity', None))
-        # While one of them is being served, the other's game is refused.
-        self.rrv = rrv.Slot(endpoint, role, say, **kw,
-                            excluded_serials=(EX.serial, tc4.SERIAL, tc3_native.SERIAL))
-        self.tc3 = tc3.Slot(endpoint, role, say, **kw,
-                            excluded_serials=(EX.serial, tc4.SERIAL, 'nm00001'))
+        # While one of them is being served, the others' games are refused.
+        def others(game):
+            return (EX.serial, tc4.SERIAL) + tuple(s for s, g in ILSOCK_SERIALS.items() if g != game)
+        self.delegates = {'rrv': rrv.Slot(endpoint, role, say, **kw, excluded_serials=others('rrv')),
+                          'tc3': tc3.Slot(endpoint, role, say, **kw, excluded_serials=others('tc3'))}
+        for game in tchome.GAMES:
+            self.delegates[game] = tchome.Slot(endpoint, role, say, **kw, game=game,
+                                               excluded_serials=others(game))
+        self.rrv, self.tc3 = self.delegates['rrv'], self.delegates['tc3']
 
     def delegate(self, game):
-        return self.rrv if game == 'rrv' else self.tc3
+        return self.delegates[game]
 
     def tell(self, key, text):
         if self.notice != key:
@@ -101,8 +110,8 @@ class Slot:
             except Exception:
                 pass
         self.client = self.peer = None
-        self.rrv.drop()
-        self.tc3.drop()
+        for d in self.delegates.values():
+            d.drop()
 
     def listening(self):
         """On Windows a connect to a closed port stalls ~2 s; check first."""
@@ -143,7 +152,7 @@ class Slot:
             return SLOW
         (serial, _, _), status = got
         if not serial:
-            for d in (self.rrv, self.tc3):
+            for d in self.delegates.values():
                 d.state, d.failed_generation = 'empty', None
                 d.revision = d.loading_since = d.notice = None
             if self.game in ILSOCK:
@@ -157,7 +166,7 @@ class Slot:
         if serial not in (EX.serial, tc4.SERIAL):
             # A loader may report a different serial. The game's own pinned
             # code, not the serial or a game file, is the actual admission check.
-            game = {'nm00001': 'rrv', tc3_native.SERIAL: 'tc3'}.get(serial)
+            game = ILSOCK_SERIALS.get(serial)
             if game is None and self.game in ILSOCK:
                 game = self.game
             if game is None:

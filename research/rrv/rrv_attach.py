@@ -49,6 +49,8 @@ def label(endpoint):
 class Slot:
     """One PINE port and what is booting on it."""
 
+    failed_text = FAILED   # a game may word its recovery step differently
+
     def __init__(self, endpoint, index, say, pine=Pine, identity=None, *, excluded_serials=(),
                  table=None, title='RRV'):
         self.endpoint, self.index, self.say, self.pine = str(endpoint), index, say, pine
@@ -212,7 +214,7 @@ class Slot:
     def fail(self, exc):
         self.state = 'failed'
         self.failed_generation = self.lease[1] if self.lease is not None else None
-        self.tell(('failed', exc.code), FAILED.format(port=self.port, code=exc.code))
+        self.tell(('failed', exc.code), self.failed_text.format(port=self.port, code=exc.code))
         self.say({'event': 'attach_failed', 'port': self.port, 'code': exc.code, 'detail': str(exc)})
         self.drop()
         return SLOW

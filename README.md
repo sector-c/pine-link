@@ -19,8 +19,8 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 
 | Name | ID |
 | :--- | :--- |
-| Time Crisis 2 | **SLUS-20219** |
-| Time Crisis 3 | **SLUS-20645** |
+| Time Crisis 2 ([native](docs/games/time-crisis/tc-ps2-native-ilink.md), experimental: `START_NATIVE.cmd`) | **SLUS-20219** |
+| Time Crisis 3 ([native](docs/games/time-crisis/tc-ps2-native-ilink.md), experimental: `START_NATIVE.cmd`) | **SLUS-20645** |
 | Silent Scope 2: Dark Silhouette | **SLUS-20243** |
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 | Gran Turismo 3: A-Spec | **PBPX-95503** |
