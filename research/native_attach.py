@@ -1,8 +1,8 @@
-"""Start PiNE.LINK first, then the emulators: hook Cobra, TC3, TC4, RRV or PS2 TC2/TC3 as each game boots.
+"""Start PiNE.LINK first, then the emulators: hook Cobra, TC3, TC4, RRV, PS2 TC2/TC3 or GT3 as each game boots.
 
 Watches the given PINE ports. When Cobra (EX or JP), Time Crisis 3 (JP, EX or
-US), Time Crisis 4, Ridge Racer V, or retail PS2 Time Crisis II or Time Crisis 3
-(USA) boots on one, the
+US), Time Crisis 4, Ridge Racer V, retail PS2 Time Crisis II or Time Crisis 3
+(USA), or Gran Turismo 3 A-spec (USA 1.10) boots on one, the
 native link is installed in the moment between the game loading its code and
 starting its networking, with no pause and no key
 presses. The first cabinet is served immediately; a matching second may join later.
@@ -36,14 +36,24 @@ from research.rrv import rrv_native
 from research.tc3 import tc3_attach as tc3
 from research.tc3 import tc3_native
 from research.tchome import tchome_attach as tchome
+from research.gt3 import gt3_attach as gt3
+from research.gt3 import gt3_native
 
 # The i.LINK socket games share one flow (research/rrv/rrv_attach.py):
 # each port keeps a delegate per game, and the one that recognises the game
 # borrows the port's PINE connection while it works.
+# Gran Turismo 3 has no socket stack (it runs its own frame exchange on Sony's
+# i.LINK driver), but its delegate keeps the same Slot interface, so it shares
+# the discovery here and is served by its own router (research/gt3).
 ILSOCK = {'rrv': rrv_native.REVISIONS, 'tc3': tc3_native.REVISIONS,
-          **{game: table for game, (table, _, _) in tchome.GAMES.items()}}
+          **{game: table for game, (table, _, _) in tchome.GAMES.items()},
+          'gt3': gt3_native.REVISIONS}
 ILSOCK_SERIALS = {'nm00001': 'rrv', tc3_native.SERIAL: 'tc3',
-                  **{serial: game for game, (_, _, serial) in tchome.GAMES.items()}}
+                  **{serial: game for game, (_, _, serial) in tchome.GAMES.items()},
+                  gt3_native.SERIAL: 'gt3'}
+RUNNING_REVISION = {'gt3': gt3_native.running_revision}
+SERVE = {'gt3': gt3.serve_slots}
+REVISION_TYPES = (rrv_native.Revision, gt3_native.Revision)
 
 PROFILES = (EX, JP)
 START = {EX.id: A+0x259a98, JP.id: A+0x259c18}
@@ -93,6 +103,7 @@ class Slot:
         for game in tchome.GAMES:
             self.delegates[game] = tchome.Slot(endpoint, role, say, **kw, game=game,
                                                excluded_serials=others(game))
+        self.delegates['gt3'] = gt3.Slot(endpoint, role, say, **kw, excluded_serials=others('gt3'))
         self.rrv, self.tc3 = self.delegates['rrv'], self.delegates['tc3']
 
     def delegate(self, game):
@@ -162,7 +173,7 @@ class Slot:
             self.tell('nogame', f'PORT {self.port}: EMULATOR FOUND, WAITING FOR GAME')
             return SLOW
         serial = serial.lower()
-        expected_ilsock = getattr(expected, 'game', None) if isinstance(expected, rrv_native.Revision) else None
+        expected_ilsock = getattr(expected, 'game', None) if isinstance(expected, REVISION_TYPES) else None
         if serial not in (EX.serial, tc4.SERIAL):
             # A loader may report a different serial. The game's own pinned
             # code, not the serial or a game file, is the actual admission check.
@@ -172,7 +183,8 @@ class Slot:
             if game is None:
                 try:
                     game = next((g for g, table in ILSOCK.items()
-                                 if rrv_native.running_revision(self.client, table)[0] is not None), None)
+                                 if RUNNING_REVISION.get(g, rrv_native.running_revision)(self.client, table)[0]
+                                 is not None), None)
                 except (OSError, EOFError, RuntimeError, ValueError):
                     self.drop()
                     return SLOW
@@ -284,15 +296,15 @@ class Slot:
 
 
 def serve_ilsock(game, slots, emit, *, seconds, clock, sleep):
-    """Lend the two PINE connections to the RRV/TC3 router, never open duplicates."""
+    """Lend the two PINE connections to the game's router, never open duplicates."""
     delegates = [slot.delegate(game) for slot in slots]
     for slot, d in zip(slots, delegates):
         if d.state != 'hooked':
             d.client, slot.client = slot.client, None
         d.due = 0.0
     try:
-        rrv.serve_slots(delegates, emit, seconds=seconds,
-                        clock=clock, sleep=sleep, stop_when_empty=True)
+        SERVE.get(game, rrv.serve_slots)(delegates, emit, seconds=seconds,
+                                         clock=clock, sleep=sleep, stop_when_empty=True)
     finally:
         for slot, d in zip(slots, delegates):
             # Restore discovery only after the router has stopped writing.

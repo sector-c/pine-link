@@ -7,7 +7,7 @@ Browse [per-game link requirements and cabinet settings](link-setup.md) alongsid
 | Game | Start here |
 | --- | --- |
 | Cobra: The Arcade | [Link and dual readers](games/cobra/pine-cobra-dual-reader-link.md) · [Cabinet qualification and troubleshooting](games/cobra/) |
-| Gran Turismo 3 | [Current PINE relay](games/gran-turismo-3/gt3-pine-relay.md) · [Earlier experiments and retired installer research](games/gran-turismo-3/research/) |
+| Gran Turismo 3 | [Native i.LINK (START_NATIVE)](games/gran-turismo-3/gt3-native-ilink.md) · [Current PINE relay](games/gran-turismo-3/gt3-pine-relay.md) · [Earlier experiments and retired installer research](games/gran-turismo-3/research/) |
 | Ridge Racer V Arcade Battle | [i.LINK relay and cabinet setup](games/ridge-racer-v/rrv-ilink-relay.md) · [Revision fingerprints](games/ridge-racer-v/revision-fingerprints.md) |
 | Silent Scope 2 | [Testing guide](games/silent-scope-2/ss2-experimental-testing.md) |
 | Tekken 5 Dark Resurrection | [Cab to Live Monitor relay (TED1 + TEDL)](games/tekken-5/t5dr-live-relay.md) |

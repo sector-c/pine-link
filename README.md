@@ -23,7 +23,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | Time Crisis 3 ([native](docs/games/time-crisis/tc-ps2-native-ilink.md), experimental: `START_NATIVE.cmd`) | **SLUS-20645** |
 | Silent Scope 2: Dark Silhouette | **SLUS-20243** |
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
-| Gran Turismo 3: A-Spec | **PBPX-95503** |
+| Gran Turismo 3: A-Spec ([native](docs/games/gran-turismo-3/gt3-native-ilink.md), experimental: `START_NATIVE.cmd`) | **PBPX-95503** |
 | Ridge Racer V Arcade Battle (experimental, `--rrv-link`) | **NM00001** (RRV3 Ver. A live-tested; RRV1 A/B and RRV2 B statically matched) |
 | [Tekken 5 DR cab to Live Monitor](docs/games/tekken-5/t5dr-live-relay.md) (experimental, `--t5dr-live [CAB... MONITOR]`) | **NM00026** (one or more TED1 Ver.B1 cabs + one TEDL Ver.B1 monitor) |
 | [Time Crisis 3 arcade](docs/games/time-crisis/tc3-native-ilink.md) (experimental, native: `START_NATIVE.cmd`; relay: [`--tc3-link`](docs/games/time-crisis/tc3-tc4-arcade-link.md)) | **NM00012** JP / EX / US |
@@ -501,7 +501,9 @@ Set complementary native Link IDs and matching modes. Optional read-only preflig
 
 ## Gran Turismo 3: A-Spec (USA 1.10, experimental)
 
-GT3 US A-spec v1.10 (PBPX-95503 / CRC 8AA991B0) links through the normal hub, like TC2 and TC3. Start two emulators with their own PINE slots and the original disc, run `python pine_link.py` (or `Start.cmd` on Windows), then choose **Arcade > i.LINK Battle** on both consoles. Nothing is compiled, installed or allocated in the guest, and the emulators do not need to be paused or launched by PiNE.LINK.
+Native link (experimental): run `START_NATIVE.cmd` first, start both games, then **Arcade > i.LINK Battle** on both. A small in-memory shim takes over GT3's race frame exchange and lobby messages, so races run in step at the emulators' own frame rate. See [GT3 native i.LINK](docs/games/gran-turismo-3/gt3-native-ilink.md). Use either the native link or the relay below, not both at once.
+
+GT3 US A-spec v1.10 (PBPX-95503 / CRC 8AA991B0) also links through the normal hub, like TC2 and TC3. Start two emulators with their own PINE slots and the original disc, run `python pine_link.py` (or `Start.cmd` on Windows), then choose **Arcade > i.LINK Battle** on both consoles. Nothing is compiled, installed or allocated in the guest, and the emulators do not need to be paused or launched by PiNE.LINK.
 
 The `gt3-pine-relay-v1` engine writes what a real i.LINK bus would have produced into EE memory: the bus status block (Console IDs 1 and 2), each console's lobby and menu messages into the other console's message queue, and each console's race frame into the other's receive slot. Its only code write is one immediate at four PFIS call sites (reply size 0x3E0 to 0x7C) while a race runs. It is verified before writing, read back, and restored when the race ends or PiNE.LINK stops. If it cannot be confirmed restored, the hub stops pairing and asks for an emulator restart.
 
