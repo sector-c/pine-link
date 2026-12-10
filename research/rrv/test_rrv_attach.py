@@ -12,6 +12,10 @@ import random
 import struct
 import unittest
 from unittest import mock
+from types import SimpleNamespace
+
+from research import native_attach as unified
+from arcade_profiles import EX
 
 from research.rrv import rrv_native as r
 from research.rrv import rrv_attach as w
@@ -209,6 +213,8 @@ class Clock:
 class WatchTests(unittest.TestCase):
     """The watcher end to end over two model emulators."""
 
+    READY = 'PINE.LINK READY. START BOTH EMULATORS AND RIDGE RACER V. PORTS: 28011, 28012'
+
     def setUp(self):
         self.rev, self.span = model_revision()
         self.tables = Revisions(self.rev)
@@ -250,7 +256,7 @@ class WatchTests(unittest.TestCase):
         self.boot('28011', 1.0)
         self.boot('28012', 4.0, serial='boot.elf')   # whatever the emulator reports
         lines = self.run_watch(15)
-        self.assertEqual(lines[0], 'PINE.LINK READY. START BOTH EMULATORS AND RIDGE RACER V. PORTS: 28011, 28012')
+        self.assertEqual(lines[0], self.READY)
         self.assertIn('PORT 28011: PINE.LINK CONNECTED (PLAYER 1, MODEL VER. 1)', lines)
         self.assertIn('PORT 28012: PINE.LINK CONNECTED (PLAYER 2, MODEL VER. 1)', lines)
         self.assertIn('LINK RUNNING. CTRL+C TO STOP.', lines)
@@ -337,6 +343,115 @@ class WatchTests(unittest.TestCase):
         lines = self.run_watch(3)
         self.assertIn('PORT 28011: GAME BOOTING, WAITING FOR RRV', lines)
         self.assertIn('PORT 28012: EMULATOR FOUND, WAITING FOR GAME', lines)
+
+
+class UnifiedWatchTests(WatchTests):
+    """The same live-memory model through START_NATIVE's shared watcher."""
+
+    READY = 'PINE.LINK READY. START BOTH EMULATORS AND THEIR GAMES. PORTS: 28011, 28012'
+
+    def run_watch(self, seconds):
+        self.script.sort(key=lambda x: x[0])
+        backend = SimpleNamespace(process_identity=lambda pid: pid)
+        with mock.patch.object(unified, 'attach_backend', return_value=backend), \
+             mock.patch.object(unified, 'Pine', side_effect=lambda endpoint, **kw: self.mems[endpoint]):
+            unified.watch(list(self.mems), self.events.append, seconds=seconds,
+                          shim_for=lambda profile: self.fail('unexpected non-RRV hook'),
+                          clock=self.clock, sleep=self.sleep)
+        return [e for e in self.events if isinstance(e, str)]
+
+    def test_non_rrv_game_waits(self):
+        self.mems['28011'].serial = 'SLUS_123.45'
+        lines = self.run_watch(3)
+        self.assertIn('PORT 28011: UNSUPPORTED GAME OR VERSION.', lines)
+        self.assertIn('PORT 28012: EMULATOR FOUND, WAITING FOR GAME', lines)
+
+    def test_mixed_game_refused_while_rrv_is_served(self):
+        self.boot('28011', 0.0)
+        b = self.mems['28012']
+        self.script.append((4.0, lambda: setattr(b, 'serial', 'nm00032')))
+        lines = self.run_watch(7)
+        self.assertIn('PORT 28011: PINE.LINK CONNECTED (PLAYER 1, MODEL VER. 1)', lines)
+        self.assertIn('PORT 28012: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.', lines)
+        self.assertEqual(b.word(r.REGION), 0)
+        self.assertNotIn('LINK RUNNING. CTRL+C TO STOP.', lines)
+
+    def test_rrv_refused_before_writes_when_cobra_or_tc4_active(self):
+        m = self.mems['28012']; m.serial = 'boot.elf'; m.load(self.span)
+        backend = SimpleNamespace(process_identity=lambda pid: pid)
+        for expected in (EX, 'tc4'):
+            with self.subTest(expected=expected), mock.patch.object(unified, 'Pine', return_value=m):
+                slot = unified.Slot('28012', 1, self.events.append, backend)
+                slot.step(lambda profile: self.fail('must not build shim'), clock=self.clock, expected=expected)
+                self.assertIn('DIFFERENT GAME', self.events[-1]); self.assertEqual(m.word(r.REGION), 0)
+                self.assertEqual(m.word(MODEL_SITES[0][0]), r.jal(self.rev.call_rpc))
+                slot.drop()
+
+    def test_both_rrv_cabinets_close_then_discovery_resumes(self):
+        self.boot('28011', 0.0, init_after=2.0); self.boot('28012', 0.0, init_after=2.0)
+        def close_both():
+            for m in self.mems.values():
+                m.serial = ''; m.reset()
+        self.script.append((5.0, close_both))
+        self.script.append((7.0, lambda: setattr(self.mems['28011'], 'serial', 'SLUS_123.45')))
+        lines = self.run_watch(9)
+        self.assertIn('LINK RUNNING. CTRL+C TO STOP.', lines)
+        self.assertIn('PORT 28011: UNSUPPORTED GAME OR VERSION.', lines)
+        self.assertTrue(all(not m.pinned for m in self.mems.values()))
+
+    def test_both_rrv_cabinets_close_then_rrv_restarts(self):
+        self.boot('28011', 0.0, init_after=2.0); self.boot('28012', 0.0, init_after=2.0)
+        def close_both():
+            for m in self.mems.values():
+                m.serial = ''; m.reset()
+        self.script.append((5.0, close_both))
+        self.boot('28012', 7.0, serial='boot.elf'); self.boot('28011', 8.0)
+        lines = self.run_watch(12)
+        self.assertEqual(lines.count('LINK RUNNING. CTRL+C TO STOP.'), 2)
+        self.assertTrue(all(not m.pinned for m in self.mems.values()))
+
+    def test_rrv_to_tc4_dispatch_after_both_close(self):
+        self.boot('28011', 0.0, init_after=2.0); self.boot('28012', 0.0, init_after=2.0)
+        def close_both():
+            for m in self.mems.values():
+                m.serial = ''; m.reset()
+        def start_tc4():
+            for m in self.mems.values(): m.serial = 'nm00032'
+        self.script += [(5.0, close_both), (7.0, start_tc4)]
+        self.script.sort(key=lambda x: x[0])
+        backend = SimpleNamespace(process_identity=lambda pid: pid)
+        def hook(slot, shim):
+            slot.peer = SimpleNamespace(role=slot.role, p=slot.client)
+            slot.state = 'hooked'
+            return unified.SLOW
+        with mock.patch.object(unified, 'attach_backend', return_value=backend), \
+             mock.patch.object(unified, 'Pine', side_effect=lambda endpoint, **kw: self.mems[endpoint]), \
+             mock.patch.object(unified.tc4, 'loaded', return_value=True), \
+             mock.patch.object(unified.tc4, 'original', return_value=True), \
+             mock.patch.object(unified.Slot, 'hook_tc4', hook), \
+             mock.patch('research.tc4.live_rpc_handoff.run') as run:
+            unified.watch(list(self.mems), self.events.append, seconds=10,
+                          shim_for=lambda profile: b'tc4', clock=self.clock, sleep=self.sleep)
+        run.assert_called_once()
+        self.assertEqual([p.role for p in run.call_args.args[0]], [0, 1])
+
+    def test_router_admission_reuses_single_connection_per_port(self):
+        self.boot('28011', 0.0); self.boot('28012', 2.0)
+        self.script.sort(key=lambda x: x[0])
+        backend = SimpleNamespace(process_identity=lambda pid: pid)
+        with mock.patch.object(unified, 'attach_backend', return_value=backend), \
+             mock.patch.object(unified, 'Pine', side_effect=lambda endpoint, **kw: self.mems[endpoint]) as pine:
+            unified.watch(list(self.mems), self.events.append, seconds=6,
+                          shim_for=lambda profile: self.fail('unexpected non-RRV hook'),
+                          clock=self.clock, sleep=self.sleep)
+        self.assertEqual([c.args[0] for c in pine.call_args_list], ['28011', '28012'])
+        self.assertEqual([m.closed for m in self.mems.values()], [1, 1])
+
+    def test_unknown_loader_serial_is_identified_by_pinned_code(self):
+        self.boot('28011', 0.0, serial='loader'); self.boot('28012', 0.0, serial='loader')
+        lines = self.run_watch(6)
+        self.assertIn('LINK RUNNING. CTRL+C TO STOP.', lines)
+
 
 
 STARTS = os.environ.get('RRV_STARTS')

@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 title PiNE.LINK native
 pushd "%~dp0" || exit /b 1
-rem Start this first, then start both emulators and Cobra or TC4 the way you normally do.
+rem Start this first, then start both emulators and Cobra, TC4 or Ridge Racer V the way you normally do.
 rem PiNE.LINK hooks each game as it boots and runs the link once both are up.
 rem Player 1's cabinet on PINE port 28011, player 2's on 28012 (change with
 rem   START_NATIVE.cmd --slots 28011 28012). Card readers are not supported here yet.

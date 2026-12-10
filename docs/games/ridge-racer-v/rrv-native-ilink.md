@@ -1,10 +1,10 @@
 # Ridge Racer V Arcade Battle: native i.LINK link (non-blocking)
 
-2026-12-10. Experimental. RRV-only launcher; existing Cobra and TC4 paths are unchanged.
+2026-12-10. Experimental. Shared automatic launcher with Cobra and TC4; dedicated RRV launcher retained.
 
 ## How to run it (Windows or Linux)
 
-1. Run `START_RRV_NATIVE.cmd` first (Linux: `python -m research.rrv.rrv_attach --slots PATH_A PATH_B` with the two Unix PINE sockets). Close other PINE clients first.
+1. Run `START_NATIVE.cmd` first (Linux: `python -m research.native_attach --slots PATH_A PATH_B` with the two Unix PINE sockets). `START_RRV_NATIVE.cmd` is the dedicated RRV fallback. Close other PINE clients first.
 2. Start both emulators and Ridge Racer V the way you normally do: any folder
    layout, `elf=START` or `elf=boot.elf`, PINE on 28011 (player 1's cabinet)
    and 28012 (player 2's). Other ports: `--slots 28011 28012`.
@@ -34,6 +34,8 @@ SYNC in attract, linked car select (1P red / 2P blue), closing and relaunching
 one emulator reconnected it, restarting the watcher picked both up again.
 The integration safeguards (nonzero memory refusal, pinned process connection, matching revisions, and node/counter checks) were tested offline only. Not yet run: an RRV boot.elf (none here; Cobra's boot.elf does not boot RRV,
 each game has its own), Windows.
+
+The shared watcher uses the same RRV router and installation safeguards, refuses mixed games before hooking the second cabinet, and resumes discovery after both RRV cabinets leave. This shared-launcher integration is tested in the model memory environment only; live qualification remains pending.
 
 `stage()` (a `START.native` with the shim as an extra ELF segment) is kept for
 the test bed below; the watcher replaces it for players.
@@ -114,8 +116,7 @@ set `RRV_STARTS` to a folder with the STARTs).
 
 ## Not done yet
 
-- Integration into the shared `START_NATIVE.cmd` watcher and the production hub.
-  The dedicated `START_RRV_NATIVE.cmd` is available; Windows live qualification is pending.
+- Production hub integration. The shared and dedicated native launchers are available; Windows live qualification is pending.
   PCB ID still has to be set per cabinet in TEST MODE.
 - Full-speed check on a host that can run both cabinets at 100%.
 - Long sessions, several races in a row, quitting one side mid-race.

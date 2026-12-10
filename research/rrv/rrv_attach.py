@@ -49,10 +49,11 @@ def label(endpoint):
 class Slot:
     """One PINE port and what is booting on it."""
 
-    def __init__(self, endpoint, index, say, pine=Pine, identity=None):
+    def __init__(self, endpoint, index, say, pine=Pine, identity=None, *, excluded_serials=()):
         self.endpoint, self.index, self.say, self.pine = str(endpoint), index, say, pine
         self.port = label(endpoint)
         self.identity = identity or get_backend().process_identity
+        self.excluded_serials = frozenset(serial.lower() for serial in excluded_serials)
         self.lease = None
         self.failed_generation = None
         self.client = None
@@ -112,9 +113,9 @@ class Slot:
                 or self.identity(snap[1]) != gen or self.client.info()[1] != 0):
             raise AttachFailed(2, 'running VM or PINE lease changed')
 
-    def step(self, clock=time.monotonic, *, expected=None):
+    def step(self, clock=time.monotonic, *, expected=None, observed=None):
         """Advance this port while it is not hooked; returns the poll period it wants."""
-        got = self.info()
+        got = self.info() if observed is None else observed
         if got is None:
             if self.state != 'failed':
                 self.state = 'empty'
@@ -125,6 +126,9 @@ class Slot:
             self.state = 'empty'   # no game: a failed one was closed or reset
             self.failed_generation = None
             self.tell('nogame', f'PORT {self.port}: EMULATOR FOUND, WAITING FOR GAME')
+            return SLOW
+        if serial.lower() in self.excluded_serials:
+            self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
             return SLOW
         try:
             rev, how = running_revision(self.client)
@@ -224,57 +228,70 @@ class Slot:
 def watch(endpoints, emit, *, seconds=None, pine=Pine, identity=None, clock=time.monotonic, sleep=time.sleep):
     """Hook each cabinet as it boots and route datagrams between hooked ones."""
     slots = [Slot(e, i, emit, pine, identity) for i, e in enumerate(endpoints)]
-    router = Router()
     emit('PINE.LINK READY. START BOTH EMULATORS AND RIDGE RACER V. PORTS: '
          + ', '.join(s.port for s in slots))
-    started = clock()
-    next_health = next_sample = started
-    running = False
     try:
-        while seconds is None or clock() - started < seconds:
-            now = clock()
-            for s in slots:
-                if s.state != 'hooked' and now >= s.due:
-                    expected = next((other.revision for other in slots if other.state == 'hooked'), None)
-                    s.due = now + s.step(clock, expected=expected)
-                    if s.state == 'hooked':
-                        router.add(s.cabinet)
-            hooked = [s for s in slots if s.state == 'hooked']
-            if len(hooked) == len(slots) and not running:
-                running = True
-                emit('LINK RUNNING. CTRL+C TO STOP.')
-            if hooked:
-                try:
-                    if any(not s.client.connection_is_pinned(s.lease[0][0]) for s in hooked):
-                        raise RuntimeError('PINE lease lost')
-                    router.tick()
-                    broken = []
-                except PINE_ERRORS as exc:
-                    broken = [s for s in hooked if not s.healthy()]
-                    if not broken:
-                        emit({'event': 'route_error', 'detail': str(exc)})
-                        for s in hooked:
-                            router.remove(s.index)
-                            s.fail(AttachFailed(2, 'routing stopped with uncertain ring state'))
-                        running = False
-                        hooked = []
-                if now >= next_health:
-                    next_health = now + HEALTH
-                    broken += [s for s in hooked if s not in broken and not s.healthy()]
-                for s in broken:
-                    router.remove(s.index)
-                    s.lost()
-                    running = False
-                if now >= next_sample:
-                    next_sample = now + 10
-                    emit({'event': 'sample', 't': round(now - started, 1), 'host': router.stats(),
-                          'guest': [sample(s) for s in hooked if s not in broken]})
-            due = min([TICK] if hooked else [max(0.0, min(s.due for s in slots) - clock())])
-            sleep(due)
-        emit({'event': 'complete', 'host': router.stats()})
+        serve_slots(slots, emit, seconds=seconds, clock=clock, sleep=sleep)
     finally:
         for slot in slots:
             slot.drop()
+
+
+def serve_slots(slots, emit, *, seconds=None, clock=time.monotonic, sleep=time.sleep,
+                stop_when_empty=False):
+    """Route already-hooked and later-arriving slots; caller owns connections.
+
+    The unified watcher resumes discovery when the last RRV cabinet leaves.
+    The dedicated watcher instead waits indefinitely for another RRV boot.
+    """
+    router = Router(s.cabinet for s in slots if s.state == 'hooked')
+    started = clock()
+    next_health = next_sample = started
+    running = False
+    while seconds is None or clock() - started < seconds:
+        now = clock()
+        for s in slots:
+            if s.state != 'hooked' and now >= s.due:
+                expected = next((other.revision for other in slots if other.state == 'hooked'), None)
+                s.due = now + s.step(clock, expected=expected)
+                if s.state == 'hooked':
+                    router.add(s.cabinet)
+        hooked = [s for s in slots if s.state == 'hooked']
+        if len(hooked) == len(slots) and not running:
+            running = True
+            emit('LINK RUNNING. CTRL+C TO STOP.')
+        if hooked:
+            try:
+                if any(not s.client.connection_is_pinned(s.lease[0][0]) for s in hooked):
+                    raise RuntimeError('PINE lease lost')
+                router.tick()
+                broken = []
+            except PINE_ERRORS as exc:
+                broken = [s for s in hooked if not s.healthy()]
+                if not broken:
+                    emit({'event': 'route_error', 'detail': str(exc)})
+                    for s in hooked:
+                        router.remove(s.index)
+                        s.fail(AttachFailed(2, 'routing stopped with uncertain ring state'))
+                    running = False
+                    hooked = []
+            if now >= next_health:
+                next_health = now + HEALTH
+                broken += [s for s in hooked if s not in broken and not s.healthy()]
+            for s in broken:
+                router.remove(s.index)
+                s.lost()
+                running = False
+            if now >= next_sample:
+                next_sample = now + 10
+                emit({'event': 'sample', 't': round(now - started, 1), 'host': router.stats(),
+                      'guest': [sample(s) for s in hooked if s not in broken]})
+        hooked = [s for s in slots if s.state == 'hooked']
+        if stop_when_empty and not hooked:
+            break
+        due = min([TICK] if hooked else [max(0.0, min(s.due for s in slots) - clock())])
+        sleep(due)
+    emit({'event': 'complete', 'host': router.stats()})
 
 
 def sample(slot):

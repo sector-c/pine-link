@@ -1,4 +1,4 @@
-# Native link: start PiNE.LINK first (attach flow) — Cobra and TC4
+# Native link: start PiNE.LINK first (attach flow) — Cobra, TC4 and RRV
 
 2026-12-10. Experimental. `START_NATIVE.cmd` in the repository root.
 
@@ -44,6 +44,16 @@ linked at 60 FPS; cabinet 2 started a minute later, cabinet 1 ran attract alone
 at 60 FPS and the pair linked when cabinet 2 booted. These results predate the
 integration safeguards (rechecking the cold window and carrying socket epochs
 across a late join). Windows and live qualification of those safeguards are pending.
+
+## Ridge Racer V Arcade Battle
+
+The same `START_NATIVE.cmd` also discovers and serves RRV, using its pinned
+code signatures and existing native router. Use matching revisions and
+distinct PCB IDs. One RRV cabinet can reconnect while the other runs; when
+both leave, the watcher resumes discovery. The dedicated
+`START_RRV_NATIVE.cmd` remains available. See [RRV native i.LINK](../ridge-racer-v/rrv-native-ilink.md)
+for setup, limitations and the supplied Linux evidence. Shared-launcher
+RRV integration is tested offline, not yet live.
 
 ## Linux evidence (2 × PCSX2x6 v0.2.22, software renderer, Cobra EX)
 

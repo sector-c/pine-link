@@ -1,6 +1,6 @@
-"""Start PiNE.LINK first, then the emulators: hook Cobra or TC4 as each game boots.
+"""Start PiNE.LINK first, then the emulators: hook Cobra, TC4 or RRV as each game boots.
 
-Watches the given PINE ports. When Cobra (EX or JP) or Time Crisis 4 boots on one, the
+Watches the given PINE ports. When Cobra (EX or JP), Time Crisis 4 or Ridge Racer V boots on one, the
 native link is installed in the moment between the game loading its code and
 starting its networking, with no pause and no key
 presses. The first cabinet is served immediately; a matching second may join later.
@@ -29,6 +29,8 @@ from research.cobra_runtime_trial import (A, ORIGINAL, AttachFailed, OwnedCabine
                                           serve_attached)
 from research.cobra_native_windows import compiled, completion_mode, timer_period
 from research.tc4 import attach as tc4
+from research.rrv import rrv_attach as rrv
+from research.rrv import rrv_native
 
 PROFILES = (EX, JP)
 START = {EX.id: A+0x259a98, JP.id: A+0x259c18}
@@ -68,6 +70,10 @@ class Slot:
         self.loading_since = None
         self.notice = None
         self.game = None
+        self.rrv = rrv.Slot(endpoint, role, say,
+                            pine=lambda endpoint: Pine(endpoint, backend=self.backend),
+                            identity=getattr(backend, 'process_identity', None),
+                            excluded_serials=(EX.serial, tc4.SERIAL))
 
     def tell(self, key, text):
         if self.notice != key:
@@ -81,6 +87,7 @@ class Slot:
             except Exception:
                 pass
         self.client = self.peer = None
+        self.rrv.drop()
 
     def listening(self):
         """On Windows a connect to a closed port stalls ~2 s; check first."""
@@ -121,18 +128,50 @@ class Slot:
             return SLOW
         (serial, _, _), status = got
         if not serial:
+            self.rrv.state, self.rrv.failed_generation = 'empty', None
+            self.rrv.revision = self.rrv.loading_since = self.rrv.notice = None
+            if self.game == 'rrv':
+                self.game, self.state, self.loading_since = None, 'empty', None
             if self.state in ('failed', 'stopped'):
                 self.state = 'empty'   # the game was closed or reset
             self.tell('nogame', f'PORT {self.port}: EMULATOR FOUND, WAITING FOR GAME')
             return SLOW
         serial = serial.lower()
+        expected_rrv = isinstance(expected, rrv_native.Revision)
         if serial not in (EX.serial, tc4.SERIAL):
-            self.tell('unsupported', f'PORT {self.port}: UNSUPPORTED GAME OR VERSION.')
-            return SLOW
-        self.game = 'cobra' if serial == EX.serial else 'tc4'
-        if expected is not None and (expected == 'tc4') != (self.game == 'tc4'):
+            # A loader may report a different serial. RRV's own pinned code,
+            # not the serial or a game file, is the actual admission check.
+            candidate = serial in ('nm00001', 'boot.elf') or self.game == 'rrv'
+            if not candidate:
+                try:
+                    candidate = rrv_native.running_revision(self.client)[0] is not None
+                except (OSError, EOFError, RuntimeError, ValueError):
+                    self.drop()
+                    return SLOW
+            if not candidate:
+                self.tell('unsupported', f'PORT {self.port}: UNSUPPORTED GAME OR VERSION.')
+                return SLOW
+            if expected is not None and not expected_rrv:
+                self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
+                return SLOW
+            self.game = 'rrv'
+            self.rrv.client, self.client = self.client, None
+            try:
+                due = self.rrv.step(clock, expected=expected, observed=got)
+                self.state = self.rrv.state
+                return due
+            finally:
+                if self.rrv.state != 'hooked':
+                    self.client, self.rrv.client = self.rrv.client, None
+        game = 'cobra' if serial == EX.serial else 'tc4'
+        if expected_rrv or (expected is not None and (expected == 'tc4') != (game == 'tc4')):
             self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
             return SLOW
+        if self.game == 'rrv':
+            # A different known game is loaded. Preserve the RRV delegate's
+            # failure history, but use the normal cold checks for this game.
+            self.state, self.loading_since, self.notice = 'empty', None, None
+        self.game = game
         try:
             profile = self.profile() if self.game == 'cobra' else ('tc4' if tc4.loaded(self.client) else None)
         except (OSError, EOFError, RuntimeError, ValueError):
@@ -211,6 +250,27 @@ class Slot:
         return SLOW
 
 
+def serve_rrv(slots, emit, *, seconds, clock, sleep):
+    """Lend the two PINE connections to the RRV router, never open duplicates."""
+    for slot in slots:
+        if slot.rrv.state != 'hooked':
+            slot.rrv.client, slot.client = slot.client, None
+        slot.rrv.due = 0.0
+    try:
+        rrv.serve_slots([slot.rrv for slot in slots], emit, seconds=seconds,
+                        clock=clock, sleep=sleep, stop_when_empty=True)
+    finally:
+        for slot in slots:
+            # Restore discovery only after the RRV router has stopped writing.
+            d = slot.rrv
+            if d.state != 'hooked':
+                slot.client, d.client = d.client, None
+                if d.revision is not None or slot.game == 'rrv':
+                    slot.game, slot.state = 'rrv', d.state
+            else:
+                slot.game, slot.state = 'rrv', 'hooked'
+
+
 def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
           clock=time.monotonic, sleep=time.sleep):
     """Hook both cabinets as they boot, then serve the link; repeat after a stop."""
@@ -221,7 +281,17 @@ def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
     backend = attach_backend()
     slots = [Slot(e, i, emit, backend) for i, e in enumerate(endpoints)]
     emit('PINE.LINK READY. START BOTH EMULATORS AND THEIR GAMES. PORTS: '+', '.join(s.port for s in slots))
+    try:
+        _watch_slots(slots, emit, seconds, readers, shim_for, clock, sleep)
+    finally:
+        for slot in slots:
+            slot.drop()
+
+
+def _watch_slots(slots, emit, seconds, readers, shim_for, clock, sleep):
     def expected_profile(slot):
+        if slot.game == 'rrv':
+            return slot.rrv.revision
         return 'tc4' if slot.game == 'tc4' else slot.peer.profile
 
     started = clock()
@@ -231,6 +301,12 @@ def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
             expected = next((expected_profile(s) for s in slots if s.state == 'hooked'), None)
             due = min(due, slot.step(shim_for, clock=clock, expected=expected))
         hooked = [s for s in slots if s.state == 'hooked']
+        if hooked and hooked[0].game == 'rrv':
+            remaining = None if seconds is None else max(0, seconds-(clock()-started))
+            serve_rrv(slots, emit, seconds=remaining, clock=clock, sleep=sleep)
+            # RRV can recover either cabinet while the other stays live.
+            # Return here only after all RRV cabinets leave or time expires.
+            continue
         if hooked:
             # Serve the first hooked cabinet at once so it is not left frozen
             # waiting for networking; the other joins when it boots.
