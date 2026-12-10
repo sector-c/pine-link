@@ -27,9 +27,21 @@ from platforms.windows_profiles import (_copy_tree, _copy_file, _PRIVATE_ENV,
 SHIM_SHA256 = '625d736b1952af584aaab3ee2e22a7988c1aa24f6a81ea447e5238ef064b60a2'
 
 
-def qualified_shim():
-    raw = bytes.fromhex(Path(__file__).with_name('rpc_handoff.hex').read_text(encoding='ascii'))
-    entry.require(len(raw)==360 and hashlib.sha256(raw).hexdigest()==SHIM_SHA256, 'unqualified shim build')
+NONBLOCKING_SHA256 = '00d7709f09ded8d18a030de31738cddced189f88c5d8535e7883380d4df4bfc9'
+
+
+def qualified_shim(completion=None):
+    """Pinned shim for TC4_RPC_COMPLETION: poll (360 bytes) or nonblocking (536)."""
+    from .stage_rpc_handoff import completion_mode
+    mode = completion or completion_mode()
+    entry.require(mode in ('poll', 'nonblocking'), 'Windows TC4 supports TC4_RPC_COMPLETION=poll or nonblocking')
+    name, size, digest = (('rpc_handoff.hex', 360, SHIM_SHA256) if mode == 'poll' else
+                          ('rpc_handoff_nonblocking.hex', 536, NONBLOCKING_SHA256))
+    raw = bytes.fromhex(Path(__file__).with_name(name).read_text(encoding='ascii'))
+    entry.require(len(raw)==size and hashlib.sha256(raw).hexdigest()==digest, 'unqualified shim build')
+    if mode == 'nonblocking':
+        from .live_rpc_handoff import fast_path
+        fast_path()  # the pinned fast-path code must be present too
     return raw
 
 

@@ -5,6 +5,9 @@ research to Windows, without enabling writable TC4 discovery in the normal hub.
 The Windows keyboard, portable data path and native TCP relay have not yet been
 qualified live. The existing four-frame TC4 diagnostic stays available unchanged.
 
+The cmd runs the non-blocking completion build by default (about 60 FPS while
+linked on Linux); see [TC4 non-blocking completion](tc4-nonblocking-completion.md).
+
 ## First-stage test
 
 Close all prior emulators, `Start.cmd`, and other PINE clients. Use stock PCSX2x6

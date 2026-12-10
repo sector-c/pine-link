@@ -15,16 +15,17 @@ ENTRY=0x2d8620
 END=0x2d8890
 OFFSET=ENTRY-0x100000+0x100
 
-COMPLETIONS={'poll':'rpc_handoff.S','blocking':'rpc_handoff_blocking.S'}
+COMPLETIONS={'poll':'rpc_handoff.S','blocking':'rpc_handoff_blocking.S','nonblocking':'rpc_handoff_nonblocking.S'}
 
 
 def completion_mode(environ=None):
     """TC4_RPC_COMPLETION: 'poll' (default, the qualified 360-byte shim) loops on
     the game's timed sleep; 'blocking' waits once and is woken by an alarm
-    handler when the host acks. Research A/B selector only."""
+    handler when the host acks; 'nonblocking' adds the guest send/receive
+    rings so sends and buffered receives never wait for the host."""
     import os
     mode=(os.environ if environ is None else environ).get('TC4_RPC_COMPLETION','poll').strip().lower()
-    if mode not in COMPLETIONS:raise ValueError('TC4_RPC_COMPLETION must be poll or blocking')
+    if mode not in COMPLETIONS:raise ValueError('TC4_RPC_COMPLETION must be poll, blocking or nonblocking')
     return mode
 
 

@@ -175,7 +175,8 @@ def run_native_tc4():
     for slot, (exe, media) in enumerate(pairs, 1):
         print(f"Player {slot}: {exe} | {media}", flush=True)
     timeout = os.environ.get("TC4_RX_TIMEOUT_MS")
-    print("Native TC4 beta: receive timeout", (timeout + " ms") if timeout else "off", "| Logs:", output, flush=True)
+    completion = os.environ.get("TC4_RPC_COMPLETION") or "poll"
+    print("Native TC4 beta:", completion, "completion | receive timeout", (timeout + " ms") if timeout else "off", "| Logs:", output, flush=True)
     print("Native TC4 beta: your installations and game files are used in place (no copies).", flush=True)
     print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
     print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)

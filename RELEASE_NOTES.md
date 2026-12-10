@@ -1,3 +1,9 @@
+# Native TC4 link at full frame rate — 2026-12-10
+
+The native TC4 link (`TEST_TC4_NATIVE.cmd`) now uses a non-blocking completion build by default, the same design as Cobra: sends and buffered receives finish inside the game without waiting for the PINE host. Linux evidence: linked attract, co-op selection, the weapon tutorial and the opening cinematic at 57–61 FPS (the polling build ran at about 20, or 32 with a 1 ms receive timeout), and prologue co-op combat with shared enemy state and no dropped packets. Combat ran at 25–33 FPS on the 4-core test machine, which reaches only 38–49 FPS in the same scene with the link off. Windows live testing is pending. `TC4_RPC_COMPLETION=poll` selects the older build, which keeps the 1 ms receive timeout default. See [TC4 non-blocking completion](docs/games/time-crisis/tc4-nonblocking-completion.md).
+
+---
+
 # Native Cobra link at full frame rate — 2026-12-09
 
 The native Cobra link (`TEST_COBRA_NATIVE.cmd`, `TEST_COBRA_NATIVE_JP.cmd`) now uses a non-blocking completion build by default. Sends and buffered receives complete inside the game without waiting for the PINE host, which fixes the drop from 60 to 30 FPS: each host round trip used to cost a whole vblank because PCSX2 races through idle emulated time and then waits for vsync. Linux evidence: EX and JP pairs linked at 58–60 FPS in attract mode, and both played from coin-up through the Psycho-Shot tutorial, the opening cinematic and Area 1 combat with no crash or stall. Windows live testing is pending. The blocking and polling builds remain available with `PINE_COBRA_NATIVE_COMPLETION=blocking` or `poll`. The native TC4 cmd now sets a 1 ms receive timeout (about 20 to 32 FPS); TC4 does not have the non-blocking build yet. See [Cobra non-blocking completion](docs/games/cobra/cobra-nonblocking-completion.md).

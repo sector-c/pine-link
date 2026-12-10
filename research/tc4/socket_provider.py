@@ -197,6 +197,18 @@ class SocketProvider:
             self.received[i] += 1
             return Completion(SIZE, 0, queue.popleft())
 
+    def take(self, cabinet):
+        """Next (socket handle, datagram) for a guest receive ring, or None.
+
+        Tag the data under the provider lock so a reopened socket cannot
+        consume data taken for its predecessor. Never bypass a pending receive."""
+        with self._lock:
+            i = self._require(cabinet)
+            if self._pending[i] is not None or not self._open[i] or not self._queues[i]:
+                return None
+            self.received[i] += 1
+            return self._handles[i],self._queues[i].popleft()
+
     def expire_receive(self, cabinet, ticket):
         """Answer a pending receive with the native timeout if nothing is queued.
 

@@ -60,6 +60,13 @@ class WindowsPreparationTests(unittest.TestCase):
     def test_shim_is_exact_qualified_bytes(self):
         self.assertEqual(len(w.qualified_shim()),360)
 
+    def test_nonblocking_shim_is_pinned_and_marked(self):
+        from .live_rpc_handoff import NONBLOCKING_MARK
+        shim=w.qualified_shim('nonblocking')
+        self.assertEqual(len(shim),536);self.assertIn(NONBLOCKING_MARK,shim)
+        self.assertNotIn(NONBLOCKING_MARK,w.qualified_shim('poll'))
+        with self.assertRaises(RuntimeError):w.qualified_shim('blocking')
+
     def test_backend_requires_explicit_owned_pair(self):
         cohort=SimpleNamespace(state='running',plans=[])
         with self.assertRaisesRegex(RuntimeError,'explicit owned'):

@@ -7,6 +7,7 @@ import argparse
 import collections
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import RLock
 import json
 import os
 import stat
@@ -31,6 +32,21 @@ EVENT_IDLE_SECONDS = float(os.environ.get('TC4_EVENT_IDLE_SECONDS', '0.5'))
 # raised the linked attract frame rate from ~20 to ~32 FPS on Linux.
 RX_TIMEOUT_SECONDS = float(os.environ['TC4_RX_TIMEOUT_MS'])/1000 if os.environ.get('TC4_RX_TIMEOUT_MS') else None
 MASK = 0xffffffff
+# Non-blocking build (rpc_handoff_nonblocking.S + rpc_fast_path.S): guest
+# send/receive rings at 0xC0000, inside the 0x95964-0xFFFFF gap TC4 leaves
+# unused. Layout as research/cobra_fast_path.S; magic word written last.
+RING, RING_BYTES, RING_MARGIN, RING_SLOTS, RING_SLOT = 0x0c0000, 0xa400, 0x1000, 8, 0x880
+RING_TX, RING_RX, RING_CODE, RING_MAGIC = 0x1000, 0x6000, 0x80, 0x424e4c50
+NONBLOCKING_MARK = struct.pack('<I', 0x3c0a424e)  # lui $10,0x424e: the guarded hook
+FAST_PATH_SHA256 = '4db94d6cb964c23f479728ed6d215a0239ae4e80a0c38647085138ec8885dc6f'
+
+
+def fast_path():
+    import hashlib
+    raw = bytes.fromhex(Path(__file__).with_name('rpc_fast_path.hex').read_text(encoding='ascii'))
+    require(len(raw) % 4 == 0 and len(raw) <= RING_TX-RING_CODE and
+            hashlib.sha256(raw).hexdigest() == FAST_PATH_SHA256, 'fast path hash mismatch')
+    return raw
 OBJ, FLAGS, SOCKET, ERROR, FRAME = 0x5acf60, 0xc20fa0, 0xc20f10, 0xc20fa4, 0x5acf68
 # These exact lengths were observed in the cold live trial. The service still
 # models address tokens and interface metadata (not the physical IOP ABI).
@@ -58,11 +74,30 @@ class Service:
         self.control=[collections.Counter(),collections.Counter()]
         self.boot=[[],[]]
         self.rx_timeouts=[0,0]
+        self.ring_buffered=None  # callable(i): guest receive ring holds packets
+        self.ring_yields=[0,0]
+        self.stale_ring_sends=[0,0]
+        self.rings=None
+        self.ring_epoch=0
+        self.ring_lock=RLock()
+        self.cancelled=[None,None]
         for i,cab in enumerate(self.provider.cabinets):
             for lane in CONTEXTS:self.provider.bind(cab,lane)
             self.provider.configure(cab,IPS[i],'255.255.255.0',IPS[1-i])
 
+    def attach_rings(self,rings):
+        require(len(rings)==2 and all(r.i==i for i,r in enumerate(rings)), 'invalid ring pair')
+        self.rings=rings
+        self.ring_buffered=lambda i:rings[i].buffered()
+
     def response(self,i,lane,seq,op,data,recv):
+        # Serialize socket retirement with the short host-side receive dequeue.
+        # Ring slot payload writes do not hold this lock: old slots carry the
+        # epoch captured at dequeue and will be discarded by the guest.
+        with self.ring_lock:
+            return self._response(i,lane,seq,op,data,recv)
+
+    def _response(self,i,lane,seq,op,data,recv):
         p=self.provider;cab=p.cabinets[i]
         u=lambda n:struct.unpack_from('<I',data,n)[0]
         if lane=='interface' and op==9:
@@ -103,17 +138,37 @@ class Service:
             return pack(p.create(cab,0,PORT,0).result)
         if lane=='tx' and op in (2,3):
             require(u(4)==MASK,'socket timeout');handle=u(0)
-            return pack((p.open(cab,handle) if op==2 else p.close(cab,handle)).result)
+            if op==2:return pack(p.open(cab,handle).result)
+            if self.rings:self.rings[i].drain(self)
+            result=p.close(cab,handle)
+            if self.rings:
+                # Both provider queues are retired by close. Invalidate both
+                # receive rings before acknowledging, without writing the
+                # guest-owned tail or reusing an unconsumed slot.
+                require(self.ring_epoch<MASK,'receive ring epoch exhausted')
+                self.ring_epoch+=1
+                for ring in self.rings:ring.set_epoch(self.ring_epoch)
+                for j in range(2):
+                    if self.pending[j] is not None:
+                        self.cancelled[j]=self.pending[j][0]
+                        self.pending[j]=None
+            return pack(result.result)
         if lane=='tx' and op==14:
-            handle,flags,n,timeout,port=struct.unpack_from('<5I',data)
-            require((flags,n,timeout,port)==(0,SIZE,500,PORT) and data[20:36]==ADDR[1-i],'send request')
-            raw=data[36:36+n];res=p.send(cab,handle,IPS[1-i],port,raw)
-            kind=struct.unpack_from('<I',raw,4)[0]&0xfff
-            self.control[i][kind]+=1
-            return pack(res.result,res.flags)
+            # A full-ring send falls back to the mailbox. A fresh drain here
+            # sees every older publish under the same guest TX context lock.
+            if self.rings:self.rings[i].drain(self)
+            return self.ring_send(i,data)
         if lane=='rx' and op==13:
             handle,flags,n,timeout=struct.unpack_from('<4I',data)
             require((flags,n,timeout)==(0,SIZE,500),'receive request')
+            if self.cancelled[i]==seq:
+                self.cancelled[i]=None
+                return pack(-500,0)+ADDR[1-i]+pack(PORT)
+            if self.pending[i] is None and self.ring_buffered is not None and self.ring_buffered(i):
+                # Older datagrams wait in the guest ring: answer the native
+                # timeout so the game takes those first; order is kept.
+                self.ring_yields[i]+=1
+                return pack(-500,0)+ADDR[1-i]+pack(PORT)
             if self.pending[i] is None:self.pending[i]=(seq,p.begin_receive(cab,handle,n),self.clock())
             require(self.pending[i][0]==seq,'receive sequence changed')
             result=p.poll_receive(cab,self.pending[i][1])
@@ -125,6 +180,95 @@ class Service:
             self.pending[i]=None
             return pack(result.result,result.flags)+ADDR[1-i]+pack(PORT)+result.payload
         raise RuntimeError(f'unhandled RPC {lane} {op:#x}')
+
+    def ring_send(self,i,data,epoch=None):
+        """A send request (mailbox or guest send ring); returns its reply."""
+        with self.ring_lock:
+            if epoch is not None:
+                require(epoch<=self.ring_epoch,'future send ring epoch')
+                if epoch!=self.ring_epoch:
+                    self.stale_ring_sends[i]+=1
+                    return None  # already accepted by the guest, retired by close
+            return self._ring_send(i,data)
+
+    def _ring_send(self,i,data):
+        p=self.provider;cab=p.cabinets[i]
+        require(len(data)==SIZES[('tx',14)][0],'send request size')
+        handle,flags,n,timeout,port=struct.unpack_from('<5I',data)
+        require((flags,n,timeout,port)==(0,SIZE,500,PORT) and data[20:36]==ADDR[1-i],'send request')
+        raw=data[36:36+n];res=p.send(cab,handle,IPS[1-i],port,raw)
+        kind=struct.unpack_from('<I',raw,4)[0]&0xfff
+        self.control[i][kind]+=1
+        return pack(res.result,res.flags)
+
+    def ring_receive(self,i):
+        """Next datagram as the complete receive reply for the guest ring, or None."""
+        with self.ring_lock:
+            item=self.provider.take(self.provider.cabinets[i])
+            if item is None:return None
+            handle,data=item
+            return self.ring_epoch,handle,(pack(SIZE,0)+ADDR[1-i]+pack(PORT)+data).ljust(SIZES[('rx',13)][1],b'\0')
+
+
+class Rings:
+    """Host side of the guest send/receive rings (non-blocking build)."""
+    def __init__(self,peer,i):
+        self.peer=peer;self.p=peer.p;self.i=i;self.tx_tail=0;self.rx_head=0;self.epoch=0
+        self.image=bytes(0x80)+fast_path()
+
+    def install(self):
+        p=self.p
+        for base in range(RING-RING_MARGIN,RING+RING_BYTES+RING_MARGIN,0x1000):
+            require(not any(p.block(base,0x1000)),'TC4 ring region is in use')
+        p.write_words([(RING+4*j,w) for j,(w,) in enumerate(struct.iter_unpack('<I',self.image))])
+        require(p.block(RING,len(self.image))==self.image,'ring readback')
+        p.write_words([(RING+0x10,RING_MAGIC)])  # enables the guest fast path
+
+    def check(self):
+        p=self.p
+        require(p.read(RING+0x10)==RING_MAGIC and p.block(RING+RING_CODE,len(self.image)-RING_CODE)==self.image[RING_CODE:],'fast-path code changed')
+        require(p.read(RING+0x14)==self.epoch,'ring epoch changed by someone else')
+        for base in (RING-RING_MARGIN,RING+RING_BYTES):
+            require(not any(p.block(base,RING_MARGIN)),'guest memory next to the ring region is in use')
+
+    def buffered(self):
+        return self.p.read(RING+12)!=self.rx_head
+
+    def set_epoch(self,epoch):
+        self.p.write_words([(RING+0x14,epoch)])
+        self.epoch=epoch
+
+    def drain(self,service):
+        p=self.p;i=self.i
+        tx_head,tx_tail=p.words((RING,RING+4))
+        require(tx_tail==self.tx_tail,'send ring tail changed by someone else')
+        require((tx_head-tx_tail)&MASK<=RING_SLOTS,'send ring counters out of range')
+        moved=False
+        while tx_tail!=tx_head:
+            slot=RING+RING_TX+(tx_tail%RING_SLOTS)*RING_SLOT
+            n,epoch=p.words((slot,slot+4));require(n==SIZES[('tx',14)][0],'send ring slot size')
+            service.ring_send(i,p.block(slot+64,n),epoch);service.count[i][14]+=1
+            tx_tail=(tx_tail+1)&MASK;moved=True
+        if moved:p.write_words([(RING+4,tx_tail)]);self.tx_tail=tx_tail
+
+    def tick(self,service):
+        self.drain(service)
+        p=self.p;i=self.i
+        rx_head,rx_tail=p.words((RING+8,RING+12))
+        require(rx_head==self.rx_head,'receive ring head changed by someone else')
+        require((rx_head-rx_tail)&MASK<=RING_SLOTS,'receive ring counters out of range')
+        ctx=CONTEXTS['rx'][0]+MB_OFFSET;seq,ack=p.words((ctx,ctx+4))
+        if seq!=ack:return  # a mailbox receive is waiting: it is answered first
+        filled=False
+        while (rx_head-rx_tail)&MASK<RING_SLOTS:
+            item=service.ring_receive(i)
+            if item is None:break
+            epoch,handle,reply=item
+            slot=RING+RING_RX+(rx_head%RING_SLOTS)*RING_SLOT
+            words=[(slot+64+4*j,w) for j,(w,) in enumerate(struct.iter_unpack('<I',reply))]+[(slot+4,epoch),(slot+8,handle),(slot,len(reply))]
+            p.write_words(words);service.count[i][13]+=1
+            rx_head=(rx_head+1)&MASK;filled=True
+        if filled:p.write_words([(RING+8,rx_head)]);self.rx_head=rx_head
 
 
 class Peer:
@@ -207,18 +351,30 @@ def linked_sample(sample):
             and all(n>0 for n in sample['sent']+sample['received']))
 
 
+def pair_nonblocking(peers):
+    require(len(peers)==2 and peers[0].shim==peers[1].shim,'both cabinets need the same build')
+    return NONBLOCKING_MARK in peers[0].shim
+
+
 def run(peers,seconds,emit=print, *, scope="live cold-staged EE LIBNET substitute; modeled interface/addresses",
         linked_samples=None):
     require(linked_samples is None or type(linked_samples) is int and 1<=linked_samples<=300,
             'invalid linked sample target')
     service=Service();start=last=time.monotonic();samples=[]
     consecutive=0
+    rings=[Rings(peer,i) for i,peer in enumerate(peers)] if pair_nonblocking(peers) else []
+    for ring in rings:ring.install()
+    if rings:service.attach_rings(rings)
+    def step(i,peer):
+        if rings:rings[i].tick(service)
+        peer.tick(i,service)
     with ThreadPoolExecutor(2) as ex:
         while time.monotonic()-start<seconds:
-            fs=[ex.submit(peer.tick,i,service) for i,peer in enumerate(peers)]
+            fs=[ex.submit(step,i,peer) for i,peer in enumerate(peers)]
             for f in fs:f.result()
             if time.monotonic()-last>=1:
                 for peer in peers:peer.guard()
+                for ring in rings:ring.check()
                 states=[peer.state(allow_boot=True) for peer in peers]
                 require(all(s is not None for s in states) or time.monotonic()-start<15,'native link object initialization timed out')
                 sample=dict(seconds=round(time.monotonic()-start,3),states=states,sent=service.provider.sent.copy(),received=service.provider.received.copy())
@@ -228,7 +384,7 @@ def run(peers,seconds,emit=print, *, scope="live cold-staged EE LIBNET substitut
             time.sleep(.0005)
     summary=dict(scope=scope,samples=samples,
                  sent=service.provider.sent,received=service.provider.received,dropped_before_open=service.provider.dropped_before_open,
-                 rpc_counts=[dict(c) for c in service.count],rx_timeouts=service.rx_timeouts,native_packet_types=[dict(c) for c in service.control],
+                 rpc_counts=[dict(c) for c in service.count],rx_timeouts=service.rx_timeouts,ring_yields=service.ring_yields,stale_ring_sends=service.stale_ring_sends,native_packet_types=[dict(c) for c in service.control],
                  bootstrap=service.boot,final=[peer.state() for peer in peers],
                  linked_sample_target=linked_samples,consecutive_linked_samples=consecutive)
     if linked_samples is not None:

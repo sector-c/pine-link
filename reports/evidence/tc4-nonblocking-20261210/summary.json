@@ -1,0 +1,18 @@
+{
+  "shim": {"bytes": 536, "sha256": "00d7709f09ded8d18a030de31738cddced189f88c5d8535e7883380d4df4bfc9"},
+  "attract_with_rx_timeout": {"seconds": 229.5, "link_counter_rate_per_s": 52.7, "linked_samples": "165 of 221", "status_bar_fps": "57-61"},
+  "gameplay": {
+    "seconds": 419.6,
+    "linked_samples": "396 of 409",
+    "link_drops": [{"seconds": 31.2, "links": [2, 3], "recovered": true}],
+    "sent": [23436, 23813], "received": [23813, 23435],
+    "dropped_before_open": [1, 0],
+    "receive_timeouts": [0, 0],
+    "ring_yields": [844, 620],
+    "status_bar_fps": {"attract_mode_select_tutorial_cinematic": "57-61", "prologue_combat": "25-33"},
+    "combat": "master score 1280; enemies cleared on both screens"
+  },
+  "unlinked_baseline_combat_fps": "38-49 (same scene, single player on both cabinets, same machine)",
+  "comparison_attract_fps": {"poll": "~20", "poll_rx_timeout_1ms": "~32", "nonblocking": "57-61"},
+  "machine": "Linux container, 4 cores, 2 x PCSX2x6 v0.2.22 software renderer"
+}
