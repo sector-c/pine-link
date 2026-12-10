@@ -71,11 +71,12 @@ def selected_ini(path):
     return cfg
 
 
-def startup_ini(raw):
+def startup_ini(raw, startup=None):
     """Set only trial-specific keys; preserve comments, lists and BOM."""
+    startup = _STARTUP if startup is None else startup
     sections = _sections(raw)
     newline = '\r\n' if b'\r\n' in raw else '\n'
-    for name, values in _STARTUP.items():
+    for name, values in startup.items():
         matches = [lines for section, lines in sections
                    if section.casefold() == name.casefold()]
         if len(matches) > 1:
@@ -197,7 +198,9 @@ def _write(path, raw):
 class InPlacePair:
     """Own launch-time INI changes separately from the native RPC runtime."""
     def __init__(self, exes, games, ports, out, emit, *, inactive=require_inactive,
-                 launch=launch_owned_job):
+                 launch=launch_owned_job, inspect=inspect_source, startup=None):
+        # inspect(data, manifest, role, ini_reader=...) -> (cfg, assets);
+        # startup(role) -> {section: {key: value}} startup-only overrides.
         self.exes, self.games, self.ports = tuple(exes), tuple(games), tuple(ports)
         self.out, self.emit = out, emit
         self.inactive, self.launch_job = inactive, launch
@@ -214,10 +217,10 @@ class InPlacePair:
             cfg = selected_ini(ini)
             if not cfg.getboolean('EmuCore', 'EnablePINE', fallback=False) or cfg.getint('EmuCore', 'PINESlot', fallback=0) != port:
                 raise ValueError(f'PCB{role+1} must already have PINE enabled on port {port}, as for the regular beta CMD')
-            _, assets = inspect_source(data, game, role, ini_reader=selected_ini)
+            _, assets = inspect(data, game, role, ini_reader=selected_ini)
             self.assets.append(assets)
             original = ini.read_bytes()
-            self.originals[ini] = (original, startup_ini(original))
+            self.originals[ini] = (original, startup_ini(original, None if startup is None else startup(role)))
             self.plans.append(LaunchPlan((str(exe), '-portable', '-batch', '-nofullscreen', '--', str(game)),
                                          exe.parent, port, data))
             emit({'event': 'source_assets_resolved', 'role': role,

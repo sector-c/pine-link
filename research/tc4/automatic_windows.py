@@ -19,6 +19,8 @@ from platforms.windows_cohort import QualificationCohort, CohortWindowsBackend
 from platforms.windows_launch import LaunchPlan, identify_emulator, _local_path
 from platforms.windows_paths import checked_relative, local_directory, overlap, scan_tree
 from platforms.windows_profile import create_private_directory
+from research.cobra_native_in_place import InPlacePair, portable_data
+from . import in_place
 from platforms.windows_profiles import (_copy_tree, _copy_file, _PRIVATE_ENV,
                                         validate_ini, validate_arcade)
 
@@ -221,10 +223,13 @@ def main(argv=None):
     ap.add_argument('--slots',nargs=2,type=int,default=[28011,28012])
     ap.add_argument('--seconds',type=int,default=1800)
     ap.add_argument('--linked-samples',type=int)
-    ap.add_argument('--confirm-disposable',action='store_true')
+    mode=ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--confirm-disposable',action='store_true')
+    mode.add_argument('--confirm-in-place',action='store_true',
+                      help='use the existing cabinets and game files directly (startup INI override restored after)')
     args=ap.parse_args(argv)
     if sys.platform!='win32':ap.error('Windows only')
-    entry.require(args.confirm_disposable and 1<=args.seconds<=1800 and
+    entry.require((args.confirm_disposable or args.confirm_in_place) and 1<=args.seconds<=1800 and
                   len(set(args.slots))==2 and all(1<=p<=65535 for p in args.slots) and
                   (args.linked_samples is None or 1<=args.linked_samples<=300),
                   'explicit distinct disposable pair and bounded duration required')
@@ -234,24 +239,35 @@ def main(argv=None):
     out=args.output.absolute()
     entry.require(all(not overlap(out,p.parent) for p in (*exes,*games)), 'output overlaps source')
     # Verify both stock ELFs before copying or launching anything.
-    source_elves=[game_elf(g.parent,g)[0] for g in games]
+    if args.confirm_in_place:
+        source_elves=[in_place.inspect_source(portable_data(e.parent),g,i)[1]['elf'] for i,(e,g) in enumerate(zip(exes,games))]
+    else:
+        source_elves=[game_elf(g.parent,g)[0] for g in games]
     original=entry.inspect_elf(source_elves[0]);entry.inspect_elf(source_elves[1])
     shim=qualified_shim()
     out=create_private_directory(local_directory(out.parent),out.name)
-    copies=[];cohort=None;clients=[]
+    copies=[];cohort=None;clients=[];direct=None
     lock=threading.Lock()
     with (out/'events.jsonl').open('x',encoding='utf-8',buffering=1) as log:
         def emit(s,**_):
             with lock: log.write(s+'\n');print(s,flush=True)
         try:
-            for i in range(2):
-                emit(json.dumps({'event':'preparing_cabinet','cabinet':i+1}))
-                root=create_private_directory(out,f'cabinet-{i+1}')
-                copies.append(prepare(root,exes[i],games[i],i,args.slots[i]))
-                emit(json.dumps({'event':'cabinet_prepared','cabinet':i+1}))
-            pairs=[(e.parent,g) for e,g,_ in copies]
-            environments={e.parent:{key:str(e.parent/name) for key,name in _PRIVATE_ENV.items()} for e,_,_ in copies}
-            cohort=QualificationCohort(exes[0],pairs,preflight=lambda *_:plans_for(copies,args.slots),instance_env=environments)
+            if args.confirm_in_place:
+                direct=InPlacePair(exes,games,args.slots,out,lambda row:emit(json.dumps(row)),
+                                   inspect=in_place.inspect_source,startup=in_place.startup)
+                pairs=[(e.parent,g) for e,g in zip(exes,games,strict=True)]
+                cohort=QualificationCohort(exes[0],pairs,preflight=direct.preflight,
+                                           check_profile=local_directory,launch=direct.launch)
+                emit(json.dumps({'event':'launch_mode','mode':'in_place','source_assets_writable':True}))
+            else:
+                for i in range(2):
+                    emit(json.dumps({'event':'preparing_cabinet','cabinet':i+1}))
+                    root=create_private_directory(out,f'cabinet-{i+1}')
+                    copies.append(prepare(root,exes[i],games[i],i,args.slots[i]))
+                    emit(json.dumps({'event':'cabinet_prepared','cabinet':i+1}))
+                pairs=[(e.parent,g) for e,g,_ in copies]
+                environments={e.parent:{key:str(e.parent/name) for key,name in _PRIVATE_ENV.items()} for e,_,_ in copies}
+                cohort=QualificationCohort(exes[0],pairs,preflight=lambda *_:plans_for(copies,args.slots),instance_env=environments)
             cohort.start()
             backend=TC4QualificationBackend(cohort,confirmed=True)
             keys=WindowKeys(cohort);cabinet=[]
@@ -279,6 +295,11 @@ def main(argv=None):
             if cohort is not None:
                 try:cohort.close()
                 except Exception as exc:errors.append(str(exc))
+            if direct is not None and direct.touched:
+                if cohort is not None and cohort.state=='closed':
+                    try:direct.restore()
+                    except Exception as exc:errors.append(str(exc))
+                else:errors.append('owned job disposal unconfirmed; restore INI backups only after closing both emulators')
             unchanged=all(hashlib.sha256(p.read_bytes()).digest()==hashlib.sha256(original).digest() for p in source_elves+[e for _,_,e in copies])
             emit(json.dumps({'event':'original_verified','unchanged':unchanged,'cohort_closed':cohort is None or cohort.state=='closed','cleanup_errors':errors}))
             entry.require(unchanged and not errors,'original verification or disposal failed')

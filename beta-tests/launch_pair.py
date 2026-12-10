@@ -28,6 +28,7 @@ GAMES = {
     "TC3_ARCADE_US": ("NM00012-US", "arcade", "Experimental link; set Link as 2P on one cabinet"),
     "TC4_ARCADE_US": ("NM00032-US", "arcade", "Four-frame packet trial; use super256 and Link as 2P on one cabinet"),
     "TC4_ARCADE": ("NM00032-JP", "arcade", "Four-frame packet trial; use super256 and Link as 2P on one cabinet"),
+    "TC4_NATIVE": ("NM00032-JP", "arcade", "Native link; use super256 and independent cabinet profiles"),
 }
 
 
@@ -150,6 +151,44 @@ def run_native_cobra(revision):
         raise RuntimeError(f"Native Cobra trial exited with code {result.returncode}.")
 
 
+def native_tc4_paths():
+    """Same remembered paths as the TC4 arcade launchers; prompts only if none exist."""
+    paths = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
+    for slot in (1, 2):
+        key = f"TC4_NATIVE.pcb{slot}"
+        if not Path(paths.get(key, "")).is_file():
+            for source in ("TC4_ARCADE", "TC4_ARCADE_US"):
+                saved = paths.get(f"{source}.pcb{slot}", "")
+                if saved and Path(saved).is_file():
+                    paths[key] = saved
+                    break
+    commands = plan("TC4_NATIVE", paths, create_missing_manifest=False)
+    save_paths(paths)
+    return commands
+
+
+def run_native_tc4():
+    pairs = native_tc4_paths()
+    parent = Path.home() / "PiNE.LINK-TC4-native-runs"
+    parent.mkdir(exist_ok=True)
+    output = parent / uuid.uuid4().hex
+    for slot, (exe, media) in enumerate(pairs, 1):
+        print(f"Player {slot}: {exe} | {media}", flush=True)
+    timeout = os.environ.get("TC4_RX_TIMEOUT_MS")
+    print("Native TC4 beta: receive timeout", (timeout + " ms") if timeout else "off", "| Logs:", output, flush=True)
+    print("Native TC4 beta: your installations and game files are used in place (no copies).", flush=True)
+    print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
+    print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)
+    result = subprocess.run([
+        sys.executable, "-m", "research.tc4.automatic_windows",
+        "--exes", *(str(exe) for exe, _ in pairs),
+        "--games", *(str(media) for _, media in pairs),
+        "--output", str(output), "--confirm-in-place",
+    ], cwd=ROOT)
+    if result.returncode:
+        raise RuntimeError(f"Native TC4 trial exited with code {result.returncode}.")
+
+
 def main(game):
     if os.name != "nt":
         raise ValueError("These launchers require Windows.")
@@ -157,6 +196,8 @@ def main(game):
         raise ValueError("Place beta-tests directly inside your PiNE.LINK checkout.")
     if game in ("COBRA_NATIVE_EX", "COBRA_NATIVE_JP"):
         return run_native_cobra(game.rsplit("_", 1)[1])
+    if game == "TC4_NATIVE":
+        return run_native_tc4()
     paths = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
     commands = plan(game, paths)
     save_paths(paths)
