@@ -37,6 +37,8 @@ each game has its own), Windows.
 
 The shared watcher uses the same RRV router and installation safeguards, refuses mixed games before hooking the second cabinet, and resumes discovery after both RRV cabinets leave. This shared-launcher integration is tested in the model memory environment only; live qualification remains pending.
 
+The shim is shared with [Time Crisis 3](../time-crisis/tc3-native-ilink.md) since 2026-12-10: it gained a batched send (op 11) and a wake-mode word at +0x48. RRV's region image sets wake mode 0, so RRV keeps waking its receiver with the same BIOS alarm; the code RRV runs differs by one dispatch branch and a mode check, and the alarm handler moved to +0x4A0.
+
 `stage()` (a `START.native` with the shim as an extra ELF segment) is kept for
 the test bed below; the watcher replaces it for players.
 

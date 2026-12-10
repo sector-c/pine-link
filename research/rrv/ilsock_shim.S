@@ -15,6 +15,8 @@
  *                                   that a BIOS alarm (every 8 hblanks) signals
  *                                   once the host has put one there
  *   local address / node info       words the host may set in the region
+ *   batched send (op 11, TC3)       count datagrams of one length from one
+ *                                   buffer into the send ring, reply at once
  *
  * The only waiting thread is the game's own receive thread, which already
  * waits on recv. The host never has to answer a call, so no game thread
@@ -28,6 +30,11 @@
  *  +0x20 node word (host)      +0x24/+0x28 local address words (host)
  *  +0x30 sends  +0x34 send drops  +0x38 receives  +0x3C waits  +0x40 calls
  *  +0x44 alarm handler address (staged)
+ *  +0x48 wake mode: 0 = a BIOS alarm every 8 hblanks wakes a waiting receiver
+ *        (RRV); 1 = no alarms, any other socket call (TC3 makes two from its
+ *        main thread every frame) signals the receiver once a datagram is
+ *        there. TC3 patches the kernel's alarm code at boot and stalls when
+ *        the shim arms BIOS alarms.
  *  +0x60 socket table, 8 x 0x20: used, bound port, connected sockaddr (16)
  *  +0x160 RPC table, 16 x 8: RPC ID, operation (0 ends the table)
  *  +0x1E0 ee_sema_t {0, 1, 0, 0, 0, 0}
@@ -35,6 +42,9 @@
  *  +0x1000 16 send slots of 0x220: length, socket, sockaddr (16), data at +0x20
  *  +0x3400 16 receive slots of 0x220: length, 0, source sockaddr (16), data at +0x20
  * Counters are free-running 32-bit; slot = counter & 15.
+ *
+ * Op 11 lives after the alarm handler. Wake-mode dispatch shifts the
+ * handler offset; region_image stages the matching handler address.
  */
 .set noreorder
 .set noat
@@ -76,6 +86,20 @@ unknown:
     addiu $2,$0,1
 found:
     lw    $19,4($8)              /* s3 operation */
+    lw    $8,0x48($16)           /* wake mode 1: any call but a receive */
+    beq   $8,$0,dispatch         /* wakes a receiver once a datagram is */
+    addiu $8,$19,-7              /* there (TC3: no BIOS alarms) */
+    sltiu $8,$8,2
+    bne   $8,$0,dispatch
+    lw    $9,0x10($16)
+    lw    $10,0x14($16)
+    beq   $9,$10,dispatch
+    lw    $4,0x18($16)
+    bltz  $4,dispatch
+    nop
+    addiu $3,$0,0x42             /* SignalSema (a full semaphore just fails) */
+    syscall
+dispatch:
     addiu $8,$0,1
     beq   $19,$8,op_socket
     addiu $8,$0,2
@@ -97,7 +121,7 @@ found:
     addiu $8,$0,10
     beq   $19,$8,op_node
     nop
-    bne   $19,$0,fault
+    bne   $19,$0,ext             /* op 11 (TC3 batched send) or unknown */
     addiu $2,$0,2
 /* op 0: init, terminate, options: result 0 */
     lw    $8,0x48($sp)
@@ -284,6 +308,9 @@ recv_wait:
     nop
     sw    $2,0x18($16)
 arm:
+    lw    $8,0x48($16)
+    bne   $8,$0,wait             /* wake mode 1: no alarm */
+    nop
     addiu $4,$0,ALARM_HBLANKS
     lw    $5,0x44($16)           /* handler address (staged) */
     move  $6,$0
@@ -291,6 +318,7 @@ arm:
     syscall
     bltz  $2,alarm_fault
     nop
+wait:
     lw    $8,0x3c($16)
     addiu $8,$8,1
     sw    $8,0x3c($16)
@@ -377,3 +405,89 @@ handler:
 3:  ld    $31,0($sp)
     jr    $31
     addiu $sp,$sp,0x10
+
+/* op 11, batched send on a connected socket (Time Crisis 3's 0x76550730):
+ * +0 socket, +4 result (cleared by the game), +8 length, +0xC count,
+ * +0x10 count datagrams of that length back to back. Each becomes one send
+ * ring slot addressed to the socket's connected sockaddr. A full ring drops
+ * the rest, as an unplugged cable would. Reply +4 = length (the game's wrapper
+ * reads the result there and expects the length). Entered with v0 = 2. */
+ext:
+    addiu $8,$0,11
+    bne   $19,$8,fault
+    nop
+    lw    $4,0($17)
+    ENTRY($4)
+    sw    $4,0x4c($sp)           /* socket */
+    lw    $6,8($17)
+    sltiu $9,$6,MAXDATA+1
+    beq   $9,$0,fault
+    addiu $2,$0,4
+    sw    $6,0x54($sp)           /* length */
+    lw    $9,0xc($17)
+    sltiu $10,$9,SLOTS_MASK+2
+    beq   $10,$0,fault
+    addiu $2,$0,7
+    sw    $9,0x50($sp)           /* datagrams left */
+    addiu $7,$17,0x10
+    sw    $7,0x5c($sp)           /* next datagram */
+sendn_next:
+    lw    $9,0x50($sp)
+    beq   $9,$0,sendn_done
+    nop
+    lw    $8,0x08($16)
+    lw    $9,0x0c($16)
+    subu  $9,$8,$9
+    sltiu $9,$9,SLOTS_MASK+1
+    bne   $9,$0,1f
+    nop
+    lw    $9,0x34($16)           /* ring full: drop the rest */
+    lw    $10,0x50($sp)
+    addu  $9,$9,$10
+    b     sendn_done
+    sw    $9,0x34($16)
+1:  andi  $9,$8,SLOTS_MASK
+    addiu $10,$0,SLOT
+    mult  $9,$10
+    mflo  $9
+    addu  $9,$9,$16
+    addiu $9,$9,0x1000           /* t1 slot */
+    sw    $9,0x58($sp)
+    lw    $10,0x54($sp)
+    sw    $10,0($9)
+    lw    $4,0x4c($sp)
+    sw    $4,4($9)
+    sll   $5,$4,5
+    addu  $5,$5,$16
+    addiu $5,$5,0x68             /* connected sockaddr: socket entry + 8 */
+    addiu $4,$9,8
+    bal   copy                   /* 12 address bytes; the last word is cleared */
+    addiu $6,$0,12
+    lw    $9,0x58($sp)
+    sw    $0,0x14($9)
+    addiu $4,$9,0x20
+    lw    $5,0x5c($sp)
+    bal   copy
+    lw    $6,0x54($sp)
+    sync
+    lw    $8,0x08($16)
+    addiu $8,$8,1
+    sw    $8,0x08($16)
+    lw    $8,0x30($16)
+    addiu $8,$8,1
+    sw    $8,0x30($16)
+    lw    $8,0x5c($sp)
+    lw    $9,0x54($sp)
+    addu  $8,$8,$9
+    sw    $8,0x5c($sp)
+    lw    $8,0x50($sp)
+    addiu $8,$8,-1
+    b     sendn_next
+    sw    $8,0x50($sp)
+sendn_done:
+    lw    $8,0x48($sp)           /* reply +4 = length, if the reply has room */
+    sltiu $8,$8,8
+    bne   $8,$0,done
+    lw    $9,0x54($sp)
+    b     done
+    sw    $9,4($18)

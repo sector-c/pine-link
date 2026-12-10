@@ -1,4 +1,4 @@
-# Native link: start PiNE.LINK first (attach flow) — Cobra, TC4 and RRV
+# Native link: start PiNE.LINK first (attach flow) — Cobra, TC3, TC4 and RRV
 
 2026-12-10. Experimental. `START_NATIVE.cmd` in the repository root.
 
@@ -10,6 +10,7 @@
    2's on 28012; `START_NATIVE.cmd --slots A B` changes that (player 1 first). On Linux,
    run `python -m research.native_attach --slots PATH_A PATH_B` with the two
    emulator Unix PINE sockets; the Linux backend cannot identify TCP peers.
+   Time Crisis 3: tick "Link as 2P" on player 2's emulator ([TC3 native](../time-crisis/tc3-native-ilink.md)).
    Close other PINE clients first and use the same game (and Cobra revision) in both cabinets.
 3. Each port prints `COBRA BOOTING`, then `PINE.LINK CONNECTED (PLAYER n, ...)`.
    The first cabinet up runs on its own until the other one boots, then

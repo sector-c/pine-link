@@ -1,6 +1,7 @@
-"""Start PiNE.LINK first, then the emulators: hook Cobra, TC4 or RRV as each game boots.
+"""Start PiNE.LINK first, then the emulators: hook Cobra, TC3, TC4 or RRV as each game boots.
 
-Watches the given PINE ports. When Cobra (EX or JP), Time Crisis 4 or Ridge Racer V boots on one, the
+Watches the given PINE ports. When Cobra (EX or JP), Time Crisis 3 (JP, EX or
+US), Time Crisis 4 or Ridge Racer V boots on one, the
 native link is installed in the moment between the game loading its code and
 starting its networking, with no pause and no key
 presses. The first cabinet is served immediately; a matching second may join later.
@@ -31,6 +32,13 @@ from research.cobra_native_windows import compiled, completion_mode, timer_perio
 from research.tc4 import attach as tc4
 from research.rrv import rrv_attach as rrv
 from research.rrv import rrv_native
+from research.tc3 import tc3_attach as tc3
+from research.tc3 import tc3_native
+
+# The two i.LINK socket games share one flow (research/rrv/rrv_attach.py):
+# each port keeps a delegate per game, and the one that recognises the game
+# borrows the port's PINE connection while it works.
+ILSOCK = {'rrv': rrv_native.REVISIONS, 'tc3': tc3_native.REVISIONS}
 
 PROFILES = (EX, JP)
 START = {EX.id: A+0x259a98, JP.id: A+0x259c18}
@@ -70,10 +78,16 @@ class Slot:
         self.loading_since = None
         self.notice = None
         self.game = None
-        self.rrv = rrv.Slot(endpoint, role, say,
-                            pine=lambda endpoint: Pine(endpoint, backend=self.backend),
-                            identity=getattr(backend, 'process_identity', None),
-                            excluded_serials=(EX.serial, tc4.SERIAL))
+        kw = dict(pine=lambda endpoint: Pine(endpoint, backend=self.backend),
+                  identity=getattr(backend, 'process_identity', None))
+        # While one of them is being served, the other's game is refused.
+        self.rrv = rrv.Slot(endpoint, role, say, **kw,
+                            excluded_serials=(EX.serial, tc4.SERIAL, tc3_native.SERIAL))
+        self.tc3 = tc3.Slot(endpoint, role, say, **kw,
+                            excluded_serials=(EX.serial, tc4.SERIAL, 'nm00001'))
+
+    def delegate(self, game):
+        return self.rrv if game == 'rrv' else self.tc3
 
     def tell(self, key, text):
         if self.notice != key:
@@ -88,6 +102,7 @@ class Slot:
                 pass
         self.client = self.peer = None
         self.rrv.drop()
+        self.tc3.drop()
 
     def listening(self):
         """On Windows a connect to a closed port stalls ~2 s; check first."""
@@ -128,47 +143,56 @@ class Slot:
             return SLOW
         (serial, _, _), status = got
         if not serial:
-            self.rrv.state, self.rrv.failed_generation = 'empty', None
-            self.rrv.revision = self.rrv.loading_since = self.rrv.notice = None
-            if self.game == 'rrv':
+            for d in (self.rrv, self.tc3):
+                d.state, d.failed_generation = 'empty', None
+                d.revision = d.loading_since = d.notice = None
+            if self.game in ILSOCK:
                 self.game, self.state, self.loading_since = None, 'empty', None
             if self.state in ('failed', 'stopped'):
                 self.state = 'empty'   # the game was closed or reset
             self.tell('nogame', f'PORT {self.port}: EMULATOR FOUND, WAITING FOR GAME')
             return SLOW
         serial = serial.lower()
-        expected_rrv = isinstance(expected, rrv_native.Revision)
+        expected_ilsock = getattr(expected, 'game', None) if isinstance(expected, rrv_native.Revision) else None
         if serial not in (EX.serial, tc4.SERIAL):
-            # A loader may report a different serial. RRV's own pinned code,
-            # not the serial or a game file, is the actual admission check.
-            candidate = serial in ('nm00001', 'boot.elf') or self.game == 'rrv'
-            if not candidate:
+            # A loader may report a different serial. The game's own pinned
+            # code, not the serial or a game file, is the actual admission check.
+            game = {'nm00001': 'rrv', tc3_native.SERIAL: 'tc3'}.get(serial)
+            if game is None and self.game in ILSOCK:
+                game = self.game
+            if game is None:
                 try:
-                    candidate = rrv_native.running_revision(self.client)[0] is not None
+                    game = next((g for g, table in ILSOCK.items()
+                                 if rrv_native.running_revision(self.client, table)[0] is not None), None)
                 except (OSError, EOFError, RuntimeError, ValueError):
                     self.drop()
                     return SLOW
-            if not candidate:
+            if game is None and serial == 'boot.elf':
+                # A loader that reports no game ID: wait for the game's code.
+                self.tell('booting', f'PORT {self.port}: GAME BOOTING')
+                return FAST
+            if game is None:
                 self.tell('unsupported', f'PORT {self.port}: UNSUPPORTED GAME OR VERSION.')
                 return SLOW
-            if expected is not None and not expected_rrv:
+            if expected is not None and expected_ilsock != game:
                 self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
                 return SLOW
-            self.game = 'rrv'
-            self.rrv.client, self.client = self.client, None
+            self.game = game
+            d = self.delegate(game)
+            d.client, self.client = self.client, None
             try:
-                due = self.rrv.step(clock, expected=expected, observed=got)
-                self.state = self.rrv.state
+                due = d.step(clock, expected=expected, observed=got)
+                self.state = d.state
                 return due
             finally:
-                if self.rrv.state != 'hooked':
-                    self.client, self.rrv.client = self.rrv.client, None
+                if d.state != 'hooked':
+                    self.client, d.client = d.client, None
         game = 'cobra' if serial == EX.serial else 'tc4'
-        if expected_rrv or (expected is not None and (expected == 'tc4') != (game == 'tc4')):
+        if expected_ilsock or (expected is not None and (expected == 'tc4') != (game == 'tc4')):
             self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
             return SLOW
-        if self.game == 'rrv':
-            # A different known game is loaded. Preserve the RRV delegate's
+        if self.game in ILSOCK:
+            # A different known game is loaded. Preserve the i.LINK delegate's
             # failure history, but use the normal cold checks for this game.
             self.state, self.loading_since, self.notice = 'empty', None, None
         self.game = game
@@ -250,25 +274,25 @@ class Slot:
         return SLOW
 
 
-def serve_rrv(slots, emit, *, seconds, clock, sleep):
-    """Lend the two PINE connections to the RRV router, never open duplicates."""
-    for slot in slots:
-        if slot.rrv.state != 'hooked':
-            slot.rrv.client, slot.client = slot.client, None
-        slot.rrv.due = 0.0
+def serve_ilsock(game, slots, emit, *, seconds, clock, sleep):
+    """Lend the two PINE connections to the RRV/TC3 router, never open duplicates."""
+    delegates = [slot.delegate(game) for slot in slots]
+    for slot, d in zip(slots, delegates):
+        if d.state != 'hooked':
+            d.client, slot.client = slot.client, None
+        d.due = 0.0
     try:
-        rrv.serve_slots([slot.rrv for slot in slots], emit, seconds=seconds,
+        rrv.serve_slots(delegates, emit, seconds=seconds,
                         clock=clock, sleep=sleep, stop_when_empty=True)
     finally:
-        for slot in slots:
-            # Restore discovery only after the RRV router has stopped writing.
-            d = slot.rrv
+        for slot, d in zip(slots, delegates):
+            # Restore discovery only after the router has stopped writing.
             if d.state != 'hooked':
                 slot.client, d.client = d.client, None
-                if d.revision is not None or slot.game == 'rrv':
-                    slot.game, slot.state = 'rrv', d.state
+                if d.revision is not None or slot.game == game:
+                    slot.game, slot.state = game, d.state
             else:
-                slot.game, slot.state = 'rrv', 'hooked'
+                slot.game, slot.state = game, 'hooked'
 
 
 def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
@@ -290,8 +314,8 @@ def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
 
 def _watch_slots(slots, emit, seconds, readers, shim_for, clock, sleep):
     def expected_profile(slot):
-        if slot.game == 'rrv':
-            return slot.rrv.revision
+        if slot.game in ILSOCK:
+            return slot.delegate(slot.game).revision
         return 'tc4' if slot.game == 'tc4' else slot.peer.profile
 
     started = clock()
@@ -301,11 +325,11 @@ def _watch_slots(slots, emit, seconds, readers, shim_for, clock, sleep):
             expected = next((expected_profile(s) for s in slots if s.state == 'hooked'), None)
             due = min(due, slot.step(shim_for, clock=clock, expected=expected))
         hooked = [s for s in slots if s.state == 'hooked']
-        if hooked and hooked[0].game == 'rrv':
+        if hooked and hooked[0].game in ILSOCK:
             remaining = None if seconds is None else max(0, seconds-(clock()-started))
-            serve_rrv(slots, emit, seconds=remaining, clock=clock, sleep=sleep)
-            # RRV can recover either cabinet while the other stays live.
-            # Return here only after all RRV cabinets leave or time expires.
+            serve_ilsock(hooked[0].game, slots, emit, seconds=remaining, clock=clock, sleep=sleep)
+            # RRV and TC3 can recover either cabinet while the other stays live.
+            # Return here only after all their cabinets leave or time expires.
             continue
         if hooked:
             # Serve the first hooked cabinet at once so it is not left frozen

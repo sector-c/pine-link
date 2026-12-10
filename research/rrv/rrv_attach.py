@@ -49,8 +49,11 @@ def label(endpoint):
 class Slot:
     """One PINE port and what is booting on it."""
 
-    def __init__(self, endpoint, index, say, pine=Pine, identity=None, *, excluded_serials=()):
+    def __init__(self, endpoint, index, say, pine=Pine, identity=None, *, excluded_serials=(),
+                 table=None, title='RRV'):
         self.endpoint, self.index, self.say, self.pine = str(endpoint), index, say, pine
+        # Another libilsock game reuses this flow with its own revision table.
+        self.table, self.title = table, title
         self.port = label(endpoint)
         self.identity = identity or get_backend().process_identity
         self.excluded_serials = frozenset(serial.lower() for serial in excluded_serials)
@@ -131,7 +134,7 @@ class Slot:
             self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
             return SLOW
         try:
-            rev, how = running_revision(self.client)
+            rev, how = running_revision(self.client, self.table)
         except PINE_ERRORS:
             self.drop()
             return SLOW
@@ -156,10 +159,10 @@ class Slot:
             return SLOW
         if rev is None:
             self.state, self.loading_since = 'booting', None
-            self.tell('booting', f'PORT {self.port}: GAME BOOTING, WAITING FOR RRV')
+            self.tell('booting', f'PORT {self.port}: GAME BOOTING, WAITING FOR {self.title}')
             return FAST
         if expected is not None and rev != expected:
-            self.tell('mismatch', f'PORT {self.port}: DIFFERENT RRV VERSION. CLOSE AND RESTART WITH THE SAME VERSION.')
+            self.tell('mismatch', f'PORT {self.port}: DIFFERENT {self.title} VERSION. CLOSE AND RESTART WITH THE SAME VERSION.')
             return SLOW
         if status != 0:
             return FAST            # paused by hand; wait
@@ -167,7 +170,7 @@ class Slot:
         try:
             if how == 'hooked':
                 # Hooked by an earlier PiNE.LINK run: pick the link back up.
-                cab = Cabinet(self.client, self.index, region_image(node=self.index))
+                cab = Cabinet(self.client, self.index, region_image(rev.rpc, node=self.index, wake=rev.wake))
                 self.pin()
                 h = cab.header()
                 if (not hooked_code_matches(self.client, rev) or h[H_NODE] != self.index or h[H_FAULT]
@@ -183,7 +186,16 @@ class Slot:
                 if clock() - self.loading_since < LOAD_GRACE:
                     self.state = 'loading'
                     return FAST
-                return self.fail(AttachFailed(2, 'RRV code is not the expected original'))
+                return self.fail(AttachFailed(2, f'{self.title} code is not the expected original'))
+            if link_started(self.client, rev):
+                # A loader can copy the code before the game clears its
+                # memory: give stale link words the same grace as the code.
+                if self.loading_since is None:
+                    self.loading_since = clock()
+                if clock() - self.loading_since < LOAD_GRACE:
+                    self.state = 'loading'
+                    return FAST
+                return self.fail(AttachFailed(1, 'the game had already started its link'))
             self.pin()
             return self.hooked(rev, install_running(self.client, rev, self.index, check=self.check_lease))
         except AttachFailed as exc:
@@ -204,6 +216,9 @@ class Slot:
         self.say({'event': 'attach_failed', 'port': self.port, 'code': exc.code, 'detail': str(exc)})
         self.drop()
         return SLOW
+
+    def advise(self):
+        """Game-specific hints about settings PiNE.LINK cannot change (none for RRV)."""
 
     def healthy(self):
         try:
@@ -278,6 +293,9 @@ def serve_slots(slots, emit, *, seconds=None, clock=time.monotonic, sleep=time.s
             if now >= next_health:
                 next_health = now + HEALTH
                 broken += [s for s in hooked if s not in broken and not s.healthy()]
+                for s in hooked:
+                    if s not in broken:
+                        s.advise()
             for s in broken:
                 router.remove(s.index)
                 s.lost()
@@ -297,7 +315,7 @@ def serve_slots(slots, emit, *, seconds=None, clock=time.monotonic, sleep=time.s
 def sample(slot):
     try:
         h = slot.cabinet.header()
-        state = slot.client.words((0x80000000 + slot.revision.transport + 0x10,))[0]
+        state = slot.client.words((0x80000000 + slot.revision.state_word,))[0]
     except PINE_ERRORS:
         return {'port': slot.port}
     return {'port': slot.port, 'calls': h[H_CALLS], 'sends': h[H_SENDS], 'recvs': h[H_RECVS],

@@ -1,3 +1,9 @@
+# Native Time Crisis 3 arcade link (experimental) — 2026-12-10
+
+`START_NATIVE.cmd` now also hooks arcade Time Crisis 3 (NM00012 JP, EX, US) as it boots, from `boot.elf` or `TC3LOAD`; `START_TC3_NATIVE.cmd` is the dedicated launcher. It reuses the RRV i.LINK socket shim and router: nine nmILsock calls go to the shim, the host only moves datagrams, and the cabinet index is the i.LINK node, so no node patch is needed. Player 2's emulator still needs "Link as 2P"; PiNE.LINK prints a hint if a side or the CABINET setting is wrong. The shared shim gains a batched send (TC3's 0x730) and a wake mode without BIOS alarms (TC3 patches the kernel's alarm code and stalls with them); RRV keeps its alarm wake. Linux live (EX pair): hooked at boot, linked attract, LINK PLAY, tutorial and AREA 1 combat with both players firing, in step, FPS = VPS; restarting PiNE.LINK re-adopted both. Windows, `boot.elf` and JP/US live runs are pending. See [TC3 native i.LINK](docs/games/time-crisis/tc3-native-ilink.md).
+
+---
+
 # Cobra readers in the shared native launcher (experimental)
 
 `START_NATIVE.cmd` enables Cobra EX/JP card readers and print capture by default, starting each independently on the existing pinned native PINE connection. Saved card inventory and selector are unchanged. `--no-readers` retains socket-only attachment; TC4 and RRV are unaffected. Offline tests cover staggered model startup and cleanup. Live automatic-attach reader qualification remains pending. See [Cobra attach flow](docs/games/cobra/cobra-native-attach.md#cobra-card-readers-and-printing).

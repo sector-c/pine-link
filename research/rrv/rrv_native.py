@@ -35,13 +35,14 @@ MAGIC = 0x49565252  # 'RRVI'
 VERSION = 1
 H_SEND_HEAD, H_SEND_TAIL, H_RECV_HEAD, H_RECV_TAIL = 0x08, 0x0C, 0x10, 0x14
 H_SEMA, H_FAULT, H_NODE, H_ADDR = 0x18, 0x1C, 0x20, 0x24
-H_SENDS, H_DROPS, H_RECVS, H_WAITS, H_CALLS, H_HANDLER = 0x30, 0x34, 0x38, 0x3C, 0x40, 0x44
+H_SENDS, H_DROPS, H_RECVS, H_WAITS, H_CALLS, H_HANDLER, H_WAKE = 0x30, 0x34, 0x38, 0x3C, 0x40, 0x44, 0x48
+WAKE_ALARM, WAKE_CALLS = 0, 1  # how a waiting receiver is woken (see ilsock_shim.S)
 SOCKETS, SOCKET_BYTES, NSOCKETS = 0x60, 0x20, 8
 TABLE = 0x160
 SEMA = 0x1E0
 
-# Operations understood by ilsock_shim.S.
-OK0, SOCKET, CLOSE, BIND, CONNECT, SEND, SENDTO, RECV, RECVFROM, ADDR, NODE = range(11)
+# Operations understood by ilsock_shim.S (SENDN: Time Crisis 3's batched send).
+OK0, SOCKET, CLOSE, BIND, CONNECT, SEND, SENDTO, RECV, RECVFROM, ADDR, NODE, SENDN = range(12)
 # The 2000-era library (RRV): RPC ID -> operation. Later games (TC2/TC3) use
 # 0x7655xxxx IDs with the same layout plus no-wait send 0x76550730.
 RPC_2000 = {0x80000B84: OK0, 0x80000B85: OK0, 0x80000B88: SOCKET, 0x80000B89: CLOSE,
@@ -63,6 +64,23 @@ class Revision:
     sites: tuple  # (address, RPC ID) of every sceSifCallRpc into the library
     transport: int = 0   # the game's link block (state at +0x10)
     code: tuple = ()     # (start, end, sha256) of the original library + Init_ilink code
+    game: str = 'rrv'    # which game's table this revision belongs to
+    ids: tuple = ()      # (RPC ID, shim operation) pairs; empty = RPC_2000
+    started: tuple = ()  # words that are all zero until the link starts; empty = RRV's
+    state: int = 0       # link state word for samples; 0 = transport + 0x10
+    wake: int = 0        # WAKE_ALARM (RRV) or WAKE_CALLS (no BIOS alarms)
+
+    @property
+    def rpc(self):
+        return dict(self.ids) if self.ids else RPC_2000
+
+    @property
+    def started_words(self):
+        return self.started or (self.transport + INIT_MARK, self.transport + THREAD_ENTRY)
+
+    @property
+    def state_word(self):
+        return self.state or self.transport + 0x10
 
 
 def _words(data):
@@ -165,15 +183,16 @@ def shim_code():
     return raw
 
 
-HANDLER_OFFSET = 0x460  # `handler` in ilsock_shim.S (checked by the build test)
+HANDLER_OFFSET = 0x4A0  # `handler` in ilsock_shim.S (checked by the build test)
 
 
-def region_image(ids=RPC_2000, addr=DEFAULT_ADDR, node=0):
+def region_image(ids=RPC_2000, addr=DEFAULT_ADDR, node=0, wake=0):
     img = bytearray(REGION_BYTES)
     struct.pack_into('<II', img, 0, MAGIC, VERSION)
     struct.pack_into('<i', img, H_SEMA, -1)
     struct.pack_into('<III', img, H_NODE, node, *addr)
     struct.pack_into('<I', img, H_HANDLER, REGION + CODE + HANDLER_OFFSET)
+    struct.pack_into('<I', img, H_WAKE, wake)
     if len(ids) > 15:
         raise ValueError('RPC table full')
     for n, (rid, op) in enumerate(sorted(ids.items())):
@@ -245,18 +264,19 @@ def _read(p, address, n):
     return struct.pack('<%dI' % len(out), *out)
 
 
-def _site_groups():
+def _site_groups(table=None):
     groups = {}
-    for rev in REVISIONS.values():
+    for rev in (REVISIONS if table is None else table).values():
         groups.setdefault(tuple(a for a, _ in rev.sites), []).append(rev)
     return groups
 
 
-def running_revision(p):
+def running_revision(p, table=None):
     """(revision, state) of RRV code in memory, by its call sites: state is
     'original' (not hooked) or 'hooked' (sites already go to the shim), or
-    (None, None). Says nothing about which file booted the game."""
-    for addrs, revs in _site_groups().items():
+    (None, None). Says nothing about which file booted the game. `table`
+    picks another game's revisions (default: RRV's)."""
+    for addrs, revs in _site_groups(table).items():
         words = p.words(tuple(A + a for a in addrs))
         for rev in revs:
             if all(w == jal(rev.call_rpc) for w in words):
@@ -290,8 +310,8 @@ def hooked_code_matches(p, rev):
 
 
 def link_started(p, rev):
-    """True once Init_ilink has begun (it may already have called the library)."""
-    return any(p.words((A + rev.transport + INIT_MARK, A + rev.transport + THREAD_ENTRY)))
+    """True once the game's link setup has begun (it may already have called the library)."""
+    return any(p.words(tuple(A + a for a in rev.started_words)))
 
 
 def install_running(p, rev, node, *, check=lambda: None):
@@ -301,11 +321,11 @@ def install_running(p, rev, node, *, check=lambda: None):
     def cold_check():
         check()
         if not code_matches(p, rev):
-            raise AttachFailed(2, 'RRV original code changed')
+            raise AttachFailed(2, 'original library code changed')
         if link_started(p, rev):
             raise AttachFailed(1, 'the game had already started its link')
     cold_check()
-    image = region_image(node=node)
+    image = region_image(rev.rpc, node=node, wake=rev.wake)
     want = struct.unpack('<%dI' % (len(image) // 4), image)
     have = struct.unpack('<%dI' % (len(image) // 4), _read(p, REGION, len(image)))
     if any(have) or any(_read(p, REGION - REGION_MARGIN, REGION_MARGIN)) or any(_read(p, REGION + REGION_BYTES, REGION_MARGIN)):
@@ -373,6 +393,11 @@ class Cabinet:
         code = self.image[CODE:TX]
         if self.p.block(A + REGION + CODE, len(code)) != code:
             raise RuntimeError('cabinet %d: shim code changed' % (self.index + 1))
+        # The shared code alone no longer identifies the game's ABI or wake
+        # policy. Verify immutable configuration, not guest-owned socket state.
+        for start, end in ((H_HANDLER, H_WAKE + 4), (TABLE, SEMA)):
+            if self.p.block(A + REGION + start, end - start) != self.image[start:end]:
+                raise RuntimeError('cabinet %d: shim configuration changed' % (self.index + 1))
 
     def header(self):
         v = self.p.words(tuple(A + REGION + o for o in range(0, 0x48, 4)))
