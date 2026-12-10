@@ -116,3 +116,68 @@ class ReaderPairTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'handshake timed out'):pair.step()
             proc.poll.return_value=2
             with self.assertRaisesRegex(RuntimeError,'model exited'):pair.step()
+
+
+class AttachedReaderTests(unittest.TestCase):
+    fake_peer = ReaderPairTests.fake_peer
+
+    def test_attached_bridge_refuses_changed_generation(self):
+        from research.cobra_native_readers import AttachedBridge
+        p = self.fake_peer(EX, 0)
+        p.status = Mock(return_value=0)
+        identity = Mock(return_value='generation-one')
+        bridge = AttachedBridge(p, object(), None, identity, 'generation-one')
+        self.assertEqual(bridge._verified_peer_pid(), p.c.pid)
+        identity.return_value = 'generation-two'
+        with self.assertRaisesRegex(RuntimeError, 'process generation'):
+            bridge._verified_peer_pid()
+        identity.return_value = 'generation-one'; p.status.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, 'running process'):
+            bridge._verified_peer_pid()
+
+    def test_late_second_reader_does_not_block_first(self):
+        import time
+        from research.cobra_native_readers import AttachedReaderPair
+        for profile, first in ((EX, 0), (JP, 1)):
+            with self.subTest(profile=profile.id), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp); events = []; now = [0.0]; bridges = []
+                peers = [self.fake_peer(profile, i) for i in (first, 1-first)]
+                for peer in peers: peer.guard = Mock()
+                pair = AttachedReaderPair(root, root/'state', emit=events.append,
+                                          clock=lambda: now[0], identity=lambda pid: pid)
+                def factory(p, sock, ui, identity, generation):
+                    self.assertEqual(generation, p.c.pid)
+                    bridge = SimpleNamespace(step=Mock(), initial_handshake_logged=True,
+                                             summary=lambda: {'commands': {}})
+                    bridges.append(bridge); return bridge
+                def wait_ready(slot):
+                    deadline = time.monotonic()+5
+                    while slot not in pair.ready and time.monotonic()<deadline:
+                        pair.step(); time.sleep(.01)
+                    self.assertIn(slot, pair.ready)
+                with patch('research.cobra_native_readers.AttachedBridge', side_effect=factory):
+                    try:
+                        pair.start(peers[:1]); wait_ready(first+1)
+                        self.assertEqual(len(pair.models), 1)
+                        now[0] = 120.0  # first reader is already ready, second has its own deadline
+                        pair.add(peers[1:]); wait_ready(2-first)
+                        self.assertEqual(pair.ready, {1, 2})
+                        self.assertGreater(bridges[0].step.call_count, 1)
+                        for peer in peers: peer.cold_check.assert_not_called()
+                        with self.assertRaisesRegex(RuntimeError, 'distinct borrowed'):
+                            pair.add(peers[:1])
+                    finally:
+                        pair.close()
+                self.assertEqual([e['slot'] for e in events if e['event']=='reader_handshake'], [first+1, 2-first])
+                self.assertEqual(events[-1], {'event':'reader_disposal','errors':[]})
+
+    def test_attached_start_failure_closes_partial_model(self):
+        from research.cobra_native_readers import AttachedReaderPair
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self.fake_peer(EX, 0); p.guard = Mock()
+            pair = AttachedReaderPair(tmp, Path(tmp)/'state', identity=lambda pid: pid)
+            with patch('research.cobra_native_readers.subprocess.Popen', side_effect=OSError('launch failed')):
+                with self.assertRaisesRegex(OSError, 'launch failed'): pair.start([p])
+            pair.close()
+            self.assertTrue(pair.models[0]['log'].closed)
+            self.assertFalse(pair.models[0]['secret'].exists())

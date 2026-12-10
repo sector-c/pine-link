@@ -1,3 +1,9 @@
+# Cobra readers in the shared native launcher (experimental)
+
+`START_NATIVE.cmd` enables Cobra EX/JP card readers and print capture by default, starting each independently on the existing pinned native PINE connection. Saved card inventory and selector are unchanged. `--no-readers` retains socket-only attachment; TC4 and RRV are unaffected. Offline tests cover staggered model startup and cleanup. Live automatic-attach reader qualification remains pending. See [Cobra attach flow](docs/games/cobra/cobra-native-attach.md#cobra-card-readers-and-printing).
+
+---
+
 # Shared native launcher adds Ridge Racer V (experimental) — 2026-12-10
 
 `START_NATIVE.cmd` now detects RRV in addition to Cobra and TC4. It uses the existing RRV in-memory shim and router, retains independent cabinet reconnection and refuses mixed games or revisions before installing the second hook. The dedicated `START_RRV_NATIVE.cmd` remains available. Use matching RRV revisions and distinct PCB IDs. Shared-launcher integration is covered by offline regression tests; Windows and live shared-launcher gameplay qualification are pending. See [RRV native i.LINK](docs/games/ridge-racer-v/rrv-native-ilink.md).

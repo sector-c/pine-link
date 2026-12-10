@@ -240,3 +240,34 @@ class TC4JoinTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AttachedReaderDispatchTests(unittest.TestCase):
+    def test_reader_started_on_first_cabinet_and_added_on_join(self):
+        events = []
+        peers = [SimpleNamespace(c=SimpleNamespace(client=SimpleNamespace(
+            close=lambda i=i: events.append(('pine_close', i))))) for i in range(2)]
+        reader = mock.Mock()
+        reader.start.side_effect = lambda p: events.append(('start', list(p)))
+        reader.add.side_effect = lambda p: events.append(('add', list(p)))
+        reader.close.side_effect = lambda: events.append(('reader_close',))
+        def serve(p, cabs, seconds, emit, readers, held, join):
+            self.assertIs(readers, reader)
+            self.assertEqual(events, [('start', peers[:1])])
+            readers.step()
+            self.assertEqual(join(), peers[1:]); readers.step()
+            return 'finished'
+        with mock.patch.object(T, '_serve', side_effect=serve):
+            result = T.serve_attached(peers[:1], 1, lambda row: None,
+                                      readers=reader, join=lambda: peers[1:])
+        self.assertEqual(result, 'finished')
+        self.assertEqual(events, [('start', peers[:1]), ('add', peers[1:]),
+                                 ('reader_close',), ('pine_close', 0), ('pine_close', 1)])
+        self.assertEqual(reader.step.call_count, 2)
+
+    def test_partial_reader_start_failure_still_closes_models_and_pine(self):
+        reader = mock.Mock(); peer = mock.Mock()
+        reader.start.side_effect = RuntimeError('reader startup fault')
+        with self.assertRaisesRegex(RuntimeError, 'reader startup fault'):
+            T.serve_attached([peer], 1, lambda row: None, readers=reader)
+        reader.close.assert_called_once(); peer.c.client.close.assert_called_once()

@@ -356,7 +356,7 @@ def _watch_slots(slots, emit, seconds, readers, shim_for, clock, sleep):
                 return
             except (OSError, EOFError, RuntimeError, ValueError) as exc:
                 emit({'event': 'link_stopped', 'detail': str(exc)})
-                emit('LINK STOPPED: A GAME WAS RESET OR CLOSED. RESTART BOTH GAMES TO RECONNECT.')
+                emit('LINK STOPPED: GAME CLOSED, RESET OR LINK/READER FAULT. RESTART BOTH GAMES TO RECONNECT.')
                 for s in slots:
                     if s.state == 'hooked':
                         s.state = 'stopped'; s.peer = None; s.client = None
@@ -369,9 +369,20 @@ def main(argv=None):
                     help='PINE ports (or socket paths), player 1 first')
     ap.add_argument('--seconds', type=float, help='stop after this long (default: until Ctrl+C)')
     ap.add_argument('--log', type=Path, help='events file (default under ~/PiNE.LINK-native-runs)')
+    ap.add_argument('--no-readers', action='store_true', help='Cobra socket-only diagnostic')
+    ap.add_argument('--reader-state-dir', type=Path)
+    ap.add_argument('--reader-card', action='append', default=[], metavar='SLOT:CARD')
+    ap.add_argument('--reader-font-source', choices=('auto', 'hardware', 'pack', 'fallback'))
     args = ap.parse_args(argv)
     if len(set(args.slots)) != 2:
         raise SystemExit('two different PINE ports required')
+    from hub.reader_paths import default_reader_state_dir, parse_reader_card_selections
+    try:
+        selections = parse_reader_card_selections(args.reader_card, (1, 2))
+    except ValueError as exc:
+        ap.error(str(exc))
+    if args.no_readers and (selections or args.reader_state_dir or args.reader_font_source):
+        ap.error('reader options require readers')
     out = Path.home()/'PiNE.LINK-native-runs'/uuid.uuid4().hex
     out.mkdir(parents=True)
     log = (args.log or out/'events.jsonl').open('x', encoding='utf-8', buffering=1)
@@ -380,18 +391,24 @@ def main(argv=None):
         if isinstance(row, str):
             print(row, flush=True)
             row = {'event': 'message', 'text': row}
-        elif row.get('event') in ('attach_failed', 'link_stopped', 'complete'):
+        elif row.get('event') in ('attach_failed', 'link_stopped', 'complete', 'reader_starting', 'reader_model_ready', 'reader_handshake', 'reader_disposal'):
             print(json.dumps(row), flush=True)
         log.write(json.dumps(row)+'\n')
 
-    # Card readers are not in the attach flow yet: the reader model expects to
-    # meet each game from its first boot step, per cabinet. Use
-    # beta-tests/TEST_COBRA_NATIVE*.cmd for readers and printing.
     readers = None
+    if not args.no_readers:
+        state = args.reader_state_dir or default_reader_state_dir()
+        def readers():
+            from research.cobra_native_readers import AttachedReaderPair
+            # Each linked Cobra boot gets a fresh model/secret namespace.
+            session = out / ('cobra-readers-' + uuid.uuid4().hex)
+            session.mkdir(mode=0o700)
+            return AttachedReaderPair(session, state, selections=selections,
+                                      font_source=args.reader_font_source, emit=emit)
     emit({'event': 'rpc_completion', 'mode': completion_mode()})
     print('Logs:', out, flush=True)
     try:
-        print('Card readers are off in this mode (use TEST_COBRA_NATIVE for readers).', flush=True)
+        print('Cobra readers and print capture: ' + ('disabled' if args.no_readers else 'enabled (experimental; back up saved cards before testing)'), flush=True)
         with (timer_period() if sys.platform == 'win32' else nullcontext()):
             watch(args.slots, emit, seconds=args.seconds, readers=readers)
     except KeyboardInterrupt:

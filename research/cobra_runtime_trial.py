@@ -406,7 +406,8 @@ def _serve(peers,cabs,seconds,emit,readers,held,join=None):
     result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),receive_timeouts=service.receive_timeouts.copy(),ring_yields=service.ring_yields.copy(),rpc_counts=counts)
     if readers is not None:
         result['readers']=readers.summary()
-        require(len(result['readers'])==len(cabs) and all(r['handshake'] for r in result['readers']),'reader handshakes incomplete at trial end')
+        if join is None:
+            require(len(result['readers'])==len(cabs) and all(r['handshake'] for r in result['readers']),'reader handshakes incomplete at trial end')
     emit(result);return result
 
 
@@ -414,25 +415,25 @@ def serve_attached(peers,seconds,emit,*,readers=None,join=None):
     """Serve cabinets hooked with install_running (no pause, no owned
     processes), adding the ones join() returns as they boot. Closes the PINE
     clients on exit, never the emulators."""
-    held=[];served=list(peers);reading=[]
+    held=[];served=list(peers)
     def grow():
         new=list(join()) if join is not None else []
         served.extend(new)
-        # Card readers attach once both cabinets are served.
-        if readers is not None:
-            if not reading and len(served)==2:readers.start(served);reading.append(True)
-            elif reading:readers.step()
+        if readers is not None and new:readers.add(new)
         return new
     try:
-        return _serve(served[:],[p.c for p in served],seconds,emit,None,held,join=grow)
+        if readers is not None:readers.start(served)
+        return _serve(served[:],[p.c for p in served],seconds,emit,readers,held,join=grow)
     finally:
-        for dispatcher in held:dispatcher.retire()
-        if reading:
-            try:readers.close()
-            except Exception:pass
-        for p in served:
-            try:p.c.client.close()
-            except Exception:pass
+        try:
+            for dispatcher in held:dispatcher.retire()
+        finally:
+            try:
+                if readers is not None:readers.close()
+            finally:
+                for p in served:
+                    try:p.c.client.close()
+                    except Exception:pass
 
 
 def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
