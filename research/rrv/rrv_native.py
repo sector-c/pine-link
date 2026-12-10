@@ -1,0 +1,348 @@
+"""Native i.LINK link for Ridge Racer V Arcade Battle (NM00001), non-blocking.
+
+RRV talks i.LINK through Sony's EE socket library (libilsock): one
+sceSifCallRpc per socket call, each to its own iLINK_Server RPC ID. On stock
+PCSX2x6 the IOP never completes a receive, so the link never comes up.
+
+Instead of relaying game memory (engines/system246_ilsock_relay.py), this
+stages a copy of START in which those calls go to ilsock_shim.S, loaded into
+the free gap at 0x000C0000 by an extra ELF segment. The shim answers every
+socket call inside the game. The host here only moves datagrams between the
+cabinets' send and receive rings over PINE and sets the node word. Nothing
+in the game waits for the host, so the frame rate does not depend on it.
+
+Nothing in this module is RRV-specific except the revision table: the call
+sites are found by scanning for the library's RPC IDs.
+"""
+from dataclasses import dataclass
+import hashlib
+import struct
+from pathlib import Path
+
+HERE = Path(__file__).parent
+A = 0x80000000
+
+REGION = 0x000C0000
+REGION_BYTES = 0x5800
+CODE = 0x200
+TX = 0x1000
+RX = 0x3400
+SLOTS = 16
+SLOT = 0x220
+MAXDATA = 0x1EC
+MAGIC = 0x49565252  # 'RRVI'
+VERSION = 1
+H_SEND_HEAD, H_SEND_TAIL, H_RECV_HEAD, H_RECV_TAIL = 0x08, 0x0C, 0x10, 0x14
+H_SEMA, H_FAULT, H_NODE, H_ADDR = 0x18, 0x1C, 0x20, 0x24
+H_SENDS, H_DROPS, H_RECVS, H_WAITS, H_CALLS, H_HANDLER = 0x30, 0x34, 0x38, 0x3C, 0x40, 0x44
+SOCKETS, SOCKET_BYTES, NSOCKETS = 0x60, 0x20, 8
+TABLE = 0x160
+SEMA = 0x1E0
+
+# Operations understood by ilsock_shim.S.
+OK0, SOCKET, CLOSE, BIND, CONNECT, SEND, SENDTO, RECV, RECVFROM, ADDR, NODE = range(11)
+# The 2000-era library (RRV): RPC ID -> operation. Later games (TC2/TC3) use
+# 0x7655xxxx IDs with the same layout plus no-wait send 0x76550730.
+RPC_2000 = {0x80000B84: OK0, 0x80000B85: OK0, 0x80000B88: SOCKET, 0x80000B89: CLOSE,
+            0x80000B8A: BIND, 0x80000B8B: CONNECT, 0x80000B8C: SEND, 0x80000B8D: SENDTO,
+            0x80000B8E: RECV, 0x80000B8F: RECVFROM, 0x80000BC0: ADDR, 0x80000BC1: NODE}
+# Local address every cabinet reports (the host labels senders itself, so it
+# need not differ): the value stock PCSX2x6 FireWire reports, low half cleared.
+DEFAULT_ADDR = (0x08004607, 0xFFFF0000)
+BROADCAST = b'\xff' * 8
+
+ORIGINAL_ELF_DELTA = 0x1FF000  # START: VA = file offset + 0x1FF000
+
+
+@dataclass(frozen=True)
+class Revision:
+    name: str
+    sha256: str
+    call_rpc: int
+    sites: tuple  # (address, RPC ID) of every sceSifCallRpc into the library
+
+
+def _words(data):
+    n = len(data) // 4
+    return struct.unpack('<%dI' % n, data[:n * 4])
+
+
+def _a1_id(W, i, back=24):
+    """RPC ID loaded into a1 (lui a1 / ori a1,a1) before instruction i, or None."""
+    for j in range(i - 1, max(0, i - back), -1):
+        x = W[j]
+        if (x >> 26) == 0xD and ((x >> 16) & 31) == 5 and ((x >> 21) & 31) == 5:
+            for k in range(j - 1, max(0, j - 12), -1):
+                y = W[k]
+                if (y >> 26) == 0xF and ((y >> 16) & 31) == 5:
+                    return ((y & 0xFFFF) << 16) | (x & 0xFFFF)
+            return None
+    return None
+
+
+def scan(elf, delta=ORIGINAL_ELF_DELTA, ids=RPC_2000):
+    """Find the library's sceSifCallRpc and every call into it.
+
+    Every RPC ID appears twice: at sceSifBindRpc (init) and at sceSifCallRpc.
+    The call target is the jal right after the ID that is not the bind target
+    (bind runs first and has the lower address in libkernel)."""
+    W = _words(elf)
+    targets = {}
+    for i, w in enumerate(W):
+        if (w >> 26) == 3:
+            rid = _a1_id(W, i, back=10)
+            if rid in ids:
+                targets.setdefault((w & 0x3FFFFFF) << 2, set()).add(rid)
+    full = sorted(t for t, s in targets.items() if len(s) >= len(ids) - 2)
+    if len(full) != 2:
+        raise ValueError('library RPC calls not found')
+    call = full[1]
+    jal = (3 << 26) | (call >> 2)
+    sites = []
+    for i, w in enumerate(W):
+        if w == jal:
+            rid = _a1_id(W, i)
+            if rid in ids:
+                sites.append((i * 4 + delta, rid))
+    return call, tuple(sites)
+
+
+REVISIONS = {}
+
+
+def revision(elf):
+    digest = hashlib.sha256(elf).hexdigest()
+    rev = REVISIONS.get(digest)
+    if rev is None:
+        raise ValueError('unknown START revision %s' % digest[:12])
+    return rev
+
+
+def _register(name, digest, call, sites):
+    REVISIONS[digest] = Revision(name, digest, call, tuple(sites))
+
+
+def _rrv_sites(base, shift):
+    order = [(0x2269B8, 0xB84), (0x226A24, 0xB85), (0x226A80, 0xB88), (0x226ADC, 0xB89),
+             (0x226B64, 0xB8A), (0x226BF0, 0xB8B), (0x226CD0, 0xB8C), (0x226DDC, 0xB8C),
+             (0x226EA8, 0xB8D), (0x226F8C, 0xB8E), (0x2270C4, 0xB8F), (0x2271A0, 0xBC0),
+             (0x227264, 0xBC1)]
+    return [(a + shift, 0x80000000 | s) for a, s in order]
+
+
+# Pinned from scan() on the four dongle STARTs (tests re-derive them).
+_register('RRV3 Ver. A', 'edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971', 0x310A78, _rrv_sites(0, 0))
+_register('RRV1 Ver. A', 'f6fbbcfe5eaa864bf42f1d0c0ef51a3e849e0ae69e3a23eb99f68ae97c5e2f15', 0x310AB8, _rrv_sites(0, 0))
+_register('RRV1 Ver. B', 'b76a3fe3b39c2eb73b2f59fbd4fa54027132a2725d78db6b3c4bc83b379b46d6', 0x310B78, _rrv_sites(0, 0x28))
+_register('RRV2 Ver. B', 'c2152d400955b4224d5969d20a7c9653e0367423e6e91ee984918d9b18f90268', 0x310BB8, _rrv_sites(0, 0x28))
+
+
+def shim_code():
+    raw = bytes.fromhex((HERE / 'ilsock_shim.hex').read_text(encoding='ascii').strip())
+    return raw
+
+
+HANDLER_OFFSET = 0x460  # `handler` in ilsock_shim.S (checked by the build test)
+
+
+def region_image(ids=RPC_2000, addr=DEFAULT_ADDR, node=0):
+    img = bytearray(REGION_BYTES)
+    struct.pack_into('<II', img, 0, MAGIC, VERSION)
+    struct.pack_into('<i', img, H_SEMA, -1)
+    struct.pack_into('<III', img, H_NODE, node, *addr)
+    struct.pack_into('<I', img, H_HANDLER, REGION + CODE + HANDLER_OFFSET)
+    if len(ids) > 15:
+        raise ValueError('RPC table full')
+    for n, (rid, op) in enumerate(sorted(ids.items())):
+        struct.pack_into('<II', img, TABLE + 8 * n, rid, op)
+    struct.pack_into('<6I', img, SEMA, 0, 1, 0, 0, 0, 0)
+    code = shim_code()
+    if len(code) > TX - CODE:
+        raise ValueError('shim too large')
+    img[CODE:CODE + len(code)] = code
+    return bytes(img)
+
+
+def jal(target):
+    return (3 << 26) | ((target >> 2) & 0x3FFFFFF)
+
+
+def stage(original, out):
+    """Write a copy of START with the shim segment and the call sites redirected."""
+    elf = bytearray(Path(original).read_bytes())
+    rev = revision(bytes(elf))
+    call, sites = scan(bytes(elf))
+    if call != rev.call_rpc or sites != rev.sites:
+        raise ValueError('call sites differ from the pinned revision')
+    if elf[:4] != b'\x7fELF' or struct.unpack_from('<H', elf, 0x2C)[0] != 1:
+        raise ValueError('expected an ELF with one program header')
+    phoff = struct.unpack_from('<I', elf, 0x1C)[0]
+    first = struct.unpack_from('<8I', elf, phoff)
+    if phoff + 64 > first[1]:
+        raise ValueError('no room for a second program header')
+    entry = REGION + CODE
+    for va, _ in sites:
+        off = va - ORIGINAL_ELF_DELTA
+        if struct.unpack_from('<I', elf, off)[0] != jal(call):
+            raise ValueError('call site %x is not original' % va)
+        struct.pack_into('<I', elf, off, jal(entry))
+    while len(elf) % 16:
+        elf.append(0)
+    offset = len(elf)
+    region = region_image()
+    elf += region
+    # PT_LOAD, RWX, filesz = memsz, align 16
+    struct.pack_into('<8I', elf, phoff + 32, 1, offset, REGION, REGION, len(region), len(region), 7, 16)
+    struct.pack_into('<H', elf, 0x2C, 2)
+    Path(out).write_bytes(bytes(elf))
+    return dict(revision=rev.name, sites=len(sites), region=hex(REGION),
+                staged_sha256=hashlib.sha256(bytes(elf)).hexdigest())
+
+
+# ---------------------------------------------------------------- host side
+
+def sockaddr_label(index):
+    """EUI-64 the host puts on datagrams from cabinet `index` (never DEFAULT_ADDR)."""
+    return bytes([0x02, 0x50, 0x4C, 0x4B, 0x00, 0x00, 0x00, index + 1])
+
+
+class Cabinet:
+    """One staged cabinet's rings, read and written over PINE (p: words/block/write_words)."""
+
+    def __init__(self, p, index, image=None):
+        self.p = p
+        self.index = index
+        self.label = sockaddr_label(index)
+        self.image = image if image is not None else region_image()
+        self.send_tail = None
+        self.recv_head = None
+
+    def r(self, off):
+        return self.p.words((A + REGION + off,))[0]
+
+    def attach(self):
+        magic, version = self.p.words((A + REGION, A + REGION + 4))
+        if (magic, version) != (MAGIC, VERSION):
+            raise RuntimeError('cabinet %d: staged shim region not found' % (self.index + 1))
+        self.check_code()
+        self.send_tail = self.r(H_SEND_TAIL)
+        self.recv_head = self.r(H_RECV_HEAD)
+        self.p.write_words([(A + REGION + H_NODE, self.index)])
+
+    def check_code(self):
+        code = self.image[CODE:TX]
+        if self.p.block(A + REGION + CODE, len(code)) != code:
+            raise RuntimeError('cabinet %d: shim code changed' % (self.index + 1))
+
+    def header(self):
+        v = self.p.words(tuple(A + REGION + o for o in range(0, 0x48, 4)))
+        return dict(zip(range(0, 0x48, 4), v))
+
+    def bound_ports(self):
+        raw = self.p.block(A + REGION + SOCKETS, SOCKET_BYTES * NSOCKETS)
+        return {struct.unpack_from('<I', raw, i * SOCKET_BYTES + 4)[0] & 0xFFFF
+                for i in range(NSOCKETS) if struct.unpack_from('<I', raw, i * SOCKET_BYTES)[0]}
+
+    def socket_port(self, sock):
+        if not 0 <= sock < NSOCKETS:
+            return 0
+        return self.r(SOCKETS + sock * SOCKET_BYTES + 4) & 0xFFFF
+
+    def take_sends(self, h):
+        """Datagrams the game published since the last pass: (socket, sockaddr12, data)."""
+        head, tail = h[H_SEND_HEAD], h[H_SEND_TAIL]
+        if tail != self.send_tail:
+            raise RuntimeError('cabinet %d: send tail changed by someone else' % (self.index + 1))
+        if (head - tail) & 0xFFFFFFFF > SLOTS:
+            raise RuntimeError('cabinet %d: send counters out of range' % (self.index + 1))
+        out = []
+        while tail != head:
+            slot = A + REGION + TX + (tail % SLOTS) * SLOT
+            n, sock = self.p.words((slot, slot + 4))
+            if n > MAXDATA:
+                raise RuntimeError('cabinet %d: bad send length %d' % (self.index + 1, n))
+            raw = self.p.block(slot, 0x20 + ((n + 3) & ~3))
+            out.append((sock, raw[8:20], raw[0x20:0x20 + n]))
+            tail = (tail + 1) & 0xFFFFFFFF
+        if out:
+            self.p.write_words([(A + REGION + H_SEND_TAIL, tail)])
+            self.send_tail = tail
+        return out
+
+    def room(self, h):
+        if h[H_RECV_HEAD] != self.recv_head:
+            raise RuntimeError('cabinet %d: receive head changed by someone else' % (self.index + 1))
+        used = (self.recv_head - h[H_RECV_TAIL]) & 0xFFFFFFFF
+        if used > SLOTS:
+            raise RuntimeError('cabinet %d: receive counters out of range' % (self.index + 1))
+        return SLOTS - used
+
+    def put(self, source12, data):
+        slot = A + REGION + RX + (self.recv_head % SLOTS) * SLOT
+        body = struct.pack('<II', len(data), 0) + source12 + b'\0' * 4 + b'\0' * 8 + data
+        body += b'\0' * (-len(body) % 4)
+        self.p.write_words([(slot + 4 * i, w) for i, (w,) in enumerate(struct.iter_unpack('<I', body))])
+        self.recv_head = (self.recv_head + 1) & 0xFFFFFFFF
+
+    def publish(self):
+        self.p.write_words([(A + REGION + H_RECV_HEAD, self.recv_head)])
+
+
+class Router:
+    """Moves datagrams between staged cabinets. Broadcast goes to every other
+    cabinet with a socket bound to the port; unicast goes to the cabinet whose
+    label is the destination address."""
+
+    def __init__(self, cabinets):
+        self.cabs = list(cabinets)
+        self.sent = [0] * len(self.cabs)
+        self.delivered = [0] * len(self.cabs)
+        self.dropped = [0] * len(self.cabs)
+        self.pending = [[] for _ in self.cabs]  # bounded per-cabinet backlog
+        self.backlog = 64
+
+    def attach(self):
+        for c in self.cabs:
+            c.attach()
+
+    def tick(self):
+        heads = [c.header() for c in self.cabs]
+        for c, h in zip(self.cabs, heads):
+            if h[H_FAULT]:
+                raise RuntimeError('cabinet %d: shim fault %d' % (c.index + 1, h[H_FAULT]))
+        ports = None
+        moved = 0
+        for c, h in zip(self.cabs, heads):
+            for sock, addr, data in c.take_sends(h):
+                self.sent[c.index] += 1
+                port = struct.unpack_from('<H', addr, 2)[0]
+                dest = addr[4:12]
+                source = bytes([0x10, 0x3C]) + struct.pack('<H', c.socket_port(sock)) + c.label
+                if ports is None:
+                    ports = [d.bound_ports() for d in self.cabs]
+                for d in self.cabs:
+                    if d is c or port not in ports[d.index]:
+                        continue
+                    if dest == BROADCAST or dest == d.label:
+                        if len(self.pending[d.index]) >= self.backlog:
+                            self.dropped[d.index] += 1
+                        else:
+                            self.pending[d.index].append((source, data))
+                moved += 1
+        for d, h in zip(self.cabs, heads):
+            q = self.pending[d.index]
+            if not q:
+                continue
+            n = min(d.room(h), len(q))
+            for source, data in q[:n]:
+                d.put(source, data)
+            if n:
+                d.publish()
+                del q[:n]
+                self.delivered[d.index] += n
+                moved += n
+        return moved
+
+    def stats(self):
+        return dict(sent=list(self.sent), delivered=list(self.delivered), dropped=list(self.dropped),
+                    backlog=[len(q) for q in self.pending])
