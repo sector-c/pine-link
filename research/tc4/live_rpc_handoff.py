@@ -64,8 +64,10 @@ def require(ok, detail):
 
 class Service:
     """Local two-cabinet service. The original guest makes all game datagrams."""
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, idle_receive_seconds=None):
         self.clock=clock
+        # Attach sessions can run with only one cabinet for an extended time.
+        self.idle_receive_seconds=idle_receive_seconds
         self.provider=SocketProvider(1,receive_budget=10,clock=clock)
         self.events=[collections.deque((1,3)),collections.deque((1,3))]
         self.pending=[None,None]
@@ -86,9 +88,15 @@ class Service:
             self.provider.configure(cab,IPS[i],'255.255.255.0',IPS[1-i])
 
     def attach_rings(self,rings):
-        require(len(rings)==2 and all(r.i==i for i,r in enumerate(rings)), 'invalid ring pair')
-        self.rings=rings
-        self.ring_buffered=lambda i:rings[i].buffered()
+        require(len(rings)==2 and all(r is None or r.i==i for i,r in enumerate(rings)), 'invalid ring pair')
+        # Join happens between service passes. A late ring starts at epoch zero;
+        # bring it to the current epoch before accepting its buffered sends.
+        with self.ring_lock:
+            for ring in rings:
+                if ring is not None and ring.epoch!=self.ring_epoch:
+                    ring.set_epoch(self.ring_epoch)
+            self.rings=rings
+            self.ring_buffered=lambda i:rings[i] is not None and rings[i].buffered()
 
     def response(self,i,lane,seq,op,data,recv):
         # Serialize socket retirement with the short host-side receive dequeue.
@@ -139,7 +147,7 @@ class Service:
         if lane=='tx' and op in (2,3):
             require(u(4)==MASK,'socket timeout');handle=u(0)
             if op==2:return pack(p.open(cab,handle).result)
-            if self.rings:self.rings[i].drain(self)
+            if self.rings and self.rings[i] is not None:self.rings[i].drain(self)
             result=p.close(cab,handle)
             if self.rings:
                 # Both provider queues are retired by close. Invalidate both
@@ -147,7 +155,8 @@ class Service:
                 # guest-owned tail or reusing an unconsumed slot.
                 require(self.ring_epoch<MASK,'receive ring epoch exhausted')
                 self.ring_epoch+=1
-                for ring in self.rings:ring.set_epoch(self.ring_epoch)
+                for ring in self.rings:
+                    if ring is not None:ring.set_epoch(self.ring_epoch)
                 for j in range(2):
                     if self.pending[j] is not None:
                         self.cancelled[j]=self.pending[j][0]
@@ -156,7 +165,7 @@ class Service:
         if lane=='tx' and op==14:
             # A full-ring send falls back to the mailbox. A fresh drain here
             # sees every older publish under the same guest TX context lock.
-            if self.rings:self.rings[i].drain(self)
+            if self.rings and self.rings[i] is not None:self.rings[i].drain(self)
             return self.ring_send(i,data)
         if lane=='rx' and op==13:
             handle,flags,n,timeout=struct.unpack_from('<4I',data)
@@ -173,7 +182,8 @@ class Service:
             require(self.pending[i][0]==seq,'receive sequence changed')
             result=p.poll_receive(cab,self.pending[i][1])
             if result is None:
-                if RX_TIMEOUT_SECONDS is not None and self.clock()-self.pending[i][2]>=RX_TIMEOUT_SECONDS and p.expire_receive(cab,self.pending[i][1]):
+                hold=RX_TIMEOUT_SECONDS if RX_TIMEOUT_SECONDS is not None else self.idle_receive_seconds
+                if hold is not None and self.clock()-self.pending[i][2]>=hold and p.expire_receive(cab,self.pending[i][1]):
                     self.pending[i]=None;self.rx_timeouts[i]+=1
                     return pack(-500,0)+ADDR[1-i]+pack(PORT)
                 return None
@@ -357,35 +367,59 @@ def pair_nonblocking(peers):
 
 
 def run(peers,seconds,emit=print, *, scope="live cold-staged EE LIBNET substitute; modeled interface/addresses",
-        linked_samples=None):
+        linked_samples=None, join=None, rings_installed=False):
+    """Serve a cold-staged pair, or attached cabinets joining during boot."""
     require(linked_samples is None or type(linked_samples) is int and 1<=linked_samples<=300,
             'invalid linked sample target')
-    service=Service();start=last=time.monotonic();samples=[]
-    consecutive=0
-    rings=[Rings(peer,i) for i,peer in enumerate(peers)] if pair_nonblocking(peers) else []
-    for ring in rings:ring.install()
-    if rings:service.attach_rings(rings)
+    peers=list(peers)
+    require(len(peers)==2 and any(p is not None for p in peers),'two cabinet slots required')
+    require(join is not None or all(p is not None for p in peers),'incomplete owned pair')
+    require(join is None or rings_installed,'attach requires preinstalled rings')
+    first=next(p for p in peers if p is not None)
+    require(all(p is None or p.shim==first.shim for p in peers),'both cabinets need the same build')
+    nonblocking=NONBLOCKING_MARK in first.shim
+    require(join is None or nonblocking,'attach requires nonblocking completion')
+    service=Service(idle_receive_seconds=1.0 if join is not None else None);start=last=time.monotonic()
+    samples=collections.deque(maxlen=120) if seconds is None else []
+    consecutive=0;joined={i:start for i,p in enumerate(peers) if p is not None}
+    def ring_for(i,peer):
+        if not nonblocking:return None
+        ring=Rings(peer,i)
+        if rings_installed:ring.check()
+        else:ring.install()
+        return ring
+    rings=[None if peer is None else ring_for(i,peer) for i,peer in enumerate(peers)]
+    if nonblocking:service.attach_rings(rings)
     def step(i,peer):
-        if rings:rings[i].tick(service)
+        if rings[i] is not None:rings[i].tick(service)
         peer.tick(i,service)
     with ThreadPoolExecutor(2) as ex:
-        while time.monotonic()-start<seconds:
-            fs=[ex.submit(step,i,peer) for i,peer in enumerate(peers)]
+        while seconds is None or time.monotonic()-start<seconds:
+            for i,peer in (join() if join is not None else ()):
+                require(i in (0,1) and peers[i] is None,'cabinet already served or invalid role')
+                require(peer.shim==first.shim,'both cabinets need the same build')
+                ring=ring_for(i,peer)
+                peers[i]=peer;rings[i]=ring;joined[i]=time.monotonic()
+                if nonblocking:service.attach_rings(rings)
+            fs=[ex.submit(step,i,peer) for i,peer in enumerate(peers) if peer is not None]
             for f in fs:f.result()
             if time.monotonic()-last>=1:
-                for peer in peers:peer.guard()
-                for ring in rings:ring.check()
-                states=[peer.state(allow_boot=True) for peer in peers]
-                require(all(s is not None for s in states) or time.monotonic()-start<15,'native link object initialization timed out')
+                for peer in peers:
+                    if peer is not None:peer.guard()
+                for ring in rings:
+                    if ring is not None:ring.check()
+                states=[None if peer is None else peer.state(allow_boot=True) for peer in peers]
+                require(all(s is not None or time.monotonic()-joined[i]<15 for i,s in enumerate(states) if peers[i] is not None),
+                        'native link object initialization timed out')
                 sample=dict(seconds=round(time.monotonic()-start,3),states=states,sent=service.provider.sent.copy(),received=service.provider.received.copy())
                 samples.append(sample);emit(json.dumps(sample),flush=True);last=time.monotonic()
                 consecutive=consecutive+1 if linked_sample(sample) else 0
                 if linked_samples is not None and consecutive>=linked_samples:break
             time.sleep(.0005)
-    summary=dict(scope=scope,samples=samples,
+    summary=dict(scope=scope,samples=list(samples),
                  sent=service.provider.sent,received=service.provider.received,dropped_before_open=service.provider.dropped_before_open,
                  rpc_counts=[dict(c) for c in service.count],rx_timeouts=service.rx_timeouts,ring_yields=service.ring_yields,stale_ring_sends=service.stale_ring_sends,native_packet_types=[dict(c) for c in service.control],
-                 bootstrap=service.boot,final=[peer.state() for peer in peers],
+                 bootstrap=service.boot,final=[None if peer is None else peer.state(allow_boot=True) if join is not None else peer.state() for peer in peers],
                  linked_sample_target=linked_samples,consecutive_linked_samples=consecutive)
     if linked_samples is not None:
         require(consecutive>=linked_samples and linked_sample(dict(states=summary['final'],

@@ -1,6 +1,6 @@
-# Start PiNE.LINK first for Cobra (experimental) — 2026-12-10
+# Start PiNE.LINK first for Cobra and TC4 (experimental) — 2026-12-10
 
-`START_NATIVE.cmd` (repository root): start it, then start both emulators and Cobra normally. PiNE.LINK hooks each game while it boots, with no paused start and no key presses, and runs the native link once both are up; the first cabinet runs on its own until the other boots. A game reached too late gets `PINE.LINK CONNECT FAILED. CLOSE AND RESTART GAME TO TRY AGAIN. (CODE n)` and is hooked when restarted. Linux evidence: linked at 60 FPS when started together, 30 s apart and 2 minutes apart; late start, and closing and restarting both emulators, recover. Card readers, TC4 and Windows live testing are not done yet. See [Cobra attach flow](docs/games/cobra/cobra-native-attach.md).
+`START_NATIVE.cmd` (repository root): start it, then start both emulators and the same supported game normally. PiNE.LINK hooks each game while it boots, with no paused start and no key presses, and runs the native link once both are up; the first cabinet runs on its own until the other boots. A game reached too late gets `PINE.LINK CONNECT FAILED. CLOSE AND RESTART GAME TO TRY AGAIN. (CODE n)` and is hooked when restarted. Linux evidence: linked at 60 FPS when started together, 30 s apart and 2 minutes apart; late start, and closing and restarting both emulators, recover. TC4 uses the same flow, including setups that boot `boot.elf`; supplied Linux tests linked at 60 FPS together and a minute apart. Card readers and Windows live testing are not done yet. See [Cobra attach flow](docs/games/cobra/cobra-native-attach.md).
 
 ---
 

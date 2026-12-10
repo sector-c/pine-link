@@ -7,11 +7,19 @@ import hashlib
 import struct
 import unittest
 from unittest import mock
+from types import SimpleNamespace
 
 from arcade_profiles import EX, JP
 from research import cobra_runtime_trial as T
 from research import native_attach as N
 from research.cobra_native_windows import compiled
+from research.tc4 import attach as TC4
+from research.tc4 import fileless_entry as TF
+from research.tc4 import live_rpc_handoff as L
+from research.tc4.automatic_windows import qualified_shim
+from research.tc4.rpc_wrapper_replay import pack
+from research.tc4.socket_provider import IPS, PORT, SIZE
+from research.tc4.stage_rpc_handoff import ENTRY
 
 FAKE = bytes(range(256))*2+bytes(112)       # 624 bytes standing in for the original
 CTX = T.A+0xc73080+EX.data_delta             # first tx context word (EX)
@@ -21,6 +29,7 @@ class Client:
     def __init__(self):
         self.mem = {}; self.serial = 'nm00021'; self.status = 0; self.writes = 0
     def info(self): return ((self.serial, '00000000', ''), self.status)
+    def read(self, address): return self.mem.get(address, 0)
     def words(self, addresses): return tuple(self.mem.get(a, 0) for a in addresses)
     def block(self, a, n): return b''.join(struct.pack('<I', self.mem.get(a+i, 0)) for i in range(0, n, 4))
     def write_words(self, entries):
@@ -46,7 +55,15 @@ class AttachTests(unittest.TestCase):
         self.enterContext(mock.patch.object(N, 'Pine', lambda *a, **k: self.client))
 
     def step(self, clock=lambda: 0.0):
-        return self.slot.step(lambda profile: compiled(profile), clock=clock)
+        return self.slot.step(lambda profile: qualified_shim('nonblocking') if profile == 'tc4' else compiled(profile), clock=clock)
+
+    def load_tc4(self):
+        self.client.serial = 'nm00032'
+        for a, w in zip(TF.ANCHORS, TF.ANCHOR_WORDS): self.client.mem[a] = w
+        for i, (w,) in enumerate(struct.iter_unpack('<I', FAKE)): self.client.mem[ENTRY+4*i] = w
+        self.enterContext(mock.patch.object(TC4, 'ORIGINAL_SHA256', hashlib.sha256(FAKE).hexdigest()))
+        self.enterContext(mock.patch.object(TC4, '_generation', lambda pid: 'g'))
+        self.enterContext(mock.patch.object(L, 'process_identity', lambda pid: 'g'))
 
     def messages(self): return [m for m in self.said if isinstance(m, str)]
 
@@ -85,7 +102,7 @@ class AttachTests(unittest.TestCase):
         self.assertNotEqual(self.client.block(N.START[EX.id], 624)[:16], self.slot.peer.image[:16] if self.slot.peer else b'')
 
     def test_other_games_left_alone(self):
-        self.client.serial = 'nm00032'; self.step()
+        self.client.serial = 'slus20001'; self.step()
         self.assertEqual(self.messages()[-1], 'PORT 28011: UNSUPPORTED GAME OR VERSION.')
         self.assertEqual(self.client.writes, 0)
 
@@ -118,9 +135,107 @@ class AttachTests(unittest.TestCase):
         self.step()
         self.assertEqual(self.slot.state, 'failed')
 
+    def test_tc4_boot_then_hook(self):
+        self.client.serial = 'nm00032'; self.step()
+        self.assertIn('TIME CRISIS 4 BOOTING', self.messages()[-1])
+        self.load_tc4(); self.step()
+        self.assertEqual(self.slot.state, 'hooked'); self.assertIn('(PLAYER 1, TIME CRISIS 4)', self.messages()[-1])
+        shim = qualified_shim('nonblocking')
+        self.assertEqual(self.client.block(ENTRY, len(shim)), shim)
+        self.assertEqual(self.client.read(L.RING+0x10), L.RING_MAGIC)
+
+    def test_tc4_late_is_code_1(self):
+        self.load_tc4(); self.client.mem[TF.COLD_WORDS[0]] = 5; self.step()
+        self.assertTrue(self.messages()[-1].endswith('(CODE 1)')); self.assertEqual(self.client.writes, 0)
+
+    def test_tc4_ring_collision_is_code_3(self):
+        self.load_tc4(); self.client.mem[L.RING+0x2000] = 5; self.step()
+        self.assertTrue(self.messages()[-1].endswith('(CODE 3)')); self.assertEqual(self.client.writes, 0)
+
+    def test_tc4_network_started_during_ring_install(self):
+        self.load_tc4(); write = self.client.write_words
+        def advance(entries):
+            write(entries); self.client.mem[TF.COLD_WORDS[0]] = 1
+        self.client.write_words = advance; self.step()
+        self.assertTrue(self.messages()[-1].endswith('(CODE 1)'))
+        self.assertEqual(self.client.block(ENTRY, 624), FAKE)
+
+    def test_tc4_uncertain_write_refuses_retry(self):
+        self.load_tc4()
+        def broken(entries): raise OSError('simulated lost write response')
+        self.client.write_words = broken; self.step()
+        self.assertTrue(self.messages()[-1].endswith('(CODE 2)'))
+        self.step(); self.assertEqual(self.slot.state, 'failed')
+
+    def test_mixed_games_refused_before_writes(self):
+        self.load_tc4()
+        self.slot.step(lambda profile: self.fail('must not build shim'), expected=EX)
+        self.assertIn('DIFFERENT GAME', self.messages()[-1]); self.assertEqual(self.client.writes, 0)
+        self.client.serial = EX.serial; self.client.load(EX)
+        self.slot.step(lambda profile: self.fail('must not build shim'), expected='tc4')
+        self.assertIn('DIFFERENT GAME', self.messages()[-1]); self.assertEqual(self.client.writes, 0)
+
     def test_jp_detected(self):
         self.client.load(JP); self.step()
         self.assertIn('COBRA JP', self.messages()[-1])
+
+
+class TC4JoinTests(unittest.TestCase):
+    def ring(self, role):
+        peer = SimpleNamespace(p=Client(), shim=qualified_shim('nonblocking'))
+        ring = L.Rings(peer, role); ring.install()
+        return peer, ring
+
+    def test_single_cabinet_close_then_late_ring_joins_current_epoch(self):
+        _, a = self.ring(0); _, b = self.ring(1)
+        s = L.Service(); rings = [a, None]; s.attach_rings(rings)
+        cab = s.provider.cabinets[0]
+        s.provider.resolve(cab, IPS[1]); handle = s.provider.create(cab, 0, PORT, 0).result
+        s.provider.open(cab, handle)
+        self.assertEqual(s.response(0, 'tx', 1, 3, pack(handle, -1).ljust(64, b'\0'), 64), pack(0))
+        self.assertEqual(a.epoch, 1); self.assertEqual(b.epoch, 0)
+        rings[1] = b; s.attach_rings(rings)
+        self.assertEqual((a.epoch, b.epoch, b.p.read(L.RING+0x14)), (1, 1, 1))
+        self.assertEqual(b.p.read(L.RING+12), 0)
+        self.assertIsNone(s.ring_send(1, b'', epoch=0)); self.assertEqual(s.stale_ring_sends, [0, 1])
+
+    def test_single_cabinet_empty_receive_times_out(self):
+        now = [0.0]; s = L.Service(clock=lambda: now[0], idle_receive_seconds=1.0)
+        _, a = self.ring(0); s.attach_rings([a, None])
+        cab = s.provider.cabinets[0]; s.provider.resolve(cab, IPS[1])
+        handle = s.provider.create(cab, 0, PORT, 0).result; s.provider.open(cab, handle)
+        req = pack(handle, 0, SIZE, 500).ljust(64, b'\0')
+        with mock.patch.object(L, 'RX_TIMEOUT_SECONDS', None):
+            self.assertIsNone(s.response(0, 'rx', 1, 13, req, 1152))
+            now[0] = 1.1
+            self.assertEqual(struct.unpack_from('<i', s.response(0, 'rx', 1, 13, req, 1152))[0], -500)
+        self.assertEqual(s.rx_timeouts, [1, 0])
+
+    def test_run_serves_first_then_joins_second_in_either_order(self):
+        for first in (0, 1):
+            with self.subTest(first=first):
+                peers = [self.ring(i)[0] for i in (0, 1)]; seen = []; added = False
+                for peer in peers:
+                    peer.tick = lambda i, service: seen.append(i)
+                    peer.guard = lambda: None
+                    peer.state = lambda allow_boot=False: None
+                initial = [None, None]; initial[first] = peers[first]
+                def join():
+                    nonlocal added
+                    if not seen: return []
+                    if not added:
+                        self.assertEqual(seen, [first]); added = True
+                        return [(1-first, peers[1-first])]
+                    if 1-first in seen: raise StopIteration('both served')
+                    return []
+                with self.assertRaisesRegex(StopIteration, 'both served'):
+                    L.run(initial, 1, lambda *a, **k: None, join=join, rings_installed=True)
+                self.assertTrue(added); self.assertIn(1-first, seen)
+
+    def test_late_mixed_build_is_refused(self):
+        a, _ = self.ring(0); b, _ = self.ring(1); b.shim = b'other'
+        with self.assertRaisesRegex(RuntimeError, 'same build'):
+            L.run([a, None], 1, join=lambda: [(1, b)], rings_installed=True)
 
 
 if __name__ == '__main__':

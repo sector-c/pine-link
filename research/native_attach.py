@@ -1,9 +1,9 @@
-"""Start PiNE.LINK first, then the emulators: hook Cobra as each game boots.
+"""Start PiNE.LINK first, then the emulators: hook Cobra or TC4 as each game boots.
 
-Watches the given PINE ports. When a Cobra game (EX or JP) boots on one, the
+Watches the given PINE ports. When Cobra (EX or JP) or Time Crisis 4 boots on one, the
 native link is installed in the moment between the game loading its code and
-starting its networking (about 18 s at full speed), with no pause and no key
-presses. Once two cabinets are hooked the link runs until Ctrl+C.
+starting its networking, with no pause and no key
+presses. The first cabinet is served immediately; a matching second may join later.
 
 The first port is player 1's cabinet, the second player 2's, so each port must
 be the emulator set up as that cabinet. If a game was already past startup, or
@@ -28,6 +28,7 @@ from pine_sol import Pine
 from research.cobra_runtime_trial import (A, ORIGINAL, AttachFailed, OwnedCabinet, Peer,
                                           serve_attached)
 from research.cobra_native_windows import compiled, completion_mode, timer_period
+from research.tc4 import attach as tc4
 
 PROFILES = (EX, JP)
 START = {EX.id: A+0x259a98, JP.id: A+0x259c18}
@@ -66,6 +67,7 @@ class Slot:
         self.state = 'empty'       # empty, booting, loading, hooked, failed, stopped
         self.loading_since = None
         self.notice = None
+        self.game = None
 
     def tell(self, key, text):
         if self.notice != key:
@@ -123,39 +125,47 @@ class Slot:
                 self.state = 'empty'   # the game was closed or reset
             self.tell('nogame', f'PORT {self.port}: EMULATOR FOUND, WAITING FOR GAME')
             return SLOW
-        if serial.lower() != EX.serial:
+        serial = serial.lower()
+        if serial not in (EX.serial, tc4.SERIAL):
             self.tell('unsupported', f'PORT {self.port}: UNSUPPORTED GAME OR VERSION.')
             return SLOW
+        self.game = 'cobra' if serial == EX.serial else 'tc4'
+        if expected is not None and (expected == 'tc4') != (self.game == 'tc4'):
+            self.tell('mismatch', f'PORT {self.port}: DIFFERENT GAME. CLOSE AND RESTART WITH THE SAME GAME.')
+            return SLOW
         try:
-            profile = self.profile()
+            profile = self.profile() if self.game == 'cobra' else ('tc4' if tc4.loaded(self.client) else None)
         except (OSError, EOFError, RuntimeError, ValueError):
             self.drop()
             return SLOW
         if self.state in ('failed', 'stopped'):
-            # Wait for the hard reset: the game's code leaves memory first.
+            # Wait for the game to close and restart: its code leaves memory first.
             if profile is None:
                 self.state = 'booting'
             return FAST
         if profile is None:
             self.state, self.loading_since = 'booting', None
-            self.tell('booting', f'PORT {self.port}: COBRA BOOTING')
+            self.tell('booting', f'PORT {self.port}: {"COBRA" if self.game == "cobra" else "TIME CRISIS 4"} BOOTING')
             return FAST
-        if expected is not None and profile is not expected:
+        if self.game == 'cobra' and expected is not None and profile is not expected:
             self.tell('mismatch', f'PORT {self.port}: DIFFERENT COBRA REVISION. CLOSE AND RESTART WITH THE SAME REVISION.')
             return SLOW
         if status != 0:
             return FAST            # paused by hand; wait
         try:
-            code = self.client.block(START[profile.id], 624)
+            matches = tc4.original(self.client) if self.game == 'tc4' else (
+                hashlib.sha256(self.client.block(START[profile.id], 624)).hexdigest() == ORIGINAL[profile.id])
         except (OSError, EOFError, RuntimeError, ValueError):
             self.drop()
             return SLOW
-        if hashlib.sha256(code).hexdigest() != ORIGINAL[profile.id]:
+        if not matches:
             if self.loading_since is None:
                 self.loading_since = clock()
             if clock()-self.loading_since < LOAD_GRACE:
                 return FAST
             return self.fail(AttachFailed(2, 'game code is not the expected original'))
+        if self.game == 'tc4':
+            return self.hook_tc4(shim_for('tc4'))
         return self.hook(profile, shim_for(profile))
 
     def hook(self, profile, shim):
@@ -177,6 +187,22 @@ class Slot:
         self.tell('hooked', f'PORT {self.port}: PINE.LINK CONNECTED (PLAYER {self.role+1}, COBRA {"EX" if profile is EX else "JP"})')
         return SLOW
 
+    def hook_tc4(self, shim):
+        snapshot = self.client.connection_snapshot()
+        pid = None if snapshot is None else snapshot[1]
+        if pid is None:
+            return self.fail(AttachFailed(2, 'emulator process could not be identified'))
+        try:
+            self.peer = tc4.install_running(self.client, pid, shim, self.role)
+        except AttachFailed as exc:
+            return self.fail(exc)
+        except (OSError, EOFError, RuntimeError, ValueError) as exc:
+            # Never retry a potentially partial write in the same boot.
+            return self.fail(AttachFailed(2, str(exc)))
+        self.state = 'hooked'
+        self.tell('hooked', f'PORT {self.port}: PINE.LINK CONNECTED (PLAYER {self.role+1}, TIME CRISIS 4)')
+        return SLOW
+
     def fail(self, exc):
         self.state = 'failed'
         self.tell(('failed', exc.code), FAILED.format(port=self.port, code=exc.code))
@@ -190,16 +216,20 @@ def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
     """Hook both cabinets as they boot, then serve the link; repeat after a stop."""
     if shim_for is None:
         mode = completion_mode()
-        shim_for = lambda profile: compiled(profile, mode)
+        from research.tc4.automatic_windows import qualified_shim
+        shim_for = lambda profile: qualified_shim('nonblocking') if profile == 'tc4' else compiled(profile, mode)
     backend = attach_backend()
     slots = [Slot(e, i, emit, backend) for i, e in enumerate(endpoints)]
     emit('PINE.LINK READY. START BOTH EMULATORS AND THEIR GAMES. PORTS: '+', '.join(s.port for s in slots))
+    def expected_profile(slot):
+        return 'tc4' if slot.game == 'tc4' else slot.peer.profile
+
     started = clock()
     while seconds is None or clock()-started < seconds:
         due = SLOW
         for slot in slots:
-            expected = next((s.peer.profile for s in slots if s.state == 'hooked'), None)
-            due = min(due, slot.step(shim_for, expected=expected))
+            expected = next((expected_profile(s) for s in slots if s.state == 'hooked'), None)
+            due = min(due, slot.step(shim_for, clock=clock, expected=expected))
         hooked = [s for s in slots if s.state == 'hooked']
         if hooked:
             # Serve the first hooked cabinet at once so it is not left frozen
@@ -207,27 +237,46 @@ def watch(endpoints, emit, *, seconds=None, readers=None, shim_for=None,
             served = {id(s) for s in hooked}
             next_step = [clock()]
 
-            def join():
+            game = hooked[0].game
+
+            def ready():
                 if clock() < next_step[0]:
                     return []
-                wait = min(s.step(shim_for, expected=hooked[0].peer.profile) for s in slots if id(s) not in served) if len(served) < len(slots) else SLOW
+                wait = min(s.step(shim_for, clock=clock, expected=expected_profile(hooked[0])) for s in slots if id(s) not in served) if len(served) < len(slots) else SLOW
                 next_step[0] = clock()+wait
                 new = []
                 for s in slots:
                     if s.state == 'hooked' and id(s) not in served:
-                        if s.peer.profile.id != hooked[0].peer.profile.id:
+                        if s.game != game:
+                            raise RuntimeError('the two ports run different games')
+                        if game == 'cobra' and s.peer.profile.id != hooked[0].peer.profile.id:
                             raise RuntimeError('ports run different Cobra revisions (EX and JP); use the same on both')
-                        served.add(id(s)); new.append(s.peer)
+                        served.add(id(s)); new.append(s)
                 if new:
                     emit('LINK RUNNING. CTRL+C TO STOP.')
                 return new
 
             if len(hooked) == len(slots):
                 emit('LINK RUNNING. CTRL+C TO STOP.')
+            remaining = None if seconds is None else max(1, seconds-(clock()-started))
             try:
-                serve_attached([s.peer for s in hooked],
-                               None if seconds is None else max(1, seconds-(clock()-started)),
-                               emit, readers=readers() if readers else None, join=join)
+                if game == 'cobra':
+                    serve_attached([s.peer for s in hooked], remaining, emit,
+                                   readers=readers() if readers else None,
+                                   join=lambda: [s.peer for s in ready()])
+                else:
+                    from research.tc4.live_rpc_handoff import run as tc4_run
+                    def tc4_emit(line, flush=True):
+                        row = json.loads(line)
+                        emit(row if 'samples' not in row else {'event': 'complete', **{k: v for k, v in row.items() if k != 'samples'}})
+                    try:
+                        tc4_run([s.peer if s.state == 'hooked' else None for s in slots], remaining, tc4_emit,
+                                scope='attach flow (START_NATIVE)', rings_installed=True,
+                                join=lambda: [(s.role, s.peer) for s in ready()])
+                    finally:
+                        for s in slots:
+                            if s.state == 'hooked':
+                                s.drop()
                 return
             except (OSError, EOFError, RuntimeError, ValueError) as exc:
                 emit({'event': 'link_stopped', 'detail': str(exc)})

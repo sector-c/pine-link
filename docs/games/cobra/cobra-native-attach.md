@@ -1,22 +1,22 @@
-# Cobra native link: start PiNE.LINK first (attach flow)
+# Native link: start PiNE.LINK first (attach flow) — Cobra and TC4
 
 2026-12-10. Experimental. `START_NATIVE.cmd` in the repository root.
 
 ## Use
 
 1. Run `START_NATIVE.cmd`. It prints `PINE.LINK READY`.
-2. Start both emulators and Cobra the way you normally do (no paused start,
+2. Start both emulators and the same supported game the way you normally do (no paused start,
    no special INI). Player 1's cabinet must be on PINE port 28011 and player
    2's on 28012; `START_NATIVE.cmd --slots A B` changes that (player 1 first). On Linux,
    run `python -m research.native_attach --slots PATH_A PATH_B` with the two
    emulator Unix PINE sockets; the Linux backend cannot identify TCP peers.
-   Close other PINE clients first and use the same Cobra revision in both cabinets.
+   Close other PINE clients first and use the same game (and Cobra revision) in both cabinets.
 3. Each port prints `COBRA BOOTING`, then `PINE.LINK CONNECTED (PLAYER n, ...)`.
    The first cabinet up runs on its own until the other one boots, then
    `LINK RUNNING` and the games link by themselves.
 
 PiNE.LINK hooks each game in the moment between the game loading its code and
-starting its networking (about 18 s at full speed), with no pause and no key
+starting its networking (about 18 s for Cobra at full speed), with no pause and no key
 presses. If it reaches a game too late, the port prints
 `PINE.LINK CONNECT FAILED. CLOSE AND RESTART GAME TO TRY AGAIN. (CODE n)` (codes in
 [attach messages](../../hub/attach-messages.md)) and hooks the game when it
@@ -27,7 +27,23 @@ both games to be restarted.
 System > Reset leaves Cobra on a black screen even without PiNE.LINK.
 
 Card readers and printing are not in this mode yet; use
-`beta-tests/TEST_COBRA_NATIVE*.cmd` for those. TC4 is not in this mode yet.
+`beta-tests/TEST_COBRA_NATIVE*.cmd` for those.
+
+## Time Crisis 4
+
+Same flow. Set cabinet 1 as player 1 and cabinet 2 as player 2 (JVS
+`LightgunLinkAs2P=false` and `true`, respectively); the automatic attach
+launcher does not edit the emulator settings. TC4 loads its code about 0.2 s after boot and starts networking at
+about 8 s in the supplied Linux tests. The check is on the code in memory, so
+setups whose .acgame boots the System 246 loader (`elf=boot.elf`, which reads
+TC4LOAD from the hard-drive image) are covered by this approach; the dedicated
+`TEST_TC4_NATIVE.cmd` needs the TC4LOAD file. Automatic TC4 attach uses the
+non-blocking build and answers empty receives after a 1 s hold unless an explicit
+receive timeout is configured. Reported Linux results: both started together,
+linked at 60 FPS; cabinet 2 started a minute later, cabinet 1 ran attract alone
+at 60 FPS and the pair linked when cabinet 2 booted. These results predate the
+integration safeguards (rechecking the cold window and carrying socket epochs
+across a late join). Windows and live qualification of those safeguards are pending.
 
 ## Linux evidence (2 × PCSX2x6 v0.2.22, software renderer, Cobra EX)
 
