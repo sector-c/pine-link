@@ -3,6 +3,7 @@
 Same journaled, startup-only INI override as the Cobra native beta
 (research.cobra_native_in_place.InPlacePair). Game assets are used in place.
 """
+from research.cobra_native_in_place import selected_ini
 from research.cobra_native_source import source_folder, source_path
 from platforms.windows_launch import _local_path
 from platforms.windows_profiles import _read_ini
@@ -16,8 +17,10 @@ def startup(role):
             'JVS': {'LightgunLinkAs2P': 'true' if role else 'false'}}
 
 
-def inspect_source(data, manifest, role, *, ini_reader=_read_ini):
+def inspect_source(data, manifest, role, *, ini_reader=selected_ini):
     """Resolve the manifest's own paths (relative or absolute), as PCSX2x6 does."""
+    # PCSX2 itself writes repeated keys (e.g. GameList/RecursivePaths), so read
+    # only the folder keys we need instead of parsing the whole INI strictly.
     manifest = _local_path(manifest)
     cfg = _read_ini(manifest)
     if (cfg.get('game', 'gameid', fallback='').upper() != 'NM00032' or

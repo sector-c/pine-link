@@ -30,6 +30,14 @@ class InPlaceTests(unittest.TestCase):
                 self.assertEqual(assets['dongle'], data/'memcards'/'dongle.ps2')
                 self.assertNotIn('sram', assets)
 
+    def test_pcsx2_repeated_list_keys_accepted(self):
+        with tempfile.TemporaryDirectory() as t:
+            data, manifest = cabinet(Path(t))
+            (data/'inis/PCSX2.ini').write_text('[EmuCore]\nEnablePINE=true\nPINESlot=28011\n'
+                                               '[GameList]\nRecursivePaths=C:/a\nRecursivePaths=D:/b\n')
+            _, assets = in_place.inspect_source(data, manifest, 0)
+            self.assertEqual(assets['dongle'], data/'memcards'/'dongle.ps2')
+
     def test_other_games_refused(self):
         with tempfile.TemporaryDirectory() as t:
             data, manifest = cabinet(Path(t), gameid='NM00021')
