@@ -2,7 +2,8 @@
 
 Only fresh, explicitly owned emulator processes with original game assets. Cold
 observations are evidence of timing, not an authenticated instruction pointer.
-A caller must own pause controls and termination; never adopt a running VM.
+Owned trials require pause controls and termination. The separate opt-in
+attach flow hooks an identified running VM only during its cold startup window.
 """
 from dataclasses import dataclass
 import hashlib
@@ -132,8 +133,15 @@ class OwnedCabinet:
     dispose: object
 
 
+class AttachFailed(RuntimeError):
+    """A hard reset of that game is the fix. code: 1 missed startup,
+    2 hook did not verify, 3 ring area not empty."""
+    def __init__(self,code,detail):
+        super().__init__(detail);self.code=code
+
+
 class Peer:
-    def __init__(self,cabinet,shim):
+    def __init__(self,cabinet,shim,attach=False):
         self.c=cabinet;self.p=cabinet.client;self.profile=cabinet.profile;self.role=cabinet.role
         require(self.profile is EX or self.profile is JP,'known original revision required')
         require(type(self.role) is int and self.role in (0,1),'role required')
@@ -149,11 +157,11 @@ class Peer:
         self.installed=False
         self.last_full_guard=None
         cabinet.check_owner()
-        identity,status=self.p.info();require(identity[0]==self.profile.serial and status==1,'fresh initially paused Cobra required')
+        identity,status=self.p.info();require(identity[0]==self.profile.serial and status==(0 if attach else 1),'running attach or fresh initially paused Cobra required')
         snapshot=self.p.connection_snapshot()
         require(snapshot is not None and snapshot[1]==cabinet.pid,'wrong owned PINE process')
         self.epoch=snapshot[0];self.p.pin_connection(self.epoch);self.lease()
-        self.initial_unloaded()
+        if not attach:self.initial_unloaded()
 
     def lease(self):
         self.c.check_owner()
@@ -214,6 +222,34 @@ class Peer:
             require(self.p.block(RING,len(self.ring))==self.ring,'ring region readback')
         self.p.write_words([(self.start+4*i,w) for i,(w,) in enumerate(struct.iter_unpack('<I',self.image))])
         self.cold_check(True);self.installed=True
+
+    def install_running(self):
+        """Install into a running game that has loaded its code but not yet
+        started networking (attach flow, no pause). The image goes in before
+        the game's first network call; afterwards the code, anchors and the
+        untouched network state are checked again."""
+        def check_original():
+            if self.status()!=0:raise AttachFailed(2,f'PCB{self.role+1}: game is not running')
+            anchors=self.p.words(self.anchors);code=self.p.block(self.start,624);ctx=self.p.words(self.cold_words)
+            if anchors!=self.anchor_values or hashlib.sha256(code).hexdigest()!=ORIGINAL[self.profile.id]:
+                raise AttachFailed(2,f'PCB{self.role+1}: game code is not the expected original')
+            if any(ctx):raise AttachFailed(1,f'PCB{self.role+1}: game networking already started')
+        check_original()
+        if self.ring is not None:
+            for base in (RING-RING_MARGIN,RING+RING_BYTES):
+                if any(self.p.block(base,RING_MARGIN)):raise AttachFailed(3,f'PCB{self.role+1}: memory next to the ring area is in use')
+            for base in range(RING,RING+RING_BYTES,0x1000):
+                if any(self.p.block(base,min(0x1000,RING+RING_BYTES-base))):raise AttachFailed(3,f'PCB{self.role+1}: ring area is not empty')
+            words=[(RING+4*i,w) for i,(w,) in enumerate(struct.iter_unpack('<I',self.ring))]
+            for i in range(0,len(words),1000):self.p.write_words(words[i:i+1000])
+            if self.p.block(RING,len(self.ring))!=self.ring:raise AttachFailed(2,f'PCB{self.role+1}: ring area readback failed')
+        # Preparing the ring takes time on a running VM. Recheck before replacing code.
+        check_original()
+        self.p.write_words([(self.start+4*i,w) for i,(w,) in enumerate(struct.iter_unpack('<I',self.image))])
+        if (self.status()!=0 or self.p.words(self.anchors)!=self.anchor_values or self.p.block(self.start,len(self.image))!=self.image
+                or any(self.p.words(self.cold_words))):
+            raise AttachFailed(2,f'PCB{self.role+1}: hook did not verify after install')
+        self.installed=True
 
     def guard(self):
         require(self.installed,f'PCB{self.role+1}: native handoff not installed')
@@ -317,9 +353,91 @@ class TimingWindow:
         return result
 
 
+def _serve(peers,cabs,seconds,emit,readers,held,join=None):
+    """Run the installed, running cabinets; held receives the dispatcher to retire.
+
+    join (attach flow): called each pass, returns newly hooked peers to serve
+    from then on, so a cabinet that boots first is not left waiting."""
+    peers=list(peers);cabs=list(cabs)
+    service=Service(receive_seconds=receive_timeout_seconds())
+    rings={p.role:Rings(p) for p in peers if p.layout.fast}
+    service.ring_buffered=lambda role:role in rings and rings[role].buffered()
+    dispatcher=Dispatcher(service);held.append(dispatcher);ports=[(p,l,Port(p,l)) for l in ('tx','rx') for p in peers]
+    started=time.monotonic();last=0;counts={};timings=TimingWindow();previous_pass=None
+    while seconds is None or time.monotonic()-started<seconds:
+        pass_start=time.monotonic()
+        for p in (join() if join is not None else ()):
+            peers.append(p);cabs.append(p.c);ports+=[(p,l,Port(p,l)) for l in ('tx','rx')]
+            if p.layout.fast:rings[p.role]=Rings(p)
+            ports.sort(key=lambda row:(row[1]!='tx',row[0].role))
+        if previous_pass is not None:timings.add('poll_gap',pass_start-previous_pass)
+        previous_pass=pass_start
+        # Drain both send rings, then fill the receive rings, so a packet
+        # reaches the peer's ring in the same pass.
+        for ring in rings.values():
+            ring_start=time.monotonic();ring.peer.poll_guard();ring.tick(service)
+            timings.add(f'pcb{ring.role+1}_ring_tick',time.monotonic()-ring_start)
+        # Service both sends before receives so a peer's packet need not
+        # wait an additional scheduling pass. One PINE owner remains.
+        for p,l,port in ports:
+            key=(p.role,l);tick_start=time.monotonic()
+            complete=dispatcher.tick(p.role,l,port)
+            tick_end=time.monotonic()
+            timings.add(f'pcb{p.role+1}_{l}_tick',tick_end-tick_start)
+            if complete:
+                ready,publish=dispatcher.completed_timing[key]
+                timings.add(f'pcb{p.role+1}_{l}_observed_to_ack',ready+publish)
+                timings.add(f'pcb{p.role+1}_{l}_observed_to_reply_ready',ready)
+                timings.add(f'pcb{p.role+1}_{l}_reply_publication',publish)
+                row=dispatcher.completed[key]
+                k=f'{p.role}:{l}:{row.op}';counts[k]=counts.get(k,0)+1
+                if row.op not in (13,14):emit({'event':'completed_rpc','role':p.role,'lane':l,'op':row.op,'send':row.send,'reply':row.reply})
+        if readers is not None:
+            reader_start=time.monotonic();readers.step()
+            timings.add('reader_step',time.monotonic()-reader_start)
+        now=time.monotonic();timings.add('loop_work',now-pass_start)
+        if now-last>=1:
+            last=now
+            state_start=time.monotonic();states=[p.state() for p in peers]
+            timings.add('state_snapshot',time.monotonic()-state_start)
+            for ring in rings.values():ring.peer.ring_unused()
+            emit(dict(event='sample',seconds=round(now-started,3),states=states,socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),receive_timeouts=service.receive_timeouts.copy(),ring_yields=service.ring_yields.copy(),queue_depths=[len(q) for q in service.queue],pending_requests=len(dispatcher.pending),timing=timings.take()))
+        time.sleep(.001)
+    result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),receive_timeouts=service.receive_timeouts.copy(),ring_yields=service.ring_yields.copy(),rpc_counts=counts)
+    if readers is not None:
+        result['readers']=readers.summary()
+        require(len(result['readers'])==len(cabs) and all(r['handshake'] for r in result['readers']),'reader handshakes incomplete at trial end')
+    emit(result);return result
+
+
+def serve_attached(peers,seconds,emit,*,readers=None,join=None):
+    """Serve cabinets hooked with install_running (no pause, no owned
+    processes), adding the ones join() returns as they boot. Closes the PINE
+    clients on exit, never the emulators."""
+    held=[];served=list(peers);reading=[]
+    def grow():
+        new=list(join()) if join is not None else []
+        served.extend(new)
+        # Card readers attach once both cabinets are served.
+        if readers is not None:
+            if not reading and len(served)==2:readers.start(served);reading.append(True)
+            elif reading:readers.step()
+        return new
+    try:
+        return _serve(served[:],[p.c for p in served],seconds,emit,None,held,join=grow)
+    finally:
+        for dispatcher in held:dispatcher.retire()
+        if reading:
+            try:readers.close()
+            except Exception:pass
+        for p in served:
+            try:p.c.client.close()
+            except Exception:pass
+
+
 def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
     """Owned trial; None means run until stopped. Dispose every child; never retry."""
-    cabs=tuple(cabinets);peers=[];dispatcher=None
+    cabs=tuple(cabinets);peers=[];held=[]
     try:
         require(len(cabs)==(1 if single else 2) and len({c.pid for c in cabs})==len(cabs) and len({c.client.endpoint for c in cabs})==len(cabs),'fresh distinct owned cabinets required')
         require({c.role for c in cabs}==({0} if single else {0,1}) and len({c.profile.id for c in cabs})==1,'matching complementary roles required')
@@ -335,53 +453,9 @@ def run(cabinets,shim,seconds,emit,*,single=False,readers=None):
         deadline=time.monotonic()+5
         while not all(p.status()==0 for p in peers):
             require(time.monotonic()<deadline,'resume deadline');time.sleep(.02)
-        service=Service(receive_seconds=receive_timeout_seconds())
-        rings={p.role:Rings(p) for p in peers if p.layout.fast}
-        if rings:service.ring_buffered=lambda role:rings[role].buffered()
-        dispatcher=Dispatcher(service);ports=[(p,l,Port(p,l)) for l in ('tx','rx') for p in peers]
-        started=time.monotonic();last=0;counts={};timings=TimingWindow();previous_pass=None
-        while seconds is None or time.monotonic()-started<seconds:
-            pass_start=time.monotonic()
-            if previous_pass is not None:timings.add('poll_gap',pass_start-previous_pass)
-            previous_pass=pass_start
-            # Drain both send rings, then fill the receive rings, so a packet
-            # reaches the peer's ring in the same pass.
-            for ring in rings.values():
-                ring_start=time.monotonic();ring.peer.poll_guard();ring.tick(service)
-                timings.add(f'pcb{ring.role+1}_ring_tick',time.monotonic()-ring_start)
-            # Service both sends before receives so a peer's packet need not
-            # wait an additional scheduling pass. One PINE owner remains.
-            for p,l,port in ports:
-                key=(p.role,l);tick_start=time.monotonic()
-                complete=dispatcher.tick(p.role,l,port)
-                tick_end=time.monotonic()
-                timings.add(f'pcb{p.role+1}_{l}_tick',tick_end-tick_start)
-                if complete:
-                    ready,publish=dispatcher.completed_timing[key]
-                    timings.add(f'pcb{p.role+1}_{l}_observed_to_ack',ready+publish)
-                    timings.add(f'pcb{p.role+1}_{l}_observed_to_reply_ready',ready)
-                    timings.add(f'pcb{p.role+1}_{l}_reply_publication',publish)
-                    row=dispatcher.completed[key]
-                    k=f'{p.role}:{l}:{row.op}';counts[k]=counts.get(k,0)+1
-                    if row.op not in (13,14):emit({'event':'completed_rpc','role':p.role,'lane':l,'op':row.op,'send':row.send,'reply':row.reply})
-            if readers is not None:
-                reader_start=time.monotonic();readers.step()
-                timings.add('reader_step',time.monotonic()-reader_start)
-            now=time.monotonic();timings.add('loop_work',now-pass_start)
-            if now-last>=1:
-                last=now
-                state_start=time.monotonic();states=[p.state() for p in peers]
-                timings.add('state_snapshot',time.monotonic()-state_start)
-                for ring in rings.values():ring.peer.ring_unused()
-                emit(dict(event='sample',seconds=round(now-started,3),states=states,socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),receive_timeouts=service.receive_timeouts.copy(),ring_yields=service.ring_yields.copy(),queue_depths=[len(q) for q in service.queue],pending_requests=len(dispatcher.pending),timing=timings.take()))
-            time.sleep(.001)
-        result=dict(event='complete',states=[p.state() for p in peers],socket_phases=service.phase.copy(),sent=service.sent.copy(),received=service.received.copy(),dropped=service.dropped.copy(),receive_timeouts=service.receive_timeouts.copy(),ring_yields=service.ring_yields.copy(),rpc_counts=counts)
-        if readers is not None:
-            result['readers']=readers.summary()
-            require(len(result['readers'])==len(cabs) and all(r['handshake'] for r in result['readers']),'reader handshakes incomplete at trial end')
-        emit(result);return result
+        return _serve(peers,cabs,seconds,emit,readers,held)
     finally:
-        if dispatcher is not None:dispatcher.retire()
+        for dispatcher in held:dispatcher.retire()
         errors=[]
         if readers is not None:
             try:readers.close()

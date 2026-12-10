@@ -1,3 +1,9 @@
+# Start PiNE.LINK first for Cobra (experimental) — 2026-12-10
+
+`START_NATIVE.cmd` (repository root): start it, then start both emulators and Cobra normally. PiNE.LINK hooks each game while it boots, with no paused start and no key presses, and runs the native link once both are up; the first cabinet runs on its own until the other boots. A game reached too late gets `PINE.LINK CONNECT FAILED. CLOSE AND RESTART GAME TO TRY AGAIN. (CODE n)` and is hooked when restarted. Linux evidence: linked at 60 FPS when started together, 30 s apart and 2 minutes apart; late start, and closing and restarting both emulators, recover. Card readers, TC4 and Windows live testing are not done yet. See [Cobra attach flow](docs/games/cobra/cobra-native-attach.md).
+
+---
+
 # Native TC4 link at full frame rate — 2026-12-10
 
 The native TC4 link (`TEST_TC4_NATIVE.cmd`) now uses a non-blocking completion build by default, the same design as Cobra: sends and buffered receives finish inside the game without waiting for the PINE host. Linux evidence: linked attract, co-op selection, the weapon tutorial and the opening cinematic at 57–61 FPS (the polling build ran at about 20, or 32 with a 1 ms receive timeout), and prologue co-op combat with shared enemy state and no dropped packets. Combat ran at 25–33 FPS on the 4-core test machine, which reaches only 38–49 FPS in the same scene with the link off. Windows live testing is pending. `TC4_RPC_COMPLETION=poll` selects the older build, which keeps the 1 ms receive timeout default. See [TC4 non-blocking completion](docs/games/time-crisis/tc4-nonblocking-completion.md).
