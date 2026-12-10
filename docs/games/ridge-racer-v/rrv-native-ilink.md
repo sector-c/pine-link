@@ -1,9 +1,42 @@
 # Ridge Racer V Arcade Battle: native i.LINK link (non-blocking)
 
-2026-12-10. Experimental, Linux only so far. Base: the native non-blocking
-Cobra tree (research/cobra-native-in-place-beta 71df411 + the five
-ready-for-main commits). RRV-only files; nothing shared with Cobra or TC4 is
-changed.
+2026-12-10. Experimental. RRV-only launcher; existing Cobra and TC4 paths are unchanged.
+
+## How to run it (Windows or Linux)
+
+1. Run `START_RRV_NATIVE.cmd` first (Linux: `python -m research.rrv.rrv_attach --slots PATH_A PATH_B` with the two Unix PINE sockets). Close other PINE clients first.
+2. Start both emulators and Ridge Racer V the way you normally do: any folder
+   layout, `elf=START` or `elf=boot.elf`, PINE on 28011 (player 1's cabinet)
+   and 28012 (player 2's). Other ports: `--slots 28011 28012`.
+
+PiNE.LINK reads no game files. Both cabinets must run the same RRV revision and use their correct player roles. It watches
+memory over PINE and recognises RRV by its own code: the 13 library call
+sites and a hash of the library and `Init_ilink` code (0x226578-0x227590,
++0x28 on the B builds) for each of the four revisions. Between the game
+loading its code and `Init_ilink` starting its link (about 7 s at full speed)
+it writes the shim region at 0x000C0000, reads it back, then points the 13
+calls at the shim. `Init_ilink` clears its link block and stores 0x120 at
++0x20B4 before its first library call, and the receive thread at +0x80 once
+the sockets exist; both are checked before and after each step, so a hook
+should land before the game's first socket call; an uncertain installation is refused. The shim region and its margins must be zero before writes.
+
+Messages, per port: `WAITING FOR EMULATOR`, `EMULATOR FOUND, WAITING FOR
+GAME`, `GAME BOOTING, WAITING FOR RRV`, `PINE.LINK CONNECTED (PLAYER n, RRV3
+VER. A)`, then `LINK RUNNING. CTRL+C TO STOP.` once both are hooked. Each
+game runs on its own as soon as it is hooked. `PINE.LINK CONNECT FAILED. CLOSE AND
+RESTART GAME TO TRY AGAIN. (CODE n)`: 1 = the game had already started its link
+(PiNE.LINK was started too late), 2 = the code did not verify, 3 = the shim region or its margins were not empty, or the region did not read back. A game that is reset, closed, or loses its verified lease prints `GAME RESET
+OR CLOSED. IT RECONNECTS WHEN IT BOOTS AGAIN.` and is hooked again when it
+reboots; the other keeps running. Restarting PiNE.LINK while both games run can pick the hooked games back up if the revision, shim, node and counters still verify. After an uncertain routing fault, close and restart the affected games. Installation is not atomic; the PINE lease and cold checks reduce risk but do not eliminate a reset race. Logs: `~/PiNE.LINK-native-runs/<id>/events.jsonl`.
+
+Live (Linux, RRV3 A, original START, watcher first): both hooked during boot,
+SYNC in attract, linked car select (1P red / 2P blue), closing and relaunching
+one emulator reconnected it, restarting the watcher picked both up again.
+The integration safeguards (nonzero memory refusal, pinned process connection, matching revisions, and node/counter checks) were tested offline only. Not yet run: an RRV boot.elf (none here; Cobra's boot.elf does not boot RRV,
+each game has its own), Windows.
+
+`stage()` (a `START.native` with the shim as an extra ELF segment) is kept for
+the test bed below; the watcher replaces it for players.
 
 ## What it is
 
@@ -38,7 +71,7 @@ This build works one layer lower and knows nothing about the game's protocol:
   RRV revisions (RRV1 A, RRV1 B, RRV2 B, RRV3 A) scan to 13 sites and are
   pinned in `REVISIONS`. Only RRV3 A has run live.
 
-Start order does not matter: the staged game boots and runs single until the
+With a staged START, start order does not matter: the game boots and runs single until the
 host attaches (sends past the full ring are dropped, as on an unplugged
 cable), and links within a second once it does.
 
@@ -81,8 +114,9 @@ set `RRV_STARTS` to a folder with the STARTs).
 
 ## Not done yet
 
-- Hub/launcher integration and a Windows cmd (the test bed uses
-  `live_pair.py`); PCB ID still has to be set per cabinet in TEST MODE.
+- Integration into the shared `START_NATIVE.cmd` watcher and the production hub.
+  The dedicated `START_RRV_NATIVE.cmd` is available; Windows live qualification is pending.
+  PCB ID still has to be set per cabinet in TEST MODE.
 - Full-speed check on a host that can run both cabinets at 100%.
 - Long sessions, several races in a row, quitting one side mid-race.
 - RRV1 A/B and RRV2 B live runs (static only).

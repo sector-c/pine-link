@@ -24,6 +24,7 @@ A = 0x80000000
 
 REGION = 0x000C0000
 REGION_BYTES = 0x5800
+REGION_MARGIN = 0x1000
 CODE = 0x200
 TX = 0x1000
 RX = 0x3400
@@ -60,6 +61,8 @@ class Revision:
     sha256: str
     call_rpc: int
     sites: tuple  # (address, RPC ID) of every sceSifCallRpc into the library
+    transport: int = 0   # the game's link block (state at +0x10)
+    code: tuple = ()     # (start, end, sha256) of the original library + Init_ilink code
 
 
 def _words(data):
@@ -118,8 +121,8 @@ def revision(elf):
     return rev
 
 
-def _register(name, digest, call, sites):
-    REVISIONS[digest] = Revision(name, digest, call, tuple(sites))
+def _register(name, digest, call, sites, transport=0, code=()):
+    REVISIONS[digest] = Revision(name, digest, call, tuple(sites), transport, code)
 
 
 def _rrv_sites(base, shift):
@@ -130,11 +133,31 @@ def _rrv_sites(base, shift):
     return [(a + shift, 0x80000000 | s) for a, s in order]
 
 
-# Pinned from scan() on the four dongle STARTs (tests re-derive them).
-_register('RRV3 Ver. A', 'edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971', 0x310A78, _rrv_sites(0, 0))
-_register('RRV1 Ver. A', 'f6fbbcfe5eaa864bf42f1d0c0ef51a3e849e0ae69e3a23eb99f68ae97c5e2f15', 0x310AB8, _rrv_sites(0, 0))
-_register('RRV1 Ver. B', 'b76a3fe3b39c2eb73b2f59fbd4fa54027132a2725d78db6b3c4bc83b379b46d6', 0x310B78, _rrv_sites(0, 0x28))
-_register('RRV2 Ver. B', 'c2152d400955b4224d5969d20a7c9653e0367423e6e91ee984918d9b18f90268', 0x310BB8, _rrv_sites(0, 0x28))
+# Pinned from scan() on the four dongle STARTs (tests re-derive them). The
+# code span runs from the library's init (0x226578) to the end of Init_ilink
+# (the receive thread at 0x227590); the hash identifies a revision in memory
+# no matter which file booted it.
+_A_BLOCK, _B_BLOCK = 0x01F2FF60, 0x01F300E0
+CODE_SPAN = (0x226578, 0x227590)
+
+
+def _span(shift, digest):
+    return (CODE_SPAN[0] + shift, CODE_SPAN[1] + shift, digest)
+
+
+_register('RRV3 Ver. A', 'edeca30be7b6c7d219dfc5ae8dde6ba2ca477a6466398bb29467b63d28741971', 0x310A78, _rrv_sites(0, 0),
+          _A_BLOCK, _span(0, '6a50847720fc31c0db0b3606e6b0769b902c14a946412dcf95c93d36f92e7c6b'))
+_register('RRV1 Ver. A', 'f6fbbcfe5eaa864bf42f1d0c0ef51a3e849e0ae69e3a23eb99f68ae97c5e2f15', 0x310AB8, _rrv_sites(0, 0),
+          _A_BLOCK, _span(0, 'feb32245698e349daf26a0ef241e2e1182f9bf3f7bcae8c95da290a8405240d8'))
+_register('RRV1 Ver. B', 'b76a3fe3b39c2eb73b2f59fbd4fa54027132a2725d78db6b3c4bc83b379b46d6', 0x310B78, _rrv_sites(0, 0x28),
+          _B_BLOCK, _span(0x28, '7608472782d511e202950da480d1ac93e7516587d2d8e1c41c614b18241dd2fa'))
+_register('RRV2 Ver. B', 'c2152d400955b4224d5969d20a7c9653e0367423e6e91ee984918d9b18f90268', 0x310BB8, _rrv_sites(0, 0x28),
+          _B_BLOCK, _span(0x28, '35b1cd0a3a4d68746fb44fcaecbb5e373323b7265f1dc775c23ac2755fad9459'))
+
+# Init_ilink clears the link block, then stores 0x120 at +0x20B4 before its
+# first library call, and the receive thread entry at +0x80 once it has
+# created the sockets. Both zero means no socket call has happened yet.
+INIT_MARK, THREAD_ENTRY = 0x20B4, 0x80
 
 
 def shim_code():
@@ -197,6 +220,123 @@ def stage(original, out):
     Path(out).write_bytes(bytes(elf))
     return dict(revision=rev.name, sites=len(sites), region=hex(REGION),
                 staged_sha256=hashlib.sha256(bytes(elf)).hexdigest())
+
+
+# ------------------------------------------------- hooking a running game
+
+class AttachFailed(RuntimeError):
+    """1: the game had already started its link; 2: the hook did not verify;
+    3: the shim region did not read back."""
+
+    def __init__(self, code, detail):
+        super().__init__(detail)
+        self.code = code
+
+
+ENTRY = REGION + CODE
+
+
+def _read(p, address, n):
+    """n bytes from kseg0 (low kuseg reads come back 0 before the game's TLB is up)."""
+    out = []
+    for off in range(0, n, 4096):
+        k = min(4096, n - off) // 4
+        out.extend(p.words(tuple(A + address + off + 4 * i for i in range(k))))
+    return struct.pack('<%dI' % len(out), *out)
+
+
+def _site_groups():
+    groups = {}
+    for rev in REVISIONS.values():
+        groups.setdefault(tuple(a for a, _ in rev.sites), []).append(rev)
+    return groups
+
+
+def running_revision(p):
+    """(revision, state) of RRV code in memory, by its call sites: state is
+    'original' (not hooked) or 'hooked' (sites already go to the shim), or
+    (None, None). Says nothing about which file booted the game."""
+    for addrs, revs in _site_groups().items():
+        words = p.words(tuple(A + a for a in addrs))
+        for rev in revs:
+            if all(w == jal(rev.call_rpc) for w in words):
+                return rev, 'original'
+        if all(w == jal(ENTRY) for w in words):
+            # Hooked earlier (PiNE.LINK restarted): the code span tells which.
+            for rev in revs:
+                if hooked_code_matches(p, rev):
+                    return rev, 'hooked'
+    return None, None
+
+
+def _span_bytes(p, rev):
+    lo, hi, _ = rev.code
+    return bytearray(_read(p, lo, hi - lo))
+
+
+def code_matches(p, rev):
+    """The whole original library + Init_ilink span is loaded (not mid-copy)."""
+    return hashlib.sha256(_span_bytes(p, rev)).hexdigest() == rev.code[2]
+
+
+def hooked_code_matches(p, rev):
+    lo, _, digest = rev.code
+    span = _span_bytes(p, rev)
+    for va, _ in rev.sites:
+        if struct.unpack_from('<I', span, va - lo)[0] != jal(ENTRY):
+            return False
+        struct.pack_into('<I', span, va - lo, jal(rev.call_rpc))
+    return hashlib.sha256(span).hexdigest() == digest
+
+
+def link_started(p, rev):
+    """True once Init_ilink has begun (it may already have called the library)."""
+    return any(p.words((A + rev.transport + INIT_MARK, A + rev.transport + THREAD_ENTRY)))
+
+
+def install_running(p, rev, node, *, check=lambda: None):
+    """Hook a booting game in memory: write the shim region, then send the
+    library's calls to it. Only safe before Init_ilink starts, which is
+    checked before and after each step. Returns an attached Cabinet."""
+    def cold_check():
+        check()
+        if not code_matches(p, rev):
+            raise AttachFailed(2, 'RRV original code changed')
+        if link_started(p, rev):
+            raise AttachFailed(1, 'the game had already started its link')
+    cold_check()
+    image = region_image(node=node)
+    want = struct.unpack('<%dI' % (len(image) // 4), image)
+    have = struct.unpack('<%dI' % (len(image) // 4), _read(p, REGION, len(image)))
+    if any(have) or any(_read(p, REGION - REGION_MARGIN, REGION_MARGIN)) or any(_read(p, REGION + REGION_BYTES, REGION_MARGIN)):
+        raise AttachFailed(3, 'shim region or margin is in use')
+    cold_check()
+    writes = [(A + REGION + 4 * i, w) for i, w in enumerate(want) if i and w]
+    for off in range(0, len(writes), 1024):
+        check()
+        p.write_words(writes[off:off + 1024])
+    check()
+    p.write_words([(A + REGION, want[0])])  # magic last
+    if _read(p, REGION, len(image)) != image:
+        raise AttachFailed(3, 'shim region did not read back')
+    cold_check()
+    p.write_words([(A + va, jal(ENTRY)) for va, _ in rev.sites])
+    check()
+    if not hooked_code_matches(p, rev):
+        raise AttachFailed(2, 'call sites did not read back')
+    if link_started(p, rev):
+        # A call may have gone to the IOP before the sites changed.
+        raise AttachFailed(1, 'the game started its link while hooking')
+    cab = Cabinet(p, node, image)
+    cab.attach()
+    return cab
+
+
+def still_hooked(p, rev):
+    """Region and hooked sites still in place (a reset or reload clears them)."""
+    if p.words((A + REGION, A + REGION + 4)) != (MAGIC, VERSION):
+        return False
+    return p.words(tuple(A + va for va, _ in rev.sites)) == (jal(ENTRY),) * len(rev.sites)
 
 
 # ---------------------------------------------------------------- host side
@@ -293,13 +433,31 @@ class Router:
     cabinet with a socket bound to the port; unicast goes to the cabinet whose
     label is the destination address."""
 
-    def __init__(self, cabinets):
-        self.cabs = list(cabinets)
-        self.sent = [0] * len(self.cabs)
-        self.delivered = [0] * len(self.cabs)
-        self.dropped = [0] * len(self.cabs)
-        self.pending = [[] for _ in self.cabs]  # bounded per-cabinet backlog
+    def __init__(self, cabinets=()):
+        self.cabs = []
+        self.sent, self.delivered, self.dropped = {}, {}, {}
+        self.pending = {}  # bounded per-cabinet backlog
         self.backlog = 64
+        for c in cabinets:
+            self.add(c)
+
+    def add(self, cabinet):
+        """Start routing for a cabinet (already attached, or attached by attach())."""
+        if any(c.index == cabinet.index for c in self.cabs):
+            raise ValueError('cabinet %d is already routed' % (cabinet.index + 1))
+        self.cabs.append(cabinet)
+        self.cabs.sort(key=lambda c: c.index)
+        for table in (self.sent, self.delivered, self.dropped):
+            table[cabinet.index] = 0
+        self.pending[cabinet.index] = []
+
+    def remove(self, index):
+        """Stop routing for a cabinet (reset or closed); its backlog is dropped."""
+        self.cabs = [c for c in self.cabs if c.index != index]
+        # Pending host datagrams may have come from the departed cabinet.
+        for i, q in self.pending.items():
+            self.dropped[i] += len(q)
+            q.clear()
 
     def attach(self):
         for c in self.cabs:
@@ -308,6 +466,8 @@ class Router:
     def tick(self):
         heads = [c.header() for c in self.cabs]
         for c, h in zip(self.cabs, heads):
+            if (h[0], h[4]) != (MAGIC, VERSION) or h[H_NODE] != c.index:
+                raise RuntimeError('cabinet %d: shim header changed' % (c.index + 1))
             if h[H_FAULT]:
                 raise RuntimeError('cabinet %d: shim fault %d' % (c.index + 1, h[H_FAULT]))
         ports = None
@@ -319,7 +479,7 @@ class Router:
                 dest = addr[4:12]
                 source = bytes([0x10, 0x3C]) + struct.pack('<H', c.socket_port(sock)) + c.label
                 if ports is None:
-                    ports = [d.bound_ports() for d in self.cabs]
+                    ports = {d.index: d.bound_ports() for d in self.cabs}
                 for d in self.cabs:
                     if d is c or port not in ports[d.index]:
                         continue
@@ -344,5 +504,6 @@ class Router:
         return moved
 
     def stats(self):
-        return dict(sent=list(self.sent), delivered=list(self.delivered), dropped=list(self.dropped),
-                    backlog=[len(q) for q in self.pending])
+        order = [c.index for c in self.cabs]
+        return dict(sent=[self.sent[i] for i in order], delivered=[self.delivered[i] for i in order],
+                    dropped=[self.dropped[i] for i in order], backlog=[len(self.pending[i]) for i in order])
