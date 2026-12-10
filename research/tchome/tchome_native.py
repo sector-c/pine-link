@@ -28,6 +28,12 @@ The shim returns the cabinet index as the node, so the first port is node 0
 a .protocol file. Wake mode is WAKE_CALLS (no BIOS alarms), as for arcade TC3:
 the main thread's per-frame node and send calls signal the receiver.
 """
+from dataclasses import dataclass
+import struct
+import time
+from pathlib import Path
+
+from research.rrv import rrv_native as rn
 from research.rrv.rrv_native import WAKE_CALLS, Revision
 from research.tc3.tc3_native import RPC_TC3, ORDER, scan as _scan
 
@@ -64,3 +70,120 @@ def program(elf):
 def scan(elf):
     va, off = program(elf)
     return _scan(elf, va - off)
+
+
+# ------------------------------------------------- hooking at the main menu
+#
+# Once a game has run its link setup (PiNE.LINK started after the game reached
+# its title or menus), its three sockets were made on the IOP and its receive
+# thread sleeps inside an IOP recvfrom that never completes on stock PCSX2.
+# install_late() writes the shim region as at boot, plus late_restart.S after
+# the receive ring, and points the per-frame node call at that stub. The next
+# frame the main thread stops the sleeping receive thread and re-runs the
+# game's own socket setup and thread start, now answered by the shim; then the
+# host points the node call at the shim like the other eight. On the PS2
+# discs the LINK option stays greyed until a peer is heard, so a hook any time
+# before a linked game starts is enough.
+
+@dataclass(frozen=True)
+class Late:
+    thread: int     # receive thread id word
+    connected: int  # receive thread's "peer known" flag (must still be zero)
+    sockets: int    # the game's socket setup (three sockets, bind, connect)
+    start: int      # the game's receive thread create + start
+
+# From the disc ELFs: link init TC2 0x215190 [TC3 0x2388D0] calls the socket
+# setup, then the thread start; the receive thread 0x214D70 [0x238400] tests
+# the connected flag before each receive.
+LATE = {TC2_US.name: Late(0x484270 - 0x27D0, 0x484270 - 0x1B30, 0x214FE8, 0x214F38),
+        TC3_US.name: Late(0x4420F0 - 0x6CD0, 0x4420F0 - 0x6D00, 0x2386C0, 0x238630)}
+
+STUB = 0x5600            # late_restart.S, after the receive ring
+STUB_STATE = 0x5700      # 1 requested, 3 running, 2 done
+STUB_DATA = 0x5704       # thread id word, socket setup, thread start
+STUB_RESULTS = 0x5710    # TerminateThread, DeleteThread results
+REQUESTED, DONE = 1, 2
+RESTART_SECONDS = 3.0
+
+
+def stub_code():
+    return bytes.fromhex((Path(__file__).parent / 'late_restart.hex').read_text(encoding='ascii').strip())
+
+
+def late_image(rev, node, late):
+    img = bytearray(rn.region_image(rev.rpc, node=node, wake=rev.wake))
+    code = stub_code()
+    if len(code) > STUB_STATE - STUB or len(img) != rn.REGION_BYTES:
+        raise ValueError('late stub does not fit')
+    img[STUB:STUB + len(code)] = code
+    struct.pack_into('<4I', img, STUB_STATE, REQUESTED, late.thread, late.sockets, late.start)
+    return bytes(img)
+
+
+def node_site(rev):
+    return next(va for va, rid in rev.sites if rev.rpc[rid] == rn.NODE)
+
+
+def late_ready(p, rev, late):
+    """The game finished its link setup and no peer was heard: (True, '') or (False, why)."""
+    tid, connected = p.words((rn.A + late.thread, rn.A + late.connected))
+    if not 0 < tid < 0x100:
+        return False, 'receive thread not started yet'
+    if connected:
+        return False, 'the game is already linked'
+    return True, ''
+
+
+def install_late(p, rev, node, late, *, check=lambda: None, clock=time.monotonic, sleep=time.sleep):
+    """Hook a game that already ran its link setup. Returns an attached Cabinet."""
+    def cold_check():
+        check()
+        if not rn.code_matches(p, rev):
+            raise rn.AttachFailed(2, 'original library code changed')
+        ok, why = late_ready(p, rev, late)
+        if not ok:
+            raise rn.AttachFailed(1, why)
+    cold_check()
+    image = late_image(rev, node, late)
+    n = len(image) // 4
+    want = struct.unpack('<%dI' % n, image)
+    have = struct.unpack('<%dI' % n, rn._read(p, rn.REGION, len(image)))
+    if (any(have) or any(rn._read(p, rn.REGION - rn.REGION_MARGIN, rn.REGION_MARGIN))
+            or any(rn._read(p, rn.REGION + rn.REGION_BYTES, rn.REGION_MARGIN))):
+        raise rn.AttachFailed(3, 'shim region or margin is in use')
+    writes = [(rn.A + rn.REGION + 4 * i, w) for i, w in enumerate(want) if i and w]
+    for off in range(0, len(writes), 1024):
+        check()
+        p.write_words(writes[off:off + 1024])
+    check()
+    p.write_words([(rn.A + rn.REGION, want[0])])  # magic last
+    if rn._read(p, rn.REGION, len(image)) != image:
+        raise rn.AttachFailed(3, 'shim region did not read back')
+    cold_check()
+    node_va = node_site(rev)
+    # Node call last: the stub must find every other call already on the shim.
+    p.write_words([(rn.A + va, rn.jal(rn.ENTRY)) for va, _ in rev.sites if va != node_va])
+    p.write_words([(rn.A + node_va, rn.jal(rn.REGION + STUB))])
+    check()
+    deadline = clock() + RESTART_SECONDS
+    while True:
+        state = p.words((rn.A + rn.REGION + STUB_STATE,))[0]
+        if state == DONE:
+            break
+        if clock() >= deadline:
+            # A paused or stalled game: the stub stays armed and finishes the
+            # restart on its next frame, but this attempt cannot verify it.
+            raise rn.AttachFailed(2, 'receive thread restart did not run (state %d)' % state)
+        sleep(.01)
+    p.write_words([(rn.A + node_va, rn.jal(rn.ENTRY))])
+    check()
+    if not rn.hooked_code_matches(p, rev):
+        raise rn.AttachFailed(2, 'call sites did not read back')
+    terminated, deleted = p.words((rn.A + rn.REGION + STUB_RESULTS, rn.A + rn.REGION + STUB_RESULTS + 4))
+    if terminated & 0x80000000 or deleted & 0x80000000:
+        raise rn.AttachFailed(2, 'old receive thread was not stopped (%d, %d)'
+                              % (struct.unpack('<i', struct.pack('<I', terminated))[0],
+                                 struct.unpack('<i', struct.pack('<I', deleted))[0]))
+    cab = rn.Cabinet(p, node, rn.region_image(rev.rpc, node=node, wake=rev.wake))
+    cab.attach()
+    return cab

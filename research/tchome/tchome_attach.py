@@ -1,4 +1,4 @@
-"""Start PiNE.LINK first, then the emulators: hook retail PS2 Time Crisis II or Time Crisis 3 as it boots.
+"""Hook retail PS2 Time Crisis II or Time Crisis 3 as it boots, or later at its title screen or menus.
 
 Watches the given PINE ports. TC2 (SLUS-20219) and TC3 (SLUS-20645) are
 recognised by their code in memory, not by any file or disc image. In the
@@ -8,9 +8,12 @@ key presses. Each game runs on its own as soon as it is hooked; the two find
 each other as soon as both are hooked. The first port is player 1 (i.LINK
 node 0), the second player 2 (node 1). Both ports must run the same game.
 
-If a game was already past startup, or the hook does not verify, the port
-prints a CONNECT FAILED line with a code and waits for that game to be reset
-(PCSX2 System > Reset, or restart it). See docs/games/time-crisis/tc-ps2-native-ilink.md.
+A game that already ran its link setup (PiNE.LINK started after the game
+reached its menus) is hooked late: its sleeping receive thread is restarted
+on the shim (tchome_native.install_late). If a game was already in a linked
+game, or the hook does not verify, the port prints a CONNECT FAILED line with
+a code and waits for that game to be reset (PCSX2 System > Reset, or restart
+it). See docs/games/time-crisis/tc-ps2-native-ilink.md.
 """
 import argparse
 from contextlib import nullcontext
@@ -24,6 +27,7 @@ if __package__ in (None, ''):
 
 from pine_sol import Pine
 from research.rrv import rrv_attach
+from research.rrv.rrv_attach import FAST
 from research.tchome import tchome_native as tn
 
 FAILED = 'PORT {port}: PINE.LINK CONNECT FAILED. HARD RESET GAME TO TRY AGAIN. (CODE {code})'
@@ -40,6 +44,22 @@ class Slot(rrv_attach.Slot):
         table, title, _ = GAMES[game]
         super().__init__(endpoint, index, say, pine, identity, excluded_serials=excluded_serials,
                          table=table, title=title)
+
+    def late_install(self, rev):
+        """At the title or main menu: restart the receive thread on the shim."""
+        late = tn.LATE.get(rev.name)
+        if late is None:
+            return None
+        ready, why = tn.late_ready(self.client, rev, late)
+        if not ready:
+            if why == 'the game is already linked':
+                return None
+            self.state = 'loading'     # link setup still running: wait for the thread
+            return FAST
+        self.pin()
+        cab = tn.install_late(self.client, rev, self.index, late, check=self.check_lease)
+        self.say({'event': 'late_hook', 'port': self.port, 'revision': rev.name})
+        return self.hooked(rev, cab)
 
 
 def detect(p):

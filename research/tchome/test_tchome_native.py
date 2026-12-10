@@ -10,6 +10,7 @@ import hashlib
 import os
 from pathlib import Path
 import random
+import shutil
 import struct
 import unittest
 from unittest import mock
@@ -17,6 +18,7 @@ from types import SimpleNamespace
 
 from research import native_attach as unified
 from research.rrv import rrv_native as r
+from research.rrv import test_rrv_native as shim_test
 from research.rrv.test_rrv_attach import Memory
 from research.tc3 import tc3_native
 from research.tchome import tchome_attach as w
@@ -72,6 +74,19 @@ class TableTests(unittest.TestCase):
             self.assertEqual(len(stores), 1, rev.name)
             disp = struct.unpack('<h', struct.pack('<H', stores[0] & 0xFFFF))[0]
             self.assertEqual(rev.started, (gp + disp,), rev.name)
+            # Late hook: link init calls the socket setup, then the thread
+            # start, then clears the connected flag (sw zero,disp(gp)); the
+            # thread start keeps CreateThread's id (sw v0,disp(gp)).
+            late = t.LATE[rev.name]
+            sdisp = lambda w: struct.unpack('<h', struct.pack('<H', w & 0xFFFF))[0]
+            calls = [a for a in range(va, va + len(data) - off - 16, 4)
+                     if word(a) == r.jal(late.sockets) and word(a + 8) == r.jal(late.start)]
+            self.assertEqual(len(calls), 1, rev.name)
+            clear = word(calls[0] + 16)
+            self.assertEqual(clear >> 16, 0xAF80, rev.name)
+            self.assertEqual(gp + sdisp(clear), late.connected, rev.name)
+            keeps = [word(a) for a in range(late.start, late.start + 0x80, 4) if word(a) >> 16 == 0xAF82]
+            self.assertEqual([gp + sdisp(x) for x in keeps][:1], [late.thread], rev.name)
         self.assertEqual(seen, {'TC2 USA', 'TC3 USA'})
 
 
@@ -168,16 +183,75 @@ class WatchTests(unittest.TestCase):
                 self.assertIn('LINK RUNNING. CTRL+C TO STOP.', lines)
                 self.check_hooked('28011', 0, game); self.check_hooked('28012', 1, game)
 
-    def test_started_too_late_is_refused_without_writes(self):
-        rev, span = self.models['tc2']
-        m = self.mems['28011']
-        m.serial = 'SLUS-20219'; m.load(span, rev.code[0])
+    def at_menu(self, port, game='tc2', tid=3, connected=0, stub_runs=True):
+        """A game that ran its link setup before PiNE.LINK started (title or menus)."""
+        rev, span = self.models[game]
+        late = t.LATE[rev.name]
+        m = self.mems[port]
+        m.serial = w.GAMES[game][2].upper(); m.load(span, rev.code[0])
         struct.pack_into('<I', m.mem, rev.started[0], 1)
-        lines = self.run_unified(5)
-        self.assertIn('PORT 28011: PINE.LINK CONNECT FAILED. HARD RESET GAME TO TRY AGAIN. (CODE 1)', lines)
+        struct.pack_into('<I', m.mem, late.thread, tid)
+        struct.pack_into('<I', m.mem, late.connected, connected)
+        state = r.REGION + t.STUB_STATE
+
+        def main_loop(entries):
+            # The game's next frame runs the stub from the node call.
+            if stub_runs and m.word(t.node_site(rev)) == r.jal(r.REGION + t.STUB) and m.word(state) == t.REQUESTED:
+                struct.pack_into('<3I', m.mem, r.REGION + t.STUB_RESULTS, 0, 0, 0)
+                struct.pack_into('<I', m.mem, late.thread, tid + 1)
+                struct.pack_into('<I', m.mem, state, t.DONE)
+        m.after_write = main_loop
+        return rev, m
+
+    def assert_untouched(self, rev, m):
         self.assertFalse(any(m.mem[r.REGION:r.REGION + r.REGION_BYTES]))
         for va, _ in rev.sites:
             self.assertEqual(m.word(va), r.jal(rev.call_rpc))
+
+    def test_hooked_at_the_menu_through_both_watchers(self):
+        for game, name in (('tc2', 'TC2 USA'), ('tc3ps2', 'TC3 USA')):
+            for run in ('dedicated', 'unified'):
+                with self.subTest(game=game, watcher=run):
+                    self.setUp()
+                    rev, _ = self.at_menu('28011', game); self.at_menu('28012', game, tid=4)
+                    lines = self.run_dedicated(5, game) if run == 'dedicated' else self.run_unified(5)
+                    self.assertIn(f'PORT 28011: PINE.LINK CONNECTED (PLAYER 1, {name})', lines)
+                    self.assertIn(f'PORT 28012: PINE.LINK CONNECTED (PLAYER 2, {name})', lines)
+                    self.assertIn('LINK RUNNING. CTRL+C TO STOP.', lines)
+                    self.assertFalse(any('CONNECT FAILED' in line for line in lines))
+                    late = [e for e in self.events if isinstance(e, dict) and e.get('event') == 'late_hook']
+                    self.assertEqual([e['port'] for e in late], ['28011', '28012'])
+                    for port, node in (('28011', 0), ('28012', 1)):
+                        m = self.mems[port]
+                        self.check_hooked(port, node, game)   # node call back on the shim
+                        self.assertEqual(m.block(r.A + r.REGION + t.STUB, len(t.stub_code())), t.stub_code())
+                        self.assertEqual(struct.unpack_from('<4I', m.mem, r.REGION + t.STUB_STATE),
+                                         (t.DONE, t.LATE[rev.name].thread, t.LATE[rev.name].sockets,
+                                          t.LATE[rev.name].start))
+
+    def test_waits_for_the_receive_thread_during_link_setup(self):
+        rev, m = self.at_menu('28011', tid=0)
+        late = t.LATE[rev.name]
+        self.script.append((3.0, lambda: struct.pack_into('<I', m.mem, late.thread, 3)))
+        lines = self.run_unified(2.5)
+        self.assertFalse(any('CONNECT FAILED' in line or 'CONNECTED' in line for line in lines), lines)
+        self.assert_untouched(rev, m)
+        self.events.clear(); self.now = 0.0
+        lines = self.run_unified(5)
+        self.assertIn('PORT 28011: PINE.LINK CONNECTED (PLAYER 1, TC2 USA)', lines)
+
+    def test_already_linked_is_refused_without_writes(self):
+        rev, m = self.at_menu('28011', connected=1)
+        lines = self.run_unified(5)
+        self.assertIn('PORT 28011: PINE.LINK CONNECT FAILED. HARD RESET GAME TO TRY AGAIN. (CODE 1)', lines)
+        self.assert_untouched(rev, m)
+
+    def test_stalled_game_fails_code_2(self):
+        rev, m = self.at_menu('28011', stub_runs=False)
+        with mock.patch.object(t, 'RESTART_SECONDS', 0.05):
+            lines = self.run_unified(5)
+        self.assertIn('PORT 28011: PINE.LINK CONNECT FAILED. HARD RESET GAME TO TRY AGAIN. (CODE 2)', lines)
+        self.assertFalse(any('PLAYER 1' in line for line in lines))
 
     def test_tc2_and_tc3_are_not_mixed(self):
         self.boot('28011', 0.5, 'tc2', init_after=3); self.boot('28012', 1.0, 'tc3ps2', init_after=3)
@@ -192,6 +266,78 @@ class WatchTests(unittest.TestCase):
         m.load(span, rev.code[0])
         self.assertEqual(w.detect(m), 'tc3ps2')
         self.assertIsNone(w.detect(self.mems['28012']))
+
+
+class Stub(shim_test.Machine):
+    """late_restart.S in Unicorn: the region with the stub, the game's two
+    functions as plain returns, and the thread syscalls."""
+    LATE = t.Late(0x481AA0, 0x482740, 0x214FE8, 0x214F38)
+
+    def __init__(self):
+        super().__init__()
+        self.u.mem_write(r.REGION, t.late_image(t.TC2_US, 0, self.LATE))
+        self.w(self.LATE.thread, 3)
+        for fn in (self.LATE.sockets, self.LATE.start):
+            self.u.mem_write(fn, struct.pack('<II', 0x03E00008, 0))   # jr ra; nop
+        self.u.hook_add(shim_test.uc.UC_HOOK_CODE, lambda u, a, n, _: self.events.append(
+            {self.LATE.sockets: 'sockets', self.LATE.start: 'start'}[a]),
+            begin=self.LATE.sockets, end=self.LATE.sockets)
+        self.u.hook_add(shim_test.uc.UC_HOOK_CODE, lambda u, a, n, _: self.events.append('start'),
+                        begin=self.LATE.start, end=self.LATE.start)
+
+    def syscall(self, u, intno, _):
+        nr = self.reg(3) & shim_test.MASK
+        if nr in (0x25, 0x21):
+            assert self.reg(4) & shim_test.MASK == 3
+            self.events.append({0x25: 'terminate', 0x21: 'delete'}[nr])
+            self.reg(2, 0)
+            return
+        raise AssertionError('unexpected syscall %#x' % nr)
+
+    def node_call(self):
+        """Enter the stub as the node call site would; stop where the shim starts."""
+        args = {4: 0x1F19688, 5: 0x76550741, 6: 1, 7: 0x482040, 8: 0, 9: 0x1F1B280, 10: 0x10, 11: 0}
+        for n, v in args.items():
+            self.reg(n, v)
+        self.reg(29, shim_test.STACK)
+        self.reg(31, shim_test.RET)
+        self.u.emu_start(r.REGION + t.STUB, shim_test.ENTRY, count=1000)
+        return {n: self.reg(n) & shim_test.MASK for n in args}, args
+
+
+@unittest.skipIf(shim_test.uc is None, 'unicorn not installed')
+class StubTests(unittest.TestCase):
+    def test_restarts_once_then_goes_to_the_shim(self):
+        m = Stub()
+        got, want = m.node_call()
+        self.assertEqual(m.reg('PC'), shim_test.ENTRY)
+        self.assertEqual(got, want)                          # the shim sees the node call
+        self.assertEqual(m.reg(29) & shim_test.MASK, shim_test.STACK)
+        self.assertEqual(m.reg(31) & shim_test.MASK, shim_test.RET)
+        self.assertEqual(m.events, ['terminate', 'delete', 'sockets', 'start'])
+        self.assertEqual(m.h(t.STUB_STATE), t.DONE)
+        self.assertEqual((m.h(t.STUB_RESULTS), m.h(t.STUB_RESULTS + 4)), (0, 0))
+        m.events.clear()
+        got, want = m.node_call()
+        self.assertEqual((m.events, got), ([], want))      # later frames: just the shim
+
+    def test_image(self):
+        img = t.late_image(t.TC3_US, 1, t.LATE['TC3 USA'])
+        plain = r.region_image(t.TC3_US.rpc, node=1, wake=t.TC3_US.wake)
+        self.assertEqual(img[:t.STUB], plain[:t.STUB])       # shim, config and rings unchanged
+        self.assertLessEqual(len(t.stub_code()), t.STUB_STATE - t.STUB)
+        self.assertEqual(t.node_site(t.TC2_US), 0x2AB424)
+        self.assertEqual(t.node_site(t.TC3_US), 0x1D1118)
+
+    @unittest.skipUnless(shutil.which('clang') and shutil.which('llvm-objcopy'), 'MIPS clang toolchain not installed')
+    def test_hex_matches_source(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            o = Path(td) / 's.o'
+            subprocess.run(['clang', '-target', 'mipsel-linux-gnu', '-march=mips3', '-mabi=32', '-mno-abicalls', '-fno-pic',
+                            '-c', str(Path(t.__file__).parent / 'late_restart.S'), '-o', str(o)], check=True)
+            subprocess.run(['llvm-objcopy', '-O', 'binary', '--only-section=.text', str(o), str(Path(td) / 's.bin')], check=True)
+            self.assertEqual((Path(td) / 's.bin').read_bytes(), t.stub_code())
 
 
 class LauncherTests(unittest.TestCase):

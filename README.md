@@ -21,7 +21,7 @@ Testing snapshot: [v0.3.2 release notes](RELEASE_NOTES.md).
 | :--- | :--- |
 | Time Crisis 2 ([native](docs/games/time-crisis/tc-ps2-native-ilink.md), experimental: `START_NATIVE.cmd`) | **SLUS-20219** |
 | Time Crisis 3 ([native](docs/games/time-crisis/tc-ps2-native-ilink.md), experimental: `START_NATIVE.cmd`) | **SLUS-20645** |
-| Silent Scope 2: Dark Silhouette | **SLUS-20243** |
+| Silent Scope 2: Dark Silhouette ([native](docs/games/silent-scope-2/ss2-native-ilink.md), experimental: `START_NATIVE.cmd`) | **SLUS-20243** |
 | Cobra: The Arcade | **NM00021** (CBR1 / CBR2) |
 | Gran Turismo 3: A-Spec ([native](docs/games/gran-turismo-3/gt3-native-ilink.md), experimental: `START_NATIVE.cmd`) | **PBPX-95503** |
 | Ridge Racer V Arcade Battle (experimental, `--rrv-link`) | **NM00001** (RRV3 Ver. A live-tested; RRV1 A/B and RRV2 B statically matched) |
@@ -494,6 +494,8 @@ The standalone Japanese retail edition (SLPS-25290 / 7281FD94 / 1.00) has a relo
 The original US Time Crisis II revision (SLUS-20219 / D5D560FF / 1.00) uses the same record framing, ring capacity and node-binding mechanism as TC3 but at distinct EE addresses. `tc2.u.protocol` uses the unchanged relay engine. A 35-second stock PCSX2 Linux two-console test reached readiness 3 on both, entered LINK with left/right roles and published 3389 groups; restoration was verified. Sustained combat, transitions and Windows validation remain pending. See [TCII research evidence](reports/tc2-us-ilink.md).
 
 ## Silent Scope 2: Dark Silhouette (USA, experimental)
+
+Native link (experimental): run `START_NATIVE.cmd` first, start both games, set Link ID Player1 on one console and Player2 on the other (Options > System Settings), then **Linked Play** on both. SS2 uses Sony's i.LINK socket library like Ridge Racer V, so it shares the in-memory socket shim: the game never waits for PiNE.LINK and runs at its unlinked frame rate. See [SS2 native i.LINK](docs/games/silent-scope-2/ss2-native-ilink.md). Use either the native link or the relay below, not both at once.
 
 The exact original retail revision SLUS-20243 / 6689682D / 1.00 uses the dedicated schema-3 SS2 engine, relaying native 744-byte messages as two 492-byte records. No executable patches or IOP modifications are used. Stock Linux PCSX2 2.9.129 tests demonstrated repeatable cold-boot detection, linked Story and Forest Duel entry, matching timeout/continue progression, an independent 200-point enemy elimination, a native remote PARTNER'S SHOT notification and removal of corresponding target indicators. Direct remote enemy death verification, repeatable damage synchronization, complete matches, mission transitions and live Windows are not yet qualified. Full repository regression passed on Linux (159 tests) before integration. The bridge is experimental, not hardware-accurate or frame-locked.
 

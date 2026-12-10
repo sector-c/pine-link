@@ -197,6 +197,9 @@ class Slot:
                 if clock() - self.loading_since < LOAD_GRACE:
                     self.state = 'loading'
                     return FAST
+                late = self.late_install(rev)
+                if late is not None:
+                    return late
                 return self.fail(AttachFailed(1, 'the game had already started its link'))
             self.pin()
             return self.hooked(rev, install_running(self.client, rev, self.index, check=self.check_lease))
@@ -204,6 +207,11 @@ class Slot:
             return self.fail(exc)
         except PINE_ERRORS as exc:
             return self.fail(AttachFailed(2, f'hook interrupted: {exc}'))
+
+    def late_install(self, rev):
+        """Hook a game that already started its link, or None (RRV: code 1).
+        Returns the poll period like step(); may raise AttachFailed."""
+        return None
 
     def hooked(self, rev, cabinet, again=False):
         self.state, self.revision, self.cabinet = 'hooked', rev, cabinet
@@ -261,7 +269,8 @@ def serve_slots(slots, emit, *, seconds=None, clock=time.monotonic, sleep=time.s
     The unified watcher resumes discovery when the last RRV cabinet leaves.
     The dedicated watcher instead waits indefinitely for another RRV boot.
     """
-    router = Router(s.cabinet for s in slots if s.state == 'hooked')
+    latest = max((rev.latest for s in slots for rev in (s.table or {}).values()), default=0)
+    router = Router((s.cabinet for s in slots if s.state == 'hooked'), latest=latest)
     started = clock()
     next_health = next_sample = started
     running = False

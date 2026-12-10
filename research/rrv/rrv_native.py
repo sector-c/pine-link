@@ -69,6 +69,8 @@ class Revision:
     started: tuple = ()  # words that are all zero until the link starts; empty = RRV's
     state: int = 0       # link state word for samples; 0 = transport + 0x10
     wake: int = 0        # WAKE_ALARM (RRV) or WAKE_CALLS (no BIOS alarms)
+    latest: int = 0      # 0: queue every datagram (RRV, TC); n: keep only the newest n
+                         # queued for a console, and at most n in its receive ring
 
     @property
     def rpc(self):
@@ -456,13 +458,19 @@ class Cabinet:
 class Router:
     """Moves datagrams between staged cabinets. Broadcast goes to every other
     cabinet with a socket bound to the port; unicast goes to the cabinet whose
-    label is the destination address."""
+    label is the destination address.
 
-    def __init__(self, cabinets=()):
+    latest=n is for games that only ever read their newest datagrams (Silent
+    Scope 2): when a console's receive thread falls behind, older datagrams
+    are dropped instead of queued, so the link stays at most about 2n
+    datagrams behind instead of filling the backlog and the ring."""
+
+    def __init__(self, cabinets=(), *, latest=0):
         self.cabs = []
         self.sent, self.delivered, self.dropped = {}, {}, {}
         self.pending = {}  # bounded per-cabinet backlog
         self.backlog = 64
+        self.latest = latest
         for c in cabinets:
             self.add(c)
 
@@ -509,16 +517,23 @@ class Router:
                     if d is c or port not in ports[d.index]:
                         continue
                     if dest == BROADCAST or dest == d.label:
-                        if len(self.pending[d.index]) >= self.backlog:
+                        q = self.pending[d.index]
+                        if self.latest and len(q) >= self.latest:
+                            del q[0]           # the oldest goes; the newest is what counts
+                            self.dropped[d.index] += 1
+                        if len(q) >= self.backlog:
                             self.dropped[d.index] += 1
                         else:
-                            self.pending[d.index].append((source, data))
+                            q.append((source, data))
                 moved += 1
         for d, h in zip(self.cabs, heads):
             q = self.pending[d.index]
             if not q:
                 continue
-            n = min(d.room(h), len(q))
+            room = d.room(h)
+            if self.latest:
+                room = max(0, room - (SLOTS - self.latest))
+            n = min(room, len(q))
             for source, data in q[:n]:
                 d.put(source, data)
             if n:
