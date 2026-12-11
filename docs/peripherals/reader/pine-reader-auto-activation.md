@@ -327,7 +327,6 @@ cards, each byte-matching its own observed write/readback. This qualifies the
 specific Linux guest configuration, not physical motor timing, Windows JP,
 unknown revisions or surprise attached Reset.
 
-Live JP qualification report: [Cobra JP CBR1 card cycles](pine-reader-cobra-jp-live-qualification.md).
 
 ## Optional external reader for research
 

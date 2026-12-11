@@ -1,7 +1,7 @@
 # Cobra native link: non-blocking completion (default)
 
 2026-12-09. Base: research/cobra-native-in-place-beta at 71df411, with the
-blocking-completion work (cobra-blocking-completion.md) folded in.
+earlier blocking-completion work folded in.
 
 ## Result
 

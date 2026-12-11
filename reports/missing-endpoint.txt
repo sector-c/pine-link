@@ -1,4 +1,0 @@
-PROTOCOLS: 1 valid
-   Time Crisis 3 (USA) slus-20645 7290669c 1.00 SLUS-20645-7290669C.protocol
-DISCOVERY 28011 None 28012 None Waiting for both endpoints
-PiNE.LINK stopped

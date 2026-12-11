@@ -92,8 +92,7 @@ TC4LOAD_ELF=/path/to/TC4LOAD python -m unittest research.tc4.test_rpc_wrapper_re
 python -m research.tc4.rpc_wrapper_replay /path/to/TC4LOAD --cycles 1000
 ```
 
-Evidence in `reports/evidence/tc4-rpc-wrapper/`. Focused tests only; no full
-current-main regression run. New files only, no existing engine changes.
+
 
 ## Next engineering boundary
 

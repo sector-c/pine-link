@@ -39,4 +39,4 @@ Linux regression: 599 tests collected, 592 passed, seven native Windows tests sk
 
 ## Integration policy
 
-The proposed automatic qualification workflow was removed before merging WIN-02 because the repository owner has disabled GitHub Actions. The local test commands are recorded in [WIN-02 qualification](win-02-platform-qualification.md). No Windows runtime result or production admission qualification is claimed.
+The proposed automatic qualification workflow was removed before merging WIN-02 because the repository owner has disabled GitHub Actions. No Windows runtime result or production admission qualification is claimed.

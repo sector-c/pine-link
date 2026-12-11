@@ -73,4 +73,4 @@ Not yet qualified:
   host's delay), Windows, LAN latency and more than two consoles.
 
 The retired managed route (compiled adapter, `[PiNE.GT3]`, `--gt3`,
-`--gt3-hub`) is documented only in the historical files under `reports/`.
+`--gt3-hub`) was removed; see the git history before the docs cleanup.

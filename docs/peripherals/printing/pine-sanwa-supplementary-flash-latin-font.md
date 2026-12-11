@@ -59,9 +59,7 @@ To verify the genuine user's source, compare its hash and reproduce `M`'s pixel 
 
 ### Research references
 
-* [Cobra original `0x7A` font staging](pine-reader-cobra-ex-font-recovery.md)
 * [PiNE.Print's current renderer and limitations](pine-print-auto-render.md)
-* [Cobra EX/JP printer protocol qualification](pine-reader-cobra-printer-qualification.md)
 * [Arcade-Projects Sanwa card reader emulator and flash discussion](https://www.arcade-projects.com/threads/naomi-2-chihiro-triforce-card-reader-emulator-initial-d3-wmmt-mario-kart-f-zero-ax.814/page-47)
 
 **Publication note:** This is the PiNE.LINK team's dated, reproducible mapping of the previously unidentified Latin cells in the supplied supplementary dump. No claim of worldwide discovery priority or verified physical printer fidelity is made.

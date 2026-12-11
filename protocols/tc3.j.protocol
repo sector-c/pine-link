@@ -72,7 +72,7 @@
   },
   "notes": {
     "scope": "Experimental Japanese standalone retail profile. Same game-layer EE relay as US, not hardware emulation. Static, live packet, node binding and two-console LINK discovery verified; linked combat not yet qualified.",
-    "source": "Original SLPS-25290 VER 1.00, PCSX2 CRC 7281FD94, ELF SHA-256 b4737442991e082e656c5d277693d0d5ab27ba6ecc5c664013aae7e0b6a27e68. See reports/tc3-japan-comparison.md.",
+    "source": "Original SLPS-25290 VER 1.00, PCSX2 CRC 7281FD94, ELF SHA-256 b4737442991e082e656c5d277693d0d5ab27ba6ecc5c664013aae7e0b6a27e68. See docs/games/time-crisis/tc3-japan-comparison.md.",
     "commands": [
       "Verify both identities and original instruction signatures before attachment.",
       "Require changing checksum-valid groups from both consoles.",

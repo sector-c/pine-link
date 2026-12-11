@@ -72,15 +72,15 @@ The managed launcher and profile accept two to eight explicitly selected disposa
 
 # GT3 provisional community-testing support — 2026-11-28
 
-GT3 USA 1.10 is now listed as experimental managed-only support on main. Original ISO, stock Linux PCSX2, two local disposable emulator processes. The managed installer demonstrated linked driving and a subsequent two-driver race start; no complete race/results or graceful shutdown qualification. The public `--gt3-managed` wrapper and schema-4 profile are new and have passed targeted offline tests in the research checkout; integrated-main regression/CI and live wrapper qualification remain outstanding. See [tester guide](docs/games/gran-turismo-3/gt3-pine-relay.md) and [live evidence](reports/gt3-managed-race-start-live.md). Existing v0.3.2 release version remains unchanged.
+GT3 USA 1.10 is now listed as experimental managed-only support on main. Original ISO, stock Linux PCSX2, two local disposable emulator processes. The managed installer demonstrated linked driving and a subsequent two-driver race start; no complete race/results or graceful shutdown qualification. The public `--gt3-managed` wrapper and schema-4 profile are new and have passed targeted offline tests in the research checkout; integrated-main regression/CI and live wrapper qualification remain outstanding. See [tester guide](docs/games/gran-turismo-3/gt3-pine-relay.md) and live evidence. Existing v0.3.2 release version remains unchanged.
 
 ---
 
-**Combat qualification update:** the unchanged SS2 RC1 build has now demonstrated an independent local 200-point enemy elimination and a native remote PARTNER'S SHOT event, with corresponding remote target indicators disappearing. This is initial combat smoke evidence, not definitive remote death or general damage synchronization qualification. See [RC1 qualification](docs/games/silent-scope-2/ss2-release-candidate.md). Experimental Linux release status is unchanged.
+**Combat qualification update:** the unchanged SS2 RC1 build has now demonstrated an independent local 200-point enemy elimination and a native remote PARTNER'S SHOT event, with corresponding remote target indicators disappearing. This is initial combat smoke evidence, not definitive remote death or general damage synchronization qualification. See RC1 qualification. Experimental Linux release status is unchanged.
 
 # SS2 experimental RC1 — 2026-11-27
 
-Silent Scope 2 USA support is prepared for controlled local Linux testing. See [RC1 release qualification and setup](docs/games/silent-scope-2/ss2-release-candidate.md) and [tester guide](docs/games/silent-scope-2/ss2-experimental-testing.md). The full repository regression suite passed on Linux (159 tests), all four retail profiles validate, and repeated live discovery and clean queue drain were demonstrated. Matching Story and Duel entry were demonstrated previously; completed matches, shared scoring and mission transitions remain unqualified. Windows live testing remains pending. This is not a stable release, and the underlying v0.3.2 runtime version is unchanged.
+Silent Scope 2 USA support is prepared for controlled local Linux testing. See the [tester guide](docs/games/silent-scope-2/ss2-experimental-testing.md). The full repository regression suite passed on Linux (159 tests), all four retail profiles validate, and repeated live discovery and clean queue drain were demonstrated. Matching Story and Duel entry were demonstrated previously; completed matches, shared scoring and mission transitions remain unqualified. Windows live testing remains pending. This is not a stable release, and the underlying v0.3.2 runtime version is unchanged.
 
 ---
 
@@ -115,7 +115,7 @@ Check LINK discovery, synchronized gameplay, scoring and continues, area/stage t
 
 ## Evidence and limitations
 - US earlier relay: cooperative combat and assisted area transition; current build has not been requalified in extended US gameplay.
-- JP: live packet and node assignment verification; 35-second Linux two-console relay test, 3487 published groups, both reached readiness 3 and LINK became selectable; linked combat and transitions not yet qualified. See [comparison report](reports/tc3-japan-comparison.md).
+- JP: live packet and node assignment verification; 35-second Linux two-console relay test, 3487 published groups, both reached readiness 3 and LINK became selectable; linked combat and transitions not yet qualified. See [comparison report](docs/games/time-crisis/tc3-japan-comparison.md).
 - Snapshot check: both protocol profiles listed successfully; seven tests passed (three existing Japanese profile tests and four new persistent transport tests). Linux localhost TCP stub: 4000 concurrent read exchanges across eight worker threads used one accepted connection; tested close/reconnect, invalid/truncated/rejected replies, and no replay of a write whose reply was lost. The other existing 41 tests were not rerun. No real Windows or live emulator session was run for this transport patch.
 - Windows live transport, full campaign, cross-region sessions, and SLPS-25289 bundle revision remain unqualified. Do not expose PINE to a network. Packet sampling races and repeated samples remain possible.
 - No game assets, game binaries, BIOS, emulator, Python runtime or proprietary packet dumps included.

@@ -110,7 +110,7 @@
     }
   },
   "notes": {
-    "scope": "Historical static descriptor only. Active branch profile: protocols/ss2.u.protocol. See reports/ss2-us-ilink.md for live results.",
+    "scope": "Historical static descriptor only. Active branch profile: protocols/ss2.u.protocol. See docs/games/silent-scope-2/ss2-us-ilink-static.md for live results.",
     "remaining": [
       "Trace fragment consumers and integrity validation, message lengths and gameplay call sites.",
       "Qualify EUI-64 discovery, socket connection semantics, queue concurrency and teardown.",

@@ -1,5 +1,0 @@
-Virtual node management regression, Linux, Python 3.13.
-Command: python -m unittest discover -v
-Result: Ran 41 tests; OK (29 previous regression cases plus 12 new tests).
-New coverage: six-node peer lookup, physical ID limits and broadcast reservation, duplicate endpoint aliases, explicit/offset allocation, activation and restore, all-peer preflight, drift detection, write applied with lost reply, unconfirmed restoration, cancellation, legacy schema equivalence, malformed binding rejection.
-Live identity-only experiment: see virtual-node-live.txt. No new gameplay qualification or Windows validation.

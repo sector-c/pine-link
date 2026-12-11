@@ -72,9 +72,8 @@ when `TC4_RPC_COMPLETION=poll`. `TC4_RX_TIMEOUT_MS=off` disables it.
   agnostic and the hook is magic-guarded, but it has not run live.
 - Hardware rendering, full stages, game over and continue, and the US release.
 
-## Evidence
+## Tests
 
-`reports/evidence/tc4-nonblocking-20261210/summary.json`. Tests:
 `research/tc4/test_nonblocking.py` (shim build and pins, a Unicorn model of
 the fast path for send, receive, empty ring and decline, and the host ring
 rules), plus `test_automatic_windows.py`.

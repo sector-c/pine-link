@@ -35,7 +35,7 @@ Do not stop and restart PiNE.LINK in the middle of a match and assume that the t
 
 ## RC1
 
-The full Linux repository regression suite now passes (159 tests). See [RC1 qualification and release limits](ss2-release-candidate.md) before testing. Live Windows and completed linked matches remain unqualified.
+The full Linux repository regression suite now passes (159 tests). Live Windows and completed linked matches remain unqualified.
 
 ## Controller configuration for combat tests
 

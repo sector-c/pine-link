@@ -54,8 +54,7 @@ port or reader process failure is a fault, not silently treated as READY.
 
 `C1231LR`, `9600` baud, and `even` parity are **experimental defaults** for Cobra.
 A real stock EX service test now accepts the LR link, whereas BR stalled during
-initialization. JP and full card save/read are not qualified. See
-[stock EX live link test](pine-reader-stock-live-rx-link.md). Flags `--model`, `--baud`, and `--parity`
+initialization. JP and full card save/read are not qualified. Flags `--model`, `--baud`, and `--parity`
 are provided for controlled comparison. No automatic creation of meaningful
 Psychogun Card contents is included in this milestone. The game and reader
 must perform their own genuine exchange. The prior external UART shim and
@@ -100,9 +99,8 @@ as expected when the stock emulator provides **no NM00021 reader RX**.
 The stock UART log contains 5 valid initialize packets, 6 eject packets
 and 0 RX bytes. This is a reproducible negative control, not a card PASS.
 
-See [Cobra service-reader qualification](../../games/cobra/cobra-service-reader-qualification.md)
-and the read-only `python -m tools.cobra_service_trace` checker for the
-precise procedure and next acceptance criteria. Five focused parser tests pass.
+The read-only `python -m tools.cobra_service_trace` checker traces the
+service-menu reader exchange.
 
 ### Native model and persistence verification
 
@@ -114,9 +112,7 @@ Five two-cabinet parallel rounds produced 10/10 correct card save/reload
 cycles with different card data per cabinet. These fixtures do not run
 a complete patched PCSX2x6 executable or prove a passing in-game menu.
 
-See [native model qualification](pine-reader-native-model-roundtrip.md)
-for commands, evidence, limitations and the newly identified unsafe
-legacy `hasCard` status signal.
+The legacy `hasCard` status signal is unsafe to rely on.
 
 ### Remaining integration
 

@@ -24,13 +24,13 @@ Run two separate emulator instances, each with PINE enabled on a different endpo
 
 Set the right cabinet's side input **before boot** and leave it clear on the left. TC4 samples **JVS Push4 (bit `0x40`)** at boot. The project verified TC3's named **Link as 2P** checkbox live; the TC4 notes identify the input bit but do not establish the same checkbox mapping for every emulator build. Confirm the mapping in the PCSX2x6 profile you are using.
 
-**Current limit:** PiNE.LINK can fingerprint TC4. The game expects an AN986 USB Ethernet adapter for UDP traffic, and PCSX2x6 does not emulate that adapter. Setting the right side alone cannot start linked play. [TC4 transport findings](games/time-crisis/tc3-tc4-arcade-link.md)
+The game expects an AN986 USB Ethernet adapter, which PCSX2x6 does not emulate, so TC4 links only through the native link: run `START_NATIVE.cmd` first. [TC4 native link](games/time-crisis/tc4-nonblocking-completion.md) · [Windows beta](games/time-crisis/tc4-windows-native-beta.md)
 
 ### Cobra: The Arcade (NM00021)
 
 1. Use two matching CBR1 JP or two matching CBR2 EX cabinets. Match the **game and coin settings**. Use the service menu to assign **PCB1 / Cobra** and **PCB2 / Lady**. Check that the assignments survive a cold restart.
 2. For the Windows combined link-and-reader setup, start PiNE.LINK **before** cold-booting both cabinets so each reader can complete its startup handshake. Fully close both emulator processes before retrying a linked session. [Combined reader and link setup](games/cobra/pine-cobra-dual-reader-link.md)
-3. Look for **LINK ON 2** in the service menu. This is a status display. For Pair Play, credit both cabinets, start with the pedals, then aim at and shoot the **right-hand two-player card on both screens before the countdown ends**. A timeout can select solo play even with a working link. [EX cold-boot and menu verification](../reports/cobra-ex-cold-boot-admission-requalification-2026-11-29.md)
+3. Look for **LINK ON 2** in the service menu. This is a status display. For Pair Play, credit both cabinets, start with the pedals, then aim at and shoot the **right-hand two-player card on both screens before the countdown ends**. A timeout can select solo play even with a working link.
 
 ### Ridge Racer V Arcade Battle (NM00001)
 

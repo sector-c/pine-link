@@ -41,7 +41,7 @@
   "timing": {"activity_sample_seconds": 0.12, "node_publish_timeout_seconds": 3, "idle_poll_seconds": 0.001, "relay_delay_seconds": 0.004, "signature_check_seconds": 1},
   "notes": {
     "scope": "Game-layer EE memory relay, not IEEE 1394 hardware emulation. Only this exact retail revision is qualified in v0.1.",
-    "source": "Original NTSC-U SLUS-20645 VER 1.00, CRC 7290669C. Research checkpoint 2026-11-27. See reports/v0.1-area-transition.md.",
+    "source": "Original NTSC-U SLUS-20645 VER 1.00, CRC 7290669C.",
     "commands": ["Verify both identities and original instruction signatures before attachment.", "Require changing checksum-valid groups from both consoles.", "Replace secondary node getter instruction temporarily; wait for the game to publish node 1.", "Wait for empty destination queue; read consumer index and source group; recheck queue and identities.", "Write records in ring order, then producer index, then queued count in one PINE batch.", "Stop both directions before restoring the secondary instruction; fail closed if restoration cannot be verified."],
     "evidence": "v0.1 predecessor: sustained combat and continues; packaged v0.1: assisted outdoor-to-indoor transition, 162354 records including duplicates; no full stage or campaign qualification. v0.2 requires its own validation.",
     "limitations": "No atomic compare-and-write, duplicate and torn snapshots remain possible, no Windows or physical lightgun qualification. No assistance writes are included."

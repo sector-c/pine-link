@@ -80,7 +80,7 @@
   },
   "notes": {
     "scope": "Experimental US TCII game-layer relay; static and two-console LINK discovery verified. Not hardware emulation.",
-    "source": "SLUS-20219 v1.00 CRC D5D560FF; ELF SHA256 4083da84f2b5f02fde91771a1f5a5cef676ca4c2da663581049b4f33cd53f899. See reports/tc2-us-ilink.md.",
+    "source": "SLUS-20219 v1.00 CRC D5D560FF; ELF SHA256 4083da84f2b5f02fde91771a1f5a5cef676ca4c2da663581049b4f33cd53f899. See docs/games/time-crisis/tc2-us-ilink-static.md.",
     "commands": [
       "Verify both identities and original instruction signatures before attachment.",
       "Require changing checksum-valid groups from both consoles.",
