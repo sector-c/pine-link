@@ -32,9 +32,9 @@ EVENT_IDLE_SECONDS = float(os.environ.get('TC4_EVENT_IDLE_SECONDS', '0.5'))
 # raised the linked attract frame rate from ~20 to ~32 FPS on Linux.
 RX_TIMEOUT_SECONDS = float(os.environ['TC4_RX_TIMEOUT_MS'])/1000 if os.environ.get('TC4_RX_TIMEOUT_MS') else None
 MASK = 0xffffffff
-# Non-blocking build (rpc_handoff_nonblocking.S + rpc_fast_path.S): guest
+# Non-blocking build (research/libnet, table games/tc4.h): guest
 # send/receive rings at 0xC0000, inside the 0x95964-0xFFFFF gap TC4 leaves
-# unused. Layout as research/cobra_fast_path.S; magic word written last.
+# unused. Layout as research/libnet/libnet_fast_path.S; magic word written last.
 RING, RING_BYTES, RING_MARGIN, RING_SLOTS, RING_SLOT = 0x0c0000, 0xa400, 0x1000, 8, 0x880
 RING_TX, RING_RX, RING_CODE, RING_MAGIC = 0x1000, 0x6000, 0x80, 0x424e4c50
 NONBLOCKING_MARK = struct.pack('<I', 0x3c0a424e)  # lui $10,0x424e: the guarded hook

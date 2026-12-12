@@ -6,16 +6,14 @@ Only the independently written shim is built; the resulting ELF is not distribut
 import argparse
 import hashlib
 from pathlib import Path
-import struct
-import subprocess
-import tempfile
 from .native_boundary import inspect_elf
 
 ENTRY=0x2d8620
 END=0x2d8890
 OFFSET=ENTRY-0x100000+0x100
 
-COMPLETIONS={'poll':'rpc_handoff.S','blocking':'rpc_handoff_blocking.S','nonblocking':'rpc_handoff_nonblocking.S'}
+# Built from the shared LIBNET shim (research/libnet) with TC4's table.
+COMPLETIONS=('poll','blocking','nonblocking')
 
 
 def completion_mode(environ=None):
@@ -30,25 +28,10 @@ def completion_mode(environ=None):
 
 
 def shim_bytes(clang='clang',completion=None):
-    source=Path(__file__).with_name(COMPLETIONS[completion or completion_mode()])
-    with tempfile.TemporaryDirectory() as temp:
-        obj=Path(temp)/'shim.o'
-        subprocess.run([clang,'-target','mipsel-linux-gnu','-march=mips3','-mabi=32','-mno-abicalls','-fno-pic','-c',str(source),'-o',str(obj)],check=True)
-        b=obj.read_bytes()
-    if b[:7]!=b'\x7fELF\x01\x01\x01' or struct.unpack_from('<H',b,18)[0]!=8:
-        raise ValueError('not a little-endian MIPS ELF object')
-    shoff=struct.unpack_from('<I',b,32)[0]
-    entsize,n,strings=struct.unpack_from('<3H',b,46)
-    if entsize!=40 or not 0<strings<n or shoff+entsize*n>len(b):raise ValueError('bad sections')
-    sections=[struct.unpack_from('<10I',b,shoff+40*i) for i in range(n)]
-    st=sections[strings]; names=b[st[4]:st[4]+st[5]]
-    found=[]
-    for sec in sections:
-        name=names[sec[0]:].split(b'\0',1)[0]
-        if sec[1] in (4,9) and sec[5]:raise ValueError('shim contains unresolved relocation')
-        if name==b'.text':found.append(b[sec[4]:sec[4]+sec[5]])
-    if len(found)!=1 or not 0<len(found[0])<=END-ENTRY or len(found[0])%4:raise ValueError('shim size')
-    return found[0]
+    from research.libnet.build import handoff
+    code,_=handoff('tc4',completion or completion_mode(),clang)
+    if not 0<len(code)<=END-ENTRY or len(code)%4:raise ValueError('shim size')
+    return code
 
 def stage(source,destination,clang='clang'):
     original=inspect_elf(source)

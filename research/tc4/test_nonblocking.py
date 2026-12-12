@@ -3,8 +3,6 @@ CPU with a minimal model kernel, and the host rings against model memory.
 Offline only; build reproducibility is checked when clang is installed."""
 import shutil
 import struct
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,12 +14,12 @@ except ImportError:  # optional research dependency
 
 from .live_rpc_handoff import (Service, Rings, RING, RING_TX, RING_RX, RING_SLOT, RING_MAGIC,
                                MB_OFFSET, SIZES, NONBLOCKING_MARK, fast_path, pair_nonblocking)
+from research.libnet import build as libnet
 from .rpc_wrapper_replay import CONTEXTS, ADDR, pack
 from .socket_provider import SIZE, PORT, IPS
 from .stage_rpc_handoff import ENTRY, END
 
 HERE = Path(__file__).parent
-CLANG = ['clang', '-target', 'mipsel-linux-gnu', '-march=mips3', '-mabi=32', '-mno-abicalls', '-fno-pic']
 WAIT, SIGNAL, ALARM = 0x10d5a0, 0x10d580, 0x1192b0
 RETURN, LOCK = 0x100000, 5
 
@@ -30,22 +28,15 @@ def shim():
     return bytes.fromhex((HERE/'rpc_handoff_nonblocking.hex').read_text())
 
 
-NM = shutil.which('llvm-nm') or shutil.which('nm')
 
 
-@unittest.skipUnless(shutil.which('clang') and shutil.which('llvm-objcopy') and NM, 'MIPS clang toolchain not installed')
+@unittest.skipUnless(shutil.which('clang'), 'MIPS clang toolchain not installed')
 class BuildTests(unittest.TestCase):
     def test_hex_matches_source(self):
-        with tempfile.TemporaryDirectory() as td:
-            o = Path(td)/'nb.o'
-            subprocess.run([*CLANG, '-c', str(HERE/'rpc_handoff_nonblocking.S'), '-o', str(o)], check=True)
-            subprocess.run(['llvm-objcopy', '-O', 'binary', '--only-section=.text', str(o), str(Path(td)/'nb.bin')], check=True)
-            self.assertEqual((Path(td)/'nb.bin').read_bytes(), shim())
-            syms = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.run([NM, str(o)], capture_output=True, text=True, check=True).stdout.splitlines() if len(l.split()) == 3}
-            f = Path(td)/'fp.o'
-            subprocess.run([*CLANG, f'-DUNLOCK_OFF={syms["unlock"]-syms["resume"]}', '-c', str(HERE/'rpc_fast_path.S'), '-o', str(f)], check=True)
-            subprocess.run(['llvm-objcopy', '-O', 'binary', '--only-section=.text', str(f), str(Path(td)/'fp.bin')], check=True)
-            self.assertEqual((Path(td)/'fp.bin').read_bytes(), fast_path())
+        """The shared LIBNET source (research/libnet) with TC4's table."""
+        code, _ = libnet.handoff('tc4', 'nonblocking')
+        self.assertEqual(code, shim())
+        self.assertEqual(libnet.fast_path('tc4'), fast_path())
 
     def test_fits_and_is_marked(self):
         self.assertLessEqual(len(shim()), END-ENTRY)

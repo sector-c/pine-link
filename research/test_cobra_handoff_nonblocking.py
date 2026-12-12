@@ -7,8 +7,6 @@ and llvm-objcopy are installed.
 """
 import shutil
 import struct
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,10 +14,10 @@ from arcade_profiles import EX, JP
 from research.cobra_host_contract import Service, address, align, pack
 from research.cobra_runtime_trial import (NONBLOCKING, RING, RING_RX, RING_SLOT, RING_TX, Rings,
                                           fast_path, layout_for, ring_image)
+from research.libnet import build as libnet
 from research.test_cobra_handoff_blocking import LOCK, MASK, PROFILES, Machine, shim, uc
 
 HERE = Path(__file__).parent
-CLANG = ['clang', '-target', 'mipsel-linux-gnu', '-march=mips3', '-mabi=32', '-mno-abicalls', '-fno-pic']
 
 
 def nb(rev, **kw):
@@ -34,21 +32,15 @@ def send_request(m, n=100, fill=0xab):
     raw = raw.ljust(align(36+n), b'\0'); m.u.mem_write(m.tx+64, raw); return raw
 
 
-@unittest.skipUnless(shutil.which('clang') and shutil.which('llvm-objcopy') and shutil.which('llvm-nm'), 'MIPS clang toolchain not installed')
+@unittest.skipUnless(shutil.which('clang'), 'MIPS clang toolchain not installed')
 class BuildTests(unittest.TestCase):
     def test_hex_matches_source_and_unlock_offset(self):
+        """The shared LIBNET source (research/libnet) with Cobra's tables."""
         for rev in ('ex', 'jp'):
-            with tempfile.TemporaryDirectory() as td:
-                d = ['-DCBR_JP'] if rev == 'jp' else []; o = Path(td)/'nb.o'
-                subprocess.run([*CLANG, *d, '-c', str(HERE/'cobra_handoff_nonblocking.S'), '-o', str(o)], check=True)
-                subprocess.run(['llvm-objcopy', '-O', 'binary', '--only-section=.text', str(o), str(Path(td)/'nb.bin')], check=True)
-                syms = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.run(['llvm-nm', str(o)], capture_output=True, text=True, check=True).stdout.splitlines() if len(l.split()) == 3}
-                self.assertEqual((Path(td)/'nb.bin').read_bytes().hex(), (HERE/f'cobra_handoff_nonblocking_{rev}.hex').read_text())
-                self.assertEqual(syms['handler'], NONBLOCKING.handler)
-                off = syms['unlock']-syms['resume']; f = Path(td)/'fp.o'
-                subprocess.run([*CLANG, *d, f'-DUNLOCK_OFF={off}', '-c', str(HERE/'cobra_fast_path.S'), '-o', str(f)], check=True)
-                subprocess.run(['llvm-objcopy', '-O', 'binary', '--only-section=.text', str(f), str(Path(td)/'fp.bin')], check=True)
-                self.assertEqual((Path(td)/'fp.bin').read_bytes().hex(), (HERE/f'cobra_fast_path_{rev}.hex').read_text())
+            code, syms = libnet.handoff(f'cobra_{rev}', 'nonblocking')
+            self.assertEqual(code.hex(), (HERE/f'cobra_handoff_nonblocking_{rev}.hex').read_text())
+            self.assertEqual(syms['handler'], NONBLOCKING.handler)
+            self.assertEqual(libnet.fast_path(f'cobra_{rev}').hex(), (HERE/f'cobra_fast_path_{rev}.hex').read_text())
 
 
 class LayoutTests(unittest.TestCase):

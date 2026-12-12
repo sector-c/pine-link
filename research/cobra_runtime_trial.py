@@ -20,13 +20,15 @@ ORIGINAL={EX.id:'567f670849b8ed86256312b6ba842bfa60364fc939e406592488e11310171a5
           JP.id:'8ec15728688558fa7dda432efd71320af953d07d3025c20f101e9fa6527b7757'}
 SHIM={EX.id:'575e95450e3a38dc309848883ae8cfc5ab6f982750c01eb9573c3990b372c07a',
       JP.id:'6e44fb99a400c4f9b711af2c0874d5a80dc7e04d6c241fc65b94f2b0276c76fb'}
-# cobra_handoff_blocking.S: one blocking wait per request, signalled from a
+# Images are built from the shared LIBNET shim (research/libnet, tables
+# games/cobra_ex.h and cobra_jp.h); the .hex files pin them.
+# Blocking build: one blocking wait per request, signalled from a
 # game timer-library alarm when the host ack lands (no per-poll churn).
 BLOCKING_SHIM={EX.id:'2fb424feb1feb9786d24ee29058925bd40f9208610a05e47c313e3ff7bd01b33',
                JP.id:'c860cee3d44e217307bcff763c33e6d17769fbda2557fdad8a6c01bfd3d6ae06'}
 FOOTPRINT=624  # original native RPC routine bytes replaced in RAM
-# cobra_handoff_nonblocking.S + cobra_fast_path.S: sends and buffered receives
-# complete in the guest without waiting for the host (see the .S headers).
+# Non-blocking build + fast path: sends and buffered receives complete in
+# the guest without waiting for the host (see research/libnet/*.S).
 NONBLOCKING_SHIM={EX.id:'4ef867e7d7c0f9af7e967c36bd2741ae3e89fefaea8c84521c806da69446dd35',JP.id:'6b7ac55209557e681c7adb0d33ef392ac2f45d04a9bc79c793554706fb9d6f91'}
 FAST_PATH={EX.id:'3b20051a005d5e7ac69cc6a3f424d332b754b65c55124b5774af2e6776aa56a0',JP.id:'652a81cd055b03d6f3ca3973c15f940bb482deed51c56ee6439a778281085194'}
 RING=A+0x0c0000        # guest ring region (kernel/ELF gap, proven zero at install)

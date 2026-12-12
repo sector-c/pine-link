@@ -1,7 +1,4 @@
 """Offline compiled guest / host contract and failure-injection tests."""
-from pathlib import Path
-import subprocess
-import tempfile
 import unittest
 from research.cobra_host_contract import Service, Dispatcher, Request, pack, align, address, MASK
 from research.test_cobra_handoff_candidate import CPU, PROFILES
@@ -94,12 +91,8 @@ class ContractTests(unittest.TestCase):
 
 
 def build(rev):
-    source=Path(__file__).with_name('cobra_handoff_retained.S')
-    with tempfile.TemporaryDirectory() as td:
-        obj=Path(td)/'a.o';raw=Path(td)/'a.bin'
-        subprocess.run(['clang','-target','mipsel-linux-gnu','-march=mips3','-mabi=32','-mno-abicalls','-fno-pic',*(['-DCBR_JP'] if rev=='JP' else []),'-c',str(source),'-o',str(obj)],check=True)
-        subprocess.run(['llvm-objcopy','-O','binary','--only-section=.text',str(obj),str(raw)],check=True)
-        return raw.read_bytes()
+    from research.libnet.build import handoff
+    return handoff(f'cobra_{rev.lower()}','poll')[0]
 
 
 class RetainedStop(Exception):pass
