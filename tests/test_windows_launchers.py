@@ -20,8 +20,8 @@ RESEARCH_FLAGS = (
 
 
 class LauncherTests(unittest.TestCase):
-    def test_start_cmd_uses_normal_hub_and_forwards_optional_flags(self):
-        source = (ROOT / "Start.cmd").read_text(encoding="utf-8")
+    def test_legacy_launcher_preserves_hub_and_optional_flags(self):
+        source = (ROOT / "START_RELAY.cmd").read_text(encoding="utf-8")
         self.assertIn('pushd "%~dp0"', source)
         self.assertIn("where py >nul 2>&1", source)
         self.assertIn("where python >nul 2>&1", source)
@@ -35,6 +35,26 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn("--confirm-disposable", source)
         self.assertNotIn("--cobra-windows-qualification", source)
         self.assertNotIn("--seconds 600", source)
+
+    def test_default_native_launcher_and_compatibility_alias(self):
+        source = (ROOT / "Start.cmd").read_text()
+        for command in ('py -3 -m research.native_attach %*',
+                        'python -m research.native_attach %*'):
+            self.assertIn(command, source)
+        self.assertNotIn('"pine_link.py"', source)
+        self.assertIn('PINE_COBRA_NATIVE_COMPLETION=nonblocking', source)
+        self.assertIn('where python', source)
+        self.assertIn('exit /b %EXITCODE%', source)
+        alias = (ROOT / "START_NATIVE.cmd").read_text()
+        self.assertIn('call "%~dp0Start.cmd" %*', alias)
+        self.assertIn('exit /b %ERRORLEVEL%', alias)
+
+    def test_legacy_helpers_do_not_send_hub_options_to_native(self):
+        for name in ('TEST_COBRA_ALL.cmd', 'TEST_COBRA_LINK.cmd',
+                     'TEST_COBRA_READER.cmd', 'beta-tests/launch_pair.py'):
+            source = (ROOT / name).read_text()
+            self.assertIn('START_RELAY.cmd', source, name)
+            self.assertNotIn('"%~dp0Start.cmd"', source, name)
 
     def test_windows_cobra_all_is_unbounded_two_reader_ex_qualification(self):
         source=(ROOT / 'TEST_COBRA_ALL.cmd').read_text(encoding='utf-8')

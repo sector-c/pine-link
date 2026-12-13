@@ -3,11 +3,11 @@
 Retail disc: Silent Scope 2: Dark Silhouette USA (SLUS-20243 / CRC 6689682D).
 Code: `research/ss2/`. No `.protocol` file is read. This replaces the relay
 (`ee-ss2-ring-relay-v1`, [testing guide](ss2-experimental-testing.md)) for this
-disc when `START_NATIVE.cmd` is used; do not run both on the same emulators.
+disc when `Start.cmd` is used; do not run both on the same emulators.
 
 ## Use
 
-1. Run `START_NATIVE.cmd` first (Linux: `python -m research.native_attach`;
+1. Run `Start.cmd` first (Linux: `python -m research.native_attach`;
    SS2 only: `python -m research.ss2.ss2_attach`).
 2. Start both emulators and the game the way you normally do, PINE on 28011
    (console 1) and 28012 (console 2).

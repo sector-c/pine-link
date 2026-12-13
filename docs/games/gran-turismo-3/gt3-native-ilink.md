@@ -3,11 +3,11 @@
 Retail disc: Gran Turismo 3 A-spec USA v1.10 (PBPX-95503 / CRC 8AA991B0).
 Code: `research/gt3/`. No `.protocol` file is read. This replaces the relay
 (`gt3-pine-relay-v1`, [GT3 PINE relay](gt3-pine-relay.md)) for this disc when
-`START_NATIVE.cmd` is used; do not run both on the same emulators.
+`Start.cmd` is used; do not run both on the same emulators.
 
 ## Use
 
-1. Run `START_NATIVE.cmd` first (Linux: `python -m research.native_attach`).
+1. Run `Start.cmd` first (Linux: `python -m research.native_attach`).
 2. Start both emulators and the game the way you normally do, PINE on 28011
    (console 1) and 28012 (console 2).
 3. On both consoles: Arcade Mode > i.LINK Battle > Compete, then pick course,

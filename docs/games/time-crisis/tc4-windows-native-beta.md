@@ -10,7 +10,7 @@ linked on Linux); see [TC4 non-blocking completion](tc4-nonblocking-completion.m
 
 ## First-stage test
 
-Close all prior emulators, `Start.cmd`, and other PINE clients. Use stock PCSX2x6
+Close all prior emulators, `START_RELAY.cmd`, and other PINE clients. Use stock PCSX2x6
 0.2.22 with a separate, working **flat portable** installation for each cabinet
 (`pcsx2-qt.exe` beside `inis/PCSX2.ini`); use trusted inactive templates and the
 original NM00032 System Super 256 `.acgame` assets. The launcher copies both

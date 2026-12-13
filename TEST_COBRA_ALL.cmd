@@ -26,7 +26,7 @@ if exist "%COBRA_P2_ACGAME%" goto :p2_chosen
 set "COBRA_P2_ACGAME=%COBRA_GAMES_ROOT%\NM00021-EX-2P.acgame"
 :p2_chosen
 
-if not exist "%~dp0Start.cmd" goto :missing_pine
+if not exist "%~dp0START_RELAY.cmd" goto :missing_pine
 if not exist "%~dp0pine_link.py" goto :missing_pine
 if not exist "%COBRA_P1_EXE%" goto :missing_p1_emu
 if not exist "%COBRA_P2_EXE%" goto :missing_p2_emu
@@ -65,9 +65,9 @@ if errorlevel 2 exit /b 0
 
 rem CHOICE returns ERRORLEVEL 1 for Y; START preserves that status on success.
 rem Reset it before EACH asynchronous launch, or a successful START looks failed.
-rem Start the hub asynchronously: Start.cmd intentionally runs until shutdown.
+rem Start the hub asynchronously: START_RELAY.cmd intentionally runs until shutdown.
 call :reset_errorlevel
-start "PiNE.LINK Cobra EX" /D "%~dp0" "%~dp0Start.cmd" --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --slots 28011 28012
+start "PiNE.LINK Cobra EX" /D "%~dp0" "%~dp0START_RELAY.cmd" --cobra-windows-qualification --reader-auto --reader-capture-prints --reader-trace-cards --confirm-disposable --slots 28011 28012
 if errorlevel 1 goto :pine_start_failed
 rem Give the hub time to bind before cold-booting either cabinet.
 timeout /T 2 /NOBREAK >nul
@@ -88,7 +88,7 @@ echo Experimental Windows qualification. Session has no fixed time limit; close 
 exit /b 0
 
 :missing_pine
-echo ERROR: Start.cmd or pine_link.py is missing from "%~dp0".
+echo ERROR: START_RELAY.cmd or pine_link.py is missing from "%~dp0".
 goto :failed
 :missing_p1_emu
 echo ERROR: Player 1 PCSX2x6 not found: "%COBRA_P1_EXE%"
@@ -117,7 +117,7 @@ goto :failed
 echo ERROR: Python 3 was not found on PATH.
 goto :failed
 :pine_start_failed
-echo ERROR: Could not launch Start.cmd; no emulator was started.
+echo ERROR: Could not launch START_RELAY.cmd; no emulator was started.
 goto :failed
 :p1_start_failed
 echo ERROR: PCB1 launch failed. Close PiNE.LINK before retrying.

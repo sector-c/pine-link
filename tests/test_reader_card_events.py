@@ -86,7 +86,7 @@ class ReaderCardEventTests(unittest.TestCase):
                               protocol_id='cobra.jp',adapter_id='sanwa_c1231lr')
             hub._read_log(s)
             self.assertEqual(len(notices),2)
-            self.assertTrue(all('Start.cmd --card-insert 2 --revision jp' in x
+            self.assertTrue(all('START_RELAY.cmd --card-insert 2 --revision jp' in x
                                 for x in notices))
             hub.close()
 

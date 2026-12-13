@@ -40,7 +40,7 @@ def main(argv=None):
     parser.add_argument('--protocol-grace', type=float, help='seconds to retain an empty protocol lock')
     cobra = parser.add_mutually_exclusive_group()
     cobra.add_argument('--windows-normal', action='store_true',
-                       help='normal Windows Start.cmd hub with Cobra readers, prints and EX link')
+                       help='normal Windows START_RELAY.cmd hub with Cobra readers, prints and EX link')
     cobra.add_argument('--cobra-auto', dest='cobra_auto', action='store_true', default=None)
     cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false')
     cobra.add_argument('--cobra-windows-qualification', action='store_true',

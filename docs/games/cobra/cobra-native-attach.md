@@ -1,13 +1,13 @@
 # Native link: start PiNE.LINK first (attach flow) — Cobra, TC3, TC4 and RRV
 
-2026-12-10. Experimental. `START_NATIVE.cmd` in the repository root.
+2026-12-10. Experimental. `Start.cmd` in the repository root.
 
 ## Use
 
-1. Run `START_NATIVE.cmd`. It prints `PINE.LINK READY`.
+1. Run `Start.cmd`. It prints `PINE.LINK READY`.
 2. Start both emulators and the same supported game the way you normally do (no paused start,
    no special INI). Player 1's cabinet must be on PINE port 28011 and player
-   2's on 28012; `START_NATIVE.cmd --slots A B` changes that (player 1 first). On Linux,
+   2's on 28012; `Start.cmd --slots A B` changes that (player 1 first). On Linux,
    run `python -m research.native_attach --slots PATH_A PATH_B` with the two
    emulator Unix PINE sockets; the Linux backend cannot identify TCP peers.
    Time Crisis 3: tick "Link as 2P" on player 2's emulator ([TC3 native](../time-crisis/tc3-native-ilink.md)).
@@ -42,7 +42,7 @@ can write them and capture print artwork. In a separate command window, use
 `python -m hub.card_gui --revision ex --slots 1 2` (replace `ex` with `jp` for JP).
 Optional `--reader-card SLOT:blank` or `SLOT:card.bin.N`, `--reader-state-dir`,
 and `--reader-font-source` match the dedicated launcher. Use the same state
-directory for the card selector. `START_NATIVE.cmd --no-readers` restores the
+directory for the card selector. `Start.cmd --no-readers` restores the
 link-only path. The dedicated paused-start beta launchers remain available.
 
 This running-attach reader integration is tested offline only; the original
@@ -67,7 +67,7 @@ across a late join). Windows and live qualification of those safeguards are pend
 
 ## Ridge Racer V Arcade Battle
 
-The same `START_NATIVE.cmd` also discovers and serves RRV, using its pinned
+The same `Start.cmd` also discovers and serves RRV, using its pinned
 code signatures and existing native router. Use matching revisions and
 distinct PCB IDs. One RRV cabinet can reconnect while the other runs; when
 both leave, the watcher resumes discovery. The dedicated

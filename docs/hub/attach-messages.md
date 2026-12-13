@@ -1,6 +1,6 @@
 # PiNE.LINK attach messages
 
-Codes 1–3 are implemented for Cobra, TC3, TC4, RRV, SS2 and PS2 TC2/TC3 in `START_NATIVE.cmd`, and codes 2–3 for GT3, ([native attach flow](../games/cobra/cobra-native-attach.md)).
+Codes 1–3 are implemented for Cobra, TC3, TC4, RRV, SS2 and PS2 TC2/TC3 in `Start.cmd`, and codes 2–3 for GT3, ([native attach flow](../games/cobra/cobra-native-attach.md)).
 
 Start PiNE.LINK first, then start each cabinet normally. An attach failure is reported as:
 

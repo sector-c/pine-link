@@ -9,7 +9,7 @@ Profile: `protocols/gt3.u.110.protocol` (schema 7). Status: experimental.
 
 1. Start two PCSX2 instances with the original GT3 USA 1.10 disc, each with
    PINE enabled on its own slot (for example 28011 and 28012).
-2. Run `python pine_link.py` (Linux) or double-click `Start.cmd` (Windows).
+2. Run `python pine_link.py` (Linux) or double-click `START_RELAY.cmd` (Windows).
 3. On both consoles choose **Arcade > i.LINK Battle**. The hub pairs the two
    consoles once both games have initialised their i.LINK message pool, and
    prints `GT3 TOPOLOGY written` for each. Both screens then show Console IDs

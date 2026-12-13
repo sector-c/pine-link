@@ -136,7 +136,7 @@ def run_native_cobra(revision):
     print("Native Cobra beta: original portable installations and original game assets (writable).", flush=True)
     print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
     print("Ctrl+C ends the native session; do not change emulator settings during the trial.", flush=True)
-    print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)
+    print("Close previous emulators, START_RELAY.cmd and other PINE clients. Do not reset or load states.", flush=True)
     no_readers = os.environ.get("PINE_NATIVE_NO_READERS") == "1"
     print("Socket-only diagnostic (readers disabled)." if no_readers else
           "Both readers and print capture enabled.", "Logs:", output, flush=True)
@@ -179,7 +179,7 @@ def run_native_tc4():
     print("Native TC4 beta:", completion, "completion | receive timeout", (timeout + " ms") if timeout else "off", "| Logs:", output, flush=True)
     print("Native TC4 beta: your installations and game files are used in place (no copies).", flush=True)
     print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
-    print("Close previous emulators, Start.cmd and other PINE clients. Do not reset or load states.", flush=True)
+    print("Close previous emulators, START_RELAY.cmd and other PINE clients. Do not reset or load states.", flush=True)
     result = subprocess.run([
         sys.executable, "-m", "research.tc4.automatic_windows",
         "--exes", *(str(exe) for exe, _ in pairs),
@@ -193,7 +193,7 @@ def run_native_tc4():
 def main(game):
     if os.name != "nt":
         raise ValueError("These launchers require Windows.")
-    if not (ROOT / "Start.cmd").is_file():
+    if not (ROOT / "START_RELAY.cmd").is_file():
         raise ValueError("Place beta-tests directly inside your PiNE.LINK checkout.")
     if game in ("COBRA_NATIVE_EX", "COBRA_NATIVE_JP"):
         return run_native_cobra(game.rsplit("_", 1)[1])
@@ -208,11 +208,11 @@ def main(game):
         input("Close any running PiNE.LINK hub and previous guests, then press Enter to launch TC4. ")
     elif os.environ.get("PINE_REUSE_HUB") != "1":
         args = ["--tc3-link", "28011", "28012"] if game.startswith("TC3_ARCADE_") else []
-        hub = subprocess.Popen([os.environ["COMSPEC"], "/d", "/c", "Start.cmd", *args],
+        hub = subprocess.Popen([os.environ["COMSPEC"], "/d", "/c", "START_RELAY.cmd", *args],
                                cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
         time.sleep(2)
         if hub.poll() is not None:
-            raise RuntimeError("Start.cmd exited before the guests launched.")
+            raise RuntimeError("START_RELAY.cmd exited before the guests launched.")
     for slot, (exe, media) in enumerate(commands, 1):
         guest = subprocess.Popen([str(exe), "-portable", "--", str(media)], cwd=exe.parent)
         print(f"Player {slot}: PID {guest.pid}, {media}", flush=True)

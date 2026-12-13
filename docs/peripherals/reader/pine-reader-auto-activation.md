@@ -29,9 +29,9 @@ Cobra's original `0x33` enters RUNNING (`30 30 33`) and then WAITING
 (`30 30 34`). **In the default reader mode, shoot the YES / PLEASE INSERT GAME CARD panel** on the original ownership screen. The reader uses the original EX/JP menu phase, selection, gun trigger and offscreen sensor through the existing authenticated PINE lease. It additionally checks current raw and processed aim, and binds each shot to the current reader command. A trigger held before WAITING, NO, offscreen and central dead-zone shots, other menus, absent cards, or unreadable state do not authorize insertion. Explicit operator controls remain available:
 
 ```bat
-Start.cmd --card-insert 1 --revision ex
-Start.cmd --card-insert 2:card.bin.3 --revision ex
-Start.cmd --card-insert 1:blank --revision jp
+START_RELAY.cmd --card-insert 1 --revision ex
+START_RELAY.cmd --card-insert 2:card.bin.3 --revision ex
+START_RELAY.cmd --card-insert 1:blank --revision jp
 ```
 
 `--card-insert 1` uses the slot's saved default; with a truly empty shared
@@ -46,7 +46,7 @@ and the existing reader returns to no-card (`R=30`). To explicitly simulate
 the human taking the ejected card at that position, use:
 
 ```bat
-Start.cmd --card-remove 1 --revision ex
+START_RELAY.cmd --card-remove 1 --revision ex
 ```
 
 That optional request applies only after the game's eject and cannot grab
@@ -81,7 +81,7 @@ READER CARD REMOVED slot=1 card=card.bin.1
 
 The *selected* file is now the cabinet's default, but it is **not inserted**
 during boot or idle gameplay. On the next game, choose YES when Cobra asks whether you have a card.
-In service tests use `Start.cmd --card-insert 1 --revision ex` (or `jp`) while the reader shows WAITING. Normal gameplay uses the on-screen YES shot. The original `0x80` eject automatically returns the reader to empty. JVS Start is not used. `--reader-insert-mode manual` and `--reader-insert-mode automatic` are explicit fallbacks.
+In service tests use `START_RELAY.cmd --card-insert 1 --revision ex` (or `jp`) while the reader shows WAITING. Normal gameplay uses the on-screen YES shot. The original `0x80` eject automatically returns the reader to empty. JVS Start is not used. `--reader-insert-mode manual` and `--reader-insert-mode automatic` are explicit fallbacks.
 
 If the console never prints **CREATED** when the game ejects a purchased card,
 look for a missing or failed original `0x53` write and `0x80` eject instead
@@ -122,7 +122,7 @@ already exist as complete files in the shared library.
 running, queue a different player card without opening another PINE client:
 
 ```bat
-Start.cmd --card-swap 2:card.bin.3 --revision ex
+START_RELAY.cmd --card-swap 2:card.bin.3 --revision ex
 ```
 
 Use `--revision jp` for Cobra JP or omit `2:` for slot 1. The command

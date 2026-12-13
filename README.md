@@ -18,11 +18,11 @@ displays.
 
 It links games in two ways:
 
-- **Native link** (`START_NATIVE.cmd`, preferred). As each game boots,
+- **Native link** (`Start.cmd`, preferred). As each game boots,
   PiNE.LINK points the game's own network or i.LINK library calls at a small
   in-memory shim. The game keeps running its real link code at its own frame
   rate, and PiNE.LINK only moves the datagrams between emulators.
-- **Relay** (`Start.cmd` / `python pine_link.py`). The older path: PiNE.LINK
+- **Relay** (`START_RELAY.cmd` / `python pine_link.py`). The older path: PiNE.LINK
   polls each game's send buffers over PINE and writes them into the other
   game's receive buffers. It needs per-game memory layouts and is sensitive to
   emulator speed.
@@ -35,9 +35,9 @@ It links games in two ways:
 All links are experimental. "Live" means a linked session was run on Linux;
 Windows is not yet qualified for most games.
 
-| Game | ID | Native (`START_NATIVE.cmd`) | Relay |
+| Game | ID | Native (`Start.cmd`) | Relay |
 | :--- | :--- | :--- | :--- |
-| Cobra: The Arcade | NM00021 EX (CBR2) / JP (CBR1) | [yes](docs/games/cobra/cobra-native-attach.md), with card readers | `Start.cmd` (Windows EX), `--cobra-auto` |
+| Cobra: The Arcade | NM00021 EX (CBR2) / JP (CBR1) | [yes](docs/games/cobra/cobra-native-attach.md), with card readers | `START_RELAY.cmd` (Windows EX), `--cobra-auto` |
 | Time Crisis 3 (arcade) | NM00012 JP / EX / US | [yes](docs/games/time-crisis/tc3-native-ilink.md) | [`--tc3-link`](docs/games/time-crisis/tc3-tc4-arcade-link.md) |
 | Time Crisis 4 (arcade) | NM00032 | [yes](docs/games/time-crisis/tc4-nonblocking-completion.md) ([Windows beta](docs/games/time-crisis/tc4-windows-native-beta.md)) | no |
 | Ridge Racer V Arcade Battle | NM00001 | [yes](docs/games/ridge-racer-v/rrv-native-ilink.md) | [`--rrv-link`](docs/games/ridge-racer-v/rrv-ilink-relay.md) |
@@ -56,7 +56,7 @@ Requires Python 3.10+ (standard library only).
 1. Give each emulator its own settings, SRAM and PINE port: player 1's
    cabinet on **28011**, player 2's on **28012**. Set each game's own side or
    cabinet setting as described in [link setup](docs/link-setup.md).
-2. Run `START_NATIVE.cmd` first (Linux:
+2. Run `Start.cmd` first (Linux:
    `python -m research.native_attach --slots /path/pcb1.sock /path/pcb2.sock`).
    Close any other PINE tool first.
 3. Start both emulators and the game the way you normally do. Each port
@@ -77,7 +77,15 @@ Game notes:
 - **Silent Scope 2:** set Link ID Player1 / Player2 (Options > System Settings), then Linked Play on both.
 - **Gran Turismo 3:** Arcade > i.LINK Battle on both; port 28011 is console 1.
 
-## Relay hub
+## Legacy relay hub (being phased out)
+
+Native is now the default Windows startup. `START_NATIVE.cmd` remains an alias
+for `Start.cmd`. Existing relay commands must use `START_RELAY.cmd` or
+`python pine_link.py`; their options are not accepted by the native launcher.
+The legacy engines remain available during native qualification, including
+Japanese retail TC3 and Tekken Live Monitor coverage. Native startup uses two
+explicit ports (28011/28012 by default); it does not use the relay hub's
+eight-slot discovery or `[PiNE.HUB]` settings.
 
 ```text
 python pine_link.py                    # scan slots 7651-7658
@@ -87,7 +95,7 @@ python pine_link.py --check-config     # print resolved settings, no connections
 python pine_link.py --list-protocols
 ```
 
-On Windows, `Start.cmd` starts the hub with Cobra card readers, print capture
+On Windows, `START_RELAY.cmd` starts the hub with Cobra card readers, print capture
 and the Cobra EX link enabled, using the slots in `pine_link.ini`
 (28011-28018). The hub pairs matching retail TC2, TC3, SS2 and GT3 guests
 and fingerprinted arcade cabinets on separate slots. On Linux, stock PCSX2
@@ -107,7 +115,7 @@ reader-writer and card printer, so no YACardEmu build is needed.
 - Cards are stored beside PiNE.LINK under `reader/games/cobra.ex/cards/` and
   `reader/games/cobra.jp/cards/` (`card.bin.1`, `card.bin.2`, ...).
 - Pick a card per cabinet with `--reader-card 1:card.bin.2`, swap live with
-  `Start.cmd --card-swap 2:card.bin.3 --revision ex`, or use the desktop picker
+  `START_RELAY.cmd --card-swap 2:card.bin.3 --revision ex`, or use the desktop picker
   `--reader-cards-ui`.
 - At "PLEASE INSERT GAME CARD", shoot YES to insert the selected card.
 - `--reader-capture-prints` saves each print as `card.N.png` using the shared
@@ -129,8 +137,9 @@ implemented.
 ## Repository layout
 
 ```text
-START_NATIVE.cmd        native link launcher (research/native_attach.py)
-Start.cmd, pine_link.py relay hub entry point
+Start.cmd               native link launcher (research/native_attach.py)
+START_NATIVE.cmd        compatibility alias for Start.cmd
+START_RELAY.cmd, pine_link.py legacy relay hub entry point
 pine_sol.py             PINE client (one persistent connection per emulator)
 research/               native link: watcher, per-game attach/pin modules, shims
   native_attach.py        shared startup watcher for all native games

@@ -345,13 +345,13 @@ class ReaderAuto:
                                 self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; shoot YES to insert (or use manual insertion)')
                             elif self.insert_mode != 'automatic':
                                 self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
-                                            f'insert with Start.cmd --card-insert {s.slot} --revision {revision}')
+                                            f'insert with START_RELAY.cmd --card-insert {s.slot} --revision {revision}')
                             else:
                                 self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
                                             'automatic reinsertion pending')
                         else:
                             self.notice(f'READER CARD WAITING slot={s.slot} selected={parts[2]}; '
-                                        f'insert with Start.cmd --card-insert {s.slot} '
+                                        f'insert with START_RELAY.cmd --card-insert {s.slot} '
                                         f'--revision {revision}')
                     else:
                         self.notice(f'READER CARD {parts[1]} slot={s.slot} card={parts[2]}')

@@ -24,7 +24,7 @@ Run two separate emulator instances, each with PINE enabled on a different endpo
 
 Set the right cabinet's side input **before boot** and leave it clear on the left. TC4 samples **JVS Push4 (bit `0x40`)** at boot. The project verified TC3's named **Link as 2P** checkbox live; the TC4 notes identify the input bit but do not establish the same checkbox mapping for every emulator build. Confirm the mapping in the PCSX2x6 profile you are using.
 
-The game expects an AN986 USB Ethernet adapter, which PCSX2x6 does not emulate, so TC4 links only through the native link: run `START_NATIVE.cmd` first. [TC4 native link](games/time-crisis/tc4-nonblocking-completion.md) · [Windows beta](games/time-crisis/tc4-windows-native-beta.md)
+The game expects an AN986 USB Ethernet adapter, which PCSX2x6 does not emulate, so TC4 links only through the native link: run `Start.cmd` first. [TC4 native link](games/time-crisis/tc4-nonblocking-completion.md) · [Windows beta](games/time-crisis/tc4-windows-native-beta.md)
 
 ### Cobra: The Arcade (NM00021)
 

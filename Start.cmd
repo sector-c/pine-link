@@ -3,11 +3,10 @@ setlocal EnableExtensions DisableDelayedExpansion
 title PiNE.LINK
 pushd "%~dp0" || goto :folder_error
 
-rem Plain launch scans configured slots for supported beta games.
-rem Explicit arguments retain their original CLI behavior.
-set "PINE_DEFAULT_ARGS="
-if "%~1"=="" set "PINE_DEFAULT_ARGS=--windows-normal"
-if not exist "pine_link.py" goto :missing_script
+rem Native is the default. Use START_RELAY.cmd for legacy hub options.
+rem Start PiNE.LINK before booting the emulators. Default ports: 28011 / 28012.
+if not defined PINE_COBRA_NATIVE_COMPLETION set "PINE_COBRA_NATIVE_COMPLETION=nonblocking"
+if not exist "research\native_attach.py" goto :missing_script
 
 where py >nul 2>&1
 if not errorlevel 1 goto :using_py
@@ -20,17 +19,17 @@ set "EXITCODE=9009"
 goto :finished
 
 :using_py
-py -3 "pine_link.py" %PINE_DEFAULT_ARGS% %*
+py -3 -m research.native_attach %*
 set "EXITCODE=%ERRORLEVEL%"
 goto :finished
 
 :using_python
-python "pine_link.py" %PINE_DEFAULT_ARGS% %*
+python -m research.native_attach %*
 set "EXITCODE=%ERRORLEVEL%"
 goto :finished
 
 :missing_script
-echo ERROR: pine_link.py is missing from the PiNE.LINK folder.
+echo ERROR: research\native_attach.py is missing from the PiNE.LINK folder.
 set "EXITCODE=2"
 goto :finished
 

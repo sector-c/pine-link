@@ -4,7 +4,7 @@
 
 ## How to run it (Windows or Linux)
 
-1. Run `START_NATIVE.cmd` first (or the dedicated `START_TC3_NATIVE.cmd`; Linux: `python -m research.native_attach --slots PATH_A PATH_B` with the two Unix PINE sockets, or `python -m research.tc3.tc3_attach`). Close other PINE clients first.
+1. Run `Start.cmd` first (or the dedicated `START_TC3_NATIVE.cmd`; Linux: `python -m research.native_attach --slots PATH_A PATH_B` with the two Unix PINE sockets, or `python -m research.tc3.tc3_attach`). Close other PINE clients first.
 2. Start both emulators and Time Crisis 3 the way you normally do: any folder layout, `elf=boot.elf` or `elf=TC3LOAD`, PINE on 28011 (player 1's cabinet) and 28012 (player 2's). Other ports: `--slots 28011 28012`.
 3. Player 2's emulator: Controller Settings > JVS Controls > Cabinet settings > tick **Link as 2P (right side)**; player 1's unticked. LINK AS is the cabinet's I/O switch, which PiNE.LINK cannot set. If a cabinet reports the wrong side, PiNE.LINK says so once (`PORT n: THIS CABINET IS LINK AS 1, PLAYER 2 NEEDS LINK AS 2. TICK "LINK AS 2P" ...`). TEST MODE > OTHERS > CABINET must be LINKED (the factory default); SINGLE is reported the same way.
 4. Both cabinets must run the same region (JP+JP, EX+EX or US+US): the game itself refuses to link across regions.

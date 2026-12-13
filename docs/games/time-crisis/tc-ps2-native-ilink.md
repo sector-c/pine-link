@@ -5,7 +5,7 @@ Retail discs: Time Crisis II USA (SLUS-20219) and Time Crisis 3 USA
 
 ## Use
 
-1. Start PiNE.LINK (`START_NATIVE.cmd`; Linux: `python -m research.native_attach`)
+1. Start PiNE.LINK (`Start.cmd`; Linux: `python -m research.native_attach`)
    and the two emulators in any order, PINE on 28011 (player 1) and 28012
    (player 2), the same game on both. PiNE.LINK can be started before the
    games boot or later, while they are at the title screen or in the menus.
