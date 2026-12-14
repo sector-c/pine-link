@@ -96,7 +96,7 @@ def interactive():
     parent=Path.home()/'PiNE.LINK-Cobra-native-runs';parent.mkdir(exist_ok=True);out=parent/uuid.uuid4().hex
     print('Fresh copied cabinets, several GB required:',out)
     print('Close all emulators, Start.cmd and other PINE clients. Do not use pause/reset/load-state controls.')
-    print('Two readers and print capture enabled; selected saved cards use the normal per-revision inventory.')
+    print('Link only by default; PCSX2x6 v0.3.0+ handles cards and printing.')
     require(input('Type YES to run experimental disposable pair: ')=='YES','not confirmed')
     return ['--exes',*exes,'--games',*games,'--revision',rev,'--output',str(out),'--confirm-disposable']
 
@@ -111,14 +111,17 @@ def main(argv=None):
     ap.add_argument('--reader-state-dir',type=Path)
     ap.add_argument('--reader-card',action='append',default=[],metavar='SLOT:CARD')
     ap.add_argument('--reader-font-source',choices=('auto','hardware','pack','fallback'))
-    ap.add_argument('--no-readers',action='store_true',help='socket-only diagnostic; omit both card models')
+    # Readers are off by default: PCSX2x6 v0.3.0+ has a built-in Cobra card reader.
+    ap.add_argument('--readers',action='store_true',help='legacy: run PiNE.READER card readers (PCSX2x6 before v0.3.0 only)')
+    ap.add_argument('--no-readers',action='store_true',help='link only, no PiNE.READER (the default; kept for old launchers)')
     mode=ap.add_mutually_exclusive_group(required=True)
     mode.add_argument('--confirm-disposable',action='store_true')
     mode.add_argument('--confirm-in-place',action='store_true');args=ap.parse_args(argv)
     if args.confirm_disposable and args.seconds is None:args.seconds=600
     from hub.reader_paths import default_reader_state_dir, parse_reader_card_selections
     selections=parse_reader_card_selections(args.reader_card,(1,2))
-    require(not args.no_readers or not (selections or args.reader_state_dir or args.reader_font_source),'reader options require readers')
+    require(not (args.readers and args.no_readers),'use --readers or --no-readers, not both')
+    require(args.readers or not (selections or args.reader_state_dir or args.reader_font_source),'reader options require --readers')
     require((args.seconds is None or 1<=args.seconds<=1800) and len(set(args.slots))==2 and all(1<=p<=65535 for p in args.slots),'invalid pair slots or duration')
     exes=[identify_emulator(p.absolute()) for p in args.exes];games=[_local_path(p.absolute()) for p in args.games];out=args.output.absolute()
     require(not overlap(exes[0].parent,exes[1].parent) and all(not overlap(out,p.parent) for p in (*exes,*games)),'independent templates and new output required')
@@ -163,9 +166,10 @@ def main(argv=None):
                 def owns(x=proc):require(cohort.validates_cabinet(str(x.port),x),'owned cabinet ended')
                 cabs.append(OwnedCabinet(p,proc.pid,profile,i,owns,lambda x=proc:keys.toggle(x),cohort.close))
             readers=None
-            if args.no_readers:
-                emit({'event':'readers_disabled','diagnostic':'socket_only'})
+            if not args.readers:
+                emit({'event':'readers_disabled','reason':'emulator_builtin_reader'})
             else:
+                emit({'event':'legacy_readers','notice':'PiNE.READER is legacy: PCSX2x6 v0.3.0 and later read and print Cobra cards with their own built-in card reader. Use --readers only on older PCSX2x6, or set the emulator Card Reader setting to Disabled first, otherwise two readers answer the game.'})
                 from research.cobra_native_readers import ReaderPair
                 state=args.reader_state_dir or default_reader_state_dir()
                 readers=ReaderPair(out,state,selections=selections,font_source=args.reader_font_source,emit=emit)

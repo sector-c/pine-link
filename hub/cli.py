@@ -40,7 +40,7 @@ def main(argv=None):
     parser.add_argument('--protocol-grace', type=float, help='seconds to retain an empty protocol lock')
     cobra = parser.add_mutually_exclusive_group()
     cobra.add_argument('--windows-normal', action='store_true',
-                       help='normal Windows START_RELAY.cmd hub with Cobra readers, prints and EX link')
+                       help='normal Windows START_RELAY.cmd hub with the EX link (add --reader-auto for legacy readers)')
     cobra.add_argument('--cobra-auto', dest='cobra_auto', action='store_true', default=None)
     cobra.add_argument('--cobra-observe-only', dest='cobra_auto', action='store_false')
     cobra.add_argument('--cobra-windows-qualification', action='store_true',
@@ -73,15 +73,18 @@ def main(argv=None):
             parser.error('normal Windows startup requires native Windows')
         if args.cobra_windows_qualification:
             parser.error('use normal Windows startup or explicit qualification, not both')
-        # Select the existing combined path; no new writer or PINE client.
+        # Select the existing qualification path; reader opt-in selects combined mode.
         args.cobra_windows_qualification = True
         args.cobra_auto = False  # Linux-only INI opt-in must not leak into Windows.
-        args.reader_auto = True
-        args.reader_capture_prints = True
-        args.reader_trace_cards = True
+        # PCSX2x6 v0.3.0+ has a built-in Cobra card reader and printer, so the
+        # normal hub runs the link only. --reader-auto restores legacy readers.
+        if args.reader_auto:
+            args.reader_capture_prints = True
+            args.reader_trace_cards = True
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0):
         parser.error('positive finite runtime required')
     if args.reader_auto:
+        print('NOTE: PiNE.READER is legacy: PCSX2x6 v0.3.0 and later read and print Cobra cards with their own built-in card reader. Use --reader-auto only on older PCSX2x6, or set the emulator Card Reader setting to Disabled first, otherwise two readers answer the game.', flush=True)
         if sys.platform not in ('linux','win32'):
             parser.error('--reader-auto requires Linux or Windows')
         if sys.platform == 'win32' and not (args.confirm_disposable or args.windows_normal):

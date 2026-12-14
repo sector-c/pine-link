@@ -1,3 +1,23 @@
+# Cobra reader defaults for PCSX2x6 v0.3.0 — 2026-12-14
+
+PiNE.LINK now leaves Cobra cards and printing to the emulator by default.
+
+- `Start.cmd` (also `START_NATIVE.cmd`) runs link only. `--readers` opts into
+  legacy PiNE.READER; `--no-readers` remains accepted. Reader-specific options
+  require `--readers`.
+- `START_RELAY.cmd` defaults to link only; use
+  `START_RELAY.cmd --windows-normal --reader-auto` for the legacy combined path.
+- Native Cobra beta launchers also default to link only. Use `--readers` for
+  the dedicated Python launcher or `PINE_NATIVE_READERS=1` for beta scripts.
+- On PCSX2x6 v0.3.0+, disable the emulator's reader before enabling PiNE.READER.
+  The program prints this reminder but does not change emulator reader settings.
+- `TEST_COBRA_ALL.cmd` and `TEST_COBRA_READER.cmd` are marked as legacy tests.
+
+The link transport is unchanged. Live linked Cobra qualification with the
+PCSX2x6 v0.3.0 built-in reader remains pending.
+
+---
+
 # Native Silent Scope 2 link (experimental) — 2026-12-10
 
 `START_NATIVE.cmd` now also hooks Silent Scope 2: Dark Silhouette USA (SLUS-20243) as it boots, recognised by its link code in memory. SS2 uses Sony's EE i.LINK socket library with the same RPC IDs and buffers as Ridge Racer V, so it shares the RRV socket shim and router (`research/ss2/` holds only its pin): nine socket calls go to the shim, only the game's receive thread ever waits, and the host only moves datagrams, so the frame rate is the unlinked one. Sides come from the game's own Link ID setting (Player1 / Player2). The router now has a newest-only cap (`Revision.latest`, used by SS2 only: at most 4 datagrams waiting per console), because SS2 reads only its newest message and its receive thread can fall a little behind; RRV and Time Crisis keep the full queue. A late hook prints `PINE.LINK CONNECT FAILED. HARD RESET GAME TO TRY AGAIN. (CODE n)`. Linux live (stock PCSX2 2.9.129): both hooked at boot, LINKED PLAY AVAILABLE, linked Story at Tower Bridge at full speed with each partner's scope on the other screen, console 2 hitting an enemy (+100) while console 1 showed PARTNER'S SHOT, re-adoption after a PiNE.LINK restart. Windows, a full mission and Duel are pending. See [SS2 native i.LINK](docs/games/silent-scope-2/ss2-native-ilink.md).

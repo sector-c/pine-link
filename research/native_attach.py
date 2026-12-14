@@ -411,13 +411,22 @@ def _watch_slots(slots, emit, seconds, readers, shim_for, clock, sleep):
                     s.notice = None
         sleep(due)
 
+
+READER_NOTICE = ('PiNE.READER is legacy: PCSX2x6 v0.3.0 and later read and print Cobra cards with their own built-in card reader. Use --readers only on older PCSX2x6, or set the emulator Card Reader setting to Disabled first, otherwise two readers answer the game.')
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--slots', nargs=2, default=['28011', '28012'],
                     help='PINE ports (or socket paths), player 1 first')
     ap.add_argument('--seconds', type=float, help='stop after this long (default: until Ctrl+C)')
     ap.add_argument('--log', type=Path, help='events file (default under ~/PiNE.LINK-native-runs)')
-    ap.add_argument('--no-readers', action='store_true', help='Cobra socket-only diagnostic')
+    # PCSX2x6 v0.3.0+ emulates the Cobra card reader and printer itself, so the
+    # native link runs without PiNE.READER by default. --readers brings back the
+    # old PINE-bridged readers for PCSX2x6 v0.2.x.
+    ap.add_argument('--readers', action='store_true',
+                    help='legacy: run PiNE.READER card readers (PCSX2x6 before v0.3.0 only)')
+    ap.add_argument('--no-readers', action='store_true',
+                    help='link only, no PiNE.READER (the default; kept for old launchers)')
     ap.add_argument('--reader-state-dir', type=Path)
     ap.add_argument('--reader-card', action='append', default=[], metavar='SLOT:CARD')
     ap.add_argument('--reader-font-source', choices=('auto', 'hardware', 'pack', 'fallback'))
@@ -429,8 +438,10 @@ def main(argv=None):
         selections = parse_reader_card_selections(args.reader_card, (1, 2))
     except ValueError as exc:
         ap.error(str(exc))
-    if args.no_readers and (selections or args.reader_state_dir or args.reader_font_source):
-        ap.error('reader options require readers')
+    if args.readers and args.no_readers:
+        ap.error('use --readers or --no-readers, not both')
+    if not args.readers and (selections or args.reader_state_dir or args.reader_font_source):
+        ap.error('reader options require --readers')
     out = Path.home()/'PiNE.LINK-native-runs'/uuid.uuid4().hex
     out.mkdir(parents=True)
     log = (args.log or out/'events.jsonl').open('x', encoding='utf-8', buffering=1)
@@ -444,7 +455,7 @@ def main(argv=None):
         log.write(json.dumps(row)+'\n')
 
     readers = None
-    if not args.no_readers:
+    if args.readers:
         state = args.reader_state_dir or default_reader_state_dir()
         def readers():
             from research.cobra_native_readers import AttachedReaderPair
@@ -456,7 +467,11 @@ def main(argv=None):
     emit({'event': 'rpc_completion', 'mode': completion_mode()})
     print('Logs:', out, flush=True)
     try:
-        print('Cobra readers and print capture: ' + ('disabled' if args.no_readers else 'enabled (experimental; back up saved cards before testing)'), flush=True)
+        if args.readers:
+            print('Cobra readers and print capture: enabled (legacy PiNE.READER; back up saved cards before testing)', flush=True)
+            print(READER_NOTICE, flush=True)
+        else:
+            print('Cobra card reader: left to the emulator (PCSX2x6 v0.3.0+ built-in reader). PiNE.LINK runs the link only.', flush=True)
         with (timer_period() if sys.platform == 'win32' else nullcontext()):
             watch(args.slots, emit, seconds=args.seconds, readers=readers)
     except KeyboardInterrupt:

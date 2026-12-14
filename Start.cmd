@@ -3,6 +3,8 @@ setlocal EnableExtensions DisableDelayedExpansion
 title PiNE.LINK
 pushd "%~dp0" || goto :folder_error
 
+rem Cobra cards/printing: use the PCSX2x6 v0.3.0+ built-in reader.
+rem --readers opts into legacy PiNE.READER; disable the emulator reader first.
 rem Native is the default. Use START_RELAY.cmd for legacy hub options.
 rem Start PiNE.LINK before booting the emulators. Default ports: 28011 / 28012.
 if not defined PINE_COBRA_NATIVE_COMPLETION set "PINE_COBRA_NATIVE_COMPLETION=nonblocking"

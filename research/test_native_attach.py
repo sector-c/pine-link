@@ -271,3 +271,31 @@ class AttachedReaderDispatchTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'reader startup fault'):
             T.serve_attached([peer], 1, lambda row: None, readers=reader)
         reader.close.assert_called_once(); peer.c.client.close.assert_called_once()
+
+
+class ReaderDefaultTests(unittest.TestCase):
+    """PCSX2x6 v0.3.0+ owns the Cobra card reader: START_NATIVE is link only by default."""
+
+    def run_main(self, argv):
+        import tempfile
+        from pathlib import Path
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        with mock.patch.object(N.Path, 'home', return_value=Path(tmp.name)), \
+                mock.patch.object(N, 'watch') as watch:
+            N.main(argv)
+        return watch.call_args.kwargs['readers']
+
+    def test_link_only_by_default(self):
+        self.assertIsNone(self.run_main(['--seconds', '1']))
+
+    def test_no_readers_still_accepted(self):
+        self.assertIsNone(self.run_main(['--seconds', '1', '--no-readers']))
+
+    def test_legacy_readers_opt_in(self):
+        self.assertTrue(callable(self.run_main(['--seconds', '1', '--readers'])))
+
+    def test_reader_options_require_readers(self):
+        with self.assertRaises(SystemExit):
+            self.run_main(['--seconds', '1', '--reader-card', '1:blank'])
+        with self.assertRaises(SystemExit):
+            self.run_main(['--readers', '--no-readers'])

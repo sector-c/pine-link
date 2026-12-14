@@ -29,7 +29,9 @@ System > Reset leaves Cobra on a black screen even without PiNE.LINK.
 
 ## Cobra card readers and printing
 
-Enabled by default for Cobra EX/JP; not for TC4 or RRV. Each cabinet starts
+Disabled by default: PCSX2x6 v0.3.0+ handles cards and printing itself.
+Use `Start.cmd --readers` to opt into legacy PiNE.READER on older builds,
+or after disabling the emulator's reader on v0.3.0+. With that opt-in, each cabinet starts
 its own C1231LR model when its native hook is installed, without waiting for
 the other cabinet or opening another PINE connection. A separate `reader_handshake`
 event for each slot confirms the original UART initialization, not a completed
@@ -42,8 +44,8 @@ can write them and capture print artwork. In a separate command window, use
 `python -m hub.card_gui --revision ex --slots 1 2` (replace `ex` with `jp` for JP).
 Optional `--reader-card SLOT:blank` or `SLOT:card.bin.N`, `--reader-state-dir`,
 and `--reader-font-source` match the dedicated launcher. Use the same state
-directory for the card selector. `Start.cmd --no-readers` restores the
-link-only path. The dedicated paused-start beta launchers remain available.
+directory for the card selector. `Start.cmd` runs link only; `--no-readers` remains accepted.
+Reader selection and font options require `--readers`. The dedicated paused-start beta launchers remain available.
 
 This running-attach reader integration is tested offline only; the original
 UART startup window, sustained gameplay performance and game-driven card

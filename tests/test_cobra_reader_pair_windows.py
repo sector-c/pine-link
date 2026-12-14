@@ -203,7 +203,31 @@ class CombinedWindowsTests(unittest.TestCase):
                         args[:]+['--reader-exe','reader.exe']):
                 with self.subTest(bad=bad),self.assertRaises(SystemExit):cli.main(bad)
 
-    def test_normal_windows_startup_uses_existing_combined_hub_with_eight_slots(self):
+    def test_normal_windows_startup_is_link_only_with_eight_slots(self):
+        # PCSX2x6 v0.3.0+ has a built-in Cobra reader: no PiNE.READER by default.
+        from hub import cli
+        with (patch.object(cli.sys, 'platform', 'win32'),
+              patch.dict(cli.os.environ, {'LOCALAPPDATA': str(self.root)}),
+              patch.object(cli, 'HubManager') as manager,
+              patch.object(cli, 'ShutdownController'),
+              patch('hub.legacy_auto.RetailPairAdmission'),
+              patch('adapters.cobra.windows_session.WindowsStore') as store,
+              patch('hub.cobra_direct.DirectCobraAdmission') as direct,
+              patch('hub.reader_auto.ReaderAuto') as reader,
+              patch('hub.cobra_reader_pair.CobraReaderPairAdmission') as combined):
+            hub = manager.return_value
+            hub.snapshot.return_value = ()
+            hub.run.return_value = 0
+            self.assertEqual(cli.main(['--windows-normal', '--slot', '28011']), 0)
+            self.assertEqual(manager.call_args.args[0], tuple(map(str, range(28011, 28019))))
+            self.assertTrue(manager.call_args.kwargs['windows_cobra_qualification'])
+            self.assertFalse(manager.call_args.kwargs['reader_qualification'])
+            reader.assert_not_called()
+            combined.assert_not_called()
+            direct.assert_called_once_with(hub, windows_store=store.return_value)
+            hub.run.assert_called_once()
+
+    def test_normal_windows_startup_legacy_readers_with_reader_auto(self):
         from hub import cli
         with (patch.object(cli.sys, 'platform', 'win32'),
               patch.dict(cli.os.environ, {'LOCALAPPDATA': str(self.root)}),
@@ -216,7 +240,7 @@ class CombinedWindowsTests(unittest.TestCase):
             hub = manager.return_value
             hub.snapshot.return_value = ()
             hub.run.return_value = 0
-            self.assertEqual(cli.main(['--windows-normal', '--slot', '28011']), 0)
+            self.assertEqual(cli.main(['--windows-normal', '--reader-auto', '--slot', '28011']), 0)
             self.assertEqual(manager.call_args.args[0], tuple(map(str, range(28011, 28019))))
             self.assertTrue(manager.call_args.kwargs['windows_cobra_qualification'])
             self.assertTrue(manager.call_args.kwargs['reader_qualification'])

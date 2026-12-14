@@ -95,11 +95,22 @@ class NativePathTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'code 7'):
                 self.launch.run_native_cobra('EX')
 
-    def test_socket_only_diagnostic_is_opt_in(self):
+    def test_link_only_by_default(self):
         self.manifests('EX')
-        with patch.dict(self.launch.os.environ, {'PINE_NATIVE_NO_READERS': '1'}), \
+        with patch.dict(self.launch.os.environ, {}, clear=False), \
+                patch.object(self.launch.Path, 'home', return_value=self.root), \
+                patch.object(self.launch.subprocess, 'run') as run:
+            self.launch.os.environ.pop('PINE_NATIVE_READERS', None)
+            run.return_value.returncode = 0
+            self.launch.run_native_cobra('EX')
+            self.assertEqual(run.call_args.args[0][-1], '--confirm-in-place')
+            self.assertNotIn('--readers', run.call_args.args[0])
+
+    def test_legacy_readers_are_opt_in(self):
+        self.manifests('EX')
+        with patch.dict(self.launch.os.environ, {'PINE_NATIVE_READERS': '1'}), \
                 patch.object(self.launch.Path, 'home', return_value=self.root), \
                 patch.object(self.launch.subprocess, 'run') as run:
             run.return_value.returncode = 0
             self.launch.run_native_cobra('EX')
-            self.assertEqual(run.call_args.args[0][-2:], ['--confirm-in-place', '--no-readers'])
+            self.assertEqual(run.call_args.args[0][-2:], ['--confirm-in-place', '--readers'])

@@ -137,15 +137,16 @@ def run_native_cobra(revision):
     print("Startup-only INI overrides are backed up and restored after the owned emulators exit.", flush=True)
     print("Ctrl+C ends the native session; do not change emulator settings during the trial.", flush=True)
     print("Close previous emulators, START_RELAY.cmd and other PINE clients. Do not reset or load states.", flush=True)
-    no_readers = os.environ.get("PINE_NATIVE_NO_READERS") == "1"
-    print("Socket-only diagnostic (readers disabled)." if no_readers else
-          "Both readers and print capture enabled.", "Logs:", output, flush=True)
+    # PCSX2x6 v0.3.0+ reads and prints Cobra cards itself; PiNE.READER is opt-in legacy.
+    readers = os.environ.get("PINE_NATIVE_READERS") == "1"
+    print("Legacy PiNE.READER readers and print capture enabled (PCSX2x6 before v0.3.0 only)." if readers else
+          "Link only: the emulator's built-in card reader handles cards.", "Logs:", output, flush=True)
     result = subprocess.run([
         sys.executable, "-m", "research.cobra_native_windows",
         "--exes", *(str(exe) for exe, _ in pairs),
         "--games", *(str(media) for _, media in pairs),
         "--revision", revision, "--output", str(output), "--confirm-in-place",
-        *(["--no-readers"] if no_readers else []),
+        *(["--readers"] if readers else []),
     ], cwd=ROOT)
     if result.returncode:
         raise RuntimeError(f"Native Cobra trial exited with code {result.returncode}.")

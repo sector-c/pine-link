@@ -37,7 +37,7 @@ Windows is not yet qualified for most games.
 
 | Game | ID | Native (`Start.cmd`) | Relay |
 | :--- | :--- | :--- | :--- |
-| Cobra: The Arcade | NM00021 EX (CBR2) / JP (CBR1) | [yes](docs/games/cobra/cobra-native-attach.md), with card readers | `START_RELAY.cmd` (Windows EX), `--cobra-auto` |
+| Cobra: The Arcade | NM00021 EX (CBR2) / JP (CBR1) | [yes](docs/games/cobra/cobra-native-attach.md), link only by default | `START_RELAY.cmd` (Windows EX), `--cobra-auto` |
 | Time Crisis 3 (arcade) | NM00012 JP / EX / US | [yes](docs/games/time-crisis/tc3-native-ilink.md) | [`--tc3-link`](docs/games/time-crisis/tc3-tc4-arcade-link.md) |
 | Time Crisis 4 (arcade) | NM00032 | [yes](docs/games/time-crisis/tc4-nonblocking-completion.md) ([Windows beta](docs/games/time-crisis/tc4-windows-native-beta.md)) | no |
 | Ridge Racer V Arcade Battle | NM00001 | [yes](docs/games/ridge-racer-v/rrv-native-ilink.md) | [`--rrv-link`](docs/games/ridge-racer-v/rrv-ilink-relay.md) |
@@ -71,7 +71,7 @@ Restart that game, not PiNE.LINK. Codes and messages:
 Game notes:
 
 - **Cobra:** cabinets must be a Cobra (PCB1) and Lady (PCB2) pair with identical
-  game and coin settings. Card readers start by default (`--no-readers` for link only).
+  game and coin settings. Cards and printing are handled by PCSX2x6 v0.3.0+; legacy PiNE.READER requires `--readers`.
 - **Time Crisis 3 arcade:** tick "Link as 2P" on player 2's emulator.
 - **PS2 Time Crisis II / 3:** can also be hooked later, at the title screen or menus.
 - **Silent Scope 2:** set Link ID Player1 / Player2 (Options > System Settings), then Linked Play on both.
@@ -95,8 +95,8 @@ python pine_link.py --check-config     # print resolved settings, no connections
 python pine_link.py --list-protocols
 ```
 
-On Windows, `START_RELAY.cmd` starts the hub with Cobra card readers, print capture
-and the Cobra EX link enabled, using the slots in `pine_link.ini`
+On Windows, `START_RELAY.cmd` starts the hub with the Cobra EX link enabled
+and PiNE.READER disabled by default, using the slots in `pine_link.ini`
 (28011-28018). The hub pairs matching retail TC2, TC3, SS2 and GT3 guests
 and fingerprinted arcade cabinets on separate slots. On Linux, stock PCSX2
 usually exposes PINE as a Unix socket: pass the socket paths to `--slots`, or
@@ -107,7 +107,17 @@ Retail relays are driven by data-only `protocols/*.protocol` files (format:
 [PROTOCOL_FORMAT.md](PROTOCOL_FORMAT.md)). Both consoles must match the same
 serial, CRC and revision; otherwise nothing is written.
 
-## Cobra card readers and printing
+## Cobra cards on PCSX2x6 v0.3.0+
+
+Use the emulator's built-in card reader and printer. PiNE.LINK now handles
+the link only by default; it does not change emulator reader settings.
+
+For older builds, opt into PiNE.READER with `Start.cmd --readers` or
+`START_RELAY.cmd --windows-normal --reader-auto`. On v0.3.0+, disable the
+emulator's reader before opting in so two readers do not answer the game.
+`--no-readers` remains accepted for compatibility.
+
+## Legacy PiNE.READER cards and printing
 
 PiNE.LINK includes a standard-library emulation of Cobra's C1231LR card
 reader-writer and card printer, so no YACardEmu build is needed.
