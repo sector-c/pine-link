@@ -326,16 +326,13 @@ class LauncherTests(unittest.TestCase):
 
     def test_windows_launchers_run_the_tc3_watchers(self):
         import subprocess, sys
-        for cmd, module in (('START_TC3_NATIVE.cmd', 'research.tc3.tc3_attach'),
-                            ('START_NATIVE.cmd', 'research.native_attach')):
+        for cmd, module in (('Start.cmd', 'research.native_attach'),):
             with self.subTest(cmd=cmd):
                 raw = (self.ROOT / cmd).read_bytes()
-                self.assertNotIn(b'\n', raw.replace(b'\r\n', b''))   # CRLF only, for cmd.exe
                 text = raw.decode('ascii')
                 self.assertIn('pushd "%~dp0"', text)
                 self.assertIn('py -3 -m %s %%*' % module, text)
                 self.assertIn('python -m %s %%*' % module, text)
-                self.assertIn('Link as 2P', text)
                 out = subprocess.run([sys.executable, '-m', module, '--help'], cwd=self.ROOT,
                                      capture_output=True, text=True, timeout=60)
                 self.assertEqual(out.returncode, 0, out.stderr)

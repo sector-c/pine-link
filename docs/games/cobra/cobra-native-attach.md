@@ -73,7 +73,7 @@ The same `Start.cmd` also discovers and serves RRV, using its pinned
 code signatures and existing native router. Use matching revisions and
 distinct PCB IDs. One RRV cabinet can reconnect while the other runs; when
 both leave, the watcher resumes discovery. The dedicated
-`START_RRV_NATIVE.cmd` remains available. See [RRV native i.LINK](../ridge-racer-v/rrv-native-ilink.md)
+`python -m research.rrv.rrv_attach` remains available for diagnostics. See [RRV native i.LINK](../ridge-racer-v/rrv-native-ilink.md)
 for setup, limitations and the supplied Linux evidence. Shared-launcher
 RRV integration is tested offline, not yet live.
 

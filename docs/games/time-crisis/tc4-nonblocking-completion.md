@@ -60,7 +60,7 @@ with offline regression tests, not the original live gameplay trial.
 
 ## Use
 
-`beta-tests/TEST_TC4_NATIVE.cmd` now sets `TC4_RPC_COMPLETION=nonblocking`
+For the optional research launcher, set `TC4_RPC_COMPLETION=nonblocking`
 unless it is already set. The 1 ms receive timeout is no longer set by default,
 because the non-blocking build does not need it; it is still applied by default
 when `TC4_RPC_COMPLETION=poll`. `TC4_RX_TIMEOUT_MS=off` disables it.

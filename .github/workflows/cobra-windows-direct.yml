@@ -16,7 +16,6 @@ on:
       - 'tests/test_hub_cobra_windows_direct.py'
       - 'tests/test_cobra_reader_pair_windows.py'
       - 'hub/cobra_reader_pair.py'
-      - 'TEST_COBRA_ALL.cmd'
       - 'tests/test_windows_profile.py'
       - 'tests/test_windows_peer.py'
       - 'tests/test_win03_process_watch.py'

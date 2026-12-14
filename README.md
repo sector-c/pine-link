@@ -27,7 +27,7 @@ It links games in two ways:
   game's receive buffers. It needs per-game memory layouts and is sensitive to
   emulator speed.
 
-[Documentation index](docs/README.md) · [Two-cabinet setup](docs/link-setup.md) ·
+[Developer overview](docs/project/developer-overview.md) · [Documentation index](docs/README.md) · [Two-cabinet setup](docs/link-setup.md) ·
 [Compatibility list](docs/compatibility.csv) · [Release notes](RELEASE_NOTES.md)
 
 ## Supported games
@@ -154,8 +154,7 @@ pine_sol.py             PINE client (one persistent connection per emulator)
 research/               native link: watcher, per-game attach/pin modules, shims
   native_attach.py        shared startup watcher for all native games
   rrv/ilsock_shim.S       Sony i.LINK socket shim (RRV, TC3, PS2 TC2/TC3, SS2)
-  cobra_handoff_*.S       Cobra LIBNET RPC shim
-  tc4/rpc_handoff*.S      TC4 LIBNET RPC shim
+  libnet/                shared LIBNET RPC shim and per-game address tables
   gt3/gt3_shim.S          GT3 pdi1394 frame-exchange shim
 hub/                    slot discovery, arbitration, admission, reader leases
 engines/                relay engines (ring relays, GT3, RRV, TC3, T5DR)

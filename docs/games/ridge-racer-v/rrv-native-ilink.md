@@ -4,7 +4,7 @@
 
 ## How to run it (Windows or Linux)
 
-1. Run `Start.cmd` first (Linux: `python -m research.native_attach --slots PATH_A PATH_B` with the two Unix PINE sockets). `START_RRV_NATIVE.cmd` is the dedicated RRV fallback. Close other PINE clients first.
+1. Run `Start.cmd` first (Linux: `python -m research.native_attach --slots PATH_A PATH_B` with the two Unix PINE sockets). The dedicated diagnostic entry is `python -m research.rrv.rrv_attach`. Close other PINE clients first.
 2. Start both emulators and Ridge Racer V the way you normally do: any folder
    layout, `elf=START` or `elf=boot.elf`, PINE on 28011 (player 1's cabinet)
    and 28012 (player 2's). Other ports: `--slots 28011 28012`.

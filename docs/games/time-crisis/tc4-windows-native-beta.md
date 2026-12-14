@@ -5,8 +5,8 @@ research to Windows, without enabling writable TC4 discovery in the normal hub.
 The Windows keyboard, portable data path and native TCP relay have not yet been
 qualified live. The existing four-frame TC4 diagnostic stays available unchanged.
 
-The cmd runs the non-blocking completion build by default (about 60 FPS while
-linked on Linux); see [TC4 non-blocking completion](tc4-nonblocking-completion.md).
+Normal `Start.cmd` uses non-blocking completion. For this research harness,
+set `TC4_RPC_COMPLETION=nonblocking` before running it; see [TC4 non-blocking completion](tc4-nonblocking-completion.md).
 
 ## First-stage test
 
@@ -21,12 +21,11 @@ ownership/startup checks. Original files are never patched. Keep other apps and
 keyboard/pause controls away from the emulators during startup. Once linked,
 use ordinary game inputs and choose mirrored cooperative mode.
 
-Double-click `beta-tests/TEST_TC4_NATIVE.cmd` and select the two portable EXEs
-and game manifests when prompted (previous TC4 beta paths are suggested). Or
-from the repository root:
+For normal use, run `Start.cmd`, then boot both cabinets yourself. The
+optional managed research harness is available from the repository root:
 
 ```cmd
-beta-tests\TEST_TC4_NATIVE.cmd --exes "C:\Games\Emulators\SYS2x6\pcsx2-qt.exe" "C:\Games\Emulators\SYS2x6-P2\pcsx2-qt.exe" --games "D:\Games\TC4\NM00032-JP.acgame" "D:\Games\TC4\NM00032-JP-2P.acgame" --output "%USERPROFILE%\TC4-native-test-01" --seconds 1800 --confirm-disposable
+python -m research.tc4.automatic_windows --exes "C:\Games\Emulators\SYS2x6\pcsx2-qt.exe" "C:\Games\Emulators\SYS2x6-P2\pcsx2-qt.exe" --games "D:\Games\TC4\NM00032-JP.acgame" "D:\Games\TC4\NM00032-JP-2P.acgame" --output "%USERPROFILE%\TC4-native-test-01" --seconds 1800 --confirm-disposable
 ```
 
 The executable and manifest paths are examples; use your actual files. The

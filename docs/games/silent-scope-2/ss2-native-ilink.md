@@ -104,7 +104,7 @@ Not run: Windows, a complete mission or Duel, a console closed mid-game.
 
 `research/ss2/test_ss2_native.py`: the pinned table, the shim's RPC table and
 wake mode on model guest memory, the attach flow through the dedicated and the
-shared (START_NATIVE) watchers, a late hook refused without writes, re-adoption
+shared (Start.cmd) watchers, a late hook refused without writes, re-adoption
 after a PiNE.LINK restart, the router's newest-only cap, and the launcher.
 `SS2_ELF=<SLUS_202.43>` re-derives the call sites, code hash and the init and
 thread words from the disc ELF.

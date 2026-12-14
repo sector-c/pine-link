@@ -90,7 +90,7 @@ network test screens.
 
 ## Running it
 
-`beta-tests/TEST_COBRA_NATIVE.cmd` (EX) and `TEST_COBRA_NATIVE_JP.cmd` now set
+`Start.cmd` supports EX and JP and sets
 `PINE_COBRA_NATIVE_COMPLETION=nonblocking` unless it is already set. For an
 A/B run set it to `blocking` or `poll` first. `PINE_COBRA_RX_TIMEOUT_MS` only
 matters for receives that reach the mailbox (default 1 s).

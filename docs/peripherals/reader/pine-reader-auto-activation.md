@@ -8,7 +8,7 @@ unchanged. Linux-only, reader-first Cobra multiplayer is available as an
 cabinet readers authenticate; original paired gameplay still needs testing.
 
 **Diagnostic for gameplay E51 / CARD R/W LINK ERROR:** Start
-`TEST_COBRA_READER.cmd` from the PiNE.LINK root (or pass
+`START_RELAY.cmd --reader-auto --reader-trace-cards --reader-capture-prints --confirm-disposable --slots 28011` from the PiNE.LINK root (or pass
 `--reader-trace-cards` with `--reader-auto`). The console prints bounded,
 privacy-safe `OWNER_CARD_CMD` (original command ID and frame length) and
 `OWNER_CARD_RPS` (reply command, R/P/S status transitions). Neither trace

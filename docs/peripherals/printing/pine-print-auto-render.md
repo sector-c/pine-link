@@ -15,7 +15,7 @@ python pine_link.py --reader-auto --reader-capture-prints \
 ```
 
 For Windows reader and printer testing, run the root
-`TEST_COBRA_READER.cmd`. It starts one reader bridge with both
+`START_RELAY.cmd --reader-auto --reader-trace-cards --reader-capture-prints --confirm-disposable --slots 28011`. It starts one reader bridge with both
 `--reader-trace-cards` and `--reader-capture-prints`; do not start a separate
 printer hub or another PINE client. It includes the existing
 `--confirm-disposable` consent and targets TCP port 28011.

@@ -1,3 +1,13 @@
+# Launcher cleanup
+
+Use `Start.cmd` for native linking, `START_NATIVE.cmd` as its compatibility
+alias, and `START_RELAY.cmd` for legacy relay options. The old per-game beta
+folder, root Cobra test wrappers and dedicated RRV/TC3 command wrappers have
+been retired. Historical entries below describe the launchers available at
+that time. Maintained Python research harnesses remain available explicitly.
+
+---
+
 # Cobra reader defaults for PCSX2x6 v0.3.0 — 2026-12-14
 
 PiNE.LINK now leaves Cobra cards and printing to the emulator by default.

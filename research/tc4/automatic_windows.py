@@ -206,17 +206,14 @@ class WindowKeys:
 
 
 def interactive_args():
-    saved=Path(__file__).resolve().parents[2]/'beta-tests'/'local-paths.json'
-    defaults=json.loads(saved.read_text(encoding='utf-8')) if saved.is_file() else {}
-    def choose(key,label):
-        default=defaults.get(key,'')
+    def choose(label):
         while True:
-            value=input(f'{label} [{default}]: ').strip().strip('\"') or default
+            value=input(label+': ').strip().strip('"')
             if value and Path(value).is_file():return value
             print('Select an existing file.')
     print('TC4 native socket beta: close both emulators and all other PINE clients first.')
-    exes=[choose(f'arcade.exe{i}',f'Player {i} portable PCSX2x6 EXE') for i in (1,2)]
-    games=[choose(f'TC4_ARCADE.pcb{i}',f'Player {i} TC4 .acgame') for i in (1,2)]
+    exes=[choose(f'Player {i} portable PCSX2x6 EXE') for i in (1,2)]
+    games=[choose(f'Player {i} TC4 .acgame') for i in (1,2)]
     parent=Path.home()/'PiNE.LINK-TC4-runs'
     parent.mkdir(exist_ok=True)
     out=parent/uuid.uuid4().hex
