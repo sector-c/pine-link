@@ -1,6 +1,6 @@
 /* Shared handoff shim for games built on Sony's EE LIBNET (the libnet
  * multi-RPC routine that wraps sceSifMCallRpc to IOP service 0x80001201).
- * Users: Cobra The Arcade (EX and JP), Time Crisis 4. Planned: Tekken 5 DR.
+ * Users: Cobra The Arcade (EX and JP), Time Crisis 4, Tekken 5 DR (TED1, TEDL).
  *
  * The host writes this code over the game's own libnet RPC routine in RAM
  * (same entry, same arguments: a0 context, a1 op, a2 mode, a3 send buffer,
@@ -46,7 +46,9 @@
  *     For games whose libnet allocates a context per thread on the heap, so
  *     neither the context address nor room beside it is known in advance.
  *     Entry checks as LN_CONTRACT_IMAGE_RECORDS, but any context bound to the
- *     service with an LN_MAX_ENVELOPE buffer is accepted, and the send and
+ *     service with a buffer of at most LN_MAX_ENVELOPE that holds the send
+ *     and the reply is accepted (Tekken binds its static interface contexts
+ *     with 0x800 bytes, its per-thread ones with 0x840), and the send and
  *     reply buffer is the caller's (a3 = t1), not context+0x40. Mailboxes are
  *     LN_TABLE_SLOTS slots of 64 bytes at LN_TABLE (host-zeroed, in the
  *     kernel/ELF gap): mailbox words as below, then +40 the context the call
@@ -177,9 +179,13 @@ selected:
     lui $1,0x8000
     ori $1,$1,0x1201        /* the libnet IOP service ID */
     bne $2,$1,invalid
-    lw $2,0x30($4)
-    addiu $1,$0,LN_MAX_ENVELOPE
-    bne $2,$1,invalid
+    lw $2,0x30($4)          /* the context's bound buffer size: the static */
+    sltiu $1,$2,LN_MAX_ENVELOPE+1  /* interface contexts bind 0x800, the per- */
+    beq $1,$0,invalid       /* thread heap contexts 0x840 */
+    sltu $1,$2,$8
+    bne $1,$0,invalid       /* send larger than the buffer */
+    sltu $1,$2,$10
+    bne $1,$0,invalid       /* reply larger than the buffer */
     lw $2,0x28($4)          /* the context's own semaphore */
     bltz $2,invalid
     nop

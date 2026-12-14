@@ -102,6 +102,10 @@ PINNED = {
     ('tc4', 'poll'): RESEARCH/'tc4'/'rpc_handoff.hex',
     ('tc4', 'nonblocking'): RESEARCH/'tc4'/'rpc_handoff_nonblocking.hex',
     ('tc4', 'fast_path'): RESEARCH/'tc4'/'rpc_fast_path.hex',
+    ('t5dr_ted1', 'blocking'): RESEARCH/'t5dr'/'handoff_ted1_blocking.hex',
+    ('t5dr_ted1', 'poll'): RESEARCH/'t5dr'/'handoff_ted1_poll.hex',
+    ('t5dr_tedl', 'blocking'): RESEARCH/'t5dr'/'handoff_tedl_blocking.hex',
+    ('t5dr_tedl', 'poll'): RESEARCH/'t5dr'/'handoff_tedl_poll.hex',
 }
 
 

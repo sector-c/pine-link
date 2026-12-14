@@ -40,7 +40,7 @@ host has to seed. The mailbox words are the same in all three: `0` seq (guest),
 | Used by | Cobra EX, Cobra JP | TC4 | Tekken 5 DR (TED1, TEDL) |
 | Contexts | two static ones (TX, RX) | up to three static ones | any context bound to the service (allocated on the heap, one per thread) |
 | Buffer | context+0x40 | context+0x40 | the caller's (`a3 = t1`) |
-| Entry also checks | end argument, reply > 0, service ID, buffer size, context semaphore | (none) | same as Cobra |
+| Entry also checks | end argument, reply > 0, service ID, buffer size, context semaphore | (none) | as Cobra, but the bound buffer size may be 0x800 or 0x840 and must hold the send and the reply |
 | Mailbox | inside the image (+488 for poll, +528 for the other modes) | context+`LN_MB_OFFSET` | a slot in a table of 64-byte slots at `LN_TABLE`. Each call claims a free slot with interrupts off and releases it when it returns. +40 is the calling context (0 = free), +44 the request buffer |
 | Semaphore | host seeds id -1 and the handler address. `ee_sema_t` at image+600 | id+1 at +28 (created on first use), id at +36, built on the stack | as TC4 |
 | Modes | poll, blocking, nonblocking | poll, blocking, nonblocking | poll, blocking (no fast path yet) |
@@ -87,7 +87,10 @@ pointer at record+0x54. That means the TC4 contract cannot be used, for two
 reasons. First, there is no static context list to check against. Second,
 context+0x7C0 is just other heap memory. The mailbox table contract keeps the
 mailboxes at a fixed address the host can scan, and each one records its context
-and buffer. Contexts keep accumulating over a session: live runs saw 5 per VM
+and buffer. The static interface contexts that carry the boot-time calls (ops 30,
+52, 8, 9, 7 and so on, TED1 `0x35CFB00`, TEDL `0x34FB9C0`) are bound with a
+0x800-byte buffer, not 0x840, so the entry check accepts any bound size up to
+0x840 that holds the send and the reply. Contexts keep accumulating over a session: live runs saw 5 per VM
 after one match, with new heap addresses for each connection. Because of that, a
 slot belongs to a call, not to a context, and is freed when the call returns.
 The tables use 16 slots, one per call in flight. libnet runs on 10 threads. Every context is bound with a 0x840-byte buffer (`sceSifMBind` at
@@ -100,13 +103,11 @@ thread IDs, and if all of them are busy a call waits. BIOS `SetAlarm` handlers n
 kernel. This shim uses the game's own timer library instead (`SetTimerAlarm`, the
 same call the game's timed sleep makes), but that has not been run live on T5DR.
 
-Still to do live:
-- Confirm that the `SetTimerAlarm` handler fires on T5DR. If it doesn't, use the
-  poll build (`python -m research.libnet.build t5dr_ted1 poll`), which needs only
-  the timed sleep.
-- Write the host side: scan the 16 slots, read each request from the buffer at
-  +44, and write the reply there. The provider behaviour the monitor needs is in
-  `t5dr-native/README.md`.
+Live on 2026-12-13 (`docs/games/tekken-5/t5dr-native-link.md`): the blocking
+build's `SetTimerAlarm` handler fires on T5DR, and every call completed. The
+host is `research/t5dr` (`t5dr_native.Router`), and it is wired into `Start.cmd`'s
+watcher. The poll build is pinned too, but it isn't suitable for play: it gives
+up after 30 s, and the monitor's accept and receive calls wait longer than that.
 
 ### Host rule: discard late replies
 
@@ -116,11 +117,12 @@ been replaced, discard the reply without writing its body, result or ack. The
 caller may already be using the buffer for another request. A faulted slot
 remaining claimed does not keep the caller's buffer reserved.
 
-Checking these fields before a write is necessary but is not an atomic handoff:
-PINE does not provide compare-and-write. Before live qualification, the host
-and guest must establish a completion/cancellation ownership rule that also
-prevents a timeout between validation and the reply write. This host work is
-not implemented by the shared shim refactor.
+`research/t5dr` does this: just before writing, it re-reads the slot's sequence,
+ack, fault, context and buffer. It writes the body and result, then the ack in a
+separate write. PINE has no compare-and-write, so a gap between that check and
+the write remains. In the blocking build a published call can only end without
+the ack through a kernel error, which faults the slot, so the gap only matters
+if such a fault lands in it.
 
 ## Not in scope
 

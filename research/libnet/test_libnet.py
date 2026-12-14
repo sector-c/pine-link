@@ -220,11 +220,21 @@ class Tekken5MailboxTableTests(unittest.TestCase):
         for kw in bad:
             args = dict(ctx=ctx, op=1, buf=buf); args.update(kw)
             self.assertEqual(m.call(**args), 0xffffffff, kw)
-        for setup in (dict(service=0x80001202), dict(size=0x800), dict(sema=-1)):
+        for setup in (dict(service=0x80001202), dict(size=0x880), dict(sema=-1)):
             m.context(0x5a2000, **setup)
             self.assertEqual(m.call(0x5a2000, 1, buf), 0xffffffff, setup)
+        m.context(0x5a2000, size=0x800)  # a static interface context: 0x800-byte buffer
+        for kw in (dict(recv=0x840), dict(send=0x840)):
+            self.assertEqual(m.call(0x5a2000, 1, buf, **kw), 0xffffffff, kw)
         self.assertEqual(m.events, [])
         self.assertEqual(m.r(m.slot(0)+40), 0)
+
+    def test_static_interface_contexts_are_served(self):
+        # TED1/TEDL bind their interface contexts (ops 30, 52, 8, 9, 7...) with a
+        # 0x800-byte buffer and the per-thread heap contexts with 0x840.
+        m = Machine(); ctx = m.context(0x5a0000, size=0x800)
+        self.assertEqual(m.call(ctx, 8, 0x5b0000, recv=0x440), 0x44)
+        self.assertEqual((m.r(m.slot(0)+8), m.r(m.slot(0)+16), m.r(m.slot(0)+40)), (8, 0x440, 0))
 
     def test_stuck_slot_faults_once_and_stays_out_of_use(self):
         m = Machine(); ctx = m.context(0x5a0000)
